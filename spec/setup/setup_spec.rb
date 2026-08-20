@@ -465,6 +465,68 @@ RSpec.describe "UbicloudSetup" do
     end
   end
 
+  describe ".ensure_location_nexus_strand" do
+    let(:project) { Project.create(name: "test") }
+    let(:aws_location) do
+      loc = Location.create(name: "us-west-2", ui_name: "test-aws", display_name: "AWS", provider: "aws", project_id: project.id, visible: true)
+      LocationCredentialAws.create_with_id(loc.id, access_key: "k", secret_key: "s")
+      loc
+    end
+    let(:gcp_location) do
+      loc = Location.create(name: "gcp-us-east1", ui_name: "test-gcp", display_name: "GCP", provider: "gcp", project_id: project.id, visible: true)
+      LocationCredentialGcp.create_with_id(loc.id, project_id: "p", service_account_email: "a@b.c", credentials_json: nil)
+      loc
+    end
+    let(:hetzner_location) do
+      Location.create(name: "hetzner-fsn1", ui_name: "test-hetzner", display_name: "Hetzner", provider: "hetzner", project_id: project.id, visible: true)
+    end
+
+    it "creates a LocationNexus strand for a new AWS location" do
+      aws_location
+      expect {
+        UbicloudSetup.ensure_location_nexus_strand(aws_location.name, aws_location.ui_name)
+      }.to change { Strand.where(prog: "LocationNexus", id: aws_location.id).count }.from(0).to(1)
+    end
+
+    it "creates a LocationNexus strand for a new GCP location" do
+      gcp_location
+      expect {
+        UbicloudSetup.ensure_location_nexus_strand(gcp_location.name, gcp_location.ui_name)
+      }.to change { Strand.where(prog: "LocationNexus", id: gcp_location.id).count }.from(0).to(1)
+    end
+
+    it "is idempotent when the strand already exists" do
+      aws_location
+      Strand.create_with_id(aws_location, prog: "LocationNexus", label: "wait")
+      expect {
+        UbicloudSetup.ensure_location_nexus_strand(aws_location.name, aws_location.ui_name)
+      }.not_to change { Strand.where(prog: "LocationNexus", id: aws_location.id).count }
+    end
+
+    it "no-ops when the location is not found" do
+      expect {
+        UbicloudSetup.ensure_location_nexus_strand("missing", "nowhere")
+      }.not_to change { Strand.count }
+    end
+
+    it "no-ops for non-AWS non-GCP providers" do
+      hetzner_location
+      expect {
+        UbicloudSetup.ensure_location_nexus_strand(hetzner_location.name, hetzner_location.ui_name)
+      }.not_to change { Strand.where(prog: "LocationNexus").count }
+    end
+
+    it "swallows the unique-constraint violation when another replica wins the race" do
+      aws_location
+      expect(Strand).to receive(:create_with_id).and_raise(Sequel::UniqueConstraintViolation.new("dup"))
+      expect(Clog).to receive(:emit).with(/Creating LocationNexus strand/).ordered
+      expect(Clog).to receive(:emit).with(/was created concurrently/).ordered
+      expect {
+        UbicloudSetup.ensure_location_nexus_strand(aws_location.name, aws_location.ui_name)
+      }.not_to raise_error
+    end
+  end
+
   describe "with project and location" do
     let(:project_id) { UBID.generate UBID::TYPE_PROJECT }
     let(:postgres_service_hostname) { "pg.clickhouse-tests.com" }
