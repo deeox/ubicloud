@@ -710,7 +710,7 @@ SQL
       hop_configure_metrics
     end
 
-    write_otel_token if Config.postgres_otel_otlp_export_enabled && otel_token_needs_refresh?
+    write_otel_token(postgres_server) if Config.postgres_otel_otlp_export_enabled && otel_token_needs_refresh?
 
     when_configure_logs_set? do
       decr_configure_logs

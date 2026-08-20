@@ -94,6 +94,38 @@ RSpec.describe PostgresWalShadow do
     end
   end
 
+  describe "#otel_otlp_destination" do
+    it "delegates to the postgres resource's location destination" do
+      expect(ws.postgres_resource).to receive(:otel_otlp_destination).and_return(:dest)
+      expect(ws.otel_otlp_destination).to eq(:dest)
+    end
+  end
+
+  describe "#otel_token_audience" do
+    it "returns the destination's auth audience" do
+      expect(ws).to receive(:otel_otlp_destination).and_return(instance_double(OtelOtlpDestination, auth_audience: "aud"))
+      expect(ws.otel_token_audience).to eq("aud")
+    end
+
+    it "is nil without a destination" do
+      expect(ws).to receive(:otel_otlp_destination).and_return(nil)
+      expect(ws.otel_token_audience).to be_nil
+    end
+  end
+
+  describe "#otel_token_metadata" do
+    it "identifies the walshadow and its parent resource" do
+      server = create_postgres_server(resource: postgres_resource)
+      expect(ws.otel_token_metadata).to eq(
+        postgres_server_id: server.ubid,
+        postgres_server_role: "primary",
+        postgres_wal_shadow_id: ws.ubid,
+        postgres_resource_id: postgres_resource.ubid,
+        postgres_resource_uuid: postgres_resource.id,
+      )
+    end
+  end
+
   describe "timeline bucket access" do
     let(:location) {
       Location.create(name: "us-west-2", provider: "aws", project_id: project.id,

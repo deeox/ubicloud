@@ -98,6 +98,27 @@ class PostgresWalShadow < Sequel::Model
   def unset_api_config!(keys)
     update(api_ch_config: JSON.generate(ChConfig.delete_paths(api_config_hash, keys)))
   end
+
+  def otel_otlp_destination
+    postgres_resource.otel_otlp_destination
+  end
+
+  def otel_token_audience
+    otel_otlp_destination&.auth_audience
+  end
+
+  def otel_token_metadata
+    # the otlp-export auth provider requires the same postgres_server_id /
+    # postgres_server_role keys a postgres server sends; walshadow shadows the
+    # representative (primary) server, so it borrows that server's identity.
+    {
+      postgres_server_id: postgres_resource.representative_server.ubid,
+      postgres_server_role: "primary",
+      postgres_wal_shadow_id: ubid,
+      postgres_resource_id: postgres_resource.ubid,
+      postgres_resource_uuid: postgres_resource.id,
+    }
+  end
 end
 
 # Table: postgres_wal_shadow
