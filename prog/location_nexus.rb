@@ -59,9 +59,25 @@ class Prog::LocationNexus < Prog::Base
     end
     now = Time.now
     drift = false
-    feeder.classify_ranges(raw, location.metering_region, {}).each do |key, buckets|
+    provider_config = {}
+    fallback_unknown = false
+    if location.provider == "gcp"
+      tier_map = NetworkMetering::GcpTierMap.load
+      if tier_map["regions_to_continents"]&.key?(location.metering_region)
+        provider_config["gcp_tier_map"] = tier_map
+      elsif tier_map.any?
+        Clog.emit("gcp tier map missing metering_region, routing inter-region to inter_region_unknown", {location: location.name, metering_region: location.metering_region})
+        fallback_unknown = true
+      end
+    end
+    seen = []
+    feeder.classify_ranges(raw, location.metering_region, provider_config).each do |key, buckets|
       ip_version = Integer(key[1..])
+      # tier map is present but doesn't map this region: reroute the flat t1
+      # bucket to inter_region_unknown so misconfigured locations stand out.
+      buckets["inter_region_unknown"] = buckets.delete("inter_region_t1") if fallback_unknown && buckets.key?("inter_region_t1")
       buckets.each do |bucket_id, new_cidrs|
+        seen << [bucket_id, ip_version]
         row = ProviderIpRange.find_or_new(location_id: location.id, bucket_id:, ip_version:)
         if row.new? || row.cidrs.map(&:to_s).sort != new_cidrs.sort
           row.set(cidrs: new_cidrs, refreshed_at: now).save_changes
@@ -70,6 +86,14 @@ class Prog::LocationNexus < Prog::Base
           row.update(refreshed_at: now)
         end
       end
+    end
+    # Clear buckets the classifier dropped from this run (e.g. tier map change
+    # emptied a tier); leaving them stale routes inter-region traffic to the
+    # wrong counter — especially the flat inter_region_t1 fallback.
+    stale = location.provider_ip_ranges_dataset.exclude([:bucket_id, :ip_version] => seen)
+    if stale.any?
+      stale.destroy
+      drift = true
     end
     if drift
       ids = location.postgres_resources.flat_map { |r| r.servers.map(&:id) }

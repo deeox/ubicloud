@@ -2136,6 +2136,25 @@ RSpec.describe Prog::Postgres::PostgresServerNexus do
         expect(rules["inter_region_t1"]).to eq(parts["inter_region_t1"])
         expect(rules["excluded_svc"]).to eq(parts["excluded_svc"])
       end
+
+      it "emits tiered inter_region_t2..t4 and unknown buckets for GCP even when partitions are missing" do
+        ids = nx.network_metering_rules("gcp", {}).map { |r| r["id"] }
+        expect(ids).to contain_exactly("internal", "control_plane", "excluded_svc", "intra_region",
+          "inter_region_t1", "inter_region_t2", "inter_region_t3", "inter_region_t4", "inter_region_unknown", "public_internet")
+      end
+
+      it "bakes tiered GCP partition cidrs into their rules" do
+        parts = {"intra_region" => {"v4" => ["34.1.0.0/16"], "v6" => []},
+                 "inter_region_t1" => {"v4" => ["34.2.0.0/16"], "v6" => []},
+                 "inter_region_t2" => {"v4" => ["34.3.0.0/16"], "v6" => []},
+                 "inter_region_t3" => {"v4" => ["34.4.0.0/16"], "v6" => []},
+                 "inter_region_t4" => {"v4" => ["34.5.0.0/16"], "v6" => []},
+                 "inter_region_unknown" => {"v4" => ["34.6.0.0/16"], "v6" => []}}
+        rules = nx.network_metering_rules("gcp", parts).to_h { |r| [r["id"], r["cidrs"]] }
+        %w[inter_region_t1 inter_region_t2 inter_region_t3 inter_region_t4 inter_region_unknown].each do |b|
+          expect(rules[b]).to eq(parts[b]), "expected #{b} to match partition"
+        end
+      end
     end
 
     describe "#network_metering_config" do
