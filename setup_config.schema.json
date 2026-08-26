@@ -259,7 +259,12 @@
         "display_name": { "type": "string", "minLength": 1 },
         "url": { "type": "string", "format": "uri", "pattern": "^https?://" },
         "client_id": { "type": "string", "minLength": 1 },
-        "client_secret": { "type": "string", "minLength": 1 }
+        "client_secret": { "type": "string", "minLength": 1 },
+        "group_prefix": { "type": "string" },
+        "allowed_domains": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        }
       }
     }
   }

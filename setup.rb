@@ -304,6 +304,7 @@ module UbicloudSetup
         config.url,
         client_id: config.client_id,
         client_secret: config.client_secret,
+        group_prefix: config.group_prefix,
       )
 
       # Update the ID to match the target UUID
@@ -313,6 +314,7 @@ module UbicloudSetup
 
       # Return the updated provider
       oidc_provider = OidcProvider[target_uuid]
+      (config.allowed_domains || []).each { |domain| oidc_provider.add_allowed_domain(domain) }
       Clog.emit "OIDC provider '#{config.display_name}' (#{target_uuid}) created successfully"
       oidc_provider
     end
@@ -414,7 +416,7 @@ module UbicloudSetup
   PgGceImageConfig = Struct.new(:gce_image_name, :arch, :pg_versions)
   DnsAmiArchConfig = Struct.new(:arch_x64, :arch_arm64)
   BotAccountConfig = Struct.new(:email, :password)
-  OidcProviderConfig = Struct.new(:display_name, :url, :client_id, :client_secret)
+  OidcProviderConfig = Struct.new(:display_name, :url, :client_id, :client_secret, :group_prefix, :allowed_domains)
 
   SetupConfig = Struct.new(:enabled, :cleanup_default_locations, :email, :password, :project_name, :project_uuid, :locations, :pg_amis, :pg_gce_images, :dns_server_amis, :bot_accounts, :oidc_providers)
 
