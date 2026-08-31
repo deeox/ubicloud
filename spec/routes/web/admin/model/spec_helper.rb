@@ -482,6 +482,14 @@ module AdminModelSpecHelper
       PostgresBranchDisk.create(postgres_resource: pg, archil_disk: create_postgres_archil_disk)
     end
 
+    def create_pg_walshadow_aws_ami
+      PgWalshadowAwsAmi.create(aws_ami_id: "ami-#{SecureRandom.hex(4)}", aws_location_name: "us-east-#{SecureRandom.hex(2)}", pg_version: "16", arch: "x64")
+    end
+
+    def create_pg_walshadow_gce_image
+      PgWalshadowGceImage.create(gce_image_name: "walshadow-#{SecureRandom.hex(4)}", arch: "arm64", pg_versions: ["16", "17", "18"])
+    end
+
     def create_postgres_metric_destination
       project = Project.create(name: "test-project")
       ps = PrivateSubnet.create(name: "test-ps", project_id: project.id, location_id: Location::HETZNER_FSN1_ID, net4: "10.0.0.0/26", net6: "fdfa::/64")
