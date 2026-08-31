@@ -5,9 +5,9 @@ class Prog::Postgres::PostgresWalShadowNexus < Prog::Base
 
   subject_is :postgres_wal_shadow
 
-  frame_accessor :boot_image, :vm_size, :storage_size_gib, :otel_token_jwt
+  frame_accessor :vm_size, :storage_size_gib, :otel_token_jwt
 
-  def self.assemble(postgres_resource_id, ch_config:, boot_image:, git_ref: "main", vm_size: nil, storage_size_gib: nil, data_on_boot_volume: true)
+  def self.assemble(postgres_resource_id, ch_config:, vm_size: nil, storage_size_gib: nil, data_on_boot_volume: true)
     postgres_resource = PostgresResource[postgres_resource_id]
     fail "No existing PostgresResource" unless postgres_resource
     fail "walshadow already exists for this PostgresResource" if postgres_resource.postgres_wal_shadow
@@ -21,10 +21,6 @@ class Prog::Postgres::PostgresWalShadowNexus < Prog::Base
     storage_size_gib ||= PostgresWalShadow::DEFAULT_STORAGE_SIZE_GIB
     Validation.validate_vm_size(vm_size, PostgresWalShadow.vm_size_option(vm_size)&.arch)
 
-    # git_ref is interpolated into a shell git checkout on the VM; reject unsafe refs
-    unless git_ref.match?(/\A[a-zA-Z0-9][a-zA-Z0-9._\/-]*\z/) && !git_ref.include?("..")
-      fail Validation::ValidationFailed.new({git_ref: "must be a valid git ref (branch, tag, or commit sha)"})
-    end
     begin
       parsed_ch_config = ChConfig.parse(ch_config)
     rescue ChConfig::ParseError
@@ -38,12 +34,11 @@ class Prog::Postgres::PostgresWalShadowNexus < Prog::Base
       postgres_wal_shadow = PostgresWalShadow.create(
         project_id: postgres_resource.project_id,
         postgres_resource_id:,
-        git_ref:,
         base_ch_config: ch_config,
         data_on_boot_volume:,
       )
       # child of the resource strand: destroy fans out here and reaps the VM before subnet teardown
-      Strand.create_with_id(postgres_wal_shadow, prog: "Postgres::PostgresWalShadowNexus", label: "start", parent_id: postgres_resource_id, stack: [{"boot_image" => boot_image, "vm_size" => vm_size, "storage_size_gib" => storage_size_gib}])
+      Strand.create_with_id(postgres_wal_shadow, prog: "Postgres::PostgresWalShadowNexus", label: "start", parent_id: postgres_resource_id, stack: [{"vm_size" => vm_size, "storage_size_gib" => storage_size_gib}])
     end
   end
 
@@ -80,13 +75,16 @@ class Prog::Postgres::PostgresWalShadowNexus < Prog::Base
   end
 
   label def create_vm
+    arch = PostgresWalShadow.vm_size_option(vm_size).arch
+    location = postgres_resource.location
+    boot_image = location.gcp? ? location.walshadow_gce_image(arch, pg_version) : location.walshadow_aws_ami(pg_version, arch)
     vm_st = Prog::Vm::Nexus.assemble_with_sshable(
       postgres_resource.project_id,
       sshable_unix_user: "ubi",
       location_id: postgres_resource.location_id,
       name: "#{postgres_resource.ubid}-pw",
       size: vm_size,
-      arch: PostgresWalShadow.vm_size_option(vm_size).arch,
+      arch:,
       boot_image:,
       private_subnet_id: postgres_resource.private_subnet_id,
       enable_ip4: true,
@@ -102,15 +100,15 @@ class Prog::Postgres::PostgresWalShadowNexus < Prog::Base
     hop_attach_s3_policy
   end
 
-  # AttachRolePolicy is eventually consistent; the deps install and build that
-  # follow are the slack before the daemon first reads the bucket.
+  # AttachRolePolicy is eventually consistent; rhizome bootstrap and config
+  # writes that follow are the slack before the daemon first reads the bucket.
   label def attach_s3_policy
     postgres_wal_shadow.attach_s3_policy_if_needed
     hop_bootstrap_rhizome
   end
 
   label def bootstrap_rhizome
-    bud Prog::BootstrapRhizome, {"target_folder" => "postgres", "subject_id" => vm.id, "user" => "ubi"}
+    bud Prog::BootstrapRhizome, {"target_folder" => "postgres", "subject_id" => vm.id, "user" => "ubi", "no_bundler_install" => true}
     hop_wait_bootstrap_rhizome
   end
 
@@ -124,48 +122,15 @@ class Prog::Postgres::PostgresWalShadowNexus < Prog::Base
     case vm.sshable.d_check("mount_walshadow_instance_store")
     when "Succeeded"
       vm.sshable.d_clean("mount_walshadow_instance_store")
-      hop_install_deps
+      hop_write_config
     when "Failed", "NotStarted"
       vm.sshable.d_run("mount_walshadow_instance_store", "sudo", "postgres/bin/mount-walshadow-instance-store", postgres_wal_shadow.instance_store_path)
     end
     nap 5
   end
 
-  label def install_deps
-    case vm.sshable.d_check("install_walshadow_deps")
-    when "Succeeded"
-      vm.sshable.d_clean("install_walshadow_deps")
-      hop_build
-    when "Failed", "NotStarted"
-      vm.sshable.d_run("install_walshadow_deps", "bash", "-c", deps_script)
-    end
-    nap 15
-  end
-
-  label def build
-    case vm.sshable.d_check("build_walshadow")
-    when "Succeeded"
-      vm.sshable.d_clean("build_walshadow")
-      hop_install
-    when "Failed", "NotStarted"
-      vm.sshable.d_run("build_walshadow", "bash", "-c", build_script)
-    end
-    nap 15
-  end
-
-  label def install
-    case vm.sshable.d_check("install_walshadow")
-    when "Succeeded"
-      vm.sshable.d_clean("install_walshadow")
-      write_unit_file
-      hop_write_config
-    when "Failed", "NotStarted"
-      vm.sshable.d_run("install_walshadow", "sudo", "postgres/bin/install-walshadow", pg_version)
-    end
-    nap 15
-  end
-
   label def write_config
+    write_unit_file
     write_base_config
     write_backup_config
     write_api_config
@@ -258,32 +223,6 @@ class Prog::Postgres::PostgresWalShadowNexus < Prog::Base
       metrics_endpoint: destination.metrics_endpoint,
       auth: !Config.postgres_otel_otlp_export_jwt_oidc_provider_id.nil?,
     }
-  end
-
-  def deps_script
-    # create_main_cluster=false stops pgdg from spawning a cluster on 5432
-    <<~SCRIPT
-      set -ueo pipefail
-      sudo apt-get update
-      sudo DEBIAN_FRONTEND=noninteractive apt-get -y install build-essential git liblz4-dev libzstd-dev curl ca-certificates postgresql-common
-      sudo install -d /etc/postgresql-common/createcluster.d
-      echo create_main_cluster=false | sudo tee /etc/postgresql-common/createcluster.d/no-main.conf
-      sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
-      sudo DEBIAN_FRONTEND=noninteractive apt-get -y install postgresql-#{pg_version} postgresql-server-dev-#{pg_version}
-      curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
-    SCRIPT
-  end
-
-  def build_script
-    # full clone + checkout so git_ref may be branch, tag, or sha
-    <<~SCRIPT
-      set -ueo pipefail
-      rm -rf walshadow-src
-      git clone --recurse-submodules -q https://github.com/ClickHouse/walshadow walshadow-src
-      git -C walshadow-src checkout -q #{postgres_wal_shadow.git_ref.shellescape}
-      cd walshadow-src
-      ~/.cargo/bin/cargo build --release --bin walshadow-stream
-    SCRIPT
   end
 
   # PATH lets the shadow spawn find pg_ctl/initdb; RuntimeDirectory gives the daemon
