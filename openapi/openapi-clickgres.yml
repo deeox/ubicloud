@@ -464,12 +464,6 @@ paths:
                 ch_config:
                   description: Operator base ch-config.toml (TOML)
                   type: string
-                boot_image:
-                  description: Boot image (AMI id) for the walshadow VM
-                  type: string
-                git_ref:
-                  description: walshadow git ref to build (branch, tag, or sha)
-                  type: string
                 vm_size:
                   description: VM size for the walshadow, defaults to a step down from the database's size
                   type: string
@@ -479,10 +473,17 @@ paths:
                 data_on_boot_volume:
                   description: Keep shadow-data and spill (resume cursor) off instance store, so VM state survives instance-store loss
                   type: boolean
+                boot_image:
+                  description: Deprecated and ignored; the boot image is resolved from the walshadow AMI catalog.
+                  deprecated: true
+                  type: string
+                git_ref:
+                  description: Deprecated and ignored; walshadow is baked into the AMI.
+                  deprecated: true
+                  type: string
               additionalProperties: false
               required:
                 - ch_config
-                - boot_image
       responses:
         '200':
           $ref: '#/components/responses/WalShadow'

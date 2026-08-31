@@ -205,6 +205,17 @@ RSpec.describe Location do
     }.to raise_error("No AMI found for PostgreSQL 16 (x64) in l2")
   end
 
+  it "#walshadow_aws_ami returns the AMI id when present" do
+    PgWalshadowAwsAmi.create(aws_location_name: "l2", pg_version: "16", arch: "x64", aws_ami_id: "ami-abc")
+    expect(p2_loc.walshadow_aws_ami("16", "x64")).to eq("ami-abc")
+  end
+
+  it "#walshadow_aws_ami raises descriptive error when not found" do
+    expect {
+      p2_loc.walshadow_aws_ami("16", "x64")
+    }.to raise_error("No walshadow AMI found for PostgreSQL 16 (x64) in l2")
+  end
+
   it "#pg_gce_image returns image path using configured hosting project" do
     PgGceImage.dataset.destroy
     expect(Config).to receive(:postgres_gce_image_gcp_project_id).and_return("image-hosting-project")
@@ -219,6 +230,20 @@ RSpec.describe Location do
     expect {
       gcp_loc.pg_gce_image("x64", "17")
     }.to raise_error("No GCE image found for arch x64 and pg_version 17")
+  end
+
+  it "#walshadow_gce_image returns image path using configured hosting project" do
+    expect(Config).to receive(:postgres_gce_image_gcp_project_id).and_return("image-hosting-project")
+    gcp_loc = described_class.create(name: "gcp-ws-image", display_name: "gcp-ws-image", ui_name: "gcp-ws-image", visible: false, provider: "gcp")
+    PgWalshadowGceImage.create(gce_image_name: "clickgres-walshadow-ubuntu-2204-arm64-x", arch: "arm64", pg_versions: ["16", "17", "18"])
+    expect(gcp_loc.walshadow_gce_image("arm64", "18")).to eq("projects/image-hosting-project/global/images/clickgres-walshadow-ubuntu-2204-arm64-x")
+  end
+
+  it "#walshadow_gce_image raises when no image found" do
+    gcp_loc = described_class.create(name: "gcp-ws-err", display_name: "gcp-ws-err", ui_name: "gcp-ws-err", visible: false, provider: "gcp")
+    expect {
+      gcp_loc.walshadow_gce_image("arm64", "18")
+    }.to raise_error("No walshadow GCE image found for arch arm64 and pg_version 18")
   end
 
   describe "#scheduled_maintenance_events" do

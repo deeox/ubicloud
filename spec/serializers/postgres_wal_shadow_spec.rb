@@ -6,7 +6,7 @@ RSpec.describe Serializers::PostgresWalShadow do
   let(:project) { Project.create(name: "test-project") }
   let(:location_id) { Location::HETZNER_FSN1_ID }
   let(:postgres_resource) { create_postgres_resource(project:, location_id:) }
-  let(:ws) { Prog::Postgres::PostgresWalShadowNexus.assemble(postgres_resource.id, ch_config: "[ch]\n", boot_image: "ami").subject }
+  let(:ws) { Prog::Postgres::PostgresWalShadowNexus.assemble(postgres_resource.id, ch_config: "[ch]\n").subject }
 
   it "serializes the base view" do
     data = described_class.serialize(ws)

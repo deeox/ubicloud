@@ -23,7 +23,7 @@ RSpec.describe Clover, "postgres wal-shadow" do
   end
 
   def assemble_wal_shadow
-    Prog::Postgres::PostgresWalShadowNexus.assemble(pg.id, ch_config: "[ch]\nurl = \"h\"\n", boot_image: "ami-1").subject
+    Prog::Postgres::PostgresWalShadowNexus.assemble(pg.id, ch_config: "[ch]\nurl = \"h\"\n").subject
   end
 
   describe "unauthenticated" do
@@ -62,8 +62,8 @@ RSpec.describe Clover, "postgres wal-shadow" do
     end
 
     describe "create" do
-      it "creates a walshadow with a default git ref" do
-        post base, {ch_config: "[ch]\nurl = \"h\"\n", boot_image: "ami-1"}.to_json
+      it "creates a walshadow" do
+        post base, {ch_config: "[ch]\nurl = \"h\"\n"}.to_json
 
         expect(last_response.status).to eq(200)
         body = JSON.parse(last_response.body)
@@ -71,20 +71,19 @@ RSpec.describe Clover, "postgres wal-shadow" do
         expect(body["state"]).to eq "creating"
         expect(body["config"]).to eq({})
         ws = pg.reload.postgres_wal_shadow
-        expect(ws.git_ref).to eq "main"
         expect(ws.base_ch_config).to eq "[ch]\nurl = \"h\"\n"
-        expect(ws.strand.stack.first["boot_image"]).to eq "ami-1"
+        expect(ws.strand.stack.first["vm_size"]).to eq "standard-2"
       end
 
-      it "accepts an explicit git ref" do
-        post base, {ch_config: "[ch]\n", boot_image: "ami-1", git_ref: "feature-branch"}.to_json
+      it "accepts and ignores deprecated boot_image and git_ref" do
+        post base, {ch_config: "[ch]\n", boot_image: "ami-legacy", git_ref: "main"}.to_json
 
         expect(last_response.status).to eq(200)
-        expect(pg.reload.postgres_wal_shadow.git_ref).to eq "feature-branch"
+        expect(pg.reload.postgres_wal_shadow.strand.stack.first).not_to have_key("boot_image")
       end
 
       it "accepts explicit sizing and storage for durable state" do
-        post base, {ch_config: "[ch]\n", boot_image: "ami-1", vm_size: "m8g.xlarge", storage_size_gib: 80, data_on_boot_volume: true}.to_json
+        post base, {ch_config: "[ch]\n", vm_size: "m8g.xlarge", storage_size_gib: 80, data_on_boot_volume: true}.to_json
 
         expect(last_response.status).to eq(200)
         ws = pg.reload.postgres_wal_shadow
@@ -94,7 +93,7 @@ RSpec.describe Clover, "postgres wal-shadow" do
       end
 
       it "accepts ephemeral state without a boot volume size" do
-        post base, {ch_config: "[ch]\n", boot_image: "ami-1", vm_size: "m8gd.xlarge", data_on_boot_volume: false}.to_json
+        post base, {ch_config: "[ch]\n", vm_size: "m8gd.xlarge", data_on_boot_volume: false}.to_json
 
         expect(last_response.status).to eq(200)
         ws = pg.reload.postgres_wal_shadow
@@ -104,14 +103,14 @@ RSpec.describe Clover, "postgres wal-shadow" do
       end
 
       it "rejects storage_size_gib for ephemeral state" do
-        post base, {ch_config: "[ch]\n", boot_image: "ami-1", vm_size: "m8gd.xlarge", storage_size_gib: 80, data_on_boot_volume: false}.to_json
+        post base, {ch_config: "[ch]\n", vm_size: "m8gd.xlarge", storage_size_gib: 80, data_on_boot_volume: false}.to_json
 
         expect(last_response).to have_api_error(400, "Validation failed for following fields: storage_size_gib")
       end
 
       it "rejects a second walshadow" do
         assemble_wal_shadow
-        post base, {ch_config: "[ch]\n", boot_image: "ami-1"}.to_json
+        post base, {ch_config: "[ch]\n"}.to_json
         expect(last_response).to have_api_error(400, "walshadow already exists for this database")
       end
     end

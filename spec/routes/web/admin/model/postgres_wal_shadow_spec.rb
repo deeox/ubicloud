@@ -7,7 +7,7 @@ RSpec.describe CloverAdmin, "PostgresWalShadow" do
 
   before do
     postgres_resource = create_postgres_resource(project: Project.create(name: "test-project"), location_id: Location::HETZNER_FSN1_ID)
-    @instance = Prog::Postgres::PostgresWalShadowNexus.assemble(postgres_resource.id, ch_config: "[ch]\n", boot_image: "ami-0123").subject
+    @instance = Prog::Postgres::PostgresWalShadowNexus.assemble(postgres_resource.id, ch_config: "[ch]\n").subject
     admin_account_setup_and_login
   end
 

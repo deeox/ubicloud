@@ -6,7 +6,7 @@ RSpec.describe PostgresWalShadow do
   let(:project) { Project.create(name: "test-project") }
   let(:location_id) { Location::HETZNER_FSN1_ID }
   let(:postgres_resource) { create_postgres_resource(project:, location_id:) }
-  let(:ws) { Prog::Postgres::PostgresWalShadowNexus.assemble(postgres_resource.id, ch_config: "[ch]\n", boot_image: "ami").subject }
+  let(:ws) { Prog::Postgres::PostgresWalShadowNexus.assemble(postgres_resource.id, ch_config: "[ch]\n").subject }
 
   describe "#display_state" do
     it "is creating while the strand is still starting" do

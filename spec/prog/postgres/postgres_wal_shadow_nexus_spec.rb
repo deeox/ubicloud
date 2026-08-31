@@ -9,7 +9,7 @@ RSpec.describe Prog::Postgres::PostgresWalShadowNexus do
   let(:location_id) { Location::HETZNER_FSN1_ID }
   let(:postgres_resource) { create_postgres_resource(project:, location_id:) }
   let(:postgres_server) { create_postgres_server(resource: postgres_resource) }
-  let(:st) { described_class.assemble(postgres_resource.id, ch_config: "[ch]\nurl = \"h\"\n", boot_image: "ami-0123") }
+  let(:st) { described_class.assemble(postgres_resource.id, ch_config: "[ch]\nurl = \"h\"\n") }
   let(:ws) { st.subject }
   let(:sshable) {
     postgres_server
@@ -27,85 +27,78 @@ RSpec.describe Prog::Postgres::PostgresWalShadowNexus do
       expect(st.prog).to eq "Postgres::PostgresWalShadowNexus"
       expect(st.label).to eq "start"
       expect(st.parent_id).to eq postgres_resource.id
-      expect(st.stack.first).to eq({"boot_image" => "ami-0123", "vm_size" => "standard-2", "storage_size_gib" => 40})
+      expect(st.stack.first).to eq({"vm_size" => "standard-2", "storage_size_gib" => 40})
       expect(st.id).to eq ws.id
       expect(ws).to be_a PostgresWalShadow
       expect(ws.project_id).to eq project.id
       expect(ws.postgres_resource_id).to eq postgres_resource.id
       expect(ws.base_ch_config).to eq "[ch]\nurl = \"h\"\n"
-      expect(ws.git_ref).to eq "main"
       expect(ws.data_on_boot_volume).to be true
     end
 
     it "steps down a tier and drops the instance-store 'd' when the base family is billable" do
       postgres_resource.update(target_vm_size: "m8gd.16xlarge")
       allow(BillingRate).to receive(:from_resource_properties).with("VmVCpu", "m8g", postgres_resource.location.name).and_return({})
-      expect(described_class.assemble(postgres_resource.id, ch_config: "[ch]\n", boot_image: "ami").stack.first["vm_size"]).to eq "m8g.4xlarge"
+      expect(described_class.assemble(postgres_resource.id, ch_config: "[ch]\n").stack.first["vm_size"]).to eq "m8g.4xlarge"
     end
 
     it "keeps the instance-store family when the base isn't billable at the location" do
       postgres_resource.update(target_vm_size: "m8gd.16xlarge")
-      expect(described_class.assemble(postgres_resource.id, ch_config: "[ch]\n", boot_image: "ami").stack.first["vm_size"]).to eq "m8gd.4xlarge"
+      expect(described_class.assemble(postgres_resource.id, ch_config: "[ch]\n").stack.first["vm_size"]).to eq "m8gd.4xlarge"
     end
 
     it "keeps the instance-store 'd' family for ephemeral state" do
       postgres_resource.update(target_vm_size: "m8gd.16xlarge")
-      expect(described_class.assemble(postgres_resource.id, ch_config: "[ch]\n", boot_image: "ami", data_on_boot_volume: false).stack.first["vm_size"]).to eq "m8gd.4xlarge"
+      expect(described_class.assemble(postgres_resource.id, ch_config: "[ch]\n", data_on_boot_volume: false).stack.first["vm_size"]).to eq "m8gd.4xlarge"
     end
 
     it "accepts explicit size and storage for durable state" do
-      st = described_class.assemble(postgres_resource.id, ch_config: "[ch]\n", boot_image: "ami", vm_size: "m8g.xlarge", storage_size_gib: 60, data_on_boot_volume: true)
+      st = described_class.assemble(postgres_resource.id, ch_config: "[ch]\n", vm_size: "m8g.xlarge", storage_size_gib: 60, data_on_boot_volume: true)
       expect(st.stack.first["vm_size"]).to eq "m8g.xlarge"
       expect(st.stack.first["storage_size_gib"]).to eq 60
       expect(st.subject.data_on_boot_volume).to be true
     end
 
     it "defaults the boot volume for ephemeral state" do
-      st = described_class.assemble(postgres_resource.id, ch_config: "[ch]\n", boot_image: "ami", vm_size: "m8gd.xlarge", data_on_boot_volume: false)
+      st = described_class.assemble(postgres_resource.id, ch_config: "[ch]\n", vm_size: "m8gd.xlarge", data_on_boot_volume: false)
       expect(st.stack.first["storage_size_gib"]).to eq PostgresWalShadow::DEFAULT_STORAGE_SIZE_GIB
       expect(st.subject.data_on_boot_volume).to be false
     end
 
     it "rejects storage_size_gib when data is on the instance store" do
       expect {
-        described_class.assemble(postgres_resource.id, ch_config: "[ch]\n", boot_image: "ami", vm_size: "m8gd.xlarge", storage_size_gib: 60, data_on_boot_volume: false)
+        described_class.assemble(postgres_resource.id, ch_config: "[ch]\n", vm_size: "m8gd.xlarge", storage_size_gib: 60, data_on_boot_volume: false)
       }.to raise_error Validation::ValidationFailed, "Validation failed for following fields: storage_size_gib"
     end
 
     it "rejects an unknown size" do
       expect {
-        described_class.assemble(postgres_resource.id, ch_config: "[ch]\n", boot_image: "ami", vm_size: "m9gd.nope")
+        described_class.assemble(postgres_resource.id, ch_config: "[ch]\n", vm_size: "m9gd.nope")
       }.to raise_error Validation::ValidationFailed, "Validation failed for following fields: size"
-    end
-
-    it "rejects a git ref with shell metacharacters" do
-      expect {
-        described_class.assemble(postgres_resource.id, ch_config: "[ch]\n", boot_image: "ami", git_ref: "main; rm -rf /")
-      }.to raise_error Validation::ValidationFailed, "Validation failed for following fields: git_ref"
     end
 
     it "rejects ch_config without a [ch] table" do
       expect {
-        described_class.assemble(postgres_resource.id, ch_config: "url = \"h\"\n", boot_image: "ami")
+        described_class.assemble(postgres_resource.id, ch_config: "url = \"h\"\n")
       }.to raise_error Validation::ValidationFailed, "Validation failed for following fields: ch_config"
     end
 
     it "rejects ch_config that is not valid TOML" do
       expect {
-        described_class.assemble(postgres_resource.id, ch_config: "[ch\nurl = ", boot_image: "ami")
+        described_class.assemble(postgres_resource.id, ch_config: "[ch\nurl = ")
       }.to raise_error Validation::ValidationFailed, "Validation failed for following fields: ch_config"
     end
 
     it "fails without existing resource" do
       expect {
-        described_class.assemble(SecureRandom.uuid, ch_config: "", boot_image: "")
+        described_class.assemble(SecureRandom.uuid, ch_config: "")
       }.to raise_error RuntimeError, "No existing PostgresResource"
     end
 
     it "fails when a walshadow already exists" do
       st
       expect {
-        described_class.assemble(postgres_resource.id, ch_config: "", boot_image: "")
+        described_class.assemble(postgres_resource.id, ch_config: "")
       }.to raise_error RuntimeError, "walshadow already exists for this PostgresResource"
     end
   end
@@ -145,6 +138,8 @@ RSpec.describe Prog::Postgres::PostgresWalShadowNexus do
 
   describe "#create_vm" do
     it "assembles VM in resource's subnet and hops" do
+      postgres_server
+      PgWalshadowAwsAmi.create(aws_location_name: postgres_resource.location.name, pg_version: postgres_resource.representative_server.version, arch: "arm64", aws_ami_id: "ami-0123")
       subnet = PrivateSubnet.create(
         name: "pg-subnet", project_id: project.id, location_id:,
         net4: "172.0.0.0/26", net6: "fdfa:b5aa:14a3:4a3d::/64",
@@ -167,6 +162,22 @@ RSpec.describe Prog::Postgres::PostgresWalShadowNexus do
       ).and_return(vm_strand)
       expect { nx.create_vm }.to hop("wait_vm")
       expect(ws.reload.vm_id).to eq vm_strand.id
+    end
+
+    it "resolves the boot image from the gce catalog on gcp locations" do
+      postgres_server
+      subnet = PrivateSubnet.create(
+        name: "pg-subnet-gcp", project_id: project.id, location_id:,
+        net4: "172.0.1.0/26", net6: "fdfa:b5aa:14a3:4a3e::/64",
+      )
+      postgres_resource.update(private_subnet_id: subnet.id)
+      refresh_frame(nx, new_values: {"vm_size" => "m8gd.large", "storage_size_gib" => 60})
+      vm_strand
+      loc = nx.postgres_resource.location
+      allow(loc).to receive(:gcp?).and_return(true)
+      expect(loc).to receive(:walshadow_gce_image).with("arm64", nx.pg_version).and_return("projects/p/global/images/ws-img")
+      expect(Prog::Vm::Nexus).to receive(:assemble_with_sshable).with(project.id, hash_including(boot_image: "projects/p/global/images/ws-img")).and_return(vm_strand)
+      expect { nx.create_vm }.to hop("wait_vm")
     end
   end
 
@@ -197,7 +208,7 @@ RSpec.describe Prog::Postgres::PostgresWalShadowNexus do
       ws.update(vm_id: vm_strand.id)
       expect { nx.bootstrap_rhizome }.to hop("wait_bootstrap_rhizome")
       expect(st.children.map { |c| [c.prog, c.stack.first] }).to eq [
-        ["BootstrapRhizome", {"subject_id" => vm_strand.id, "target_folder" => "postgres", "user" => "ubi"}],
+        ["BootstrapRhizome", {"subject_id" => vm_strand.id, "target_folder" => "postgres", "user" => "ubi", "no_bundler_install" => true}],
       ]
     end
   end
@@ -219,7 +230,7 @@ RSpec.describe Prog::Postgres::PostgresWalShadowNexus do
     it "cleans the daemonizer unit and hops when succeeded" do
       expect(vm_sshable).to receive(:_cmd).with("common/bin/daemonizer2 check mount_walshadow_instance_store").and_return("Succeeded")
       expect(vm_sshable).to receive(:_cmd).with("common/bin/daemonizer2 clean mount_walshadow_instance_store")
-      expect { nx.mount_instance_store }.to hop("install_deps")
+      expect { nx.mount_instance_store }.to hop("write_config")
     end
 
     ["Failed", "NotStarted"].each do |state|
@@ -233,105 +244,6 @@ RSpec.describe Prog::Postgres::PostgresWalShadowNexus do
     it "naps while in progress" do
       expect(vm_sshable).to receive(:_cmd).with("common/bin/daemonizer2 check mount_walshadow_instance_store").and_return("InProgress")
       expect { nx.mount_instance_store }.to nap(5)
-    end
-  end
-
-  describe "#install_deps" do
-    before { ws.update(vm_id: vm_strand.id) }
-
-    it "cleans daemonizer unit and hops when succeeded" do
-      expect(vm_sshable).to receive(:_cmd).with("common/bin/daemonizer2 check install_walshadow_deps").and_return("Succeeded")
-      expect(vm_sshable).to receive(:_cmd).with("common/bin/daemonizer2 clean install_walshadow_deps")
-      expect { nx.install_deps }.to hop("build")
-    end
-
-    ["Failed", "NotStarted"].each do |state|
-      it "starts install when #{state}" do
-        postgres_server
-        expect(vm_sshable).to receive(:_cmd).with("common/bin/daemonizer2 check install_walshadow_deps").and_return(state)
-        expect(vm_sshable).to receive(:_cmd).with("common/bin/daemonizer2 run install_walshadow_deps #{["bash", "-c", nx.deps_script].shelljoin}", stdin: nil, log: true)
-        expect { nx.install_deps }.to nap(15)
-      end
-    end
-
-    it "naps while in progress" do
-      expect(vm_sshable).to receive(:_cmd).with("common/bin/daemonizer2 check install_walshadow_deps").and_return("InProgress")
-      expect { nx.install_deps }.to nap(15)
-    end
-  end
-
-  describe "#deps_script" do
-    it "pins pgdg packages to source major and disables main cluster" do
-      postgres_server
-      expect(nx.deps_script).to eq <<~SCRIPT
-        set -ueo pipefail
-        sudo apt-get update
-        sudo DEBIAN_FRONTEND=noninteractive apt-get -y install build-essential git liblz4-dev libzstd-dev curl ca-certificates postgresql-common
-        sudo install -d /etc/postgresql-common/createcluster.d
-        echo create_main_cluster=false | sudo tee /etc/postgresql-common/createcluster.d/no-main.conf
-        sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
-        sudo DEBIAN_FRONTEND=noninteractive apt-get -y install postgresql-18 postgresql-server-dev-18
-        curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
-      SCRIPT
-    end
-  end
-
-  describe "#build" do
-    before { ws.update(vm_id: vm_strand.id) }
-
-    it "cleans daemonizer unit and hops when succeeded" do
-      expect(vm_sshable).to receive(:_cmd).with("common/bin/daemonizer2 check build_walshadow").and_return("Succeeded")
-      expect(vm_sshable).to receive(:_cmd).with("common/bin/daemonizer2 clean build_walshadow")
-      expect { nx.build }.to hop("install")
-    end
-
-    it "starts build when not started" do
-      expect(vm_sshable).to receive(:_cmd).with("common/bin/daemonizer2 check build_walshadow").and_return("NotStarted")
-      expect(vm_sshable).to receive(:_cmd).with("common/bin/daemonizer2 run build_walshadow #{["bash", "-c", nx.build_script].shelljoin}", stdin: nil, log: true)
-      expect { nx.build }.to nap(15)
-    end
-
-    it "naps while in progress" do
-      expect(vm_sshable).to receive(:_cmd).with("common/bin/daemonizer2 check build_walshadow").and_return("InProgress")
-      expect { nx.build }.to nap(15)
-    end
-
-    it "clones ref and builds release binary" do
-      expect(nx.build_script).to eq <<~SCRIPT
-        set -ueo pipefail
-        rm -rf walshadow-src
-        git clone --recurse-submodules -q https://github.com/ClickHouse/walshadow walshadow-src
-        git -C walshadow-src checkout -q main
-        cd walshadow-src
-        ~/.cargo/bin/cargo build --release --bin walshadow-stream
-      SCRIPT
-    end
-  end
-
-  describe "#install" do
-    before do
-      postgres_server
-      ws.update(vm_id: vm_strand.id)
-    end
-
-    it "writes the unit and hops when succeeded" do
-      expect(vm_sshable).to receive(:_cmd).with("common/bin/daemonizer2 check install_walshadow").and_return("Succeeded")
-      expect(vm_sshable).to receive(:_cmd).with("common/bin/daemonizer2 clean install_walshadow")
-      expect(vm_sshable).to receive(:_cmd).with("sudo install -m 600 /dev/null /etc/systemd/system/walshadow.service && sudo tee /etc/systemd/system/walshadow.service > /dev/null", stdin: nx.unit_file, log: false)
-      expect { nx.install }.to hop("write_config")
-    end
-
-    ["Failed", "NotStarted"].each do |state|
-      it "runs the install script when #{state}" do
-        expect(vm_sshable).to receive(:_cmd).with("common/bin/daemonizer2 check install_walshadow").and_return(state)
-        expect(vm_sshable).to receive(:_cmd).with("common/bin/daemonizer2 run install_walshadow #{["sudo", "postgres/bin/install-walshadow", nx.pg_version].shelljoin}", stdin: nil, log: true)
-        expect { nx.install }.to nap(15)
-      end
-    end
-
-    it "naps while in progress" do
-      expect(vm_sshable).to receive(:_cmd).with("common/bin/daemonizer2 check install_walshadow").and_return("InProgress")
-      expect { nx.install }.to nap(15)
     end
   end
 
@@ -533,8 +445,10 @@ RSpec.describe Prog::Postgres::PostgresWalShadowNexus do
   end
 
   describe "#write_config" do
-    it "writes base, backup and api configs and hops" do
+    it "writes the unit file, base, backup and api configs and hops" do
+      postgres_server
       ws.update(vm_id: vm_strand.id)
+      expect(vm_sshable).to receive(:_cmd).with("sudo install -m 600 /dev/null /etc/systemd/system/walshadow.service && sudo tee /etc/systemd/system/walshadow.service > /dev/null", stdin: nx.unit_file, log: false)
       expect(vm_sshable).to receive(:_cmd).with(base_config_cmd, stdin: "[ch]\nurl = \"h\"\n", log: false)
       expect(vm_sshable).to receive(:_cmd).with(backup_config_cmd, stdin: "")
       expect(vm_sshable).to receive(:_cmd).with(api_config_cmd, stdin: "", log: false)

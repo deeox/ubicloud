@@ -128,7 +128,6 @@ end
 #  project_id           | uuid                     | NOT NULL
 #  postgres_resource_id | uuid                     | NOT NULL
 #  vm_id                | uuid                     |
-#  git_ref              | text                     | NOT NULL DEFAULT 'main'::text
 #  data_on_boot_volume  | boolean                  | NOT NULL DEFAULT true
 #  base_ch_config       | text                     | NOT NULL
 #  api_ch_config        | text                     |
