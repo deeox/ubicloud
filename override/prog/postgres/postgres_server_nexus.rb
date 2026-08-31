@@ -1,7 +1,5 @@
 # frozen_string_literal: true
 
-require "excon"
-require "jwt"
 require "yaml"
 
 class Prog::Postgres::PostgresServerNexus
@@ -10,6 +8,8 @@ class Prog::Postgres::PostgresServerNexus
   frame_accessor :otel_token_jwt
 
   module PrependMethods
+    include OtelTokenMethods
+
     def run_post_installation_script
       if postgres_server.primary? &&
           postgres_server.resource.flavor == PostgresResource::Flavor::STANDARD &&
@@ -350,7 +350,7 @@ exporters:
   nop:
 OTEL_CONFIG_BASE
 
-      write_otel_token
+      write_otel_token(postgres_server)
 
       vm_sku_prom = <<~PROM
         # HELP node_memory_sku_total_bytes Total memory in bytes as defined by VM SKU
@@ -372,71 +372,6 @@ OTEL_CONFIG_BASE
       queue_size: #{queue_size}
 EXPORTER
       (body + auth_config).rstrip
-    end
-
-    def otel_token_path
-      "/home/otelcol/otlp-export.token"
-    end
-
-    def write_otel_token
-      return unless Config.postgres_otel_otlp_export_jwt_oidc_provider_id
-
-      oidc_provider = OidcProvider[Config.postgres_otel_otlp_export_jwt_oidc_provider_id]
-      unless oidc_provider
-        raise "Configured postgres_otel_otlp_export_jwt_oidc_provider_id=#{Config.postgres_otel_otlp_export_jwt_oidc_provider_id} does not correspond to an existing OidcProvider"
-      end
-
-      additional_body_params = {}
-      if Config.postgres_otel_otlp_export_additional_metadata_field
-        metadata = {
-          postgres_server_id: postgres_server.ubid,
-          postgres_resource_id: postgres_server.resource.ubid,
-          postgres_resource_uuid: postgres_server.resource.id,
-          postgres_server_role: (postgres_server.id == postgres_server.resource.representative_server.id) ? "primary" : "standby",
-        }
-        additional_body_params[Config.postgres_otel_otlp_export_additional_metadata_field.to_sym] = JSON.generate(metadata)
-      end
-
-      access_token = oidc_provider.client_credentials_token(
-        audience: postgres_server.resource.otel_otlp_destination&.auth_audience,
-        additional_body_params:,
-      )
-
-      vm.sshable.write_file(otel_token_path, access_token, user: "otelcol")
-      vm.sshable.cmd("sudo systemctl reload otelcol-contrib || sudo systemctl restart otelcol-contrib")
-    end
-
-    def otel_token_needs_refresh?
-      return false unless Config.postgres_otel_otlp_export_jwt_oidc_provider_id
-
-      cached = otel_token_jwt
-      if cached && (cached_iat = cached["iat"]) && (cached_exp = cached["exp"])
-        two_thirds_point = cached_iat + (cached_exp - cached_iat) * 2 / 3
-        return false if Time.now.to_i < two_thirds_point
-      end
-
-      token = vm.sshable.cmd("sudo test -f :otel_token_path && sudo cat :otel_token_path || true", otel_token_path:, log: false).strip
-      return true if token.empty?
-
-      begin
-        payload, _header = JWT.decode(token, nil, false)
-        iat = payload["iat"]
-        exp = payload["exp"]
-
-        return true unless iat && exp
-
-        new_jwt = {"iat" => iat, "exp" => exp}
-        self.otel_token_jwt = new_jwt unless cached == new_jwt
-
-        current_time = Time.now.to_i
-        validity_duration = exp - iat
-        two_thirds_point = iat + (validity_duration * 2 / 3)
-
-        current_time >= two_thirds_point
-      rescue JWT::DecodeError => e
-        Clog.emit("OTel token JWT decode failed", {otel_token_jwt_decode_error: {error: e.message}})
-        true
-      end
     end
 
     def postgres_exporter_queries_yaml

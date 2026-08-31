@@ -363,6 +363,175 @@ RSpec.describe Prog::Postgres::PostgresWalShadowNexus do
     end
   end
 
+  describe "#configure_otel" do
+    before { ws.update(vm_id: vm_strand.id) }
+
+    it "skips straight to wait when otlp export is disabled" do
+      allow(Config).to receive(:postgres_otel_otlp_export_enabled).and_return(false)
+      expect { nx.configure_otel }.to hop("wait")
+    end
+
+    it "skips straight to wait when the location has no otel destination" do
+      allow(Config).to receive(:postgres_otel_otlp_export_enabled).and_return(true)
+      expect { nx.configure_otel }.to hop("wait")
+    end
+
+    context "with otlp export enabled and a destination" do
+      let(:destination) { instance_double(OtelOtlpDestination, logs_endpoint: "https://logs.example:4317", metrics_endpoint: "https://metrics.example:4317") }
+
+      before do
+        allow(Config).to receive(:postgres_otel_otlp_export_enabled).and_return(true)
+        allow(nx.postgres_wal_shadow).to receive(:otel_otlp_destination).and_return(destination)
+      end
+
+      it "writes the config from the control plane, enables the agents and hops to wait" do
+        expect(vm_sshable).to receive(:_cmd).with("sudo -u otelcol tee /home/otelcol/otel-config-override.yaml > /dev/null", stdin: WalshadowOtelConfig.new(**nx.otel_config_params).to_config)
+        expect(vm_sshable).to receive(:_cmd).with("sudo -u otelcol tee /home/otelcol/otel-config.yaml > /dev/null", stdin: WalshadowOtelConfig.base_config)
+        expect(vm_sshable).to receive(:_cmd).with("sudo systemctl enable --now node_exporter")
+        expect(vm_sshable).to receive(:_cmd).with("sudo systemctl enable --now otelcol-contrib")
+        expect(vm_sshable).to receive(:_cmd).with("sudo systemctl reload otelcol-contrib || sudo systemctl restart otelcol-contrib")
+        expect { nx.configure_otel }.to hop("wait")
+      end
+
+      it "builds otel_config_params from the destination and resource" do
+        allow(Config).to receive(:postgres_otel_otlp_export_jwt_oidc_provider_id).and_return(nil)
+        params = nx.otel_config_params
+        expect(params).to include(
+          instance: ws.ubid,
+          postgres_resource_ubid: postgres_resource.ubid,
+          logs_endpoint: "https://logs.example:4317",
+          metrics_endpoint: "https://metrics.example:4317",
+          auth: false,
+        )
+      end
+    end
+  end
+
+  describe "#write_otel_token" do
+    let(:oidc_provider) {
+      OidcProvider.create(
+        display_name: "test-provider", url: "https://test-auth.example.com/",
+        authorization_endpoint: "/authorize", token_endpoint: "/oauth/token",
+        userinfo_endpoint: "/userinfo", jwks_uri: "https://test-auth.example.com/.well-known/jwks.json",
+        client_id: "test-client-id", client_secret: "test-client-secret",
+      )
+    }
+
+    before do
+      ws.update(vm_id: vm_strand.id)
+      allow(Config).to receive(:postgres_otel_otlp_export_jwt_oidc_provider_id).and_return(oidc_provider.id)
+      OtelOtlpDestination.create_with_id(postgres_resource.location, otlp_data_endpoint: "https://otel.example.com:4317", otlp_arrow_endpoint: "https://otel.example.com:4317", logs_endpoint: "https://otel.example.com:4317", metrics_endpoint: "https://otel.example.com:4317", auth_audience: "https://otel.example.com:4317")
+    end
+
+    it "returns early when OIDC provider is not configured" do
+      allow(Config).to receive(:postgres_otel_otlp_export_jwt_oidc_provider_id).and_return(nil)
+      expect(Excon).not_to receive(:post)
+      nx.write_otel_token(ws)
+    end
+
+    it "fetches a token with audience + metadata and writes it" do
+      server = postgres_server
+      allow(Config).to receive(:postgres_otel_otlp_export_additional_metadata_field).and_return("aws_client_metadata")
+      metadata_json = nil
+      stub_request(:post, "https://test-auth.example.com/oauth/token")
+        .with { |req|
+          params = URI.decode_www_form(req.body).to_h
+          metadata_json = JSON.parse(params["aws_client_metadata"]) if params["aws_client_metadata"]
+          params["grant_type"] == "client_credentials" && params["audience"] == "https://otel.example.com:4317"
+        }
+        .to_return(status: 200, body: JSON.generate({"access_token" => "test-token"}))
+      expect(vm_sshable).to receive(:write_file).with("/home/otelcol/otlp-export.token", "test-token", user: "otelcol")
+      expect(vm_sshable).to receive(:_cmd).with("sudo chmod 600 /home/otelcol/otlp-export.token")
+      expect(vm_sshable).to receive(:_cmd).with("sudo systemctl reload otelcol-contrib || sudo systemctl restart otelcol-contrib")
+      nx.write_otel_token(ws)
+      expect(metadata_json).to include("postgres_server_id" => server.ubid, "postgres_server_role" => "primary", "postgres_wal_shadow_id" => ws.ubid, "postgres_resource_id" => postgres_resource.ubid, "postgres_resource_uuid" => postgres_resource.id)
+    end
+
+    it "omits audience when the destination is gone" do
+      postgres_resource.location.otel_otlp_destination.destroy
+      stub_request(:post, "https://test-auth.example.com/oauth/token")
+        .with { |req| !URI.decode_www_form(req.body).to_h.key?("audience") }
+        .to_return(status: 200, body: JSON.generate({"access_token" => "test-token"}))
+      expect(vm_sshable).to receive(:write_file).with("/home/otelcol/otlp-export.token", "test-token", user: "otelcol")
+      expect(vm_sshable).to receive(:_cmd).with("sudo chmod 600 /home/otelcol/otlp-export.token")
+      expect(vm_sshable).to receive(:_cmd).with("sudo systemctl reload otelcol-contrib || sudo systemctl restart otelcol-contrib")
+      nx.write_otel_token(ws)
+    end
+
+    it "raises when the configured OIDC provider does not exist" do
+      allow(Config).to receive(:postgres_otel_otlp_export_jwt_oidc_provider_id).and_return(SecureRandom.uuid)
+      expect { nx.write_otel_token(ws) }.to raise_error(/does not correspond to an existing OidcProvider/)
+    end
+
+    it "raises when the OAuth response has no access_token" do
+      stub_request(:post, "https://test-auth.example.com/oauth/token").to_return(status: 200, body: JSON.generate({"token_type" => "Bearer"}))
+      expect { nx.write_otel_token(ws) }.to raise_error(/missing access_token/)
+    end
+  end
+
+  describe "#otel_token_needs_refresh?" do
+    before { ws.update(vm_id: vm_strand.id) }
+
+    it "returns false when OIDC provider is not configured" do
+      allow(Config).to receive(:postgres_otel_otlp_export_jwt_oidc_provider_id).and_return(nil)
+      expect(nx.otel_token_needs_refresh?).to be false
+    end
+
+    context "when OIDC provider is configured" do
+      before { allow(Config).to receive(:postgres_otel_otlp_export_jwt_oidc_provider_id).and_return(SecureRandom.uuid) }
+
+      it "returns false without a token fetch when the cached jwt is still fresh" do
+        now = Time.now.to_i
+        nx.otel_token_jwt = {"iat" => now, "exp" => now + 3600}
+        expect(vm_sshable).not_to receive(:_cmd)
+        expect(nx.otel_token_needs_refresh?).to be false
+      end
+
+      it "returns true when the token file is empty" do
+        expect(vm_sshable).to receive(:_cmd).with(anything, log: false).and_return("")
+        expect(nx.otel_token_needs_refresh?).to be true
+      end
+
+      it "returns true when the jwt is missing iat/exp" do
+        token = JWT.encode({"exp" => Time.now.to_i + 3600}, nil, "none")
+        expect(vm_sshable).to receive(:_cmd).with(anything, log: false).and_return(token)
+        expect(nx.otel_token_needs_refresh?).to be true
+      end
+
+      it "returns false and caches when the token is fresh" do
+        now = Time.now.to_i
+        token = JWT.encode({"iat" => now, "exp" => now + 3600}, nil, "none")
+        expect(vm_sshable).to receive(:_cmd).with(anything, log: false).and_return(token)
+        expect(nx.otel_token_needs_refresh?).to be false
+        expect(st.stack.first["otel_token_jwt"]).to eq({"iat" => now, "exp" => now + 3600})
+      end
+
+      it "returns true once 2/3 of validity has passed" do
+        now = Time.now.to_i
+        token = JWT.encode({"iat" => now - 3000, "exp" => now - 3000 + 3600}, nil, "none")
+        expect(vm_sshable).to receive(:_cmd).with(anything, log: false).and_return(token)
+        expect(nx.otel_token_needs_refresh?).to be true
+      end
+
+      it "emits Clog and returns true on decode error" do
+        expect(vm_sshable).to receive(:_cmd).with(anything, log: false).and_return("not-a-jwt")
+        expect(Clog).to receive(:emit).with("OTel token JWT decode failed", hash_including(:otel_token_jwt_decode_error))
+        expect(nx.otel_token_needs_refresh?).to be true
+      end
+
+      it "falls through a stale cache and keeps the matching cached jwt" do
+        now = Time.now.to_i
+        iat = now - 3000
+        exp = now - 3000 + 3600
+        nx.otel_token_jwt = {"iat" => iat, "exp" => exp}
+        token = JWT.encode({"iat" => iat, "exp" => exp}, nil, "none")
+        expect(vm_sshable).to receive(:_cmd).with(anything, log: false).and_return(token)
+        expect(nx.otel_token_needs_refresh?).to be true
+        expect(st.stack.first["otel_token_jwt"]).to eq({"iat" => iat, "exp" => exp})
+      end
+    end
+  end
+
   describe "#write_config" do
     it "writes base, backup and api configs and hops" do
       ws.update(vm_id: vm_strand.id)
@@ -377,7 +546,7 @@ RSpec.describe Prog::Postgres::PostgresWalShadowNexus do
     it "enables and starts unit" do
       ws.update(vm_id: vm_strand.id)
       expect(vm_sshable).to receive(:_cmd).with("sudo systemctl daemon-reload && sudo systemctl enable --now walshadow")
-      expect { nx.start_daemon }.to hop("wait")
+      expect { nx.start_daemon }.to hop("configure_otel")
     end
   end
 
@@ -399,6 +568,35 @@ RSpec.describe Prog::Postgres::PostgresWalShadowNexus do
       expect(vm_sshable).to receive(:_cmd).with(ctl_status_cmd).and_return("paused = false\n")
       expect { nx.wait }.to nap(30)
       expect(Semaphore.where(strand_id: ws.id, name: "update_config")).to be_empty
+    end
+
+    context "with otlp export enabled and a destination" do
+      before do
+        allow(Config).to receive(:postgres_otel_otlp_export_enabled).and_return(true)
+        allow(nx.postgres_wal_shadow).to receive(:otel_otlp_destination).and_return(instance_double(OtelOtlpDestination))
+      end
+
+      it "refreshes the otel token when it needs refresh" do
+        expect(nx).to receive(:otel_token_needs_refresh?).and_return(true)
+        expect(nx).to receive(:write_otel_token)
+        expect(vm_sshable).to receive(:_cmd).with(ctl_status_cmd).and_return("paused = false\n")
+        expect { nx.wait }.to nap(30)
+      end
+
+      it "leaves the otel token alone when it is still fresh" do
+        expect(nx).to receive(:otel_token_needs_refresh?).and_return(false)
+        expect(nx).not_to receive(:write_otel_token)
+        expect(vm_sshable).to receive(:_cmd).with(ctl_status_cmd).and_return("paused = false\n")
+        expect { nx.wait }.to nap(30)
+      end
+    end
+
+    it "never touches the otel token when the location has no destination" do
+      allow(Config).to receive(:postgres_otel_otlp_export_enabled).and_return(true)
+      expect(nx).not_to receive(:otel_token_needs_refresh?)
+      expect(nx).not_to receive(:write_otel_token)
+      expect(vm_sshable).to receive(:_cmd).with(ctl_status_cmd).and_return("paused = false\n")
+      expect { nx.wait }.to nap(30)
     end
   end
 

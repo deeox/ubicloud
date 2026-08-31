@@ -1,9 +1,11 @@
 # frozen_string_literal: true
 
 class Prog::Postgres::PostgresWalShadowNexus < Prog::Base
+  include OtelTokenMethods
+
   subject_is :postgres_wal_shadow
 
-  frame_accessor :boot_image, :vm_size, :storage_size_gib
+  frame_accessor :boot_image, :vm_size, :storage_size_gib, :otel_token_jwt
 
   def self.assemble(postgres_resource_id, ch_config:, boot_image:, git_ref: "main", vm_size: nil, storage_size_gib: nil, data_on_boot_volume: true)
     postgres_resource = PostgresResource[postgres_resource_id]
@@ -172,6 +174,18 @@ class Prog::Postgres::PostgresWalShadowNexus < Prog::Base
 
   label def start_daemon
     vm.sshable.cmd("sudo systemctl daemon-reload && sudo systemctl enable --now walshadow")
+    hop_configure_otel
+  end
+
+  label def configure_otel
+    hop_wait unless Config.postgres_otel_otlp_export_enabled && postgres_wal_shadow.otel_otlp_destination
+
+    vm.sshable.write_file("/home/otelcol/otel-config-override.yaml", WalshadowOtelConfig.new(**otel_config_params).to_config, user: "otelcol")
+    vm.sshable.write_file("/home/otelcol/otel-config.yaml", WalshadowOtelConfig.base_config, user: "otelcol")
+    write_otel_token(postgres_wal_shadow)
+    vm.sshable.cmd("sudo systemctl enable --now node_exporter")
+    vm.sshable.cmd("sudo systemctl enable --now otelcol-contrib")
+    vm.sshable.cmd("sudo systemctl reload otelcol-contrib || sudo systemctl restart otelcol-contrib")
     hop_wait
   end
 
@@ -183,6 +197,8 @@ class Prog::Postgres::PostgresWalShadowNexus < Prog::Base
       write_api_config
       vm.sshable.cmd("sudo systemctl reload walshadow")
     end
+
+    write_otel_token(postgres_wal_shadow) if Config.postgres_otel_otlp_export_enabled && postgres_wal_shadow.otel_otlp_destination && otel_token_needs_refresh?
 
     refresh_status
     nap 30
@@ -229,6 +245,19 @@ class Prog::Postgres::PostgresWalShadowNexus < Prog::Base
     postgres_wal_shadow.update(status: ChConfig.parse_status_toml(output), status_at: Time.now)
   rescue Sshable::SshError, *Sshable::SSH_CONNECTION_ERRORS => e
     Clog.emit("walshadow status refresh failed", {postgres_wal_shadow: postgres_wal_shadow.ubid, error: e.message})
+  end
+
+  def otel_config_params
+    destination = postgres_wal_shadow.otel_otlp_destination
+    {
+      instance: postgres_wal_shadow.ubid,
+      postgres_resource_ubid: postgres_resource.ubid,
+      postgres_resource_uuid: postgres_resource.id,
+      location_name: postgres_resource.location.name,
+      logs_endpoint: destination.logs_endpoint,
+      metrics_endpoint: destination.metrics_endpoint,
+      auth: !Config.postgres_otel_otlp_export_jwt_oidc_provider_id.nil?,
+    }
   end
 
   def deps_script

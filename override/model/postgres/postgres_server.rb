@@ -56,6 +56,19 @@ class PostgresServer
       resource.read_replica_type
     end
 
+    def otel_token_audience
+      resource.otel_otlp_destination&.auth_audience
+    end
+
+    def otel_token_metadata
+      {
+        postgres_server_id: ubid,
+        postgres_resource_id: resource.ubid,
+        postgres_resource_uuid: resource.id,
+        postgres_server_role: (id == resource.representative_server.id) ? "primary" : "standby",
+      }
+    end
+
     def pg_stat_ch_extra_attributes
       [
         "instance_ubid:#{resource.ubid}",

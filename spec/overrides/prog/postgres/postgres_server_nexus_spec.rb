@@ -302,7 +302,7 @@ RSpec.describe Prog::Postgres::PostgresServerNexus::PrependMethods do # rubocop:
       allow(Config).to receive(:postgres_otel_otlp_export_jwt_oidc_provider_id).and_return(nil)
 
       expect(Excon).not_to receive(:post)
-      nx.write_otel_token
+      nx.write_otel_token(postgres_server)
     end
 
     it "makes token request with correct parameters" do
@@ -319,9 +319,10 @@ RSpec.describe Prog::Postgres::PostgresServerNexus::PrependMethods do # rubocop:
         )
 
       expect(sshable).to receive(:write_file).with("/home/otelcol/otlp-export.token", "test-token", user: "otelcol")
+      expect(sshable).to receive(:_cmd).with("sudo chmod 600 /home/otelcol/otlp-export.token")
       expect(sshable).to receive(:_cmd).with("sudo systemctl reload otelcol-contrib || sudo systemctl restart otelcol-contrib")
 
-      nx.write_otel_token
+      nx.write_otel_token(postgres_server)
     end
 
     it "reloads otelcol-contrib after writing the token" do
@@ -332,9 +333,10 @@ RSpec.describe Prog::Postgres::PostgresServerNexus::PrependMethods do # rubocop:
         )
 
       expect(sshable).to receive(:write_file).with("/home/otelcol/otlp-export.token", "test-token", user: "otelcol").ordered
+      expect(sshable).to receive(:_cmd).with("sudo chmod 600 /home/otelcol/otlp-export.token").ordered
       expect(sshable).to receive(:_cmd).with("sudo systemctl reload otelcol-contrib || sudo systemctl restart otelcol-contrib").ordered
 
-      nx.write_otel_token
+      nx.write_otel_token(postgres_server)
     end
 
     context "with additional metadata field configured" do
@@ -353,9 +355,10 @@ RSpec.describe Prog::Postgres::PostgresServerNexus::PrependMethods do # rubocop:
           )
 
         expect(sshable).to receive(:write_file).with("/home/otelcol/otlp-export.token", "test-token", user: "otelcol")
+        expect(sshable).to receive(:_cmd).with("sudo chmod 600 /home/otelcol/otlp-export.token")
         expect(sshable).to receive(:_cmd).with("sudo systemctl reload otelcol-contrib || sudo systemctl restart otelcol-contrib")
 
-        nx.write_otel_token
+        nx.write_otel_token(postgres_server)
       end
 
       it "includes correct metadata with server ubid, resource ubid, and role" do
@@ -373,9 +376,10 @@ RSpec.describe Prog::Postgres::PostgresServerNexus::PrependMethods do # rubocop:
           )
 
         expect(sshable).to receive(:write_file).with("/home/otelcol/otlp-export.token", "test-token", user: "otelcol")
+        expect(sshable).to receive(:_cmd).with("sudo chmod 600 /home/otelcol/otlp-export.token")
         expect(sshable).to receive(:_cmd).with("sudo systemctl reload otelcol-contrib || sudo systemctl restart otelcol-contrib")
 
-        nx.write_otel_token
+        nx.write_otel_token(postgres_server)
 
         expect(metadata_json).not_to be_nil
         expect(metadata_json["postgres_server_id"]).to eq(postgres_server.ubid)
@@ -403,9 +407,10 @@ RSpec.describe Prog::Postgres::PostgresServerNexus::PrependMethods do # rubocop:
           )
 
         expect(standby_sshable).to receive(:write_file).with("/home/otelcol/otlp-export.token", "test-token", user: "otelcol")
+        expect(standby_sshable).to receive(:_cmd).with("sudo chmod 600 /home/otelcol/otlp-export.token")
         expect(standby_sshable).to receive(:_cmd).with("sudo systemctl reload otelcol-contrib || sudo systemctl restart otelcol-contrib")
 
-        standby_nx.write_otel_token
+        standby_nx.write_otel_token(standby)
 
         expect(metadata_json).not_to be_nil
         expect(metadata_json["postgres_server_role"]).to eq("standby")
@@ -417,7 +422,7 @@ RSpec.describe Prog::Postgres::PostgresServerNexus::PrependMethods do # rubocop:
       allow(Config).to receive(:postgres_otel_otlp_export_jwt_oidc_provider_id).and_return(non_existent_uuid)
 
       expect {
-        nx.write_otel_token
+        nx.write_otel_token(postgres_server)
       }.to raise_error(/does not correspond to an existing OidcProvider/)
     end
 
@@ -429,7 +434,7 @@ RSpec.describe Prog::Postgres::PostgresServerNexus::PrependMethods do # rubocop:
         )
 
       expect {
-        nx.write_otel_token
+        nx.write_otel_token(postgres_server)
       }.to raise_error(/missing access_token/)
     end
 
@@ -447,9 +452,10 @@ RSpec.describe Prog::Postgres::PostgresServerNexus::PrependMethods do # rubocop:
         )
 
       expect(sshable).to receive(:write_file).with("/home/otelcol/otlp-export.token", "test-token", user: "otelcol")
+      expect(sshable).to receive(:_cmd).with("sudo chmod 600 /home/otelcol/otlp-export.token")
       expect(sshable).to receive(:_cmd).with("sudo systemctl reload otelcol-contrib || sudo systemctl restart otelcol-contrib")
 
-      nx.write_otel_token
+      nx.write_otel_token(nx.postgres_server)
     end
   end
 
