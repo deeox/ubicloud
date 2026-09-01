@@ -299,12 +299,17 @@ module UbicloudSetup
 
       # Register the OIDC provider (creates with random ID)
       Clog.emit "Registering OIDC provider '#{config.display_name}' at #{config.url}"
+      # Only strip whitespace here: nil and "" are distinct, intentional
+      # states (see the group_prefix truthy check in clover.rb's after_login)
+      # - nil means group-based authorization is off for this provider, ""
+      # means it's on with no prefix transform. Don't collapse "" to nil.
+      group_prefix = config.group_prefix&.strip
       oidc_provider = OidcProvider.register(
         config.display_name,
         config.url,
         client_id: config.client_id,
         client_secret: config.client_secret,
-        group_prefix: config.group_prefix,
+        group_prefix:,
       )
 
       # Update the ID to match the target UUID
@@ -314,7 +319,8 @@ module UbicloudSetup
 
       # Return the updated provider
       oidc_provider = OidcProvider[target_uuid]
-      (config.allowed_domains || []).each { |domain| oidc_provider.add_allowed_domain(domain) }
+      allowed_domains = (config.allowed_domains || []).filter_map { |d| d.strip.downcase unless d.strip.empty? }.uniq
+      allowed_domains.each { |domain| oidc_provider.add_allowed_domain(domain) }
       Clog.emit "OIDC provider '#{config.display_name}' (#{target_uuid}) created successfully"
       oidc_provider
     end

@@ -217,6 +217,30 @@ RSpec.describe "UbicloudSetup" do
       expect(provider.allowed_domains).to eq ["example.com", "other.com"]
     end
 
+    it "strips whitespace from group_prefix but preserves an intentional empty string" do
+      config = UbicloudSetup::OidcProviderConfig.new(
+        display_name: "Test OIDC Provider",
+        url: "https://accounts.google.com",
+        client_id: "test-client-id",
+        client_secret: "test-client-secret",
+        group_prefix: "  ",
+      )
+      UbicloudSetup.setup_oidc_provider(target_uuid, config)
+      expect(OidcProvider[target_uuid].group_prefix).to eq ""
+    end
+
+    it "normalizes allowed_domains: strips whitespace, drops blanks, and dedupes case-insensitively" do
+      config = UbicloudSetup::OidcProviderConfig.new(
+        display_name: "Test OIDC Provider",
+        url: "https://accounts.google.com",
+        client_id: "test-client-id",
+        client_secret: "test-client-secret",
+        allowed_domains: [" Example.com ", "example.com", "", "other.com"],
+      )
+      UbicloudSetup.setup_oidc_provider(target_uuid, config)
+      expect(OidcProvider[target_uuid].allowed_domains).to eq ["example.com", "other.com"]
+    end
+
     it "replaces existing provider with same UUID (idempotent)" do
       UbicloudSetup.setup_oidc_provider(target_uuid, oidc_config)
       expect(OidcProvider.count).to eq 1

@@ -260,10 +260,14 @@
         "url": { "type": "string", "format": "uri", "pattern": "^https?://" },
         "client_id": { "type": "string", "minLength": 1 },
         "client_secret": { "type": "string", "minLength": 1 },
-        "group_prefix": { "type": "string" },
+        "group_prefix": {
+          "type": "string",
+          "description": "Empty string enables group-based authorization with no prefix transform; omit the property entirely to disable it. These are distinct, intentional states, not interchangeable."
+        },
         "allowed_domains": {
           "type": "array",
-          "items": { "type": "string", "minLength": 1 }
+          "items": { "type": "string", "minLength": 1 },
+          "uniqueItems": true
         }
       }
     }
