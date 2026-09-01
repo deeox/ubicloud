@@ -42,6 +42,13 @@ RSpec.describe Prog::Storage::RotateKek do
       expect(vol.reload.key_encryption_key_2.auth_data).to eq(vol.device_id)
     end
 
+    it "sets the strand's parent when a parent_id is given" do
+      parent = Strand.create(prog: "Vm::Nexus", label: "wait", stack: [{}])
+      vol = create_volume(key_1_id: StorageKeyEncryptionKey.create_random(auth_data: "somedata").id)
+      strand = described_class.assemble(vol.id, parent_id: parent.id)
+      expect(strand.parent_id).to eq(parent.id)
+    end
+
     it "fails when the volume does not exist" do
       expect { described_class.assemble(VmStorageVolume.generate_uuid) }.to raise_error("storage volume not found")
     end
@@ -55,13 +62,6 @@ RSpec.describe Prog::Storage::RotateKek do
       vol = create_volume(key_1_id: StorageKeyEncryptionKey.create_random(auth_data: "k1").id,
         key_2_id: StorageKeyEncryptionKey.create_random(auth_data: "k2").id)
       expect { described_class.assemble(vol.id) }.to raise_error("a key rotation is already in progress")
-    end
-
-    it "fails for a config-v2 (TOML) volume, which is not supported yet" do
-      backend = create_vhost_block_backend(version: "v0.4.0")
-      vol = create_volume(key_1_id: StorageKeyEncryptionKey.create_random(auth_data: "k").id,
-        vhost_block_backend_id: backend.id, vring_workers: 1)
-      expect { described_class.assemble(vol.id) }.to raise_error("config-v2 (TOML) storage KEK rotation is not supported yet")
     end
   end
 

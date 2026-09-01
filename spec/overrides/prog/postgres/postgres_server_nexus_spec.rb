@@ -25,7 +25,7 @@ RSpec.describe Prog::Postgres::PostgresServerNexus::PrependMethods do # rubocop:
     it "creates pg_stat_ch for standard flavor primary when post-installation succeeds" do
       allow(sshable).to receive(:d_check).with("post_installation_script").and_return("Succeeded")
       expect(sshable).to receive(:_cmd).with(
-        "PGOPTIONS='-c statement_timeout=60s' psql -U postgres -t --csv -v 'ON_ERROR_STOP=1'",
+        "PGOPTIONS='-c statement_timeout=60s' psql -U postgres -d postgres -t --csv -v 'ON_ERROR_STOP=1'",
         hash_including(stdin: /CREATE EXTENSION IF NOT EXISTS pg_stat_ch/),
       ).and_return("")
       expect { nx.run_post_installation_script }.to hop("wait")

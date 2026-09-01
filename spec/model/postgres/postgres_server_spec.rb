@@ -70,10 +70,7 @@ RSpec.describe PostgresServer do
       expect(postgres_server.configure_hash[:configs]).to include(:synchronized_standby_slots)
     end
 
-    it "sets archive_command for walg client according to resource.use_old_walg_command_set?" do
-      expect(resource).to receive(:use_old_walg_command_set?).and_return(true)
-      expect(postgres_server.configure_hash[:configs]).to include(archive_command: "'/usr/bin/wal-g wal-push %p --config /etc/postgresql/wal-g.env'")
-      expect(resource).to receive(:use_old_walg_command_set?).and_return(false).at_least(:once)
+    it "sets archive_command to use the walg daemon client" do
       expect(postgres_server.configure_hash[:configs]).to include(archive_command: "'/usr/bin/walg-daemon-client /tmp/wal-g wal-push %f'")
     end
 
@@ -113,6 +110,17 @@ RSpec.describe PostgresServer do
       expect(postgres_server).to receive(:doing_pitr?).and_return(false).at_least(:once)
       expect(resource).to receive(:replication_connection_string)
       expect(postgres_server.configure_hash[:configs]).to include(:primary_conninfo, :restore_command)
+    end
+
+    it "keeps more WAL on standbys so the archive can be backfilled after a failover" do
+      expect(postgres_server.configure_hash[:configs]).to include("wal_keep_size" => "96MB")
+
+      postgres_server.timeline_access = "fetch"
+      expect(resource).to receive(:replication_connection_string).with(application_name: postgres_server.ubid).twice
+      expect(postgres_server.configure_hash[:configs]).to include("wal_keep_size" => "2GB")
+
+      postgres_server.vm.update(family: "burstable")
+      expect(postgres_server.configure_hash[:configs]).to include("wal_keep_size" => "512MB")
     end
 
     it "sets configs that are specific to PITR-by-time restore" do
@@ -303,7 +311,7 @@ RSpec.describe PostgresServer do
       )
     }
 
-    let(:psql_command) { "PGOPTIONS='-c statement_timeout=60s' psql -U postgres -t --csv -v 'ON_ERROR_STOP=1'" }
+    let(:psql_command) { "PGOPTIONS='-c statement_timeout=60s' psql -U postgres -d postgres -t --csv -v 'ON_ERROR_STOP=1'" }
     let(:settings_query) { %(SELECT "name", "setting" FROM "pg_settings" WHERE ("name" IN ('max_connections', 'max_worker_processes', 'max_wal_senders', 'max_prepared_transactions', 'max_locks_per_transaction'))) }
 
     def running(values)
@@ -559,7 +567,7 @@ RSpec.describe PostgresServer do
       expect(postgres_server.failover_target).to be_nil
     end
 
-    it "returns nil if there is no fresh standby" do
+    it "returns nil for planned failover if there is no fresh standby" do
       expect(postgres_server).to receive(:is_representative).and_return(true)
       standby_server = described_class.new { it.id = "c068cac7-ed45-82db-bf38-a003582b36ef" }
       expect(standby_server).to receive(:resource).at_least(:once).and_return(resource)
@@ -569,7 +577,7 @@ RSpec.describe PostgresServer do
 
       expect(resource).to receive(:servers).and_return([postgres_server, standby_server]).at_least(:once)
       expect(resource).to receive(:target_vm_size).and_return("standard-2")
-      expect(postgres_server.failover_target).to be_nil
+      expect(postgres_server.failover_target(mode: "planned")).to be_nil
     end
 
     it "returns the standby with highest lsn in sync replication" do
@@ -608,6 +616,21 @@ RSpec.describe PostgresServer do
       ])
       expect(resource).to receive(:ha_type).and_return(PostgresResource::HaType::SYNC)
       expect(postgres_server.failover_target.ubid).to eq("pgubidstandby1")
+    end
+
+    it "considers a standby needing recycling for unplanned failover" do
+      allow(resource).to receive(:servers).and_return([
+        postgres_server,
+        instance_double(described_class, ubid: "pgubidrecycling", is_representative: false, current_lsn: "1/10", strand: instance_double(Strand, label: "wait"), needs_recycling?: true, read_replica?: false, physical_slot_ready_id: postgres_server.id, synchronization_status: "ready", fallback_active?: false, vm: standby_vm),
+      ])
+      expect(resource).to receive(:ha_type).and_return(PostgresResource::HaType::SYNC)
+      expect(postgres_server.failover_target.ubid).to eq("pgubidrecycling")
+    end
+
+    it "skips a standby needing recycling for planned failover" do
+      standby = instance_double(described_class, ubid: "pgubidrecycling", is_representative: false, current_lsn: "1/10", strand: instance_double(Strand, label: "wait"), needs_recycling?: true, read_replica?: false, physical_slot_ready_id: postgres_server.id, synchronization_status: "ready", fallback_active?: false, vm: standby_vm)
+      expect(resource).to receive(:servers).and_return([postgres_server, standby]).at_least(:once)
+      expect(postgres_server.failover_target(mode: "planned")).to be_nil
     end
 
     it "returns nil for planned failover when no standby has physical_slot_ready" do
@@ -688,6 +711,7 @@ RSpec.describe PostgresServer do
         synchronization_status: "ready", timeline_access: "fetch", version: "16",
       )
     }
+    let(:monitoring_psql_command) { "PGOPTIONS='-c statement_timeout=60s' psql -U ubi_monitoring -d ubi_admin -t --csv -v 'ON_ERROR_STOP=1'" }
 
     it "returns empty for read replicas" do
       expect(postgres_server).to receive(:read_replica?).and_return(true)
@@ -711,7 +735,7 @@ RSpec.describe PostgresServer do
       expect(postgres_server).to receive(:read_replica?).and_return(false)
       postgres_server.update(version: "17")
       Strand.create_with_id(postgres_server, prog: "Postgres::PostgresServerNexus", label: "wait")
-      expect(postgres_server.vm.sshable).to receive(:_cmd).and_return("")
+      expect(postgres_server.vm.sshable).to receive(:_cmd).with(monitoring_psql_command, stdin: a_string_including("AND failover")).and_return("")
       expect(postgres_server.unsynced_logical_failover_slots(standby)).to be_empty
     end
 
@@ -719,8 +743,8 @@ RSpec.describe PostgresServer do
       expect(postgres_server).to receive(:read_replica?).and_return(false)
       postgres_server.update(version: "17")
       Strand.create_with_id(postgres_server, prog: "Postgres::PostgresServerNexus", label: "wait")
-      expect(postgres_server.vm.sshable).to receive(:_cmd).and_return("slot1,0/100\nslot2,0/200")
-      expect(standby.vm.sshable).to receive(:_cmd).and_return("slot1,0/100\nslot2,0/200")
+      expect(postgres_server.vm.sshable).to receive(:_cmd).with(monitoring_psql_command, stdin: a_string_including("AND failover")).and_return("slot1,0/100\nslot2,0/200")
+      expect(standby.vm.sshable).to receive(:_cmd).with(monitoring_psql_command, stdin: a_string_including("synced AND NOT temporary")).and_return("slot1,0/100\nslot2,0/200")
       expect(postgres_server.unsynced_logical_failover_slots(standby)).to be_empty
     end
 
@@ -728,8 +752,8 @@ RSpec.describe PostgresServer do
       expect(postgres_server).to receive(:read_replica?).and_return(false)
       postgres_server.update(version: "17")
       Strand.create_with_id(postgres_server, prog: "Postgres::PostgresServerNexus", label: "wait")
-      expect(postgres_server.vm.sshable).to receive(:_cmd).and_return("slot1,0/100\nslot2,0/200")
-      expect(standby.vm.sshable).to receive(:_cmd).and_return("slot1,0/100")
+      expect(postgres_server.vm.sshable).to receive(:_cmd).with(monitoring_psql_command, stdin: a_string_including("AND failover")).and_return("slot1,0/100\nslot2,0/200")
+      expect(standby.vm.sshable).to receive(:_cmd).with(monitoring_psql_command, stdin: a_string_including("synced AND NOT temporary")).and_return("slot1,0/100")
       expect(postgres_server.unsynced_logical_failover_slots(standby)).to eq(["slot2"])
     end
 
@@ -737,8 +761,8 @@ RSpec.describe PostgresServer do
       expect(postgres_server).to receive(:read_replica?).and_return(false)
       postgres_server.update(version: "17")
       Strand.create_with_id(postgres_server, prog: "Postgres::PostgresServerNexus", label: "wait")
-      expect(postgres_server.vm.sshable).to receive(:_cmd).and_return("slot1,0/200")
-      expect(standby.vm.sshable).to receive(:_cmd).and_return("slot1,0/100")
+      expect(postgres_server.vm.sshable).to receive(:_cmd).with(monitoring_psql_command, stdin: a_string_including("AND failover")).and_return("slot1,0/200")
+      expect(standby.vm.sshable).to receive(:_cmd).with(monitoring_psql_command, stdin: a_string_including("synced AND NOT temporary")).and_return("slot1,0/100")
       expect(postgres_server.unsynced_logical_failover_slots(standby)).to eq(["slot1"])
     end
   end
@@ -763,14 +787,14 @@ RSpec.describe PostgresServer do
       expect(postgres_server.failover_target).to be_nil
     end
 
-    it "returns nil if there is no fresh read_replica" do
+    it "returns nil for planned failover if there is no fresh read_replica" do
       replica_server = described_class.new { it.id = "c068cac7-ed45-82db-bf38-a003582b36ef" }
       expect(replica_server).to receive(:resource).at_least(:once).and_return(resource)
       expect(replica_server).to receive(:strand).and_return(instance_double(Strand, label: "wait"))
       expect(replica_server).to receive(:vm).and_return(instance_double(Vm, display_size: "standard-4")).at_least(:once)
       expect(resource).to receive(:servers).and_return([postgres_server, replica_server]).at_least(:once)
       expect(resource).to receive(:target_vm_size).and_return("standard-2")
-      expect(postgres_server.failover_target).to be_nil
+      expect(postgres_server.failover_target(mode: "planned")).to be_nil
     end
 
     it "returns the replica with highest lsn" do
@@ -875,7 +899,7 @@ RSpec.describe PostgresServer do
     # Stub the ssh layer rather than run_query, which the cmd_exec linter forbids
     # stubbing; last_lsn_expression's branches are covered by their own examples.
     it "runs the recovery-aware lsn query on the server" do
-      expect(postgres_server.vm.sshable).to receive(:_cmd).with(anything, stdin: a_string_including("pg_is_in_recovery")).and_return("1/5\n")
+      expect(postgres_server.vm.sshable).to receive(:_cmd).with("PGOPTIONS='-c statement_timeout=60s' psql -U ubi_monitoring -d ubi_admin -t --csv -v 'ON_ERROR_STOP=1'", stdin: a_string_including("pg_is_in_recovery")).and_return("1/5\n")
       expect(postgres_server.current_lsn).to eq("1/5")
     end
   end
@@ -1053,8 +1077,19 @@ RSpec.describe PostgresServer do
   end
 
   it "runs query on vm" do
-    expect(postgres_server.vm.sshable).to receive(:_cmd).with("PGOPTIONS='-c statement_timeout=60s' psql -U postgres -t --csv -v 'ON_ERROR_STOP=1'", stdin: "SELECT 1").and_return("1\n")
+    expect(postgres_server.vm.sshable).to receive(:_cmd).with("PGOPTIONS='-c statement_timeout=60s' psql -U postgres -d postgres -t --csv -v 'ON_ERROR_STOP=1'", stdin: "SELECT 1").and_return("1\n")
     expect(postgres_server.run_query("SELECT 1")).to eq("1")
+  end
+
+  it "runs query with a custom statement timeout" do
+    expect(postgres_server.vm.sshable).to receive(:_cmd).with("PGOPTIONS=-c\\ statement_timeout\\=5s psql -U postgres -d postgres -t --csv -v 'ON_ERROR_STOP=1'", stdin: "SELECT 1").and_return("1\n")
+    expect(postgres_server.run_query("SELECT 1", statement_timeout: 5)).to eq("1")
+  end
+
+  it "runs query over a provided ssh session" do
+    session = Net::SSH::Connection::Session.allocate
+    expect(postgres_server.vm.sshable).to receive(:_cmd).with("PGOPTIONS='-c statement_timeout=60s' psql -U postgres -d postgres -t --csv -v 'ON_ERROR_STOP=1'", stdin: "SELECT 1", session:).and_return("1\n")
+    expect(postgres_server.run_query("SELECT 1", session:)).to eq("1")
   end
 
   it "returns the right storage_device_paths for AWS" do
@@ -1084,6 +1119,11 @@ RSpec.describe PostgresServer do
   describe "#taking_over?" do
     it "returns true if the strand label is 'taking_over'" do
       expect(postgres_server).to receive(:strand).and_return(instance_double(Strand, label: "taking_over"))
+      expect(postgres_server.taking_over?).to be true
+    end
+
+    it "returns true if the strand label is 'backfill_wal_archive'" do
+      Strand.create_with_id(postgres_server, prog: "Postgres::PostgresServerNexus", label: "backfill_wal_archive")
       expect(postgres_server.taking_over?).to be true
     end
 
@@ -1155,16 +1195,6 @@ RSpec.describe PostgresServer do
       expect(postgres_server.vm.sshable).to receive(:_cmd).with("sudo tee /etc/systemd/system/wal-g.service.d/stop-timeout.conf > /dev/null", stdin: "[Service]\nTimeoutStopSec=5s\n")
       expect(postgres_server.vm.sshable).to receive(:_cmd).with("sudo systemctl daemon-reload")
       expect(postgres_server.vm.sshable).to receive(:_cmd).with("sudo systemctl restart wal-g")
-      expect { postgres_server.refresh_walg_credentials }.not_to raise_error
-    end
-
-    it "does not restart wal-g if use_old_walg_command_set is true" do
-      expect(postgres_server.resource).to receive(:use_old_walg_command_set?).and_return(true)
-      expect(timeline).to receive(:blob_storage).and_return(instance_double(MinioCluster, root_certs: "root_certs")).at_least(:once)
-      expect(timeline).to receive(:generate_walg_config).and_return("walg_config")
-      expect(postgres_server.vm.sshable).to receive(:_cmd).with("sudo -u postgres tee /etc/postgresql/wal-g.env > /dev/null", stdin: "walg_config")
-      expect(postgres_server.vm.sshable).to receive(:_cmd).with("sudo tee /usr/lib/ssl/certs/blob_storage_ca.crt > /dev/null", stdin: "root_certs")
-      expect(postgres_server.vm.sshable).not_to receive(:_cmd).with("sudo systemctl restart wal-g")
       expect { postgres_server.refresh_walg_credentials }.not_to raise_error
     end
   end
@@ -1638,7 +1668,7 @@ RSpec.describe PostgresServer do
       session[:replica_lag_previous_replay_lsn] = "C/00000000"
       # 12 GiB behind, which would page, but the frozen replay lsn means nothing
       # on a server that has been promoted.
-      expect(standby).to receive(:_run_query).with(replica_lag_query).and_return("f,D/00000000,5")
+      expect(standby).to receive(:_run_query).with(replica_lag_query, user: "ubi_monitoring", dbname: "ubi_admin", statement_timeout: 5).and_return("f,D/00000000,5")
       standby.observe_replica_lag(session)
       expect(existing_page.reload.semaphores.map(&:name)).to include("resolve")
       expect(session[:replica_lag_breach_count]).to eq(0)
@@ -1653,7 +1683,7 @@ RSpec.describe PostgresServer do
 
     it "does nothing when the replica replay lsn is empty" do
       set_primary_lsn("10/00000000")
-      expect(standby).to receive(:_run_query).with(replica_lag_query).and_return("t,,100")
+      expect(standby).to receive(:_run_query).with(replica_lag_query, user: "ubi_monitoring", dbname: "ubi_admin", statement_timeout: 5).and_return("t,,100")
       standby.observe_replica_lag(session)
       expect(Page.from_tag_parts("PGReplicaLagHigh", standby.id)).to be_nil
     end
@@ -1661,7 +1691,7 @@ RSpec.describe PostgresServer do
     it "treats a caught-up replica as zero lag even when the replay timestamp is old" do
       set_primary_lsn("10/00000000")
       # Replay caught up to the primary, but replay_age is huge (idle primary).
-      expect(standby).to receive(:_run_query).with(replica_lag_query).and_return("t,10/00000000,100000")
+      expect(standby).to receive(:_run_query).with(replica_lag_query, user: "ubi_monitoring", dbname: "ubi_admin", statement_timeout: 5).and_return("t,10/00000000,100000")
       session[:replica_lag_breach_count] = 4
       standby.observe_replica_lag(session)
       expect(Page.from_tag_parts("PGReplicaLagHigh", standby.id)).to be_nil
@@ -1670,7 +1700,7 @@ RSpec.describe PostgresServer do
 
     it "does not page while the replica is past the soft limit but still making progress" do
       set_primary_lsn("10/00000000")
-      expect(standby).to receive(:_run_query).with(replica_lag_query).and_return(
+      expect(standby).to receive(:_run_query).with(replica_lag_query, user: "ubi_monitoring", dbname: "ubi_admin", statement_timeout: 5).and_return(
         "t,F/80000000,5", "t,F/88000000,5", "t,F/90000000,5", "t,F/98000000,5", "t,F/A0000000,5",
       )
       5.times { standby.observe_replica_lag(session) }
@@ -1682,7 +1712,7 @@ RSpec.describe PostgresServer do
       set_primary_lsn("10/00000000")
       session[:replica_lag_breach_count] = 3
       session[:replica_lag_previous_replay_lsn] = "F/80000000"
-      expect(standby).to receive(:_run_query).with(replica_lag_query).and_return("t,F/80000000,5", "t,F/80000000,5") # same lsn as previous => no progress
+      expect(standby).to receive(:_run_query).with(replica_lag_query, user: "ubi_monitoring", dbname: "ubi_admin", statement_timeout: 5).and_return("t,F/80000000,5", "t,F/80000000,5") # same lsn as previous => no progress
       2.times { standby.observe_replica_lag(session) }
       expect(Page.from_tag_parts("PGReplicaLagHigh", standby.id)).not_to be_nil
     end
@@ -1691,7 +1721,7 @@ RSpec.describe PostgresServer do
       set_primary_lsn("10/00000000")
       session[:replica_lag_breach_count] = 4
       session[:replica_lag_previous_replay_lsn] = "C/00000000"
-      expect(standby).to receive(:_run_query).with(replica_lag_query).and_return("t,D/00000000,5") # 12 GiB behind, but progressed from C/0
+      expect(standby).to receive(:_run_query).with(replica_lag_query, user: "ubi_monitoring", dbname: "ubi_admin", statement_timeout: 5).and_return("t,D/00000000,5") # 12 GiB behind, but progressed from C/0
       standby.observe_replica_lag(session)
       expect(Page.from_tag_parts("PGReplicaLagHigh", standby.id)).not_to be_nil
     end
@@ -1700,7 +1730,7 @@ RSpec.describe PostgresServer do
       set_primary_lsn("10/00000000")
       session[:replica_lag_breach_count] = 4
       session[:replica_lag_previous_replay_lsn] = "F/E0000000"
-      expect(standby).to receive(:_run_query).with(replica_lag_query).and_return("t,F/E0000000,1000") # 512 MiB behind, replay 1000s old
+      expect(standby).to receive(:_run_query).with(replica_lag_query, user: "ubi_monitoring", dbname: "ubi_admin", statement_timeout: 5).and_return("t,F/E0000000,1000") # 512 MiB behind, replay 1000s old
       standby.observe_replica_lag(session)
       expect(Page.from_tag_parts("PGReplicaLagHigh", standby.id)).not_to be_nil
     end
@@ -1708,14 +1738,14 @@ RSpec.describe PostgresServer do
     it "resolves an existing page once lag recovers" do
       set_primary_lsn("10/00000000")
       existing_page = Prog::PageNexus.assemble("#{standby.ubid} replica lag high", ["PGReplicaLagHigh", standby.id], standby.ubid, severity: "warning", extra_data: {byte_lag: 0, time_lag: 0, read_replica: false}).subject
-      expect(standby).to receive(:_run_query).with(replica_lag_query).and_return("t,10/00000000,5") # caught up
+      expect(standby).to receive(:_run_query).with(replica_lag_query, user: "ubi_monitoring", dbname: "ubi_admin", statement_timeout: 5).and_return("t,10/00000000,5") # caught up
       standby.observe_replica_lag(session)
       expect(existing_page.reload.semaphores.map(&:name)).to include("resolve")
     end
 
     it "logs and does not raise when the replica query fails" do
       set_primary_lsn("10/00000000")
-      expect(standby).to receive(:_run_query).with(replica_lag_query).and_raise("boom")
+      expect(standby).to receive(:_run_query).with(replica_lag_query, user: "ubi_monitoring", dbname: "ubi_admin", statement_timeout: 5).and_raise("boom")
       expect(Clog).to receive(:emit).with("Failed to observe replica lag", instance_of(Hash)).and_call_original
       expect { standby.observe_replica_lag(session) }.not_to raise_error
     end
@@ -1734,7 +1764,7 @@ RSpec.describe PostgresServer do
       expect(postgres_server.read_replica?).to be(true)
       session[:replica_lag_breach_count] = 4
       session[:replica_lag_previous_replay_lsn] = "C/00000000"
-      expect(postgres_server).to receive(:_run_query).with(replica_lag_query).and_return("t,D/00000000,5") # 12 GiB behind > hard
+      expect(postgres_server).to receive(:_run_query).with(replica_lag_query, user: "ubi_monitoring", dbname: "ubi_admin", statement_timeout: 5).and_return("t,D/00000000,5") # 12 GiB behind > hard
       postgres_server.observe_replica_lag(session)
       page = Page.from_tag_parts("PGReplicaLagHigh", postgres_server.id)
       expect(page).not_to be_nil
@@ -1756,7 +1786,7 @@ RSpec.describe PostgresServer do
       standby.update(timeline_access: "fetch")
       session[:replica_lag_breach_count] = 4
       session[:replica_lag_previous_replay_lsn] = "C/00000000"
-      expect(standby).to receive(:_run_query).with(replica_lag_query).and_return("t,D/00000000,5")
+      expect(standby).to receive(:_run_query).with(replica_lag_query, user: "ubi_monitoring", dbname: "ubi_admin", statement_timeout: 5).and_return("t,D/00000000,5")
       standby.observe_replica_lag(session)
       page = Page.from_tag_parts("PGReplicaLagHigh", standby.id)
       expect(page).not_to be_nil

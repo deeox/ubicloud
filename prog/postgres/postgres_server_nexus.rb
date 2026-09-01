@@ -6,7 +6,7 @@ require "yaml"
 class Prog::Postgres::PostgresServerNexus < Prog::Base
   subject_is :postgres_server
   frame_accessor :disk_usage, :initialize_database_from_backup_try_count, :previous_lsn, :previous_disk_usage,
-    :lockout_succeeded, :lsn
+    :lockout_succeeded, :lsn, :take_over_mode
 
   extend Forwardable
 
@@ -406,7 +406,7 @@ TIMER
       vm.sshable.cmd("sudo systemctl enable --now prometheus")
       vm.sshable.cmd("sudo systemctl enable --now postgres-metrics.timer")
       vm.sshable.cmd("sudo systemctl enable --now pg-collect-metrics.timer")
-      vm.sshable.cmd("sudo systemctl enable --now wal-g") if postgres_server.timeline.blob_storage && !postgres_server.resource.use_old_walg_command_set?
+      vm.sshable.cmd("sudo systemctl enable --now wal-g") if postgres_server.timeline.blob_storage
       vm.sshable.cmd("sudo systemctl enable --now otelcol-contrib") if Config.postgres_otel_otlp_export_enabled
 
       hop_configure_logs
@@ -607,6 +607,7 @@ SQL
     query = DB["SELECT sync_state FROM pg_stat_replication WHERE application_name = :ubid", ubid: postgres_server.ubid]
     sync_state = resource.representative_server.run_query(query).chomp
     hop_wait if ["quorum", "sync"].include?(sync_state)
+    hop_wait_catch_up if sync_state == "async"
 
     nap 30
   end
@@ -650,12 +651,12 @@ SQL
     end
 
     when_unplanned_take_over_set? do
-      register_deadline("wait", 5 * 60)
+      register_deadline("backfill_wal_archive", 5 * 60)
       hop_prepare_for_unplanned_take_over
     end
 
     when_planned_take_over_set? do
-      register_deadline("wait", 5 * 60)
+      register_deadline("backfill_wal_archive", 5 * 60)
       hop_prepare_for_planned_take_over
     end
 
@@ -735,6 +736,12 @@ SQL
       postgres_server.refresh_walg_credentials
     end
 
+    when_send_failover_notification_set? do
+      resource.send_failover_notification(mode: take_over_mode)
+      self.take_over_mode = nil
+      decr_send_failover_notification
+    end
+
     if postgres_server.read_replica? && resource.parent
       nap 60 if postgres_server.lsn_caught_up
 
@@ -770,11 +777,6 @@ SQL
     end
 
     nap 0 if postgres_server.is_representative && (resource.ongoing_failover? || postgres_server.trigger_failover(mode: "unplanned"))
-
-    when_configure_set? do
-      decr_configure
-      hop_configure
-    end
 
     if available?
       decr_checkup
@@ -835,6 +837,7 @@ SQL
 
   label def prepare_for_unplanned_take_over
     decr_unplanned_take_over
+    self.take_over_mode = "unplanned"
 
     resource.representative_server.incr_lockout
 
@@ -876,6 +879,7 @@ SQL
 
   label def prepare_for_planned_take_over
     decr_planned_take_over
+    self.take_over_mode = "planned"
 
     resource.representative_server.incr_fence
     hop_wait_fencing_of_old_primary
@@ -929,13 +933,34 @@ SQL
       resource.incr_refresh_dns_record
       resource.server_incr("configure", "configure_metrics", "configure_logs")
       resource.servers.reject(&:primary?).each { it.update(synchronization_status: "catching_up") }
-      hop_finalize_taking_over
+      postgres_server.incr_send_failover_notification
+      hop_backfill_wal_archive
     when "Failed"
       vm.sshable.d_run("promote_postgres", "sudo", "postgres/bin/promote", postgres_server.version)
       nap 0
     when "NotStarted"
       vm.sshable.d_run("promote_postgres", "sudo", "postgres/bin/promote", postgres_server.version)
       nap 0
+    end
+
+    nap 5
+  end
+
+  label def backfill_wal_archive
+    register_deadline("wait", 10 * 60)
+    hop_finalize_taking_over if postgres_server.timeline.blob_storage.nil?
+
+    case vm.sshable.d_check("backfill_wal_archive")
+    when "Succeeded"
+      vm.sshable.d_clean("backfill_wal_archive")
+      hop_finalize_taking_over
+    when "Failed"
+      Prog::PageNexus.assemble("#{postgres_server.ubid} WAL archive backfill after failover failed",
+        ["PGWalArchiveBackfillFailed", postgres_server.id], postgres_server.ubid, severity: "warning")
+      vm.sshable.d_clean("backfill_wal_archive")
+      hop_finalize_taking_over
+    when "NotStarted"
+      vm.sshable.d_run("backfill_wal_archive", "sudo", "postgres/bin/backfill-wal-archive", postgres_server.version)
     end
 
     nap 5
@@ -950,7 +975,7 @@ SQL
   label def destroy
     decr_destroy
     # Resolve server-keyed pages so they don't orphan after the server is gone.
-    %w[PGDiskUsageHigh PGRootDiskUsageHigh PGArchivalBacklogHigh PGMetricsBacklogHigh PGIOThrottleStale PGInitializeDatabaseFromBackupFailed PGReplicaLagHigh].each do |tag|
+    %w[PGDiskUsageHigh PGRootDiskUsageHigh PGArchivalBacklogHigh PGMetricsBacklogHigh PGIOThrottleStale PGInitializeDatabaseFromBackupFailed PGReplicaLagHigh PGWalArchiveBackfillFailed].each do |tag|
       Page.from_tag_parts(tag, postgres_server.id)&.incr_resolve
     end
     Semaphore.incr(strand.children_dataset.exclude(prog: "Postgres::PostgresServerNexus").select(:id), "destroy")

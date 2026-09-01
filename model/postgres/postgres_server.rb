@@ -18,7 +18,7 @@ class PostgresServer < Sequel::Model
     :restart, :configure, :fence, :unfence, :planned_take_over, :unplanned_take_over, :configure_metrics,
     :destroy, :recycle, :recycle_lagging_read_replica, :recycle_unavailable_server, :recycle_by_user_request,
     :promote_read_replica, :refresh_walg_credentials, :configure_s3_new_timeline, :lockout, :use_physical_slot,
-    :configure_logs, :ignore_instance_size_mismatch, :install_rhizome, :unarchive
+    :configure_logs, :ignore_instance_size_mismatch, :install_rhizome, :unarchive, :send_failover_notification
   include HealthMonitorMethods
   include MetricsTargetMethods
 
@@ -134,11 +134,7 @@ class PostgresServer < Sequel::Model
     if timeline.blob_storage
       configs[:archive_mode] = "on"
       configs[:archive_timeout] = "60"
-      configs[:archive_command] = if resource.use_old_walg_command_set?
-        "'/usr/bin/wal-g wal-push %p --config /etc/postgresql/wal-g.env'"
-      else
-        "'/usr/bin/walg-daemon-client /tmp/wal-g wal-push %f'"
-      end
+      configs[:archive_command] = "'/usr/bin/walg-daemon-client /tmp/wal-g wal-push %f'"
 
       if primary?
         caught_up_standbys = resource.servers.select { it.standby? && it.synchronization_status == "ready" }
@@ -153,6 +149,7 @@ class PostgresServer < Sequel::Model
       if standby?
         configs[:primary_conninfo] = "'#{resource.replication_connection_string(application_name: ubid)}'"
         configs[:primary_slot_name] = "'#{ubid}'" if physical_slot_ready_id == resource.representative_server.id
+        configs["wal_keep_size"] = (vm.family == "burstable") ? "512MB" : "2GB"
       end
 
       if doing_pitr? && resource.restore_target
@@ -341,7 +338,7 @@ class PostgresServer < Sequel::Model
   end
 
   def current_lsn
-    run_query(DB.select(last_lsn_expression))
+    run_query(DB.select(last_lsn_expression), user: "ubi_monitoring", dbname: "ubi_admin")
   end
 
   def data_disk_usage(raise_on_error: false)
@@ -376,7 +373,11 @@ class PostgresServer < Sequel::Model
   def failover_target(mode: "unplanned")
     candidates = resource.servers
       .reject { it.is_representative }
-      .select { it.strand.label == "wait" && !it.needs_recycling? }
+      .select { it.strand.label == "wait" }
+
+    if mode == "planned"
+      candidates = candidates.reject { it.needs_recycling? }
+    end
 
     if mode == "planned" && !read_replica?
       ready = candidates.select { it.physical_slot_ready_id == resource.representative_server.id }
@@ -388,13 +389,12 @@ class PostgresServer < Sequel::Model
 
     target = candidates
       .map { {server: it, lsn: it.current_lsn} }
-      # Priority: slot-readiness (safe to promote) > lsn (minimize data loss)
-      # > intended type (post-failover stability) > family rank (prefer newer).
       .max_by {
         slot_score = (it[:server].physical_slot_ready_id == resource.representative_server.id) ? 1 : 0
+        recycle_score = it[:server].needs_recycling? ? 0 : 1
         type_score = it[:server].fallback_active? ? 0 : 1
         rank_score = Option.postgres_family_rank(it[:server].vm.family)
-        [slot_score, lsn2int(it[:lsn]), type_score, rank_score]
+        [slot_score, lsn2int(it[:lsn]), recycle_score, type_score, rank_score]
       }
 
     return nil if target.nil?
@@ -423,10 +423,10 @@ class PostgresServer < Sequel::Model
     return [] if read_replica? || version.to_i < 17
     return [] if strand.label == "wait_in_fence"
 
-    primary_slots = run_query("SELECT slot_name, confirmed_flush_lsn FROM pg_replication_slots WHERE slot_type = 'logical' AND failover").split("\n").map { it.split(",") }
+    primary_slots = run_query("SELECT slot_name, confirmed_flush_lsn FROM pg_replication_slots WHERE slot_type = 'logical' AND failover", user: "ubi_monitoring", dbname: "ubi_admin").split("\n").map { it.split(",") }
     return [] if primary_slots.empty?
 
-    synced = standby.run_query("SELECT slot_name, confirmed_flush_lsn FROM pg_replication_slots WHERE slot_type = 'logical' AND synced AND NOT temporary").split("\n").to_h { it.split(",") }
+    synced = standby.run_query("SELECT slot_name, confirmed_flush_lsn FROM pg_replication_slots WHERE slot_type = 'logical' AND synced AND NOT temporary", user: "ubi_monitoring", dbname: "ubi_admin").split("\n").to_h { it.split(",") }
     primary_slots.reject { |name, lsn| synced[name] && lsn_diff(synced[name], lsn) >= 0 }.map(&:first)
   end
 
@@ -521,23 +521,37 @@ class PostgresServer < Sequel::Model
     lsn2int(lsn1) - lsn2int(lsn2)
   end
 
-  def run_query(query)
+  def run_query(query, user: "postgres", dbname: "postgres", statement_timeout: nil, session: nil)
     if query.is_a?(Sequel::Dataset)
       query = query.no_auto_parameterize.sql
     elsif !query.frozen?
       raise NetSsh::PotentialInsecurity, "Interpolated string passed to PostgresServer#run_query at #{caller(1, 1).first}\nReplace string interpolation with a Sequel dataset."
     end
 
-    _run_query(query)
+    opts = {user:, dbname:}
+    opts[:statement_timeout] = statement_timeout if statement_timeout
+    opts[:session] = session if session
+    _run_query(query, **opts)
   end
 
-  private def _run_query(query)
-    vm.sshable.cmd("PGOPTIONS='-c statement_timeout=60s' psql -U postgres -t --csv -v 'ON_ERROR_STOP=1'", stdin: query).chomp
+  private def _run_query(query, user:, dbname:, statement_timeout: nil, session: nil)
+    opts = {stdin: query}
+    opts[:session] = session if session
+    if statement_timeout
+      vm.sshable.cmd("PGOPTIONS=:pg_options psql -U :user -d :dbname -t --csv -v 'ON_ERROR_STOP=1'", pg_options: "-c statement_timeout=#{statement_timeout}s", user:, dbname:, **opts).chomp
+    else
+      vm.sshable.cmd("PGOPTIONS='-c statement_timeout=60s' psql -U :user -d :dbname -t --csv -v 'ON_ERROR_STOP=1'", user:, dbname:, **opts).chomp
+    end
   end
 
   def export_metrics(session:, tsdb_client:)
     session[:export_count] ||= 0
     session[:export_count] += 1
+
+    # Scrape before observing. Observations can be slow (e.g. the replica lag
+    # query), and running them first can leave the session idle long enough to
+    # go stale before the scrape.
+    count = super
 
     # Check archival, metrics backlog and disk usage every 12 exports. We do
     # this in metrics export rather than pulse check because the metrics export
@@ -552,8 +566,7 @@ class PostgresServer < Sequel::Model
       observe_replica_lag(session)
     end
 
-    # Call parent implementation to export actual metrics
-    super
+    count
   end
 
   def metrics_config
@@ -644,7 +657,7 @@ class PostgresServer < Sequel::Model
   def switch_to_new_timeline(parent_id: timeline.id)
     # We have to stop wal-g before updating the timeline to avoid WAL files
     # being pushed to the old bucket.
-    vm.sshable.cmd("sudo systemctl stop wal-g") if timeline.blob_storage && !resource.use_old_walg_command_set?
+    vm.sshable.cmd("sudo systemctl stop wal-g") if timeline.blob_storage
     previous_timeline = timeline
     update(
       timeline_id: Prog::Postgres::PostgresTimelineNexus.assemble(location_id: resource.location_id, parent_id:).id,
@@ -663,10 +676,8 @@ class PostgresServer < Sequel::Model
     walg_config = timeline.generate_walg_config(version, self)
     vm.sshable.cmd("sudo -u postgres tee /etc/postgresql/wal-g.env > /dev/null", stdin: walg_config)
     refresh_walg_blob_storage_credentials
-    unless resource.use_old_walg_command_set?
-      ensure_walg_stop_timeout_override
-      vm.sshable.cmd("sudo systemctl restart wal-g")
-    end
+    ensure_walg_stop_timeout_override
+    vm.sshable.cmd("sudo systemctl restart wal-g")
   end
 
   def ensure_walg_stop_timeout_override
@@ -825,7 +836,7 @@ class PostgresServer < Sequel::Model
     parent_server = read_replica? ? resource.parent.representative_server : resource.representative_server
     return unless (primary_lsn = parent_server.last_known_lsn)
 
-    in_recovery, replay_lsn, replay_age = run_query("SELECT pg_is_in_recovery(), pg_last_wal_replay_lsn(), EXTRACT(EPOCH FROM (NOW() - pg_last_xact_replay_timestamp()))::int").split(",")
+    in_recovery, replay_lsn, replay_age = run_query("SELECT pg_is_in_recovery(), pg_last_wal_replay_lsn(), EXTRACT(EPOCH FROM (NOW() - pg_last_xact_replay_timestamp()))::int", user: "ubi_monitoring", dbname: "ubi_admin", statement_timeout: 5, session: session[:ssh_session]).split(",")
 
     if in_recovery == "f"
       resolve_replica_lag(session)
@@ -872,7 +883,7 @@ class PostgresServer < Sequel::Model
   REPLICA_LAG_SOFT_THRESHOLD_BYTES = 1024 * 1024 * 1024
   REPLICA_LAG_HARD_THRESHOLD_BYTES = 10 * 1024 * 1024 * 1024
   REPLICA_LAG_THRESHOLD_SECONDS = 15 * 60
-  FAILOVER_LABELS = ["prepare_for_unplanned_take_over", "prepare_for_planned_take_over", "wait_fencing_of_old_primary", "taking_over", "lockout", "wait_lockout_attempt", "wait_representative_lockout"].freeze
+  FAILOVER_LABELS = ["prepare_for_unplanned_take_over", "prepare_for_planned_take_over", "wait_fencing_of_old_primary", "taking_over", "backfill_wal_archive", "lockout", "wait_lockout_attempt", "wait_representative_lockout"].freeze
   CATCH_UP_LABELS = ["wait_catch_up", "wait_synchronization"].freeze
   MIN_ARCHIVAL_RATE_BYTES_PER_SEC = 10 * 1024 * 1024
   DISK_THROUGHPUT_BASELINE_MBPS = {

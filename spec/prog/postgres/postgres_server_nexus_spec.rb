@@ -785,7 +785,6 @@ RSpec.describe Prog::Postgres::PostgresServerNexus do
       allow(Config).to receive(:postgres_otel_otlp_export_enabled).and_return(true)
       expect(nx).to receive(:setup_otel)
       expect(nx).to receive(:setup_override_metrics)
-      expect(nx.postgres_server.resource).to receive(:use_old_walg_command_set?).and_return(false)
       expect(sshable).to receive(:_cmd).with("sudo mkdir -p /usr/local/share/postgresql")
       expect(sshable).to receive(:_cmd).with("sudo tee /usr/local/share/postgresql/postgres_exporter_queries.yaml > /dev/null", stdin: anything)
       expect(sshable).to receive(:_cmd).with("sudo -u prometheus tee /home/prometheus/web-config.yml > /dev/null", stdin: anything)
@@ -1246,7 +1245,7 @@ RSpec.describe Prog::Postgres::PostgresServerNexus do
     it "updates password and hops to run_post_installation_script during initial provisioning" do
       nx.incr_initial_provisioning
       expect(sshable).to receive(:_cmd).with(
-        "PGOPTIONS='-c statement_timeout=60s' psql -U postgres -t --csv -v 'ON_ERROR_STOP=1'",
+        "PGOPTIONS='-c statement_timeout=60s' psql -U postgres -d postgres -t --csv -v 'ON_ERROR_STOP=1'",
         hash_including(stdin: password_update_sql_matcher),
       ).and_return("")
       expect { nx.update_superuser_password }.to hop("run_post_installation_script")
@@ -1254,7 +1253,7 @@ RSpec.describe Prog::Postgres::PostgresServerNexus do
 
     it "updates password and hops to wait at times other than the initial provisioning" do
       expect(sshable).to receive(:_cmd).with(
-        "PGOPTIONS='-c statement_timeout=60s' psql -U postgres -t --csv -v 'ON_ERROR_STOP=1'",
+        "PGOPTIONS='-c statement_timeout=60s' psql -U postgres -d postgres -t --csv -v 'ON_ERROR_STOP=1'",
         hash_including(stdin: password_update_sql_matcher),
       ).and_return("")
       expect { nx.update_superuser_password }.to hop("wait")
@@ -1270,7 +1269,7 @@ RSpec.describe Prog::Postgres::PostgresServerNexus do
     # and super can read the status.
     before do
       allow(sshable).to receive(:_cmd).with(
-        "PGOPTIONS='-c statement_timeout=60s' psql -U postgres -t --csv -v 'ON_ERROR_STOP=1'",
+        "PGOPTIONS='-c statement_timeout=60s' psql -U postgres -d postgres -t --csv -v 'ON_ERROR_STOP=1'",
         hash_including(stdin: /CREATE EXTENSION IF NOT EXISTS pg_stat_ch/),
       ).and_return("")
     end
@@ -1371,47 +1370,56 @@ RSpec.describe Prog::Postgres::PostgresServerNexus do
 
     it "hops to wait if sync replication is established" do
       expect(standby_nx).to receive(:register_deadline).with("wait", 5 * 60).twice
-      expect(representative_sshable).to receive(:_cmd).with("PGOPTIONS='-c statement_timeout=60s' psql -U postgres -t --csv -v 'ON_ERROR_STOP=1'", stdin: anything).and_return("quorum", "sync")
+      expect(representative_sshable).to receive(:_cmd).with("PGOPTIONS='-c statement_timeout=60s' psql -U postgres -d postgres -t --csv -v 'ON_ERROR_STOP=1'", stdin: anything).and_return("quorum", "sync")
       expect { standby_nx.wait_synchronization }.to hop("wait")
       expect { standby_nx.wait_synchronization }.to hop("wait")
     end
 
     it "naps and registers a deadline while sync replication is not established" do
-      expect(standby_nx).to receive(:register_deadline).with("wait", 5 * 60).twice
-      expect(representative_sshable).to receive(:_cmd).with("PGOPTIONS='-c statement_timeout=60s' psql -U postgres -t --csv -v 'ON_ERROR_STOP=1'", stdin: anything).and_return("", "async")
+      expect(standby_nx).to receive(:register_deadline).with("wait", 5 * 60)
+      expect(representative_sshable).to receive(:_cmd).with("PGOPTIONS='-c statement_timeout=60s' psql -U postgres -d postgres -t --csv -v 'ON_ERROR_STOP=1'", stdin: anything).and_return("")
       expect { standby_nx.wait_synchronization }.to nap(30)
+    end
+
+    it "hops to wait_catch_up if replication is async" do
+      expect(representative_sshable).to receive(:_cmd).with("PGOPTIONS='-c statement_timeout=60s' psql -U postgres -d postgres -t --csv -v 'ON_ERROR_STOP=1'", stdin: anything).and_return("async")
+      expect { standby_nx.wait_synchronization }.to hop("wait_catch_up")
+    end
+
+    it "naps if sync replication is not established" do
+      expect(representative_sshable).to receive(:_cmd).with("PGOPTIONS='-c statement_timeout=60s' psql -U postgres -d postgres -t --csv -v 'ON_ERROR_STOP=1'", stdin: anything).and_return("")
       expect { standby_nx.wait_synchronization }.to nap(30)
     end
   end
 
   describe "#wait_recovery_completion" do
     it "naps if it is still in recovery and wal replay is not paused" do
-      expect(server).to receive(:_run_query).with("SELECT pg_is_in_recovery()").and_return("t")
-      expect(server).to receive(:_run_query).with("SELECT pg_get_wal_replay_pause_state()").and_return("not paused")
+      expect(server).to receive(:_run_query).with("SELECT pg_is_in_recovery()", user: "postgres", dbname: "postgres").and_return("t")
+      expect(server).to receive(:_run_query).with("SELECT pg_get_wal_replay_pause_state()", user: "postgres", dbname: "postgres").and_return("not paused")
       expect { nx.wait_recovery_completion }.to nap(5)
     end
 
     it "naps if it cannot connect to database due to recovery" do
-      expect(server).to receive(:_run_query).with("SELECT pg_is_in_recovery()").and_raise(Sshable::SshError.new("", nil, "Consistent recovery state has not been yet reached.", nil, nil))
+      expect(server).to receive(:_run_query).with("SELECT pg_is_in_recovery()", user: "postgres", dbname: "postgres").and_raise(Sshable::SshError.new("", nil, "Consistent recovery state has not been yet reached.", nil, nil))
       expect { nx.wait_recovery_completion }.to nap(5)
     end
 
     it "raises error if it cannot connect to database due a problem other than to continueing recovery" do
-      expect(server).to receive(:_run_query).with("SELECT pg_is_in_recovery()").and_raise(Sshable::SshError.new("", nil, "Bogus", nil, nil))
+      expect(server).to receive(:_run_query).with("SELECT pg_is_in_recovery()", user: "postgres", dbname: "postgres").and_raise(Sshable::SshError.new("", nil, "Bogus", nil, nil))
       expect { nx.wait_recovery_completion }.to raise_error(Sshable::SshError)
     end
 
     it "stops wal replay and switches to new timeline if it is still in recovery but wal replay is paused" do
-      expect(server).to receive(:_run_query).with("SELECT pg_is_in_recovery()").and_return("t")
-      expect(server).to receive(:_run_query).with("SELECT pg_get_wal_replay_pause_state()").and_return("paused")
-      expect(server).to receive(:_run_query).with("SELECT pg_wal_replay_resume()")
+      expect(server).to receive(:_run_query).with("SELECT pg_is_in_recovery()", user: "postgres", dbname: "postgres").and_return("t")
+      expect(server).to receive(:_run_query).with("SELECT pg_get_wal_replay_pause_state()", user: "postgres", dbname: "postgres").and_return("paused")
+      expect(server).to receive(:_run_query).with("SELECT pg_wal_replay_resume()", user: "postgres", dbname: "postgres")
       expect(server).to receive(:switch_to_new_timeline)
 
       expect { nx.wait_recovery_completion }.to hop("configure")
     end
 
     it "switches to new timeline if the recovery is completed" do
-      expect(server).to receive(:_run_query).with("SELECT pg_is_in_recovery()").and_return("f")
+      expect(server).to receive(:_run_query).with("SELECT pg_is_in_recovery()", user: "postgres", dbname: "postgres").and_return("f")
       expect(server).to receive(:switch_to_new_timeline)
       expect { nx.wait_recovery_completion }.to hop("configure")
       expect(Semaphore.where(strand_id: server.id, name: "update_superuser_password").count).to eq(1)
@@ -1440,15 +1448,26 @@ RSpec.describe Prog::Postgres::PostgresServerNexus do
       expect { nx.wait }.to hop("lockout")
     end
 
+    it "sends the failover notification and clears the mode when the semaphore is set" do
+      nx.incr_send_failover_notification
+      nx.take_over_mode = "planned"
+      expect(Util).to receive(:send_email).with(anything, "PostgreSQL Planned Maintenance: #{nx.resource.name}", hash_including(greeting: "Hello,"))
+
+      expect { nx.wait }.to nap(6 * 60 * 60)
+
+      expect(nx.take_over_mode).to be_nil
+      expect(Semaphore.where(strand_id: st.id, name: "send_failover_notification").all).to be_empty
+    end
+
     it "hops to prepare_for_unplanned_take_over if take_over is set" do
       nx.incr_unplanned_take_over
-      expect(nx).to receive(:register_deadline).with("wait", 5 * 60)
+      expect(nx).to receive(:register_deadline).with("backfill_wal_archive", 5 * 60)
       expect { nx.wait }.to hop("prepare_for_unplanned_take_over")
     end
 
     it "hops to prepare_for_planned_take_over if take_over is set" do
       nx.incr_planned_take_over
-      expect(nx).to receive(:register_deadline).with("wait", 5 * 60)
+      expect(nx).to receive(:register_deadline).with("backfill_wal_archive", 5 * 60)
       expect { nx.wait }.to hop("prepare_for_planned_take_over")
     end
 
@@ -1558,7 +1577,7 @@ RSpec.describe Prog::Postgres::PostgresServerNexus do
 
     it "naps without restarting when applying restart-sensitive params would break replication" do
       create_postgres_server(resource: postgres_resource, timeline: postgres_timeline, is_representative: false)
-      psql_command = "PGOPTIONS='-c statement_timeout=60s' psql -U postgres -t --csv -v 'ON_ERROR_STOP=1'"
+      psql_command = "PGOPTIONS='-c statement_timeout=60s' psql -U postgres -d postgres -t --csv -v 'ON_ERROR_STOP=1'"
       settings_query = %(SELECT "name", "setting" FROM "pg_settings" WHERE ("name" IN ('max_connections', 'max_worker_processes', 'max_wal_senders', 'max_prepared_transactions', 'max_locks_per_transaction')))
       running_csv = PostgresServer::RESTART_SENSITIVE_PARAMS.zip([499, 8, 10, 0, 64]).map { |name, value| "#{name},#{value}" }.join("\n")
       standby = server.resource.servers.find { !it.is_representative }
@@ -1636,11 +1655,6 @@ RSpec.describe Prog::Postgres::PostgresServerNexus do
   end
 
   describe "#unavailable" do
-    it "hops to configure if configure is set" do
-      nx.incr_configure
-      expect { nx.unavailable }.to hop("configure")
-    end
-
     it "hops to lockout if lockout is set" do
       nx.incr_lockout
       expect { nx.unavailable }.to hop("lockout")
@@ -1698,7 +1712,7 @@ RSpec.describe Prog::Postgres::PostgresServerNexus do
   describe "#fence" do
     it "runs checkpoints and perform lockout" do
       expect(nx).to receive(:decr_fence)
-      expect(server).to receive(:_run_query).with("CHECKPOINT; CHECKPOINT; CHECKPOINT;")
+      expect(server).to receive(:_run_query).with("CHECKPOINT; CHECKPOINT; CHECKPOINT;", user: "postgres", dbname: "postgres")
       expect(sshable).to receive(:_cmd).with("sudo postgres/bin/lockout 18")
       expect(sshable).to receive(:_cmd).with("sudo systemctl stop postgres-metrics.timer")
       expect(sshable).to receive(:_cmd).with("sudo pg_ctlcluster 18 main stop -m fast")
@@ -1738,6 +1752,7 @@ RSpec.describe Prog::Postgres::PostgresServerNexus do
       expect { standby_nx.prepare_for_unplanned_take_over }.to hop("wait_representative_lockout")
       expect(Semaphore.where(strand_id: postgres_server.id, name: "lockout").count).to eq(1)
       expect(Semaphore.where(strand_id: standby_nx.postgres_server.id, name: "unplanned_take_over").count).to eq(0)
+      expect(standby_nx.take_over_mode).to eq("unplanned")
     end
   end
 
@@ -1783,6 +1798,19 @@ RSpec.describe Prog::Postgres::PostgresServerNexus do
       expect { nx.lockout }.to hop("wait_lockout_attempt")
       child_mechanisms = Strand.where(parent_id: st.id, prog: "Postgres::PostgresLockout").map { it.stack.first["mechanism"] }
       expect(child_mechanisms).to contain_exactly("pg_stop", "hba")
+    end
+
+    it "dispatches detach_nic on AWS" do
+      aws_location = Location.create(
+        name: "us-west-2", display_name: "aws-us-west-2", ui_name: "aws-us-west-2",
+        visible: true, provider: "aws", project:,
+      )
+      LocationCredentialAws.create_with_id(aws_location, access_key: "k", secret_key: "s")
+      server.resource.update(location_id: aws_location.id)
+
+      expect { nx.lockout }.to hop("wait_lockout_attempt")
+      child_mechanisms = Strand.where(parent_id: st.id, prog: "Postgres::PostgresLockout").map { it.stack.first["mechanism"] }
+      expect(child_mechanisms).to contain_exactly("pg_stop", "hba", "detach_nic")
     end
   end
 
@@ -1830,6 +1858,7 @@ RSpec.describe Prog::Postgres::PostgresServerNexus do
       expect { @standby_nx.prepare_for_planned_take_over }.to hop("wait_fencing_of_old_primary")
       expect(Semaphore.where(strand_id: @standby_nx.postgres_server.id, name: "planned_take_over").count).to eq(0)
       expect(Semaphore.where(strand_id: postgres_server.id, name: "fence").count).to eq(1)
+      expect(@standby_nx.take_over_mode).to eq("planned")
     end
   end
 
@@ -1889,6 +1918,48 @@ RSpec.describe Prog::Postgres::PostgresServerNexus do
     end
   end
 
+  describe "#backfill_wal_archive" do
+    let(:minio_cluster) { MinioCluster.create(project_id: Config.postgres_service_project_id, location_id:, name: "pgminio", admin_user: "root", admin_password: "root") }
+
+    it "registers a deadline to reach wait and skips to finalize_taking_over when there is no blob storage" do
+      expect(nx).to receive(:register_deadline).with("wait", 10 * 60)
+      expect { nx.backfill_wal_archive }.to hop("finalize_taking_over")
+    end
+
+    it "starts the backfill if it is not started yet" do
+      minio_cluster
+      expect(nx).to receive(:register_deadline).with("wait", 10 * 60)
+      expect(sshable).to receive(:d_check).with("backfill_wal_archive").and_return("NotStarted")
+      expect(sshable).to receive(:d_run).with("backfill_wal_archive", "sudo", "postgres/bin/backfill-wal-archive", "18")
+      expect { nx.backfill_wal_archive }.to nap(5)
+    end
+
+    it "naps while the backfill is in progress" do
+      minio_cluster
+      expect(nx).to receive(:register_deadline).with("wait", 10 * 60)
+      expect(sshable).to receive(:d_check).with("backfill_wal_archive").and_return("InProgress")
+      expect { nx.backfill_wal_archive }.to nap(5)
+    end
+
+    it "hops to finalize_taking_over when the backfill succeeds" do
+      minio_cluster
+      expect(nx).to receive(:register_deadline).with("wait", 10 * 60)
+      expect(sshable).to receive(:d_check).with("backfill_wal_archive").and_return("Succeeded")
+      expect(sshable).to receive(:d_clean).with("backfill_wal_archive")
+      expect { nx.backfill_wal_archive }.to hop("finalize_taking_over")
+      expect(Page.from_tag_parts("PGWalArchiveBackfillFailed", server.id)).to be_nil
+    end
+
+    it "pages and hops to finalize_taking_over when the backfill fails" do
+      minio_cluster
+      expect(nx).to receive(:register_deadline).with("wait", 10 * 60)
+      expect(sshable).to receive(:d_check).with("backfill_wal_archive").and_return("Failed")
+      expect(sshable).to receive(:d_clean).with("backfill_wal_archive")
+      expect { nx.backfill_wal_archive }.to hop("finalize_taking_over")
+      expect(Page.from_tag_parts("PGWalArchiveBackfillFailed", server.id).severity).to eq("warning")
+    end
+  end
+
   describe "#finalize_taking_over" do
     it "hops to configure" do
       expect { nx.finalize_taking_over }.to hop("configure")
@@ -1910,15 +1981,18 @@ RSpec.describe Prog::Postgres::PostgresServerNexus do
       expect { nx.taking_over }.to nap(0)
     end
 
-    it "updates the metadata and hops to finalize_taking_over if promote command is succeeded" do
+    it "updates the metadata and hops to backfill_wal_archive if promote command is succeeded" do
       postgres_server
       standby = create_postgres_server(resource: postgres_resource, timeline: postgres_timeline, is_representative: false)
+      standby.strand.update(stack: [{"take_over_mode" => "planned"}])
       standby_nx = described_class.new(standby.strand)
       standby_sshable = standby_nx.postgres_server.vm.sshable
 
       expect(standby_sshable).to receive(:d_check).with("promote_postgres").and_return("Succeeded")
 
-      expect { standby_nx.taking_over }.to hop("finalize_taking_over")
+      expect { standby_nx.taking_over }.to hop("backfill_wal_archive")
+
+      expect(Semaphore.where(strand_id: standby.id, name: "send_failover_notification").count).to eq(1)
 
       postgres_server.reload
       expect(Semaphore.where(strand_id: postgres_server.id, name: "destroy").count).to eq(1)
@@ -1949,6 +2023,7 @@ RSpec.describe Prog::Postgres::PostgresServerNexus do
         replica_nx = described_class.new(replica_server.strand)
 
         expect { replica_nx.taking_over }.to hop("configure")
+        expect(Semaphore.where(strand_id: replica_server.id, name: "send_failover_notification").all).to be_empty
         expect(replica_server.reload.is_representative).to be true
         expect(replica_server.synchronization_status).to eq("ready")
         expect(Semaphore.where(strand_id: replica_resource.id, name: "refresh_dns_record").count).to eq(1)
@@ -1969,7 +2044,7 @@ RSpec.describe Prog::Postgres::PostgresServerNexus do
     end
 
     it "resolves server-keyed pages so they do not orphan after the server is gone" do
-      tags = %w[PGDiskUsageHigh PGRootDiskUsageHigh PGArchivalBacklogHigh PGMetricsBacklogHigh PGIOThrottleStale PGInitializeDatabaseFromBackupFailed PGReplicaLagHigh]
+      tags = %w[PGDiskUsageHigh PGRootDiskUsageHigh PGArchivalBacklogHigh PGMetricsBacklogHigh PGIOThrottleStale PGInitializeDatabaseFromBackupFailed PGReplicaLagHigh PGWalArchiveBackfillFailed]
       pages = tags.map { Prog::PageNexus.assemble("#{postgres_server.ubid} #{it}", [it, postgres_server.id], postgres_server.ubid).subject }
 
       expect { nx.destroy }.to hop("wait_children_destroy")
@@ -2053,24 +2128,24 @@ RSpec.describe Prog::Postgres::PostgresServerNexus do
     end
 
     it "returns true if health check is successful" do
-      expect(server).to receive(:_run_query).with("SELECT 1").and_return("1")
+      expect(server).to receive(:_run_query).with("SELECT 1", user: "postgres", dbname: "postgres").and_return("1")
       expect(nx.available?).to be(true)
     end
 
     it "returns true if the database is in crash recovery" do
-      expect(server).to receive(:_run_query).with("SELECT 1").and_raise(Sshable::SshError)
+      expect(server).to receive(:_run_query).with("SELECT 1", user: "postgres", dbname: "postgres").and_raise(Sshable::SshError)
       expect(sshable).to receive(:_cmd).with(a_string_matching(/find.*-mmin -5.*tail -n 50.*grep.*redo in progress/)).and_return("redo in progress")
       expect(nx.available?).to be(true)
     end
 
     it "returns false otherwise" do
-      expect(server).to receive(:_run_query).with("SELECT 1").and_raise(Sshable::SshError)
+      expect(server).to receive(:_run_query).with("SELECT 1", user: "postgres", dbname: "postgres").and_raise(Sshable::SshError)
       expect(sshable).to receive(:_cmd).with(a_string_matching(/find.*-mmin -5.*tail -n 50.*grep.*redo in progress/)).and_return("")
       expect(nx.available?).to be(false)
     end
 
     it "returns false if both health check and log check raise" do
-      expect(server).to receive(:_run_query).with("SELECT 1").and_raise(Sshable::SshError)
+      expect(server).to receive(:_run_query).with("SELECT 1", user: "postgres", dbname: "postgres").and_raise(Sshable::SshError)
       expect(sshable).to receive(:_cmd).with(a_string_matching(/find.*-mmin -5.*tail -n 50.*grep.*redo in progress/)).and_raise(Sshable::SshError)
       expect(nx.available?).to be(false)
     end

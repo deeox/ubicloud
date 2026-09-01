@@ -22,10 +22,6 @@ module GcpDatabaseAuth
       end
     end
 
-    # The Postgres role from the connection URL. Delegates to Sequel's own parser
-    # so the result always matches opts[:user] — userinfo or ?user= query param,
-    # percent-decoded. options_from_uri is a private class method (Sequel exposes
-    # no public URI->options parser), hence send.
     def url_user(url)
       Sequel::Database.send(:options_from_uri, URI.parse(url))[:user]
     end
@@ -64,13 +60,13 @@ module GcpDatabaseAuth
       svc.authorization = Google::Auth.get_application_default(["https://www.googleapis.com/auth/cloud-platform"])
       req = Google::Apis::IamcredentialsV1::GenerateAccessTokenRequest.new(scope: ["https://www.googleapis.com/auth/sqlservice.login"], lifetime: "3600s")
       resp = svc.generate_service_account_access_token("projects/-/serviceAccounts/#{sa_email}", req)
-      [resp.access_token, Time.parse(resp.expire_time) - Time.now]
+      [resp.access_token, Time.new(resp.expire_time) - Time.now]
     rescue Google::Apis::Error => e
       # The top-line message ("Invalid request") hides the real reason; the
       # response body carries the INVALID_ARGUMENT/PERMISSION detail. Surface
       # both, plus the SA we tried to impersonate, while preserving the original
       # backtrace so the failing call site stays visible in production.
-      raise e.class, "generateAccessToken for #{sa_email.inspect} failed: #{e.message}: #{e.body}", e.backtrace
+      raise Error, "generateAccessToken for #{sa_email.inspect} failed with #{e.class.name}: #{e.message}: #{e.body}", e.backtrace
     end
   end
 end

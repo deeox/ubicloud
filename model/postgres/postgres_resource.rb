@@ -27,7 +27,7 @@ class PostgresResource < Sequel::Model
     encrypted_columns: [:superuser_password, :root_cert_key_1, :root_cert_key_2, :server_cert_key, :client_root_cert_key_1, :client_root_cert_key_2, :client_cert_key, :parseable_password]
   plugin ProviderDispatcher, __FILE__
   plugin SemaphoreMethods, :initial_provisioning, :refresh_dns_record, :update_billing_records,
-    :destroy, :refresh_certificates, :use_different_az, :use_old_walg_command, :check_disk_usage,
+    :destroy, :refresh_certificates, :use_different_az, :check_disk_usage,
     :storage_auto_scale_action_performed_80, :storage_auto_scale_action_performed_85, :storage_auto_scale_action_performed_90,
     :storage_auto_scale_canceled, :storage_auto_scale_not_cancellable, :skip_strict_memory_overcommit,
     :billing_deactivate, :mark_billing_deactivated, :mark_billing_activated, :bypass_maintenance_window
@@ -667,6 +667,32 @@ class PostgresResource < Sequel::Model
     Util.send_email(
       accounts_with_access,
       "PostgreSQL Auto-Scaling Canceled: #{name}",
+      bcc: Config.postgres_notification_email,
+      greeting: "Hello,",
+      body:,
+      button_title: "View Database",
+      button_link: "#{Config.base_url}#{project.path}#{path}",
+    )
+  end
+
+  def send_failover_notification(mode:)
+    planned = mode == "planned"
+
+    body = [
+      "A standby server has been promoted to primary for your PostgreSQL database '#{name}' (#{ubid}).",
+    ]
+
+    body << if planned
+      "The promotion happened as part of maintenance or a configuration change."
+    else
+      "The primary server became unavailable, so a standby took over."
+    end
+
+    body << "Connections were briefly interrupted while the standby took over."
+
+    Util.send_email(
+      accounts_with_access,
+      planned ? "PostgreSQL Planned Maintenance: #{name}" : "PostgreSQL Failover: #{name}",
       bcc: Config.postgres_notification_email,
       greeting: "Hello,",
       body:,

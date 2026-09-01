@@ -467,6 +467,8 @@ class CloverAdmin < Roda
 
   OBJECT_ACTIONS = {}
 
+  MAX_PAGE_SNOOZE_MINUTES = 2 * 24 * 60
+
   Object.new.instance_exec do
     def model(...)
       ObjectModelDSL.new(...)
@@ -624,6 +626,25 @@ class CloverAdmin < Roda
       action "retrigger", "Retrigger" do
         flash "Retrigger scheduled for Page"
         run(&:incr_retrigger)
+      end
+
+      action "snooze", "Snooze" do
+        flash "Page snoozed"
+        pass_request!
+        param :minutes, typecast: :pos_int!, type: "number", attr: {min: 1, max: MAX_PAGE_SNOOZE_MINUTES}
+        param :note, typecast: :nonempty_str!
+        allow_if { !it.resolved_at }
+        run do |obj, minutes, note, request:|
+          minutes = minutes.clamp(1, MAX_PAGE_SNOOZE_MINUTES)
+          PageSnooze.create(page_id: obj.id, snooze_until: Time.now + minutes * 60,
+            snoozed_by: request.scope.rodauth.account_from_session[:login], note:)
+        end
+      end
+
+      action "unsnooze", "Unsnooze" do
+        flash "Page unsnoozed"
+        type :form
+        run(&:unsnooze)
       end
     end
 
@@ -1832,6 +1853,23 @@ class CloverAdmin < Roda
       end
     end
 
+    r.get "snoozed-pages" do
+      effective_snooze = DB[:page_snooze]
+        .distinct(:page_id)
+        .reverse(:page_id, :snooze_until, :created_at, :id)
+        .select(:page_id, :snooze_until, :snoozed_by, :note)
+
+      @snoozed_pages = Page.active
+        .join(effective_snooze.as(:ps), page_id: :id)
+        .where(Sequel::CURRENT_TIMESTAMP < :snooze_until)
+        .order(Sequel[:ps][:snooze_until])
+        .select_all(:page)
+        .select_append(Sequel[:ps][:snooze_until], Sequel[:ps][:snoozed_by], Sequel[:ps][:note])
+        .all
+
+      view("snoozed_pages")
+    end
+
     r.get "admin-list" do
       @admins = DB[:admin_account].select_order_map(:login)
       view("admin_list")
@@ -1868,17 +1906,31 @@ class CloverAdmin < Roda
         ),
       )
 
+      aws_quota_default = ProjectQuota.default_quotas[(@arch == "arm64") ? "GithubRunnerVCpuArmAws" : "GithubRunnerVCpuAws"]
+      aws_quota_expr = Sequel.function(
+        :coalesce,
+        Sequel[:pq_aws][:value],
+        Sequel.case(
+          {"new" => aws_quota_default["new_value"], "verified" => aws_quota_default["verified_value"], "limited" => aws_quota_default["limited_value"]},
+          nil,
+          Sequel[:p][:reputation],
+        ),
+      )
+      spill_expr = Sequel.cast(Sequel.pg_jsonb_op(Sequel[:p][:feature_flags]).get_text("spill_to_alien_runners"), :boolean)
+      aws_quota_display_expr = Sequel.case({spill_expr => aws_quota_expr}, nil)
+
       @data = DB.from(runners.as(:r))
         .left_join(Sequel[:github_installation].as(:i), id: Sequel[:r][:installation_id])
         .left_join(Sequel[:project].as(:p), id: Sequel[:i][:project_id])
         .left_join(Sequel[:project_quota].as(:pq), project_id: Sequel[:p][:id], quota_id: quota_default["id"])
+        .left_join(Sequel[:project_quota].as(:pq_aws), project_id: Sequel[:p][:id], quota_id: aws_quota_default["id"])
         .left_join(Sequel[:vm].as(:v), id: Sequel[:r][:vm_id])
         .select(
           Sequel[:i][:id],
           Sequel[:i][:name],
           Sequel.pg_jsonb(Sequel[:i][:allocator_preferences]).get("family_filter").contains(["premium"]).as(:prem),
-          Sequel.cast(Sequel.pg_jsonb_op(Sequel[:p][:feature_flags]).get_text("spill_to_alien_runners"), :boolean).as(:spill),
           quota_expr.as(:quota),
+          aws_quota_display_expr.as(:aws_quota),
         )
         .select_append(
           *standard_sizes.map { count_f.call(r_vcpus => it).as(:"r#{it}") },
@@ -1892,7 +1944,7 @@ class CloverAdmin < Roda
           *premium_sizes.map { count_f.call(v_family => "premium", v_vcpus => it).as(:"p#{it}") },
           *alien_sizes.map { count_f.call(v_family.like("m%") & Sequel.expr(v_vcpus => it)).as(:"a#{it}") },
         )
-        .group(Sequel[:i][:id], Sequel[:i][:name], :prem, :spill, :quota)
+        .group(Sequel[:i][:id], Sequel[:i][:name], :prem, :quota, :aws_quota)
         .reverse(:runner_vcpus, :vm_vcpus)
         .all
 
@@ -2199,13 +2251,16 @@ class CloverAdmin < Roda
       end
 
       @grouped_pages = Page.active
+        .not_snoozed
         .reverse(:created_at, :summary)
-        .exclude(severity: "info")
+        .non_info
         .left_join(:page_root_resource, page_id: :id)
         .to_hash_groups(:root_resource_id)
       @total_pages = @grouped_pages.flat_map(&:last).map!(&:id).uniq.size
+      @snoozed_pages_count = Page.active.snoozed.non_info.count
       @classes = available_classes
-      @info_pages = Page.active.where(severity: "info").reverse(:created_at).all
+      @info_pages = Page.active.not_snoozed.info.reverse(:created_at).all
+      @snoozed_info_pages_count = Page.active.snoozed.info.count
 
       view("index")
     end

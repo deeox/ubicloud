@@ -126,12 +126,12 @@ RSpec.describe Prog::Postgres::PostgresWalShadowNexus do
 
   describe "#start" do
     it "hops when wal_level is logical" do
-      expect(sshable).to receive(:_cmd).with("PGOPTIONS='-c statement_timeout=60s' psql -U postgres -t --csv -v 'ON_ERROR_STOP=1'", stdin: "SHOW wal_level").and_return("logical\n")
+      expect(sshable).to receive(:_cmd).with("PGOPTIONS='-c statement_timeout=60s' psql -U postgres -d postgres -t --csv -v 'ON_ERROR_STOP=1'", stdin: "SHOW wal_level").and_return("logical\n")
       expect { nx.start }.to hop("create_vm")
     end
 
     it "fails otherwise" do
-      expect(sshable).to receive(:_cmd).with("PGOPTIONS='-c statement_timeout=60s' psql -U postgres -t --csv -v 'ON_ERROR_STOP=1'", stdin: "SHOW wal_level").and_return("replica\n")
+      expect(sshable).to receive(:_cmd).with("PGOPTIONS='-c statement_timeout=60s' psql -U postgres -d postgres -t --csv -v 'ON_ERROR_STOP=1'", stdin: "SHOW wal_level").and_return("replica\n")
       expect { nx.start }.to raise_error RuntimeError, "walshadow requires wal_level=logical, got replica; set via user_config and restart servers first"
     end
   end

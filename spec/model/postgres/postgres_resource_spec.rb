@@ -601,7 +601,7 @@ RSpec.describe PostgresResource do
       expect(postgres_resource.lockout_mechanisms).to eq(["pg_stop", "hba", "host_routing"])
     end
 
-    it "returns pg_stop and hba for AWS resources" do
+    it "returns pg_stop, hba, and detach_nic for AWS resources" do
       aws_location = Location.create(
         name: "us-east-1-lockout", provider: "aws", display_name: "aws",
         ui_name: "aws", visible: true,
@@ -612,7 +612,7 @@ RSpec.describe PostgresResource do
         user_config: {}, pgbouncer_user_config: {}, target_vm_size: "standard-2",
         target_storage_size_gib: 64,
       )
-      expect(aws_resource.lockout_mechanisms).to eq(["pg_stop", "hba"])
+      expect(aws_resource.lockout_mechanisms).to eq(["pg_stop", "hba", "detach_nic"])
     end
   end
 
@@ -1611,6 +1611,49 @@ RSpec.describe PostgresResource do
         hash_including(
           greeting: "Hello,",
           body: array_including(/has been canceled as requested/),
+        ),
+      )
+    end
+  end
+
+  describe "#send_failover_notification" do
+    before do
+      account = Account.create(email: "user@example.com")
+      account.add_project(project)
+      AccessControlEntry.create(project_id: project.id, subject_id: account.id, action_id: ActionType::NAME_MAP["Postgres:view"])
+      account_with_no_access = Account.create(email: "user2@example.com")
+      account_with_no_access.add_project(project)
+      allow(Config).to receive(:postgres_notification_email).and_return("pg-notifications@example.com")
+      allow(Util).to receive(:send_email)
+    end
+
+    it "tells accounts with access that a planned promotion briefly interrupts connections" do
+      postgres_resource.send_failover_notification(mode: "planned")
+
+      expect(Util).to have_received(:send_email).with(
+        ["user@example.com"],
+        "PostgreSQL Planned Maintenance: pg-name",
+        hash_including(
+          bcc: "pg-notifications@example.com",
+          greeting: "Hello,",
+          button_title: "View Database",
+          button_link: "#{Config.base_url}#{project.path}#{postgres_resource.path}",
+          body: array_including(
+            /part of maintenance or a configuration change/,
+            /Connections were briefly interrupted/,
+          ),
+        ),
+      )
+    end
+
+    it "tells accounts with access that an unplanned promotion follows an unavailable primary" do
+      postgres_resource.send_failover_notification(mode: "unplanned")
+
+      expect(Util).to have_received(:send_email).with(
+        ["user@example.com"],
+        "PostgreSQL Failover: pg-name",
+        hash_including(
+          body: array_including(/primary server became unavailable/),
         ),
       )
     end

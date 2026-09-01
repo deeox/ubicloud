@@ -42,6 +42,11 @@ require "webmock/rspec"
 
 RSpec::Matchers.define_negated_matcher :not_change, :change
 
+# Specs that assert concrete costs must keep resolving the same billing rate
+# after a price change activates, so they pin their rate lookups to this date
+# instead of letting them drift with Time.now.
+BILLING_RATE_ACTIVE_AT = Time.utc(2026, 6, 1)
+
 def Object.method_added(method)
   if self == Object && method != :Nokogiri && method != :CSV
     raise "unexpected Object##{method} defined\n#{caller(1, 3).join("\n")}"
@@ -406,6 +411,12 @@ RSpec.configure do |config|
         sshable.define_singleton_method(k) { v }
       end
       sshable
+    end
+
+    # Wraps kubernetes mesh status file contents in the "<now> <mtime>" line the node emits before them.
+    def kubernetes_mesh_status(content, age: 0)
+      now = Time.now.to_i
+      "#{now} #{now - age}\n#{content}"
     end
 
     def add_ipv4_to_vm(vm, ipv4)
