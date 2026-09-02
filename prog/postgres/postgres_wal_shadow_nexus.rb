@@ -216,6 +216,7 @@ class Prog::Postgres::PostgresWalShadowNexus < Prog::Base
     destination = postgres_wal_shadow.otel_otlp_destination
     {
       instance: postgres_wal_shadow.ubid,
+      postgres_server_ubid: postgres_resource.representative_server.ubid,
       postgres_resource_ubid: postgres_resource.ubid,
       postgres_resource_uuid: postgres_resource.id,
       location_name: postgres_resource.location.name,

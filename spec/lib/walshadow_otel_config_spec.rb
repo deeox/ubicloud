@@ -7,6 +7,7 @@ RSpec.describe WalshadowOtelConfig do
   let(:params) {
     {
       instance: "pwabc123def",
+      postgres_server_ubid: "pxserver123",
       postgres_resource_ubid: "pgabc123def",
       postgres_resource_uuid: "11111111-1111-1111-1111-111111111111",
       location_name: "us-west-2",
@@ -47,6 +48,7 @@ RSpec.describe WalshadowOtelConfig do
     attrs = parsed["processors"]["resource/ubiMetadata"]["attributes"].to_h { |a| [a["key"], a["value"]] }
     expect(attrs).to include(
       "ubi.postgres_wal_shadow_ubid" => "pwabc123def",
+      "ubi.postgres_server_ubid" => "pxserver123",
       "ubi.postgres_resource_ubid" => "pgabc123def",
       "ubi.location_name" => "us-west-2",
     )
