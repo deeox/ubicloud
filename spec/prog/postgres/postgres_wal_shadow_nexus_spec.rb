@@ -137,6 +137,14 @@ RSpec.describe Prog::Postgres::PostgresWalShadowNexus do
   end
 
   describe "#create_vm" do
+    let(:postgres_project) { Project.create(name: "postgres-service-project") }
+    let(:internal_firewall) { Firewall.create(name: "#{postgres_resource.ubid}-internal-firewall", location_id:, project: postgres_project) }
+
+    before do
+      allow(Config).to receive(:postgres_service_project_id).and_return(postgres_project.id)
+      internal_firewall
+    end
+
     it "assembles VM in resource's subnet and hops" do
       postgres_server
       PgWalshadowAwsAmi.create(aws_location_name: postgres_resource.location.name, pg_version: postgres_resource.representative_server.version, arch: "arm64", aws_ami_id: "ami-0123")
@@ -162,6 +170,7 @@ RSpec.describe Prog::Postgres::PostgresWalShadowNexus do
       ).and_return(vm_strand)
       expect { nx.create_vm }.to hop("wait_vm")
       expect(ws.reload.vm_id).to eq vm_strand.id
+      expect(ws.vm.vm_firewalls).to contain_exactly(internal_firewall)
     end
 
     it "resolves the boot image from the gce catalog on gcp locations" do
