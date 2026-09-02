@@ -11,8 +11,9 @@ class WalshadowOtelConfig
     })
   end
 
-  def initialize(instance:, postgres_resource_ubid:, postgres_resource_uuid:, location_name:, logs_endpoint:, metrics_endpoint:, auth:)
+  def initialize(instance:, postgres_server_ubid:, postgres_resource_ubid:, postgres_resource_uuid:, location_name:, logs_endpoint:, metrics_endpoint:, auth:)
     @instance = instance
+    @postgres_server_ubid = postgres_server_ubid
     @postgres_resource_ubid = postgres_resource_ubid
     @postgres_resource_uuid = postgres_resource_uuid
     @location_name = location_name
@@ -107,6 +108,7 @@ class WalshadowOtelConfig
       "resource/datagres" => {"attributes" => [{"key" => "service.source", "value" => "datagres", "action" => "upsert"}]},
       "resource/ubiMetadata" => {"attributes" => [
         {"key" => "ubi.postgres_wal_shadow_ubid", "value" => @instance, "action" => "upsert"},
+        {"key" => "ubi.postgres_server_ubid", "value" => @postgres_server_ubid, "action" => "upsert"},
         {"key" => "ubi.postgres_resource_ubid", "value" => @postgres_resource_ubid, "action" => "upsert"},
         {"key" => "ubi.postgres_resource_uuid", "value" => @postgres_resource_uuid, "action" => "upsert"},
         {"key" => "ubi.location_name", "value" => @location_name, "action" => "upsert"},

@@ -292,6 +292,7 @@ RSpec.describe Prog::Postgres::PostgresWalShadowNexus do
       let(:destination) { instance_double(OtelOtlpDestination, logs_endpoint: "https://logs.example:4317", metrics_endpoint: "https://metrics.example:4317") }
 
       before do
+        postgres_server
         allow(Config).to receive(:postgres_otel_otlp_export_enabled).and_return(true)
         allow(nx.postgres_wal_shadow).to receive(:otel_otlp_destination).and_return(destination)
       end
@@ -310,6 +311,7 @@ RSpec.describe Prog::Postgres::PostgresWalShadowNexus do
         params = nx.otel_config_params
         expect(params).to include(
           instance: ws.ubid,
+          postgres_server_ubid: postgres_resource.representative_server.ubid,
           postgres_resource_ubid: postgres_resource.ubid,
           logs_endpoint: "https://logs.example:4317",
           metrics_endpoint: "https://metrics.example:4317",
