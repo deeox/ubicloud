@@ -41,6 +41,11 @@ pg_replica:
 #   - rows where both sides match (the typical case)
 # Sender-side metric columns are NULL on rows without a sender (and
 # vice versa for slot-side); postgres_exporter skips NULL gauges.
+#
+# `failover` is PG17+, so it is read via to_jsonb(rs) ->> 'failover' rather
+# than as a direct column reference: on PG16 that yields NULL (metric simply
+# absent) instead of failing the whole query and taking slot_retained_bytes
+# down with it.
 pg_replication:
   query: |
     SELECT
@@ -52,6 +57,7 @@ pg_replication:
       COALESCE(sr.state, '') AS state,
       COALESCE(sr.sync_state, '') AS sync_state,
       COALESCE(rs.active::int, 0) AS slot_active,
+      (to_jsonb(rs)->>'failover')::boolean::int AS slot_failover,
       pg_wal_lsn_diff(c.current_lsn, rs.restart_lsn)         AS slot_retained_bytes,
       pg_wal_lsn_diff(c.current_lsn, rs.confirmed_flush_lsn) AS slot_flush_lag_bytes,
       pg_wal_lsn_diff(sr.sent_lsn, sr.write_lsn)  AS write_lag_bytes,
@@ -94,6 +100,9 @@ pg_replication:
     - slot_active:
         usage: "GAUGE"
         description: "1 if the slot has an active consumer, 0 if defined but not consumed"
+    - slot_failover:
+        usage: "GAUGE"
+        description: "1 if this logical slot is failover-enabled and therefore synced to standbys, 0 if it will be dropped on promote; 0 for physical slots, absent on PG16"
     - slot_retained_bytes:
         usage: "GAUGE"
         description: "Bytes of WAL the primary must retain for this slot (current_lsn - restart_lsn); grows unbounded when the consumer is offline — the load-bearing slot-health alert"
