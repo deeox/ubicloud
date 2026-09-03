@@ -1,0 +1,135 @@
+# Mirror of ClickHouse/data-plane-application (main):
+# flowd/deploy/helm/flowd-server/templates/configmap-regional-pricing-tiers.yaml
+# (the "gcp:" block). Keep in sync when canonical tiers change.
+# Tier values are integers 1..4 matching the inter_region_tN counters.
+
+regions_to_continents:
+  africa-south1: africa
+
+  asia-east1: asia
+  asia-east2: asia
+  asia-northeast1: asia
+  asia-northeast2: asia
+  asia-northeast3: asia
+  asia-south1: asia
+  asia-south2: asia
+  asia-southeast1: asia
+  asia-southeast3: asia
+
+  asia-southeast2: indonesia
+
+  australia-southeast1: oceania
+  australia-southeast2: oceania
+
+  europe-central2: europe
+  europe-north1: europe
+  europe-north2: europe
+  europe-southwest1: europe
+  europe-west1: europe
+  europe-west10: europe
+  europe-west12: europe
+  europe-west2: europe
+  europe-west3: europe
+  europe-west4: europe
+  europe-west6: europe
+  europe-west8: europe
+  europe-west9: europe
+
+  me-central1: middleeast
+  me-central2: middleeast
+  me-west1: middleeast
+
+  southamerica-east1: southamerica
+  southamerica-west1: southamerica
+
+  northamerica-northeast1: northamerica
+  northamerica-northeast2: northamerica
+  northamerica-south1: northamerica
+  us-central1: northamerica
+  us-east1: northamerica
+  us-east4: northamerica
+  us-east5: northamerica
+  us-south1: northamerica
+  us-west1: northamerica
+  us-west2: northamerica
+  us-west3: northamerica
+  us-west4: northamerica
+
+continents_to_continents_to_tiers:
+  northamerica:
+    northamerica: 1
+    europe: 2
+    asia: 3
+    indonesia: 3
+    oceania: 3
+    middleeast: 4
+    southamerica: 4
+    africa: 4
+
+  europe:
+    northamerica: 2
+    europe: 1
+    asia: 3
+    indonesia: 3
+    oceania: 3
+    middleeast: 4
+    southamerica: 4
+    africa: 4
+
+  asia:
+    northamerica: 3
+    europe: 3
+    asia: 3
+    indonesia: 3
+    oceania: 3
+    middleeast: 4
+    southamerica: 4
+    africa: 4
+
+  indonesia:
+    northamerica: 3
+    europe: 3
+    asia: 3
+    oceania: 3
+    middleeast: 4
+    southamerica: 4
+    africa: 4
+
+  oceania:
+    northamerica: 3
+    europe: 3
+    asia: 3
+    indonesia: 3
+    oceania: 3
+    middleeast: 4
+    southamerica: 4
+    africa: 4
+
+  middleeast:
+    northamerica: 4
+    europe: 4
+    asia: 4
+    indonesia: 4
+    oceania: 4
+    middleeast: 4
+    southamerica: 4
+    africa: 4
+
+  southamerica:
+    northamerica: 4
+    europe: 4
+    asia: 4
+    indonesia: 4
+    oceania: 4
+    middleeast: 4
+    southamerica: 4
+    africa: 4
+
+  africa:
+    northamerica: 4
+    europe: 4
+    asia: 4
+    indonesia: 4
+    oceania: 4
+    middleeast: 4
+    southamerica: 4

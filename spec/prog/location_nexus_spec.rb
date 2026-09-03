@@ -219,6 +219,55 @@ RSpec.describe Prog::LocationNexus do
       row = ProviderIpRange.first(location_id: gcp_loc.id, bucket_id: "intra_region", ip_version: 4)
       expect(row.cidrs.map(&:to_s)).to eq(["34.1.0.0/16"])
     end
+
+    it "passes the tier map to the GCP feeder and tiers inter-region traffic" do
+      gcp_loc = Location.create(name: "gcp-us-east1", provider: "gcp", project_id: project.id, display_name: "gcp", ui_name: "gcp", visible: true)
+      gcp_nx = described_class.new(Strand.create_with_id(gcp_loc, prog: "LocationNexus", label: "wait"))
+      stub_request(:get, NetworkMetering::Provider::Gcp::CLOUD_RANGES_URL).to_return(status: 200, body: {"prefixes" => [
+        {"ipv4Prefix" => "34.1.0.0/16", "scope" => "us-east1"},
+        {"ipv4Prefix" => "34.2.0.0/16", "scope" => "europe-west1"},
+      ]}.to_json)
+      stub_request(:get, NetworkMetering::Provider::Gcp::GOOG_RANGES_URL).to_return(status: 200, body: {"prefixes" => []}.to_json)
+      expect(NetworkMetering::GcpTierMap).to receive(:load).and_return({
+        "regions_to_continents" => {"us-east1" => "northamerica", "europe-west1" => "europe"},
+        "continents_to_continents_to_tiers" => {"northamerica" => {"europe" => 2}},
+      })
+      gcp_nx.refresh_provider_ip_ranges
+      t2 = ProviderIpRange.first(location_id: gcp_loc.id, bucket_id: "inter_region_t2", ip_version: 4)
+      expect(t2.cidrs.map(&:to_s)).to eq(["34.2.0.0/16"])
+    end
+
+    it "does not load the tier map when the location is AWS" do
+      expect(NetworkMetering::GcpTierMap).not_to receive(:load)
+      nx.refresh_provider_ip_ranges
+    end
+
+    it "routes inter-region to inter_region_unknown and logs when metering_region is missing from the tier map" do
+      gcp_loc = Location.create(name: "gcp-us-east1", provider: "gcp", project_id: project.id, display_name: "gcp", ui_name: "gcp", visible: true)
+      gcp_nx = described_class.new(Strand.create_with_id(gcp_loc, prog: "LocationNexus", label: "wait"))
+      stub_request(:get, NetworkMetering::Provider::Gcp::CLOUD_RANGES_URL).to_return(status: 200, body: {"prefixes" => [
+        {"ipv4Prefix" => "34.1.0.0/16", "scope" => "us-east1"},
+        {"ipv4Prefix" => "34.2.0.0/16", "scope" => "europe-west1"},
+      ]}.to_json)
+      stub_request(:get, NetworkMetering::Provider::Gcp::GOOG_RANGES_URL).to_return(status: 200, body: {"prefixes" => []}.to_json)
+      expect(NetworkMetering::GcpTierMap).to receive(:load).and_return({
+        "regions_to_continents" => {"europe-west1" => "europe"},
+        "continents_to_continents_to_tiers" => {"europe" => {"europe" => 1}},
+      })
+      expect(Clog).to receive(:emit).with("gcp tier map missing metering_region, routing inter-region to inter_region_unknown", hash_including(metering_region: "us-east1"))
+      gcp_nx.refresh_provider_ip_ranges
+      expect(ProviderIpRange.first(location_id: gcp_loc.id, bucket_id: "inter_region_unknown", ip_version: 4).cidrs.map(&:to_s)).to eq(["34.2.0.0/16"])
+      expect(ProviderIpRange.first(location_id: gcp_loc.id, bucket_id: "inter_region_t1", ip_version: 4)).to be_nil
+    end
+
+    it "deletes stale bucket rows the classifier no longer returns" do
+      pg = create_postgres_resource(project:, location_id: location.id)
+      create_postgres_server(resource: pg)
+      # simulate an older refresh that left a dropped tier bucket behind
+      ProviderIpRange.create(location_id: location.id, bucket_id: "inter_region_t4", ip_version: 4, cidrs: Sequel.pg_array(["9.9.9.0/24"], :cidr))
+      nx.refresh_provider_ip_ranges
+      expect(ProviderIpRange.where(location_id: location.id, bucket_id: "inter_region_t4").count).to eq(0)
+    end
   end
 
   describe "#before_run" do

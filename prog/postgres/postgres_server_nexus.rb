@@ -1090,15 +1090,24 @@ SQL
   end
 
   # Fork prepends to layer operator-specific buckets on top of the defaults.
+  # GCP always emits t2..t4/unknown so the nft counter set stays frozen
+  # even before tier data is populated.
   def network_metering_rules(provider, partitions)
-    [
+    rules = [
       {"id" => "internal", "priority" => 10, "label" => "internal", "cidrs" => INTERNAL_CIDRS},
       {"id" => "control_plane", "priority" => 20, "label" => "control_plane", "cidrs" => network_metering_control_plane_cidrs},
       {"id" => "excluded_svc", "priority" => 40, "label" => "excluded", "cidrs" => partitions.fetch("excluded_svc", EMPTY_CIDRS)},
       {"id" => "intra_region", "priority" => 50, "label" => "intra_region", "cidrs" => partitions.fetch("intra_region", EMPTY_CIDRS)},
       {"id" => "inter_region_t1", "priority" => 61, "label" => "inter_region_t1", "cidrs" => partitions.fetch("inter_region_t1", EMPTY_CIDRS)},
-      {"id" => "public_internet", "priority" => 999, "label" => "public_internet", "type" => "catchall"},
     ]
+    if provider == "gcp"
+      rules << {"id" => "inter_region_t2", "priority" => 62, "label" => "inter_region_t2", "cidrs" => partitions.fetch("inter_region_t2", EMPTY_CIDRS)}
+      rules << {"id" => "inter_region_t3", "priority" => 63, "label" => "inter_region_t3", "cidrs" => partitions.fetch("inter_region_t3", EMPTY_CIDRS)}
+      rules << {"id" => "inter_region_t4", "priority" => 64, "label" => "inter_region_t4", "cidrs" => partitions.fetch("inter_region_t4", EMPTY_CIDRS)}
+      rules << {"id" => "inter_region_unknown", "priority" => 65, "label" => "inter_region_unknown", "cidrs" => partitions.fetch("inter_region_unknown", EMPTY_CIDRS)}
+    end
+    rules << {"id" => "public_internet", "priority" => 999, "label" => "public_internet", "type" => "catchall"}
+    rules
   end
 
   # 0.0.0.0/0 and ::/0 are the Config defaults; drop those supernets or every
