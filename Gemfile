@@ -87,6 +87,10 @@ group :gcp_cloudsql_iam do
   gem "google-apis-iamcredentials_v1"
 end
 
+group :chc_notifications do
+  gem "aws-sdk-sqs"
+end
+
 group :development do
   gem "awesome_print"
   gem "by", ">= 1.1.0"

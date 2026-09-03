@@ -11,6 +11,15 @@ class PostgresResource
       read_replica? ? ReadReplicaType::REGIONAL : ReadReplicaType::NONE
     end
 
+    # Replaces the upstream email with the CP SQS event; unconfigured envs keep the email.
+    def send_failover_notification(mode:)
+      return super unless ChcNotificationQueue.enabled?
+      Strand.create(
+        prog: "ChcSendFailoverNotification", label: "start",
+        stack: [{"resource_ubid" => ubid, "server_ubid" => representative_server.ubid, "mode" => mode, "ts_completed" => Time.now.utc.iso8601}],
+      )
+    end
+
     # chc_state tag set. Deactivate flow has started but may not have completed.
     def deactivate_requested?
       (tags || []).any? { it["key"] == "chc_state" && it["value"] == "deactivated" }

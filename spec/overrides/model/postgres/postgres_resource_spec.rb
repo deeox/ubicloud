@@ -19,6 +19,46 @@ RSpec.describe PostgresResource::PrependMethods do # rubocop:disable RSpec/SpecF
     end
   end
 
+  describe "#send_failover_notification" do
+    let(:notification_strands) { Strand.where(prog: "ChcSendFailoverNotification") }
+
+    before do
+      allow(Config).to receive(:chc_notification_queue_url)
+        .and_return("https://sqs.us-east-2.amazonaws.com/662591887723/NotificationEventQueue-dev")
+    end
+
+    it "creates a notification strand keyed to the representative server instead of emailing" do
+      server = create_postgres_server(resource:)
+      expect(Util).not_to receive(:send_email)
+      resource.send_failover_notification(mode: "unplanned")
+      expect(notification_strands.count).to eq(1)
+      notification = notification_strands.first
+      expect(notification.label).to eq("start")
+      expect(notification.stack[0]).to include(
+        "resource_ubid" => resource.ubid, "server_ubid" => server.ubid, "mode" => "unplanned",
+      )
+      expect(notification.stack[0]["ts_completed"]).to match(/\A\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z\z/)
+    end
+
+    it "creates a strand the notification prog can run as-is" do
+      server = create_postgres_server(resource:)
+      resource.send_failover_notification(mode: "planned")
+      notification = notification_strands.first
+      expect(ChcNotificationQueue).to receive(:notify_postgres_failover).with(
+        resource_ubid: resource.ubid, server_ubid: server.ubid, mode: "planned",
+        ts_completed: notification.stack[0].fetch("ts_completed"),
+      )
+      expect { Prog::ChcSendFailoverNotification.new(notification).start }.to exit({"msg" => "sent"})
+    end
+
+    it "falls back to the upstream email when the queue is not configured" do
+      allow(Config).to receive(:chc_notification_queue_url).and_return(nil)
+      expect(Util).to receive(:send_email).with(anything, "PostgreSQL Failover: #{resource.name}", hash_including(greeting: "Hello,"))
+      resource.send_failover_notification(mode: "unplanned")
+      expect(notification_strands).to be_empty
+    end
+  end
+
   describe "#display_state" do
     before { project.set_ff_chc_postgres_deactivate_lockout(true) }
 

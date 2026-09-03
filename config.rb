@@ -214,6 +214,8 @@ module Config
   optional :postgres_monitor_database_root_certs, string
   optional :postgres_lantern_notification_email, string
   optional :postgres_notification_email, string
+  # ClickHouse fork: customer notification events to the CP NotificationEventQueue
+  optional :chc_notification_queue_url, string
   override :aws_postgres_iam_access, false, bool
   override :aws_vm_attach_ssm_permissions, false, bool
   optional :aws_s3_custom_builds_bucket_names, array(string)
