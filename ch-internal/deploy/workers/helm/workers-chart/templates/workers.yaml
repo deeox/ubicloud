@@ -1,0 +1,129 @@
+{{- if $.Values.clickgresWorkers.enabled }}
+{{- if and (not $.Values.clickgresWorkers.config.env.KMS_DECRYPT_CLOVER_COLUMN_ENCRYPTION_KEY_WITH_ARN) (not $.Values.clickgresWorkers.config.env.KMS_DECRYPT_CLOVER_COLUMN_ENCRYPTION_KEY_WITH_GCP_KMS_KEY) }}
+{{- fail "At least one of clickgresWorkers.config.env.KMS_DECRYPT_CLOVER_COLUMN_ENCRYPTION_KEY_WITH_ARN or clickgresWorkers.config.env.KMS_DECRYPT_CLOVER_COLUMN_ENCRYPTION_KEY_WITH_GCP_KMS_KEY is required" }}
+{{- end }}
+{{- range $workerName, $workerConfig := $.Values.clickgresWorkers.type }}
+{{- if $workerConfig.enabled }}
+{{- $isStatefulSet := eq $workerConfig.mode "statefulset" }}
+---
+apiVersion: apps/v1
+kind: {{ if $isStatefulSet }}StatefulSet{{ else }}Deployment{{ end }}
+metadata:
+  name: clickgres-worker-{{ $workerName }}
+  annotations:
+    {{- include "clickgres-workers.common.annotations" $ | nindent 4 }}
+  labels:
+    {{- include "clickgres-workers.common.labels" $ | nindent 4 }}
+    {{ include "component.labelKey" $ }}: clickgres-workers-{{ $workerName }}
+spec:
+  {{- if $isStatefulSet }}
+  updateStrategy:
+    type: {{ $.Values.clickgresWorkers.updateStrategy | default "RollingUpdate" }}
+  {{- else }}
+  strategy:
+    type: {{ $.Values.clickgresWorkers.updateStrategy }}
+  {{- end }}
+  replicas: {{ $workerConfig.replicaCount | default $.Values.clickgresWorkers.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "clickgres-workers.common.selectorLabels" $ | nindent 6 }}
+      {{ include "component.labelKey" $ }}: clickgres-workers-{{ $workerName }}
+  template:
+    metadata:
+      annotations:
+        {{- include "clickgres-workers.common.annotations" $ | nindent 8 }}
+        checksum/values: {{ $.Values | toYaml | sha256sum | quote }}
+      labels:
+        {{- include "clickgres-workers.common.labels" $ | nindent 8 }}
+{{/*        {{ include "clickgres-workers.common.podlabels" $ | nindent 8 }}*/}}
+        {{ include "component.labelKey" $ }}: clickgres-workers-{{ $workerName }}
+    spec:
+      serviceAccountName: {{ include "serviceAccount.name" $ }}
+      terminationGracePeriodSeconds: {{ default 60 $.Values.clickgresWorkers.terminationGracePeriodSeconds }}
+      {{- $tsc := $.Values.clickgresWorkers.topologySpreadConstraints }}
+      {{- if and $isStatefulSet $tsc.enabled }}
+      topologySpreadConstraints:
+        - maxSkew: {{ $tsc.zone.maxSkew }}
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: {{ $tsc.zone.whenUnsatisfiable }}
+          nodeTaintsPolicy: Honor
+          nodeAffinityPolicy: Honor
+          labelSelector:
+            matchLabels:
+              {{- include "clickgres-workers.common.selectorLabels" $ | nindent 14 }}
+              {{ include "component.labelKey" $ }}: clickgres-workers-{{ $workerName }}
+        - maxSkew: {{ $tsc.hostname.maxSkew }}
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: {{ $tsc.hostname.whenUnsatisfiable }}
+          nodeTaintsPolicy: Honor
+          nodeAffinityPolicy: Honor
+          labelSelector:
+            matchLabels:
+              {{- include "clickgres-workers.common.selectorLabels" $ | nindent 14 }}
+              {{ include "component.labelKey" $ }}: clickgres-workers-{{ $workerName }}
+      {{- end }}
+      containers:
+        {{- $containerName := print "clickgres-worker-" $workerName }}
+        - name: {{ $containerName }}
+          image: "{{ $.Values.clickgresWorkers.image.registry | default $.Values.imageRegistry }}:{{ $.Values.clickgresWorkers.image.tag }}"
+          imagePullPolicy: {{ $.Values.clickgresWorkers.image.pullPolicy }}
+          command:
+            - {{ $workerConfig.entrypoint }}
+          {{- if $workerConfig.args}}
+          args:
+          {{ range $arg := $workerConfig.args }}
+            - {{ $arg }}
+          {{- end }}
+          {{- end }}
+          env:
+            {{- include "clickgres-workers.commonEnv" $ | nindent 12 }}
+            {{- range $key, $value := $.Values.clickgresWorkers.config.env }}
+            - name: {{ $key }}
+              value: {{ $value | quote }}
+            {{- end }}
+            - name: GIT_COMMIT_HASH
+              value: "{{ $.Values.buildInfo.ubicloudVersionTag }}-pgAmiRun+{{ $.Values.buildInfo.pgAmisRunNumber }}"
+            {{- if $isStatefulSet }}
+            - name: K8S_POD_INDEX
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.labels['apps.kubernetes.io/pod-index']
+            {{- end }}
+            {{- include "clickgres-workers.otelEnv" $ | nindent 12 }}
+            {{- $vmProxyEnabled := and $.Values.victoriaMetricsProxy.enabled $.Values.victoriaMetricsProxy.service.enabled }}
+            {{- $vmSingleEnabled := and $.Values.victoriaMetricsSingle.enabled $.Values.victoriaMetricsSingle.service.enabled }}
+            {{- if and $vmProxyEnabled (eq $.Values.clickgresWorkers.config.vmEndpointType "single") }}
+            - name: VICTORIA_METRICS_ENDPOINT_OVERRIDE
+              value: "http://clickgres-victoriametrics-single:{{ $.Values.victoriaMetricsSingle.service.http.port }}"
+            {{- else if and $vmSingleEnabled (eq $.Values.clickgresWorkers.config.vmEndpointType "proxy") }}
+            - name: VICTORIA_METRICS_ENDPOINT_OVERRIDE
+              value: "http://clickgres-victoriametrics-proxy:{{ $.Values.victoriaMetricsProxy.service.http.port }}"
+            {{- end }}
+          envFrom:
+            - secretRef:
+                name: {{ include "clickgres-workers.configSecretName" $ }}
+          {{- with $.Values.clickgresWorkers.extraEnvVars }}
+          {{ toYaml . | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            {{- if $.Values.clickgresWorkers.quotas.enabled }}
+            - mountPath: /app/config/default_quotas.yml
+              name: {{ include "clickgres-workers.quotaConfigMapName" $ }}
+              subPath: default_quotas.yml
+            {{- end }}
+        {{- with $.Values.clickgresWorkers.resources }}
+          resources: {{ toYaml . | nindent 12 }}
+        {{- end }}
+      volumes:
+        {{- if $.Values.clickgresWorkers.quotas.enabled }}
+        - name: {{ include "clickgres-workers.quotaConfigMapName" $ }}
+          configMap:
+            name: {{ include "clickgres-workers.quotaConfigMapName" $ }}
+        {{- end }}
+      {{- with $.Values.clickgresWorkers.pods.tolerations }}
+      tolerations:
+        {{ toYaml . | nindent 12 }}
+      {{- end }}
+{{- end -}}
+{{- end -}}
+{{- end -}}

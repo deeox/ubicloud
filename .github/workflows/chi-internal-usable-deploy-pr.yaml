@@ -68,20 +68,30 @@ jobs:
           script: |
             const semver = require('semver')
             const latestPrTags = require ('./.github/scripts/latest-pr-tags.js')
-            return latestPrTags({exec, semver}, context.issue.number)
+            const result = await latestPrTags({exec, semver}, context.issue.number)
+            // latestPrTags returns {} (not an array) when no *-pr-N tags exist.
+            const tags = Array.isArray(result) ? result : []
+            const deployable = new Set(['clickgres-api', 'clickgres-workers'])
+            // Only ClickPlane components are deployable; clickgres-ubicloud is a base image.
+            // ClickPlane accepts plain X.Y.Z, so drop the -pr-N suffix.
+            return tags
+              .filter(s => deployable.has(s.service))
+              .map(s => ({...s, version: s.version.replace(/-pr-\d+$/, '')}))
 
   # then for each of those changes run the deploy job
   do-deploy:
-    if: ${{ needs.collect-changes.outputs.services != '{}' }}
+    if: ${{ needs.collect-changes.outputs.services != '[]' && needs.collect-changes.outputs.services != '{}' }}
     name: "Deploy"
     needs: [collect-changes]
     strategy:
       max-parallel: 1
       matrix:
         services: ${{ fromJSON(needs.collect-changes.outputs.services) }}
-    uses: ./.github/workflows/ch-internal-reusable-call-clickgres-builds.yml
+    uses: ClickHouse/clickgres-platform/.github/workflows/reusable-deploy-clickplane.yml@main
     with:
-      ubicloud-version: ${{ matrix.services.version }}
+      release_environment: development
+      service: ${{ matrix.services.service }}
+      version: ${{ matrix.services.version }}
     secrets: inherit
 
   notify:

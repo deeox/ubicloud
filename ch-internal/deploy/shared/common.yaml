@@ -1,0 +1,21 @@
+# Deploy-time values shared by the clickgres-api and clickgres-workers charts
+# (symlinked into each chart dir as common.yaml). Billing rates are baked into
+# the ubicloud image (config/billing_rates/overrides), so they no longer live here.
+env:
+  AWS_POSTGRES_IAM_ACCESS: true
+  AWS_POSTGRES_BLOB_STORAGE_IAM_SWEEP: false
+  AWS_VM_ATTACH_SSM_PERMISSIONS: true
+  AWS_S3_CUSTOM_BUILDS_BUCKET_NAMES: "609927696493.us-west-2.aws.clickhouse.cloud-clickgres-ext-cust,609927696493.us-west-2.aws.clickhouse.cloud-clickgres-ext-debs"
+  PRY_LOGGER_TRUNCATE_LIMIT: 2000
+  MAIL_DRIVER: logger
+  MAIL_FROM: postgres-team@clickhouse.com
+  POSTGRES_BOOT_DISK_SIZE_GIB: 32
+  IPV4_SUBNET_COLLISION_CHECK_DISABLED: true
+quotas:
+  defaultQuotas:
+    - {id: c088f732-0a30-454b-aa6b-542ce1d67bfb, resource_type: VmVCpu, limited_value: 4096, new_value: 4096, verified_value: 256}
+    - {id: 14fa6820-bf63-41d2-b35e-4a4dcefd1b15, resource_type: GithubRunnerVCpu, limited_value: 300, new_value: 300, verified_value: 300}
+    - {id: 0ac764de-48c5-4432-876d-389878da0885, resource_type: GithubRunnerCacheStorage, limited_value: 30, new_value: 30, verified_value: 30}
+    - {id: 91d616ea-a15b-4d54-90b7-aaa1e1bd2f19, resource_type: PostgresVCpu, limited_value: 4096, new_value: 4096, verified_value: 256}
+    - {id: 3acfffdb-37d6-42ff-8d1f-78a1915c7912, resource_type: KubernetesVCpu, limited_value: 32, new_value: 32, verified_value: 256}
+    - {id: b33f53ec-338a-4936-afd0-4b650a195e4e, resource_type: MachineImageVersion, limited_value: 16, new_value: 16, verified_value: 128}

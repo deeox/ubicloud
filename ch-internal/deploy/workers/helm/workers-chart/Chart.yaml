@@ -1,0 +1,9 @@
+apiVersion: v2
+name: clickgres-workers
+description: A Helm chart for Clickgres Workers
+type: application
+version: 0.1.0
+appVersion: "1.16.0"
+maintainers:
+  - name: Postgres Team
+    email: postgres-team@clickhouse.com

@@ -1,0 +1,58 @@
+# Helm values overlay that fully populates clickgresApi.config.setup for
+# build-time schema validation. The real production config is injected from
+# secrets at deploy time and lives outside this repository; this file is a
+# representative fixture that exercises every required field in the schema.
+#
+# The schema is shipped in the clickgres-ubicloud base image at
+# /app/setup_config.schema.json (source of truth in ClickHouse/ubicloud).
+# services/api/Dockerfile validates this file against it on every image build
+# — drift here will fail the build.
+clickgresApi:
+  config:
+    setup:
+      enabled: true
+      cleanup_default_locations: true
+      email: "postgres-team+production@clickhouse.com"
+      password: "REDACTED-build-time-placeholder"
+      project_name: "clickgres-production"
+      project_uuid: "3fa904f0-e4dc-86d2-a919-f8b0a326206f"
+      bot_accounts: {}
+      locations:
+        - account_name: "production-us-west-2-cell0-clickgres"
+          name: "us-west-2-cell-0"
+          region: "us-west-2"
+          role: "arn:aws:iam::769537049720:role/ClickgresCellManagementAccessRole"
+          dns_suffix: "c0.us-west-2.aws"
+          # -- DEPRECATED: use `otel_otlp_destination` instead
+          otel_otlp_export_endpoint: "https://datagres-otelcol-ext.us-west-2.aws.clickhouse.cloud:443"
+          # -- Allows separate otel destination based on pipeline in the otel-agent on the Postgres Instance
+          otel_otlp_destination:
+            # -- Destination for generic data received through the OTLP receiver
+            otlp_data_endpoint: "https://datagres-otelcol-ext.us-west-2.aws.clickhouse.cloud:443"
+            # -- Destination for arrow data received through the OTLP receiver (pg_stat_ch)
+            otlp_arrow_endpoint: "https://datagres-otelcol-ext.us-west-2.aws.clickhouse.cloud:443"
+            # -- Destination for Logs scraped
+            logs_endpoint: "https://datagres-otelcol-ext.us-west-2.aws.clickhouse.cloud:443"
+            # -- Destination for Metrics data scraped
+            metrics_endpoint: "https://datagres-otelcol-ext.us-west-2.aws.clickhouse.cloud:443"
+            # -- Audience used to generate the JWT token which will be accepted by downstream otel collectors
+            auth_audience: "https://datagres-otelcol-ext.us-west-2.aws.clickhouse.cloud:443"
+        - account_name: "production-eu-central-1-cell0-clickgres"
+          name: "eu-central-1-cell-0"
+          region: "eu-central-1"
+          role: "arn:aws:iam::079858838080:role/ClickgresCellManagementAccessRole"
+          dns_suffix: "c0.eu-central-1.aws"
+          otel_otlp_export_endpoint: "https://datagres-otelcol-ext.eu-central-1.aws.clickhouse.cloud:443"
+      dns_server_amis:
+        us-west-2:
+          arch_x64: ami-0640ac12c85f21746
+          arch_arm64: ami-069dff27477a776a8
+        eu-central-1:
+          arch_x64: ami-0f7804991cb8f07c4
+          arch_arm64: ami-06e10eb64ae71cfed
+      oidc_providers:
+        8c38db38-f727-8816-ad01-7c5113ab85f4:
+          display_name: "[Production][clickgres-production]clickgres-ubicloud"
+          url: "https://clickgres-production.us.auth0.com"
+          client_id: "REDACTED-build-time-placeholder"
+          client_secret: "REDACTED-build-time-placeholder"

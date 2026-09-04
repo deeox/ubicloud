@@ -1,0 +1,22 @@
+{{- if and .Values.victoriaMetricsSingle.enabled .Values.victoriaMetricsSingle.serviceMonitor.enabled }}
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: clickgres-victoriametrics-single-self-metrics
+  annotations:
+    {{- include "clickgres-workers.common.annotations" . | nindent 4 }}
+  labels:
+    {{- include "clickgres-workers.common.labels" . | nindent 4 }}
+spec:
+  selector:
+    matchLabels:
+      {{ include "component.labelKey" . }}: clickgres-victoriametrics-single
+  endpoints:
+    - port: {{ .Values.victoriaMetricsSingle.service.http.containerPortName }}
+      path: /metrics
+      interval: 30s
+      relabelings:
+        - action: replace
+          targetLabel: clickgres_component
+          replacement: clickgres-workers
+{{- end }}

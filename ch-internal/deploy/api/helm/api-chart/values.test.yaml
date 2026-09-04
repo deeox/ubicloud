@@ -1,0 +1,41 @@
+clickgresApi:
+  config:
+    env:
+      KMS_DECRYPT_CLOVER_COLUMN_ENCRYPTION_KEY_WITH_ARN: arn:aws:kms:us-east-1:123456789012:key/test-key-id
+    envFromSecret:
+      CLOVER_COLUMN_ENCRYPTION_KEY: asd
+      CLOVER_SESSION_SECRET: asdba
+
+istioGateway:
+  enabled: true
+  hosts:
+    api-external:
+      whitelistSourceRanges:
+        - "1.1.1.1"
+    api-internal-dummy:
+      host: api.clickgres-internal
+      destination:
+        serviceName: "clickgres-api"
+        portNumber: "{{ $.Values.clickgresApi.service.http.port }}"
+      useClickgresCert: true
+      is_internal: true
+      whitelistSourceRanges:
+        - "1.1.1.1"
+    api-internal-dummy-default-cert:
+      host: api.clickgres-internal
+      destination:
+        serviceName: "clickgres-api"
+        portNumber: "{{ $.Values.clickgresApi.service.http.port }}"
+      useClickgresCert: false
+      is_internal: true
+      whitelistSourceRanges:
+        - "1.1.1.1"
+    api-external-dummy-default-cert:
+      host: api.clickgres-internal
+      destination:
+        serviceName: "clickgres-api"
+        portNumber: "{{ $.Values.clickgresApi.service.http.port }}"
+      useClickgresCert: false
+      is_internal: false
+      whitelistSourceRanges:
+        - "1.1.1.1"

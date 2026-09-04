@@ -16,9 +16,22 @@ on:
         required: true
         type: string
       tags:
-        description: "Tags to use for the image"
+        description: "Image names with version, one per line, e.g. clickgres-ubicloud:2.1.1"
         required: true
         type: string
+      gcp-workload-identity-provider:
+        description: "GCP workload identity provider to authenticate with Google Cloud"
+        required: true
+        type: string
+      gcp-service-account:
+        description: "GCP service account to push images to Artifact Registry"
+        required: true
+        type: string
+      push-to-gcp:
+        description: "Also push every tag to the three GCP Artifact Registries"
+        required: false
+        type: boolean
+        default: true
       file:
         description: "File to use for the build"
         required: true
@@ -55,6 +68,9 @@ on:
 jobs:
   build-and-push:
     runs-on: k8s-medium
+    permissions:
+      id-token: write
+      contents: read
     steps:
       - name: Configure aws credentials
         uses: aws-actions/configure-aws-credentials@v6
@@ -70,14 +86,65 @@ jobs:
         id: login-ecr
         uses: aws-actions/amazon-ecr-login@v2
 
-      - name: Assemble ECR tags
+      - name: Authenticate with Google Cloud
+        if: inputs.push-to-gcp
+        id: login-gcp
+        uses: google-github-actions/auth@v3
+        with:
+          token_format: access_token
+          workload_identity_provider: ${{ inputs.gcp-workload-identity-provider }}
+          service_account: ${{ inputs.gcp-service-account }}
+          access_token_lifetime: 3600s
+
+      - name: Login to us Artifact Registry
+        if: inputs.push-to-gcp
+        uses: docker/login-action@v3
+        with:
+          registry: us-docker.pkg.dev
+          username: oauth2accesstoken
+          password: ${{ steps.login-gcp.outputs.access_token }}
+
+      - name: Login to eu Artifact Registry
+        if: inputs.push-to-gcp
+        uses: docker/login-action@v3
+        with:
+          registry: europe-docker.pkg.dev
+          username: oauth2accesstoken
+          password: ${{ steps.login-gcp.outputs.access_token }}
+
+      - name: Login to asia Artifact Registry
+        if: inputs.push-to-gcp
+        uses: docker/login-action@v3
+        with:
+          registry: asia-docker.pkg.dev
+          username: oauth2accesstoken
+          password: ${{ steps.login-gcp.outputs.access_token }}
+
+      - name: Assemble image tags
         id: ecr-tags
+        env:
+          INPUT_TAGS: ${{ inputs.tags }}
+          ECR: ${{ steps.login-ecr.outputs.registry }}
+          PR_NUMBER: ${{ inputs.prNumber }}
+          PUSH_TO_GCP: ${{ inputs.push-to-gcp }}
         run: |
-          tags="${{steps.login-ecr.outputs.registry}}/${{ inputs.tags }}"
-          if [[ -n "${{ inputs.prNumber }}" ]]; then
-            tags="${tags},${tags}-pr-${{inputs.prNumber}}"
-          fi
-          echo "tags=$tags" >> $GITHUB_OUTPUT
+          set -euo pipefail
+          out=""
+          while IFS= read -r t; do
+            [ -z "$t" ] && continue
+            out="${out:+$out,}${ECR}/${t}"
+            if [ -n "$PR_NUMBER" ]; then
+              out="$out,${ECR}/${t}-pr-${PR_NUMBER}"
+            fi
+            if [ "$PUSH_TO_GCP" = "true" ]; then
+              out="$out,us-docker.pkg.dev/dataplane-deployment/ch-us-default/${t}"
+              out="$out,europe-docker.pkg.dev/dataplane-deployment/ch-europe-default/${t}"
+              out="$out,asia-docker.pkg.dev/dataplane-deployment/ch-asia-default/${t}"
+            fi
+          done <<< "$INPUT_TAGS"
+          echo "tags=$out" >> "$GITHUB_OUTPUT"
+          echo "Pushing tags:"; tr ',' '\n' <<< "$out"
+
       - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.sha }}
@@ -91,5 +158,3 @@ jobs:
           build-args: ${{ inputs.build-args }}
           platforms: linux/amd64, linux/arm64
           push: ${{ inputs.push }}
-          labels: |
-            version=${{ inputs.tags }}

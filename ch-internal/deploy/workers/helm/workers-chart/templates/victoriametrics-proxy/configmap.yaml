@@ -1,0 +1,18 @@
+{{- if .Values.victoriaMetricsProxy.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: clickgres-victoriametrics-proxy-relabel
+  annotations:
+    {{- include "clickgres-workers.common.annotations" . | nindent 4 }}
+  labels:
+    {{- include "clickgres-workers.common.labels" . | nindent 4 }}
+    {{ include "component.labelKey" . }}: clickgres-victoriametrics-proxy
+data:
+  relabel.yml: |
+{{/*    - target_label: __name__*/}}
+{{/*      source_labels: [__name__]*/}}
+{{/*      regex: (.+)*/}}
+{{/*      # Prefix label with `clickgres_workers_`*/}}
+{{/*      replacement: clickgres_workers_$1*/}}
+{{- end }}

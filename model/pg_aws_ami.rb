@@ -16,3 +16,5 @@ end
 # Indexes:
 #  pg_aws_ami_pkey                                    | PRIMARY KEY btree (id)
 #  pg_aws_ami_aws_location_name_pg_version_arch_index | UNIQUE btree (aws_location_name, pg_version, arch)
+# Triggers:
+#  block_dml_silently | BEFORE INSERT OR DELETE OR UPDATE ON pg_aws_ami FOR EACH ROW EXECUTE FUNCTION clickgres_silent_dml_blocker()

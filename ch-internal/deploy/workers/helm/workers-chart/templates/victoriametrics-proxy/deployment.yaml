@@ -1,0 +1,79 @@
+{{- if .Values.victoriaMetricsProxy.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: clickgres-victoriametrics-proxy
+  annotations:
+    {{- include "clickgres-workers.common.annotations" $ | nindent 4 }}
+  labels:
+    {{- include "clickgres-workers.common.labels" $ | nindent 4 }}
+    {{ include "component.labelKey" $ }}: clickgres-victoriametrics-proxy
+spec:
+  strategy:
+   type: {{ .Values.victoriaMetricsProxy.updateStrategy }}
+  replicas: {{ .Values.victoriaMetricsProxy.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "clickgres-workers.common.selectorLabels" $ | nindent 6 }}
+      {{ include "component.labelKey" $ }}: clickgres-victoriametrics-proxy
+  template:
+    metadata:
+      annotations:
+        {{- include "clickgres-workers.common.annotations" $ | nindent 8 }}
+        checksum/values: {{ $.Values | toYaml | sha256sum | quote }}
+      labels:
+        {{- include "clickgres-workers.common.labels" $ | nindent 8 }}
+{{/*        {{ include "clickgres-workers.common.podlabels" $ | nindent 8 }}*/}}
+        {{ include "component.labelKey" $ }}: clickgres-victoriametrics-proxy
+    spec:
+      serviceAccountName: {{ include "serviceAccount.name" $ }}
+      terminationGracePeriodSeconds: {{ default 60 .Values.victoriaMetricsProxy.terminationGracePeriodSeconds }}
+      containers:
+        {{- $containerName := "clickgres-victoriametrics-proxy" }}
+        - name: {{ $containerName }}
+          image: "{{ .Values.victoriaMetricsProxy.image.registry | default .Values.imageRegistry }}:{{ .Values.victoriaMetricsProxy.image.tag }}"
+          imagePullPolicy: {{ .Values.victoriaMetricsProxy.image.pullPolicy }}
+          args:
+          - -remoteWrite.url={{ .Values.victoriaMetricsProxy.config.remoteWriteUrl }}
+          - "-httpListenAddr=:{{ .Values.victoriaMetricsProxy.service.http.containerPort }}"
+          - -remoteWrite.label=k8s.namespace={{ .Release.Namespace }}
+          - -remoteWrite.label=namespace={{ .Release.Namespace }}
+          - -remoteWrite.label=clickgres_component=clickgres-workers
+          - -remoteWrite.relabelConfig=/etc/vmagent-config/relabel.yml
+          {{- if .Values.victoriaMetricsProxy.additionalArgs }}
+          {{ toYaml .Values.victoriaMetricsProxy.additionalArgs | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            - name: relabel-config
+              mountPath: /etc/vmagent-config
+          ports:
+            - containerPort: {{ .Values.victoriaMetricsProxy.service.http.containerPort }}
+              name: http
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8429
+            initialDelaySeconds: 30
+            periodSeconds: 10
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8429
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          env:
+            {{- with .Values.victoriaMetricsProxy.extraEnvVars }}
+            {{ toYaml . | nindent 12 }}
+            {{- end }}
+        {{- with .Values.victoriaMetricsProxy.resources }}
+          resources: {{ toYaml . | nindent 12 }}
+        {{- end }}
+      volumes:
+        - name: relabel-config
+          configMap:
+            name: clickgres-victoriametrics-proxy-relabel
+      {{- with .Values.victoriaMetricsProxy.pods.tolerations }}
+      tolerations:
+        {{ toYaml . | nindent 12 }}
+      {{- end }}
+{{- end -}}

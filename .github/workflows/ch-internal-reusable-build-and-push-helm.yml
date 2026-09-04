@@ -1,0 +1,135 @@
+name: Build and push helm charts to ECR and GCP
+
+on:
+  workflow_call:
+    inputs:
+      role-to-assume:
+        description: "AWS Role to assume to push chart to ECR"
+        required: true
+        type: string
+      role-session-name:
+        description: "Session name for the assumed AWS role"
+        required: true
+        type: string
+      aws-region:
+        description: "AWS region to use to get AWS credentials"
+        required: true
+        type: string
+      version:
+        description: "Chart version and appVersion"
+        required: true
+        type: string
+      working-directory:
+        description: "Chart directory"
+        required: true
+        type: string
+      set-values:
+        description: |
+          Optional overrides stamped into values.yaml before packaging.
+          One `path=value` per line, where path is a yq path (e.g.
+          `buildInfo.ubicloudVersionTag=2.1.1`).
+        required: false
+        type: string
+        default: ""
+      gcp-workload-identity-provider:
+        description: "GCP workload identity provider to authenticate with Google Cloud"
+        required: true
+        type: string
+      gcp-service-account:
+        description: "GCP service account to push charts to Artifact Registry"
+        required: true
+        type: string
+
+jobs:
+  build-and-push-helm:
+    runs-on: k8s-medium
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - name: Configure aws credentials
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ inputs.role-to-assume }}
+          role-session-name: ${{ inputs.role-session-name }}
+          aws-region: ${{ inputs.aws-region }}
+
+      - name: Login to Amazon ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Authenticate with Google Cloud
+        id: login-gcp
+        uses: google-github-actions/auth@v3
+        with:
+          token_format: access_token
+          workload_identity_provider: ${{ inputs.gcp-workload-identity-provider }}
+          service_account: ${{ inputs.gcp-service-account }}
+          access_token_lifetime: 3600s
+
+      - name: Login to us Artifact Registry
+        uses: docker/login-action@v3
+        with:
+          registry: us-docker.pkg.dev
+          username: oauth2accesstoken
+          password: ${{ steps.login-gcp.outputs.access_token }}
+
+      - name: Login to eu Artifact Registry
+        uses: docker/login-action@v3
+        with:
+          registry: europe-docker.pkg.dev
+          username: oauth2accesstoken
+          password: ${{ steps.login-gcp.outputs.access_token }}
+
+      - name: Login to asia Artifact Registry
+        uses: docker/login-action@v3
+        with:
+          registry: asia-docker.pkg.dev
+          username: oauth2accesstoken
+          password: ${{ steps.login-gcp.outputs.access_token }}
+
+      - uses: actions/checkout@v7
+
+      - name: Install Helm
+        uses: azure/setup-helm@v4
+
+      - name: Stamp values overrides
+        if: inputs.set-values != ''
+        shell: bash
+        working-directory: ${{ inputs.working-directory }}
+        env:
+          SET_VALUES: ${{ inputs.set-values }}
+        run: |
+          while IFS='=' read -r path value; do
+            [ -z "$path" ] && continue
+            VALUE="$value" yq -i ".${path} = strenv(VALUE)" values.yaml
+          done <<< "$SET_VALUES"
+
+      - name: Package Helm chart
+        env:
+          VERSION_TAG: ${{ inputs.version }}
+        shell: bash
+        working-directory: ${{ inputs.working-directory }}
+        run: |
+          helm package . -u -d "${GITHUB_WORKSPACE}/charts-dist" --version "$VERSION_TAG" --app-version "$VERSION_TAG"
+
+      - name: Get chart name
+        id: chart-name
+        shell: bash
+        run: |
+          echo "name=$(helm show chart ${{ inputs.working-directory }} | yq e '.name')" >> "$GITHUB_OUTPUT"
+
+      - name: Push Helm chart to ECR and GCP Artifact Registry
+        env:
+          VERSION_TAG: ${{ inputs.version }}
+          CHART_NAME: ${{ steps.chart-name.outputs.name }}
+          ECR: ${{ steps.login-ecr.outputs.registry }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          chart_path="${GITHUB_WORKSPACE}/charts-dist/${CHART_NAME}-${VERSION_TAG}.tgz"
+          helm push "$chart_path" "oci://${ECR}/helm/"
+          helm push "$chart_path" oci://us-docker.pkg.dev/dataplane-deployment/ch-us-default/helm/
+          helm push "$chart_path" oci://europe-docker.pkg.dev/dataplane-deployment/ch-europe-default/helm/
+          helm push "$chart_path" oci://asia-docker.pkg.dev/dataplane-deployment/ch-asia-default/helm/
+          echo "### Pushed chart \`${CHART_NAME}\` \`${VERSION_TAG}\`" >> "$GITHUB_STEP_SUMMARY"

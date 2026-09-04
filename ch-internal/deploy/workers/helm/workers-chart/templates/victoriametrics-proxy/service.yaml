@@ -1,0 +1,25 @@
+{{- if .Values.victoriaMetricsProxy.service.enabled -}}
+# TODO: add authorization policy to only allow traffic from this namespace
+apiVersion: v1
+kind: Service
+metadata:
+  name: clickgres-victoriametrics-proxy
+  labels:
+    {{- include "clickgres-workers.common.labels" . | nindent 4 }}
+spec:
+  selector:
+      {{- include "clickgres-workers.common.selectorLabels" . | nindent 6 }}
+      {{ include "component.labelKey" . }}: clickgres-victoriametrics-proxy
+  type: {{ .Values.victoriaMetricsProxy.service.type }}
+  ports:
+    - protocol: TCP
+      name: http
+      port: {{ .Values.victoriaMetricsProxy.service.http.port }}
+      targetPort: {{ .Values.victoriaMetricsProxy.service.http.containerPort }}
+{{/*    {{ if .Values.victoriaMetricsProxy.serviceMonitor.enabled }}*/}}
+{{/*    - protocol: TCP*/}}
+{{/*      name: metrics*/}}
+{{/*      port: {{ .Values.serviceMonitor.port }}*/}}
+{{/*      targetPort: {{ .Values.serviceMonitor.port }}*/}}
+{{/*    {{- end }}*/}}
+{{- end -}}

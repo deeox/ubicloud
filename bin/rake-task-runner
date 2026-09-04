@@ -90,6 +90,10 @@ SQL
       database_name = "clover_test#{i + 1}"
       system "dropdb --if-exists -U postgres #{database_name}"
       system "createdb -U postgres -O clover -T clover_test #{database_name}"
+
+      %w[pg_aws_ami pg_gce_image].each do |table|
+        system "psql -U postgres -c \"ALTER DATABASE #{database_name} SET clickgres.bypass_dml_blocker__#{table} = 'true'\" postgres"
+      end
     end
   end
 when "refresh_sequel_caches"

@@ -1,0 +1,323 @@
+# Dispatched by file name from ClickHouse/postgres-vm-images after every successful VM image
+# build (trigger-clickgres-pg-amis-latest.yml); rename both sides together.
+name: ch-internal-pg-amis-latest.yml
+on:
+  workflow_dispatch:
+    inputs:
+      postgres_ami_repo_workflow_branch:
+        description: 'Branch of postgres-vm-images to fetch AMIs from'
+        required: false
+        default: 'main'
+        type: string
+  schedule:
+    - cron: '0 */4 * * *'  # Every 4 hours
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: true
+
+permissions:
+  issues: write
+  pull-requests: write
+  contents: write
+  id-token: write
+
+env:
+  POSTGRES_AMI_REPO: ClickHouse/postgres-vm-images
+  # -- PostgreSQL major versions each image supports. Single source of truth,
+  # -- consumed by build-pg-amis-yaml.sh and build-pg-gce-images-yaml.sh.
+  PG_VERSIONS: "16 17 18"
+  PR_BRANCH: automated/pg-ami-upgrade
+  PR_LABEL: automated/pg-ami-upgrade
+  PR_TITLE: "chore(automated): upgrade PostgreSQL AMI IDs"
+
+jobs:
+  get-latest-pg-amis:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        arch:
+          - x64
+          - arm64
+    steps:
+      - uses: actions/checkout@v7
+      - name: Parse repository
+        id: parse-repo
+        run: |
+          IFS='/' read -r owner repo <<< "${{ env.POSTGRES_AMI_REPO }}"
+          echo "owner=$owner" >> $GITHUB_OUTPUT
+          echo "repo=$repo" >> $GITHUB_OUTPUT
+      - name: Generate Token
+        id: generate-token
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ secrets.WORKFLOW_AUTH_APP_ID }}
+          private-key: ${{ secrets.WORKFLOW_AUTH_PRIVATE_KEY }}
+          owner: ${{ steps.parse-repo.outputs.owner }}
+          repositories: |
+            ${{ steps.parse-repo.outputs.repo }}
+      - name: Setup GitHub CLI
+        run: |
+          # gh CLI is pre-installed on ubuntu-latest runners
+          gh --version
+      - name: Fetch VM image artifacts from postgres-vm-images workflow
+        env:
+          GH_TOKEN: ${{ steps.generate-token.outputs.token }}
+          POSTGRES_AMI_REPO: ${{ env.POSTGRES_AMI_REPO }}
+          POSTGRES_AMI_REPO_WORKFLOW_BRANCH: ${{ inputs.postgres_ami_repo_workflow_branch || 'main' }}
+        run: |
+          bash .github/scripts/fetch-vm-images-from-workflow.sh ${{ matrix.arch }}
+      - name: Generate PostgreSQL AMI YAML for ${{ matrix.arch }}
+        run: |
+          bash .github/scripts/build-pg-amis-yaml.sh ${{ matrix.arch }} > ami-${{ matrix.arch }}.yaml
+
+          echo "### PostgreSQL AMI YAML for ${{ matrix.arch }}" >> $GITHUB_STEP_SUMMARY
+          echo '```yaml' >> $GITHUB_STEP_SUMMARY
+          cat ami-${{ matrix.arch }}.yaml >> $GITHUB_STEP_SUMMARY
+          echo '```' >> $GITHUB_STEP_SUMMARY
+      - name: Generate PostgreSQL GCE image YAML for ${{ matrix.arch }}
+        run: |
+          bash .github/scripts/build-pg-gce-images-yaml.sh ${{ matrix.arch }} > pg-gce-image-${{ matrix.arch }}.yaml
+
+          echo "### PostgreSQL GCE image YAML for ${{ matrix.arch }}" >> $GITHUB_STEP_SUMMARY
+          echo '```yaml' >> $GITHUB_STEP_SUMMARY
+          cat pg-gce-image-${{ matrix.arch }}.yaml >> $GITHUB_STEP_SUMMARY
+          echo '```' >> $GITHUB_STEP_SUMMARY
+      - name: Setup AWS for DNS AMIs
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.ECR_PUSH_ROLE_ARN }}
+          role-session-name: clickgres-pg-amis-${{ matrix.arch }}
+          aws-region: ${{ vars.ECR_REGION }}
+      - name: Generate Ubuntu DNS Server AMI YAML for ${{ matrix.arch }}
+        env:
+          DNS_UBUNTU_RELEASE: noble-24.04
+          DNS_UBUNTU_VOL_TYPE: ssd-gp3 # ssd-gp3 (for >=23.10), ssd (for <=23.04), or instance-store
+        run: |
+          set -eo pipefail
+
+          # Install yq
+          sudo wget -qO /usr/local/bin/yq https://github.com/mikefarah/yq/releases/latest/download/yq_linux_amd64
+          sudo chmod +x /usr/local/bin/yq
+
+          # Convert arch format: x64 -> amd64, arm64 -> arm64
+          if [ "${{ matrix.arch }}" == "x64" ]; then
+            AWS_ARCH="amd64"
+          else
+            AWS_ARCH="arm64"
+          fi
+
+          echo "Fetching latest Ubuntu ${DNS_UBUNTU_RELEASE} AMI for ${AWS_ARCH}" >&2
+
+          # Extract regions from the PostgreSQL AMI YAML using yq
+          REGIONS=$(yq eval '.pg_amis | keys | .[]' ami-${{ matrix.arch }}.yaml)
+
+          echo "dns_server_amis:"
+          for region in $REGIONS; do
+            echo "Fetching AMI for region: $region" >&2
+
+            ami_id=$(aws ec2 describe-images \
+              --region "$region" \
+              --owners 099720109477 \
+              --filters \
+                "Name=name,Values=ubuntu/images/hvm-${DNS_UBUNTU_VOL_TYPE}/ubuntu-${DNS_UBUNTU_RELEASE}-${AWS_ARCH}-server-*" \
+              --query "Images | sort_by(@, &CreationDate) | [-1].ImageId" \
+              --output text)
+
+            if [ -n "$ami_id" ] && [ "$ami_id" != "None" ]; then
+              echo "Found AMI: $ami_id for region $region" >&2
+              echo "  $region:"
+              echo "    arch_${{ matrix.arch }}: $ami_id"
+            else
+              echo "WARNING: No AMI found for region $region" >&2
+              exit 1
+            fi
+          done > ubuntu-ami-${{ matrix.arch }}.yaml
+      - name: Upload AMI YAML artifact
+        uses: actions/upload-artifact@v6
+        with:
+          name: ami-${{ matrix.arch }}
+          path: |
+            ami-${{ matrix.arch }}.yaml
+            pg-gce-image-${{ matrix.arch }}.yaml
+            ubuntu-ami-${{ matrix.arch }}.yaml
+            workflow-run-metadata.txt
+          retention-days: 1
+
+  update-values-yaml:
+    needs: get-latest-pg-amis
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Generate Token
+        id: generate-token
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ secrets.WORKFLOW_AUTH_APP_ID }}
+          private-key: ${{ secrets.WORKFLOW_AUTH_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+      - name: Download x64 AMI YAML
+        uses: actions/download-artifact@v7
+        with:
+          name: ami-x64
+      - name: Download arm64 AMI YAML
+        uses: actions/download-artifact@v7
+        with:
+          name: ami-arm64
+      - name: Merge AMI YAMLs and update values.yaml
+        run: |
+          set -eou pipefail
+
+          # Install yq for YAML processing
+          sudo wget -qO /usr/local/bin/yq https://github.com/mikefarah/yq/releases/latest/download/yq_linux_amd64
+          sudo chmod +x /usr/local/bin/yq
+
+          # Merge both architecture YAMLs for PostgreSQL and sort by region key
+          yq eval-all '. as $item ireduce ({}; . *+ $item)' ami-x64.yaml ami-arm64.yaml | \
+            yq eval '.pg_amis |= (to_entries | sort_by(.key) | from_entries)' - > merged-amis.yaml
+
+          # Merge both architecture GCE image lists (global; no region) and sort by arch
+          yq eval-all '. as $item ireduce ({}; . *+ $item)' pg-gce-image-x64.yaml pg-gce-image-arm64.yaml | \
+            yq eval '.pg_gce_images |= sort_by(.arch)' - > merged-gce-images.yaml
+
+          # Merge both architecture YAMLs for Ubuntu DNS servers and sort by region key
+          yq eval-all '. as $item ireduce ({}; . *+ $item)' ubuntu-ami-x64.yaml ubuntu-ami-arm64.yaml | \
+            yq eval '{"dns_server_amis": .}' - | \
+            yq eval '.dns_server_amis |= (to_entries | sort_by(.key) | from_entries)' - > merged-ubuntu-amis.yaml
+
+          echo '### Merged PostgreSQL AMI Config' >> $GITHUB_STEP_SUMMARY
+          echo '```yaml' >> $GITHUB_STEP_SUMMARY
+          cat merged-amis.yaml >> $GITHUB_STEP_SUMMARY
+          echo '```' >> $GITHUB_STEP_SUMMARY
+
+          echo '### Merged PostgreSQL GCE Image Config' >> $GITHUB_STEP_SUMMARY
+          echo '```yaml' >> $GITHUB_STEP_SUMMARY
+          cat merged-gce-images.yaml >> $GITHUB_STEP_SUMMARY
+          echo '```' >> $GITHUB_STEP_SUMMARY
+
+          echo '### Merged Ubuntu DNS Server AMI Config' >> $GITHUB_STEP_SUMMARY
+          echo '```yaml' >> $GITHUB_STEP_SUMMARY
+          cat merged-ubuntu-amis.yaml >> $GITHUB_STEP_SUMMARY
+          echo '```' >> $GITHUB_STEP_SUMMARY
+
+          # Update values.yaml with merged AMI and GCE image data
+          yq eval '.clickgresApi.config.setup.pg_amis = load("merged-amis.yaml").pg_amis' -i ch-internal/deploy/api/helm/api-chart/values.yaml
+          yq eval '.clickgresApi.config.setup.pg_gce_images = load("merged-gce-images.yaml").pg_gce_images' -i ch-internal/deploy/api/helm/api-chart/values.yaml
+          yq eval '.clickgresApi.config.setup.dns_server_amis = load("merged-ubuntu-amis.yaml").dns_server_amis' -i ch-internal/deploy/api/helm/api-chart/values.yaml
+
+          # Stamp the postgres-vm-images run number that produced these images into buildInfo
+          # (sourced from workflow-run-metadata.txt written by fetch-vm-images-from-workflow.sh)
+          source workflow-run-metadata.txt
+          RUN_NUMBER="$WORKFLOW_RUN_NUMBER" yq eval '.buildInfo.pgAmisRunNumber = strenv(RUN_NUMBER)' -i ch-internal/deploy/api/helm/api-chart/values.yaml
+          RUN_NUMBER="$WORKFLOW_RUN_NUMBER" yq eval '.buildInfo.pgAmisRunNumber = strenv(RUN_NUMBER)' -i ch-internal/deploy/workers/helm/workers-chart/values.yaml
+
+          # Show the changes
+          git diff ch-internal/deploy/api/helm/api-chart/values.yaml ch-internal/deploy/workers/helm/workers-chart/values.yaml
+      - name: Run helm-docs
+        run: |
+          docker run --rm -v "$(pwd):/helm-docs" jnorwood/helm-docs:latest -c ch-internal/deploy/api/helm/api-chart
+          docker run --rm -v "$(pwd):/helm-docs" jnorwood/helm-docs:latest -c ch-internal/deploy/workers/helm/workers-chart
+      - name: Prepare PR metadata
+        id: pr-metadata
+        env:
+          GH_TOKEN: ${{ steps.generate-token.outputs.token }}
+          POSTGRES_AMI_REPO: ${{ env.POSTGRES_AMI_REPO }}
+        run: |
+          set -eou pipefail
+
+          # Check if metadata file exists (it should only exist from x64 job)
+          if [ -f workflow-run-metadata.txt ]; then
+            # Load metadata
+            source workflow-run-metadata.txt
+
+            echo "Fetching workflow run summary from ${POSTGRES_AMI_REPO}..."
+
+            # Fetch detailed workflow run information including jobs
+            WORKFLOW_DATA=$(gh run view "${WORKFLOW_RUN_ID}" \
+              --repo "${POSTGRES_AMI_REPO}" \
+              --json jobs 2>/dev/null || echo '{"jobs":[]}')
+
+            # Generate summary with job status and duration
+            WORKFLOW_SUMMARY=$(echo "$WORKFLOW_DATA" | jq -r '
+              .jobs[] |
+              "### \(.name)\n" +
+              "- **Status**: \(.conclusion // "unknown")\n" +
+              "- **Duration**: \(if .startedAt and .completedAt then
+                (((.completedAt | fromdateiso8601) - (.startedAt | fromdateiso8601)) | tostring) + "s"
+                else "N/A" end)"
+            ' 2>/dev/null || echo "Unable to fetch detailed workflow summary")
+
+            # Format the created timestamp
+            WORKFLOW_RUN_TIME=$(date -d "${WORKFLOW_RUN_CREATED_AT}" '+%Y-%m-%d %H:%M:%S UTC' 2>/dev/null || echo "${WORKFLOW_RUN_CREATED_AT}")
+
+            # Get current workflow run URL
+            CURRENT_RUN_URL="https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+
+            # Create PR body with all the required information
+            cat > pr-body.md <<'EOFBODY'
+          # Source Workflow Information
+
+          ## **VM Images Build Run ${WORKFLOW_RUN_NUMBER}**: [${WORKFLOW_RUN_TITLE}](${WORKFLOW_RUN_URL})
+          - **Branch**: `${WORKFLOW_RUN_BRANCH}`
+          - **Status**: ${WORKFLOW_RUN_CONCLUSION}
+          - **Created At**: ${WORKFLOW_RUN_TIME}
+
+          ## Workflow Job Summary
+
+          ${WORKFLOW_SUMMARY}
+
+          ## Details
+
+          Automated update of PostgreSQL AMI IDs from the latest postgres-vm-images workflow execution.
+
+          ---
+
+          *Generated via [this workflow run](${CURRENT_RUN_URL})*
+          EOFBODY
+
+            # Expand variables in the template
+            eval "cat <<EOFEXPAND
+          $(<pr-body.md)
+          EOFEXPAND
+          " > pr-body-final.md
+
+            echo "PR body prepared:"
+            cat pr-body-final.md
+          else
+            echo "Metadata file not found, using default PR body"
+            echo "Automated update of PostgreSQL AMI IDs from latest postgres-vm-images workflow execution on main branch." > pr-body-final.md
+          fi
+      - name: Create PR
+        run: |
+          set -eou pipefail
+
+          # Check if there are any changes
+          git add ch-internal/deploy/api/helm/api-chart/values.yaml ch-internal/deploy/api/helm/api-chart/README.md \
+                  ch-internal/deploy/workers/helm/workers-chart/values.yaml ch-internal/deploy/workers/helm/workers-chart/README.md
+          if git diff --cached --quiet; then
+            echo "No changes detected, skipping PR creation"
+            exit 0
+          fi
+
+          git config --global user.name "${GITHUB_ACTOR}"
+          git config --global user.email "${GITHUB_ACTOR}@users.noreply.github.com"
+          git checkout -b "${PR_BRANCH}"
+          git fetch || true
+          git commit -m 'chore(automated): upgrade PostgreSQL AMI IDs'
+          git push -u origin "${PR_BRANCH}" --force-with-lease
+
+          PR_ID=$(gh pr list --label "${PR_LABEL}" --head "${PR_BRANCH}" --json number | jq -r '.[0].number // ""')
+          if [ "$PR_ID" == "" ]; then
+            # Create new PR with enhanced body
+            PR_BODY=$(cat pr-body-final.md)
+            PR_URL=$(gh pr create --base clickhouse -l "$PR_LABEL" -t "$PR_TITLE" --body "$PR_BODY")
+            PR_ID=$(echo "$PR_URL")
+          else
+            # Update existing PR with enhanced body
+            PR_BODY=$(cat pr-body-final.md)
+            gh pr edit "$PR_ID" --body "$PR_BODY"
+          fi
+
+          # Enable automerge for the PR
+          gh pr merge "$PR_ID" --auto --squash
+        env:
+           GH_TOKEN: ${{ steps.generate-token.outputs.token }}

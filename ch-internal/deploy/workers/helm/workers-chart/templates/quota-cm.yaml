@@ -1,0 +1,11 @@
+{{- if .Values.clickgresWorkers.quotas.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "clickgres-workers.quotaConfigMapName" .}}
+  labels:
+    {{- include "clickgres-workers.common.labels" . | nindent 4 }}
+data:
+    default_quotas.yml: |
+      {{- include "clickgres-workers.defaultQuotas" . | nindent 6 }}
+{{- end }}

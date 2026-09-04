@@ -1,0 +1,19 @@
+{{- if .Values.victoriaMetricsSingle.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: clickgres-victoriametrics-single-relabel
+  annotations:
+    {{- include "clickgres-workers.common.annotations" . | nindent 4 }}
+  labels:
+    {{- include "clickgres-workers.common.labels" . | nindent 4 }}
+    {{ include "component.labelKey" . }}: clickgres-victoriametrics-single
+data:
+  relabel.yml: |
+    - target_label: k8s_namespace
+      replacement: {{ .Release.Namespace }}
+    - target_label: namespace
+      replacement: {{ .Release.Namespace }}
+    - target_label: clickgres_component
+      replacement: clickgres-workers
+{{- end }}

@@ -96,6 +96,12 @@ task :setup_database, [:env, :parallel] do |_, args|
   sh "createdb -U postgres -O clover #{database_name}"
   sh "psql -U postgres -c 'CREATE EXTENSION citext; CREATE EXTENSION btree_gist;' #{database_name}"
 
+  # clickgres DML blocker (migrate/30251128, 30260629): production sets the
+  # bypass per-transaction in setup.rb; dev/test databases bypass by default.
+  %w[pg_aws_ami pg_gce_image].each do |table|
+    sh "psql -U postgres -c \"ALTER DATABASE #{database_name} SET clickgres.bypass_dml_blocker__#{table} = 'true'\" postgres"
+  end
+
   task_runner.call(env, "migrate", "", (env == "test") ? nproc.call : "0")
 end
 

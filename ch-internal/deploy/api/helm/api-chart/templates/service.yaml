@@ -1,0 +1,24 @@
+{{- if .Values.clickgresApi.service.enabled -}}
+apiVersion: v1
+kind: Service
+metadata:
+  name: clickgres-api
+  labels:
+    {{- include "clickgres-api.common.labels" . | nindent 4 }}
+spec:
+  selector:
+      {{- include "clickgres-api.common.selectorLabels" . | nindent 6 }}
+      {{ include "component.labelKey" . }}: clickgres-api
+  type: {{ .Values.clickgresApi.service.type }}
+  ports:
+    - protocol: TCP
+      name: http
+      port: {{ .Values.clickgresApi.service.http.port }}
+      targetPort: {{ .Values.clickgresApi.service.http.containerPort }}
+{{/*    {{ if .Values.clickgresApi.serviceMonitor.enabled }}*/}}
+{{/*    - protocol: TCP*/}}
+{{/*      name: metrics*/}}
+{{/*      port: {{ .Values.serviceMonitor.port }}*/}}
+{{/*      targetPort: {{ .Values.serviceMonitor.port }}*/}}
+{{/*    {{- end }}*/}}
+{{- end -}}

@@ -1,0 +1,84 @@
+{{- if .Values.istioGateway.enabled }}
+{{- $ := .}}
+{{- if eq (len .Values.istioGateway.hosts) 0 }}
+{{- fail ".Values.istioGateway.hosts can't be empty when .Values.istioGateway.enabled is true" }}
+{{- end }}
+{{- range $currentHost, $istioGateway := .Values.istioGateway.hosts }}
+{{- if not $istioGateway.destination.serviceName }}
+{{- fail (printf ".Values.istioGateway.hosts.%s.destination.serviceName is required" $currentHost) }}
+{{- end }}
+{{- if not $istioGateway.destination.portNumber }}
+{{- fail (printf ".Values.istioGateway.hosts.%s.destination.portNumber is required" $currentHost) }}
+{{- end }}
+{{- $ingressName := ternary "infra-internal-ingress" "infra-ingress" $istioGateway.is_internal }}
+{{- $credentialName := printf "istio-%s-gateway-credential" $ingressName }}
+{{- if $istioGateway.useClickgresCert }}
+{{- $credentialName = printf "istio-%s-clickgres-%s-credential" $ingressName (ternary "internal" "external" $istioGateway.is_internal) }}
+{{- end }}
+---
+apiVersion: networking.istio.io/v1beta1
+kind: Gateway
+metadata:
+  name: {{ include "clickgres-api.name" $ }}-{{ $currentHost }}
+spec:
+  selector:
+    istio: {{ $ingressName }}
+  servers:
+    - hosts:
+        - {{ $istioGateway.host }}.{{ $.Values.istioGateway.baseDomain }}
+      port:
+        name: https
+        number: 443
+        protocol: HTTPS
+      tls:
+        credentialName: {{ $credentialName }}
+        minProtocolVersion: TLSV1_2
+        mode: SIMPLE
+---
+apiVersion: networking.istio.io/v1beta1
+kind: VirtualService
+metadata:
+  name: {{ include "clickgres-api.name" $ }}-{{ $currentHost }}
+spec:
+  gateways:
+    - "{{ include "clickgres-api.name" $ }}-{{ $currentHost }}"
+  hosts:
+    - {{ $istioGateway.host }}.{{ $.Values.istioGateway.baseDomain }}
+  http:
+    - match:
+        - port: 443
+      route:
+        - destination:
+            host: {{ $istioGateway.destination.serviceName }}
+            port:
+              number: {{ tpl $istioGateway.destination.portNumber $ }} # Allows referring to another port from values
+{{- if gt (len $istioGateway.whitelistSourceRanges) 0 }}
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: {{ include "clickgres-api.name" $ }}-{{ $currentHost }}
+  namespace: istio-{{ $ingressName }}
+spec:
+  selector:
+    matchLabels:
+      istio: {{ $ingressName }}
+  rules:
+    - from:
+        - source:
+            remoteIpBlocks:
+        {{- range $ip := $istioGateway.whitelistSourceRanges }}
+              - {{ $ip | quote }}
+        {{- end }}
+      to:
+        - operation:
+            ports:
+              - "443"
+      when:
+        - key: connection.sni
+          values:
+            - {{ $istioGateway.host }}.{{ $.Values.istioGateway.baseDomain }}
+{{- end }}
+
+{{- end }}
+{{- end }}

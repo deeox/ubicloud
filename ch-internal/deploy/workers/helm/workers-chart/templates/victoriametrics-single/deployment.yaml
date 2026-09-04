@@ -1,0 +1,79 @@
+{{- if .Values.victoriaMetricsSingle.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: clickgres-victoriametrics-single
+  annotations:
+    {{- include "clickgres-workers.common.annotations" $ | nindent 4 }}
+  labels:
+    {{- include "clickgres-workers.common.labels" $ | nindent 4 }}
+    {{ include "component.labelKey" $ }}: clickgres-victoriametrics-single
+spec:
+  strategy:
+    type: Recreate
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "clickgres-workers.common.selectorLabels" $ | nindent 6 }}
+      {{ include "component.labelKey" $ }}: clickgres-victoriametrics-single
+  template:
+    metadata:
+      annotations:
+        {{- include "clickgres-workers.common.annotations" $ | nindent 8 }}
+        checksum/values: {{ $.Values | toYaml | sha256sum | quote }}
+      labels:
+        {{- include "clickgres-workers.common.labels" $ | nindent 8 }}
+        {{ include "component.labelKey" $ }}: clickgres-victoriametrics-single
+    spec:
+      serviceAccountName: {{ include "serviceAccount.name" $ }}
+      terminationGracePeriodSeconds: 60
+      containers:
+        - name: victoriametrics-single
+          image: "{{ .Values.victoriaMetricsSingle.image.registry }}:{{ .Values.victoriaMetricsSingle.image.tag }}"
+          imagePullPolicy: {{ .Values.victoriaMetricsSingle.image.pullPolicy }}
+          args:
+            - -retentionPeriod={{ .Values.victoriaMetricsSingle.config.retentionPeriod }}
+            - "-httpListenAddr=:{{ .Values.victoriaMetricsSingle.service.http.containerPort }}"
+            - -relabelConfig=/etc/vmsingle-config/relabel.yml
+            - -memory.allowedPercent=80
+            - -loggerFormat=json
+            - -search.maxConcurrentRequests={{ .Values.victoriaMetricsSingle.config.searchMaxConcurrentRequests}}
+            - -search.logSlowQueryDuration={{ .Values.victoriaMetricsSingle.config.searchLogSlowQueryDuration}}
+            {{- with .Values.victoriaMetricsSingle.additionalArgs }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          volumeMounts:
+            - name: relabel-config
+              mountPath: /etc/vmsingle-config
+          ports:
+            - containerPort: {{ .Values.victoriaMetricsSingle.service.http.containerPort }}
+              name: {{ .Values.victoriaMetricsSingle.service.http.containerPortName }}
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: {{ .Values.victoriaMetricsSingle.service.http.containerPort }}
+            initialDelaySeconds: 30
+            periodSeconds: 10
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: {{ .Values.victoriaMetricsSingle.service.http.containerPort }}
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          {{- with .Values.victoriaMetricsSingle.extraEnvVars }}
+          env:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.victoriaMetricsSingle.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+      volumes:
+        - name: relabel-config
+          configMap:
+            name: clickgres-victoriametrics-single-relabel
+      {{- with .Values.victoriaMetricsSingle.pods.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- end }}

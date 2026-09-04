@@ -1,0 +1,20 @@
+{{- if .Values.victoriaMetricsSingle.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: clickgres-victoriametrics-single
+  annotations:
+    {{- include "clickgres-workers.common.annotations" $ | nindent 4 }}
+  labels:
+    {{- include "clickgres-workers.common.labels" $ | nindent 4 }}
+    {{ include "component.labelKey" $ }}: clickgres-victoriametrics-single
+spec:
+  type: {{ .Values.victoriaMetricsSingle.service.type }}
+  ports:
+    - port: {{ .Values.victoriaMetricsSingle.service.http.port }}
+      targetPort: {{ .Values.victoriaMetricsSingle.service.http.containerPort }}
+      name: {{ .Values.victoriaMetricsSingle.service.http.containerPortName }}
+  selector:
+    {{- include "clickgres-workers.common.selectorLabels" $ | nindent 4 }}
+    {{ include "component.labelKey" $ }}: clickgres-victoriametrics-single
+{{- end }}

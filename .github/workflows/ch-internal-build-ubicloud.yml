@@ -17,7 +17,6 @@ on:
     inputs: { }
 
 jobs:
-  # add tests or custom stuff?
   generateVersion:
     uses: ./.github/workflows/ch-internal-reusable-generate-version.yml
     with:
@@ -26,35 +25,137 @@ jobs:
   build-and-push:
     needs: [ generateVersion ]
     uses: ./.github/workflows/ch-internal-reusable-build-and-push.yml
-    permissions: write-all
+    permissions:
+      id-token: write
+      contents: read
     with:
       role-to-assume: ${{ vars.ECR_PUSH_ROLE_ARN }}
       role-session-name: ubicloud-internal
       aws-region: ${{ vars.ECR_REGION }}
-      tags: clickgres-ubicloud:${{needs.generateVersion.outputs.VERSION_TAG}}
+      gcp-workload-identity-provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+      gcp-service-account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+      tags: |
+        clickgres-ubicloud:${{ needs.generateVersion.outputs.VERSION_TAG }}
+        clickgres-api:${{ needs.generateVersion.outputs.VERSION_TAG }}
+        clickgres-workers:${{ needs.generateVersion.outputs.VERSION_TAG }}
       file: ./Dockerfile
       sha: ${{ github.sha }}
       context: .
       build-args: |
-        SERVICE_VERSION=${{needs.generateVersion.outputs.VERSION_TAG}}
-        GIT_COMMIT_HASH=${{needs.generateVersion.outputs.VERSION_TAG}}
+        SERVICE_VERSION=${{ needs.generateVersion.outputs.VERSION_TAG }}
+        GIT_COMMIT_HASH=${{ needs.generateVersion.outputs.VERSION_TAG }}
       depot-project-id: ${{ vars.DEPOT_PROJECT_ID }}
       push: ${{ github.actor != 'dependabot[bot]' }}
       prNumber: ${{ github.event.pull_request.number }}
     secrets: inherit
 
+  test-render-chart:
+    runs-on: k8s-medium
+    strategy:
+      fail-fast: false
+      matrix:
+        chart:
+          - name: api
+            dir: ch-internal/deploy/api/helm/api-chart
+            extra-values: values.setup-config.yaml
+          - name: workers
+            dir: ch-internal/deploy/workers/helm/workers-chart
+            extra-values: ""
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Helm
+        uses: azure/setup-helm@v4
+      - uses: alexellis/arkade-get@d5c58f37f95955f9132a791e477e3fdddb0cebd6
+        with:
+          kubeconform: latest
+      - name: Helm render
+        working-directory: ${{ matrix.chart.dir }}
+        env:
+          EXTRA_VALUES: ${{ matrix.chart.extra-values }}
+        run: |
+          set -e
+          helm template . -f values.yaml -f values.test.yaml --debug > rendered.yaml
+          if [ -n "$EXTRA_VALUES" ]; then
+            helm template . -f values.yaml -f values.test.yaml -f "$EXTRA_VALUES" --debug > rendered-extra.yaml
+          fi
+      - name: kubeconform
+        working-directory: ${{ matrix.chart.dir }}
+        run: |
+          set -e
+          for f in rendered*.yaml; do
+            kubeconform -strict -summary -output junit \
+              -schema-location default \
+              -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
+              "$f" > "kubeconform-${f%.yaml}.xml"
+          done
+      - name: Report test results
+        uses: test-summary/action@31493c76ec9e7aa675f1585d3ed6f1da69269a86 #v2
+        with:
+          show: "fail, skip"
+          paths: ${{ matrix.chart.dir }}/kubeconform-*.xml
+        if: success() || failure()
+
+  validate-setup-config:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Set up Ruby
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: mise.toml
+          bundler-cache: true
+      - name: Validate api chart setup config against setup_config.schema.json
+        run: bundle exec ruby ch-internal/deploy/api/scripts/validate_setup_config.rb ch-internal/deploy/api/helm/api-chart/values.setup-config.yaml setup_config.schema.json
+
+  build-and-push-helm:
+    needs: [ generateVersion, test-render-chart, validate-setup-config ]
+    strategy:
+      matrix:
+        chart:
+          - name: api
+            dir: ./ch-internal/deploy/api/helm/api-chart
+          - name: workers
+            dir: ./ch-internal/deploy/workers/helm/workers-chart
+    uses: ./.github/workflows/ch-internal-reusable-build-and-push-helm.yml
+    permissions:
+      id-token: write
+      contents: read
+    with:
+      role-to-assume: ${{ vars.ECR_PUSH_ROLE_ARN }}
+      role-session-name: clickgres-${{ matrix.chart.name }}
+      aws-region: ${{ vars.ECR_REGION }}
+      gcp-workload-identity-provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+      gcp-service-account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+      version: ${{ needs.generateVersion.outputs.VERSION_TAG }}
+      working-directory: ${{ matrix.chart.dir }}
+      set-values: |
+        buildInfo.ubicloudVersionTag=${{ needs.generateVersion.outputs.VERSION_TAG }}
+    secrets: inherit
+
   tagVersion:
-    permissions: write-all
-    needs: [ generateVersion, build-and-push ]
+    permissions:
+      contents: write
+    needs: [ generateVersion, build-and-push, build-and-push-helm ]
+    strategy:
+      matrix:
+        service: [ ubicloud, api, workers ]
     uses: ./.github/workflows/ch-internal-reusable-tag-version.yml
     with:
-      tag: clickgres-ubicloud-${{needs.generateVersion.outputs.VERSION_TAG}}${{ github.event_name == 'pull_request' && format('-pr-{0}', github.event.pull_request.number) || '' }}
-      release: ${{ github.event_name == 'push' }}
+      tag: clickgres-${{ matrix.service }}-${{ needs.generateVersion.outputs.VERSION_TAG }}${{ github.event_name == 'pull_request' && format('-pr-{0}', github.event.pull_request.number) || '' }}
+      release: ${{ github.event_name == 'push' && matrix.service == 'ubicloud' }}
 
-  callClickgresBuilds:
+  deployClickPlane:
     if: ${{ github.event_name == 'push' }}
     needs: [ generateVersion, tagVersion ]
-    uses: ./.github/workflows/ch-internal-reusable-call-clickgres-builds.yml
-    with:
-      ubicloud-version: ${{ needs.generateVersion.outputs.VERSION_TAG }}
+    strategy:
+      max-parallel: 1
+      matrix:
+        service: [ clickgres-api, clickgres-workers ]
+    uses: ClickHouse/clickgres-platform/.github/workflows/reusable-deploy-clickplane.yml@main
     secrets: inherit
+    with:
+      release_environment: development
+      service: ${{ matrix.service }}
+      version: ${{ needs.generateVersion.outputs.VERSION_TAG }}

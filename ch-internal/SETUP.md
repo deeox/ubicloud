@@ -31,6 +31,9 @@ Run these to setup database (re-run after migrations/test). Make sure to have `P
 bundle exec rake setup_database\[development,false\]
 bundle exec rake setup_database\[test,false\]
 ```
+
+Re-run these after pulling the clickgres DML-blocker migrations (`migrate/30251128_*`, `migrate/30260629_*`): `setup_database` sets the `clickgres.bypass_dml_blocker__*` GUCs on the database, and a database that was only migrated up will silently drop `pg_aws_ami`/`pg_gce_image` writes in specs.
+
 ## Run migrations
 ```bash
 bundle exec rake test_up
@@ -46,3 +49,11 @@ View coverage at via `open coverage/index.html`
 
 
 # Before pushing always run `bundle exec rake refresh_sequel_caches`
+
+# Deploy artifacts
+
+`ch-internal/deploy/` holds the clickgres-api and clickgres-workers helm charts and
+`shared/common.yaml` (deploy-only env + default quotas). They are packaged and pushed by
+`.github/workflows/ch-internal-build-ubicloud.yml` at the same version as the
+`clickgres-ubicloud` image; the api/workers images are that image under other names.
+Render locally with `helm template . -f values.yaml -f values.test.yaml` inside a chart dir.

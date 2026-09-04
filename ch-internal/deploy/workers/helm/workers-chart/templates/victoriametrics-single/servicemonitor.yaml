@@ -1,0 +1,29 @@
+{{- if and .Values.victoriaMetricsSingle.enabled .Values.victoriaMetricsSingle.serviceMonitor.enabled }}
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: clickgres-victoriametrics-federation
+  annotations:
+    {{- include "clickgres-workers.common.annotations" $ | nindent 4 }}
+  labels:
+    {{- include "clickgres-workers.common.labels" $ | nindent 4 }}
+spec:
+  selector:
+    matchLabels:
+      {{ include "component.labelKey" $ }}: clickgres-victoriametrics-single
+  endpoints:
+    - port: {{ .Values.victoriaMetricsSingle.service.http.containerPortName }}
+      path: /federate
+      params:
+        'match[]':
+          - '{{ .Values.victoriaMetricsSingle.serviceMonitor.matchPattern }}'
+      interval: {{ .Values.victoriaMetricsSingle.serviceMonitor.interval }}
+      {{- with .Values.victoriaMetricsSingle.serviceMonitor.scrapeTimeout }}
+      scrapeTimeout: {{ . }}
+      {{- end }}
+      honorLabels: {{ .Values.victoriaMetricsSingle.serviceMonitor.honorLabels }}
+      metricRelabelings:
+        # Drop pod labels added by scrape, causing duplication
+        - action: labeldrop
+          regex: "^(pod)$"
+{{- end }}

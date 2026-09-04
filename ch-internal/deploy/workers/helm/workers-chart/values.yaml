@@ -1,0 +1,181 @@
+nameOverride: ~
+serviceAccount:
+  nameOverride: ~
+clickgresWorkers:
+  enabled: true
+  strategy:
+    type: Recreate
+  type:
+    respirate:
+      mode: statefulset
+      enabled: true
+      entrypoint: bundle
+      args:
+        - exec
+        - bin/respirate
+    monitor:
+      mode: statefulset
+      enabled: true
+      entrypoint: bundle
+      args:
+        - exec
+        - bin/monitor
+    sleeper:
+      mode: deployment
+      replicaCount: 1
+      # -- allows execing and running bin/pry when other things might crash
+      enabled: true
+      entrypoint: sleep
+      args:
+        - infinity
+  # -- If using Deployment, set this to 1 as workers use ordered partitioning, which is not possible in Deployments
+  replicaCount: 3
+  image:
+    registry: ~
+    tag: ~
+    pullPolicy: IfNotPresent
+  extraEnvVars: []
+  resources:
+    limits:
+      cpu: "1"
+      memory: "2Gi"
+    requests:
+      cpu: "0.2"
+      memory: "512Mi"
+  serviceAccount:
+    enabled: true
+  config:
+    env:
+      # -- DB connection string, add ?aws_rds_iam_auth_token_generator=default for rds iam auth
+      CLOVER_DATABASE_URL: ~
+      RACK_ENV: production
+      CLOVER_DATABASE_RDS_IAM_AUTH_ENABLED: true
+      POSTGRES_SERVICE_HOSTNAME: ~ # pg.clickhouse-dev.com
+      # ARN of the KMS key used to decrypt the column encryption key
+      # KMS_DECRYPT_CLOVER_COLUMN_ENCRYPTION_KEY_WITH_ARN: ~
+      # GCP KMS key used to decrypt the column encryption key
+      # KMS_DECRYPT_CLOVER_COLUMN_ENCRYPTION_KEY_WITH_GCP_KMS_KEY: ~
+      # -- Number of threads per monitor pod for pulling metrics, default used to be 32. With a smaller SSH
+      # keepalive, it caused SSH failures because of large number of servers to query per thread
+      MAX_METRICS_EXPORT_THREADS: 128
+      # -- These patterns are used to only scrape specific series from Postgres Servers to reduce cardinality of metrics
+      # being pushed to VictoriaMetrics
+      POSTGRES_TIMESERIES_MATCH_NAME_EXPORT_REGEX: "node_cpu_seconds_total|node_load1|node_load5|node_load15|node_memory_MemAvailable_bytes|node_memory_MemTotal_bytes|node_memory_Cached_bytes|node_memory_Buffers_bytes|node_memory_Committed_AS_bytes|node_memory_CommitLimit_bytes|node_filesystem_avail_bytes|node_filesystem_size_bytes|node_disk_reads_completed_total|node_disk_writes_completed_total|node_network_receive_bytes_total|node_network_transmit_bytes_total|pg_stat_activity_count|pg_stat_database_blks_hit|pg_stat_database_blks_read|pg_stat_database_tup_fetched|pg_stat_database_tup_inserted|pg_stat_database_tup_updated|pg_stat_database_tup_deleted|pg_stat_database_deadlocks|pg_database_size_bytes|pg_stat_database_xact_commit|pg_stat_database_xact_rollback|ubicloud_pg_archival_backlog|ubicloud_pg_wal_lsn_bytes|ubicloud_pg_last_xact_replay_timestamp_seconds|pg_up|pg_stat_database_numbackends|pg_replication_is_replica|pg_replication_lag_seconds"
+      # -- TODO
+    envFromSecret:
+      # -- generate via `head -c 32 /dev/random | base64`
+      CLOVER_COLUMN_ENCRYPTION_KEY: ~
+    # --- Can be either single or proxy
+    vmEndpointType: "single"
+  quotas:
+    enabled: true
+  pods:
+    tolerations:
+      - key: node_architecture
+        operator: Equal
+        value: arm64
+        effect: NoSchedule
+  # -- HA spread for StatefulSet workers only (Deployment-mode workers are skipped).
+  # nodeTaintsPolicy: Honor drops unreachable nodes from the topology calc, so on an
+  # AZ outage replacement pods can land in surviving zones (this still requires the
+  # stuck Terminating pods on the dead AZ to be cleared via
+  # `kubectl delete pod --force --grace-period=0` in case the autoscaler does not reap
+  # the unreachable nodes quickly enough).
+  # Pairs with min-1-node-per-AZ in the cluster autoscaler config; without that, fresh
+  # deploys may pack into existing AZs since empty zones are invisible to the scheduler.
+  # minDomains is intentionally not used: it would conflict with the AZ-outage behavior
+  # above (replacements would stay Pending waiting for the dead zone).
+  topologySpreadConstraints:
+    enabled: true
+    # -- Hard-balances pods across AZs (no zone can have more than maxSkew extra
+    # pods vs any other zone). This is the load-bearing constraint for HA.
+    zone:
+      maxSkew: 1
+      whenUnsatisfiable: DoNotSchedule
+    # -- Best-effort node spread. Defaults to soft (ScheduleAnyway) because
+    # co-locating workers on the same node is acceptable; only AZ spread matters
+    # for HA.
+    hostname:
+      maxSkew: 1
+      whenUnsatisfiable: ScheduleAnyway
+victoriaMetricsProxy:
+  enabled: true
+  replicaCount: 2
+  image:
+    registry: victoriametrics/vmagent
+    tag: v1.113.0
+    pullPolicy: IfNotPresent
+  resources:
+    requests:
+      memory: 256Mi
+      cpu: 100m
+    limits:
+      memory: 512Mi
+      cpu: 200m
+  service:
+    type: ClusterIP
+    enabled: true
+    http:
+      port: 80
+      containerPort: 8429
+      containerPortName: http
+  additionalArgs: {}
+  extraEnvVars: []
+  config:
+    remoteWriteUrl: http://http-web.tcp.prometheus-operated.lighthouse.svc.cluster.local:9090/api/v1/write
+  pods:
+    tolerations: []
+victoriaMetricsSingle:
+  # --- This can expose the metrics at the /federate endpoint which can then be scraped by multiple prometheus instances
+  # When using Thanos, metrics are deduplicated at read time, but alertmanager can round-robin requests causing flappy alerts
+  enabled: true
+  image:
+    registry: victoriametrics/victoria-metrics
+    tag: v1.113.0
+    pullPolicy: IfNotPresent
+  resources:
+    requests:
+      memory: 512Mi
+      cpu: 500m
+    limits:
+      memory: 1Gi
+      cpu: 1000m
+  service:
+    type: ClusterIP
+    enabled: true
+    http:
+      port: 80
+      containerPort: 8428
+      containerPortName: http
+  additionalArgs: []
+  extraEnvVars: []
+  config:
+    # --- 1 day is minimum retention period allowed
+    retentionPeriod: 1d
+    # --- There are 2 prometheus instances scraping the metrics (statefulset replicas=2), so we limit the number of concurrent requests to 1
+    # so that both queries do not run at the same time and can re-use the same cache
+    searchMaxConcurrentRequests: 1
+    # --- Federation queries take 5-8s, adjust threshold to avoid false alarms
+    searchLogSlowQueryDuration: 10s
+  serviceMonitor:
+    enabled: true
+    # --- The /federate query scans all series and takes ~10s, approaching the
+    # --- Prometheus default 10s scrape timeout as cardinality grows (more PG
+    # --- resources federated), causing VMSingleFederationScrapeFailing to flap.
+    # --- scrapeTimeout must be <= interval, so interval is raised alongside it.
+    interval: 30s
+    scrapeTimeout: 25s
+    matchPattern: '{__name__=~".+"}'
+    # --- Use labels from the EC2 PG node as it is
+    honorLabels: true
+  pods:
+    tolerations: []
+# --- We override this from the wrapper to allow for the base region specific ECR repository to be set only once
+imageRegistry: ~
+# -- Provenance of the image and AMIs this chart deploys. Stamped at chart-package
+# time by ch-internal-reusable-build-and-push-helm.yml (ubicloudVersionTag) and by
+# the AMI-bump PR from ch-internal-pg-amis-latest.yml (pgAmisRunNumber). Defaults
+# are placeholders for local renders.
+buildInfo:
+  ubicloudVersionTag: dev
+  pgAmisRunNumber: "302"

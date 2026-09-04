@@ -15,3 +15,5 @@ end
 # Indexes:
 #  pg_gce_image_pkey                      | PRIMARY KEY btree (id)
 #  pg_gce_image_arch_gce_image_name_index | UNIQUE btree (arch, gce_image_name)
+# Triggers:
+#  block_dml_silently | BEFORE INSERT OR DELETE OR UPDATE ON pg_gce_image FOR EACH ROW EXECUTE FUNCTION clickgres_silent_dml_blocker()
