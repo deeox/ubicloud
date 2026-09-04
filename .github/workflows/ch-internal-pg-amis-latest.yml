@@ -147,7 +147,6 @@ jobs:
     needs: get-latest-pg-amis
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
       - name: Generate Token
         id: generate-token
         uses: actions/create-github-app-token@v3
@@ -155,6 +154,13 @@ jobs:
           app-id: ${{ secrets.WORKFLOW_AUTH_APP_ID }}
           private-key: ${{ secrets.WORKFLOW_AUTH_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+      # Check out with the app token so the branch push below is made by the app, not
+      # github-actions[bot]. pull_request runs triggered by the Actions bot are held for
+      # manual approval, which stalls CI (and auto-merge) on the bump PR.
+      - uses: actions/checkout@v7
+        with:
+          token: ${{ steps.generate-token.outputs.token }}
       - name: Download x64 AMI YAML
         uses: actions/download-artifact@v7
         with:
