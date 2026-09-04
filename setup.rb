@@ -303,7 +303,7 @@ module UbicloudSetup
       # states (see the group_prefix truthy check in clover.rb's after_login)
       # - nil means group-based authorization is off for this provider, ""
       # means it's on with no prefix transform. Don't collapse "" to nil.
-      group_prefix = config.group_prefix&.strip
+      group_prefix = config.group_prefix&.to_s&.strip
       oidc_provider = OidcProvider.register(
         config.display_name,
         config.url,

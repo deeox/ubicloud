@@ -229,6 +229,18 @@ RSpec.describe "UbicloudSetup" do
       expect(OidcProvider[target_uuid].group_prefix).to eq ""
     end
 
+    it "coerces a non-string group_prefix instead of raising" do
+      config = UbicloudSetup::OidcProviderConfig.new(
+        display_name: "Test OIDC Provider",
+        url: "https://accounts.google.com",
+        client_id: "test-client-id",
+        client_secret: "test-client-secret",
+        group_prefix: 123,
+      )
+      UbicloudSetup.setup_oidc_provider(target_uuid, config)
+      expect(OidcProvider[target_uuid].group_prefix).to eq "123"
+    end
+
     it "normalizes allowed_domains: strips whitespace, drops blanks/nils, and dedupes case-insensitively" do
       config = UbicloudSetup::OidcProviderConfig.new(
         display_name: "Test OIDC Provider",
