@@ -17,6 +17,31 @@ ORIGIN_URL=$(git remote get-url origin)
 ORIGIN_REPO=$(echo "$ORIGIN_URL" | sed -E 's#^(https://github\.com/|git@github\.com:)##; s#\.git$##')
 echo "Origin repo: $ORIGIN_REPO"
 
+# ----- 0. Republish origin/main as the upstream base of clickhouse ----------
+# ch-internal-mirror-only-oss-changes.yml builds the oss-changes branch by
+# applying the fork tree on top of origin/main, so main must be the upstream
+# commit clickhouse currently contains, not upstream's tip.
+#
+# Sync PRs are squash-merged, so upstream history never enters clickhouse and
+# `git merge-base` is stuck at the last non-squash merge. Instead, read the
+# target SHA out of the most recent squash commit created by 02_create_pr.sh
+# ("Sync upstream up to <sha12>"), and only fall back to the merge base if no
+# such commit exists. Runs before the takeover check so main stays fresh even
+# on skipped days. Refresh both refs first so a local/manual run does not
+# publish a stale base.
+git fetch origin clickhouse
+git fetch upstream main
+OSS_BASE=$(git log origin/clickhouse -1 --format=%s -E --grep='Sync upstream up to [0-9a-f]{7,40}' \
+  | grep -oE 'Sync upstream up to [0-9a-f]{7,40}' | awk '{print $NF}')
+if [ -n "$OSS_BASE" ] && git merge-base --is-ancestor "$OSS_BASE" upstream/main; then
+  OSS_BASE=$(git rev-parse "$OSS_BASE")
+  echo "Setting origin/main to $OSS_BASE (from last 'Sync upstream up to' commit on clickhouse)"
+else
+  OSS_BASE=$(git merge-base origin/clickhouse upstream/main)
+  echo "Setting origin/main to $OSS_BASE (merge base of clickhouse and upstream/main; no sync commit found)"
+fi
+git push origin "$OSS_BASE:refs/heads/main"
+
 # ----- 1. Look for existing open sync PR and decide skip / supersede ---------
 EXISTING=$(gh pr list --repo "$ORIGIN_REPO" --state open --label upstream-sync-auto \
   --json number,headRefOid,headRefName,isDraft,assignees,labels \

@@ -4,6 +4,7 @@ on:
     branches:
       - clickhouse
       - main
+  workflow_dispatch:
 
 env:
   OSS_CHANGES_BRANCH: oss-changes
@@ -36,12 +37,18 @@ jobs:
       - name: Install rsync
         run: sudo apt update && sudo apt install -y rsync
       - name: Mirror only oss changes
+        # actions/checkout@v7 stores its token in an includeIf.gitdir rule bound
+        # to the original checkout path, so after the mv above the push has no
+        # credentials. Point origin at a tokenised URL explicitly.
+        env:
+          PUSH_URL: https://x-access-token:${{ steps.generate-token.outputs.token }}@github.com/${{ github.repository }}.git
         run: |
           set -eo pipefail
           .github/scripts/mirror.sh ../oss-changes
           git config --global user.name "github-actions[bot]"
           git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
           cd ../oss-changes
+          git remote set-url origin "$PUSH_URL"
           git checkout -b "${{ env.OSS_CHANGES_BRANCH }}"
           [ -z "$(git status --porcelain)" ] || \
           ( git add . && git commit -m "chore: changes pending upstream merge" && git push -u origin "${{ env.OSS_CHANGES_BRANCH }}" --force )
