@@ -178,4 +178,4 @@ imageRegistry: ~
 # are placeholders for local renders.
 buildInfo:
   ubicloudVersionTag: dev
-  pgAmisRunNumber: "302"
+  pgAmisRunNumber: "343"
