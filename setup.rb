@@ -319,7 +319,7 @@ module UbicloudSetup
 
       # Return the updated provider
       oidc_provider = OidcProvider[target_uuid]
-      allowed_domains = (config.allowed_domains || []).filter_map { |d| d.strip.downcase unless d.strip.empty? }.uniq
+      allowed_domains = (config.allowed_domains || []).filter_map { |d| d.to_s.strip.downcase unless d.to_s.strip.empty? }.uniq
       allowed_domains.each { |domain| oidc_provider.add_allowed_domain(domain) }
       Clog.emit "OIDC provider '#{config.display_name}' (#{target_uuid}) created successfully"
       oidc_provider
