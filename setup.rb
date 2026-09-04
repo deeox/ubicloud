@@ -299,11 +299,17 @@ module UbicloudSetup
 
       # Register the OIDC provider (creates with random ID)
       Clog.emit "Registering OIDC provider '#{config.display_name}' at #{config.url}"
+      # Only strip whitespace here: nil and "" are distinct, intentional
+      # states (see the group_prefix truthy check in clover.rb's after_login)
+      # - nil means group-based authorization is off for this provider, ""
+      # means it's on with no prefix transform. Don't collapse "" to nil.
+      group_prefix = config.group_prefix&.to_s&.strip
       oidc_provider = OidcProvider.register(
         config.display_name,
         config.url,
         client_id: config.client_id,
         client_secret: config.client_secret,
+        group_prefix:,
       )
 
       # Update the ID to match the target UUID
@@ -313,6 +319,8 @@ module UbicloudSetup
 
       # Return the updated provider
       oidc_provider = OidcProvider[target_uuid]
+      allowed_domains = (config.allowed_domains || []).filter_map { |d| d.to_s.strip.downcase unless d.to_s.strip.empty? }.uniq
+      allowed_domains.each { |domain| oidc_provider.add_allowed_domain(domain) }
       Clog.emit "OIDC provider '#{config.display_name}' (#{target_uuid}) created successfully"
       oidc_provider
     end
@@ -414,7 +422,7 @@ module UbicloudSetup
   PgGceImageConfig = Struct.new(:gce_image_name, :arch, :pg_versions)
   DnsAmiArchConfig = Struct.new(:arch_x64, :arch_arm64)
   BotAccountConfig = Struct.new(:email, :password)
-  OidcProviderConfig = Struct.new(:display_name, :url, :client_id, :client_secret)
+  OidcProviderConfig = Struct.new(:display_name, :url, :client_id, :client_secret, :group_prefix, :allowed_domains)
 
   SetupConfig = Struct.new(:enabled, :cleanup_default_locations, :email, :password, :project_name, :project_uuid, :locations, :pg_amis, :pg_gce_images, :dns_server_amis, :bot_accounts, :oidc_providers)
 

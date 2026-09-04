@@ -202,6 +202,57 @@ RSpec.describe "UbicloudSetup" do
       expect(provider.display_name).to eq "Test OIDC Provider"
     end
 
+    it "persists group_prefix and allowed_domains from config" do
+      config = UbicloudSetup::OidcProviderConfig.new(
+        display_name: "Test OIDC Provider",
+        url: "https://accounts.google.com",
+        client_id: "test-client-id",
+        client_secret: "test-client-secret",
+        group_prefix: "AG-ubicloud-",
+        allowed_domains: ["example.com", "other.com"],
+      )
+      UbicloudSetup.setup_oidc_provider(target_uuid, config)
+      provider = OidcProvider[target_uuid]
+      expect(provider.group_prefix).to eq "AG-ubicloud-"
+      expect(provider.allowed_domains).to eq ["example.com", "other.com"]
+    end
+
+    it "strips whitespace from group_prefix but preserves an intentional empty string" do
+      config = UbicloudSetup::OidcProviderConfig.new(
+        display_name: "Test OIDC Provider",
+        url: "https://accounts.google.com",
+        client_id: "test-client-id",
+        client_secret: "test-client-secret",
+        group_prefix: "  ",
+      )
+      UbicloudSetup.setup_oidc_provider(target_uuid, config)
+      expect(OidcProvider[target_uuid].group_prefix).to eq ""
+    end
+
+    it "coerces a non-string group_prefix instead of raising" do
+      config = UbicloudSetup::OidcProviderConfig.new(
+        display_name: "Test OIDC Provider",
+        url: "https://accounts.google.com",
+        client_id: "test-client-id",
+        client_secret: "test-client-secret",
+        group_prefix: 123,
+      )
+      UbicloudSetup.setup_oidc_provider(target_uuid, config)
+      expect(OidcProvider[target_uuid].group_prefix).to eq "123"
+    end
+
+    it "normalizes allowed_domains: strips whitespace, drops blanks/nils, and dedupes case-insensitively" do
+      config = UbicloudSetup::OidcProviderConfig.new(
+        display_name: "Test OIDC Provider",
+        url: "https://accounts.google.com",
+        client_id: "test-client-id",
+        client_secret: "test-client-secret",
+        allowed_domains: [" Example.com ", "example.com", "", nil, "other.com"],
+      )
+      UbicloudSetup.setup_oidc_provider(target_uuid, config)
+      expect(OidcProvider[target_uuid].allowed_domains).to eq ["example.com", "other.com"]
+    end
+
     it "replaces existing provider with same UUID (idempotent)" do
       UbicloudSetup.setup_oidc_provider(target_uuid, oidc_config)
       expect(OidcProvider.count).to eq 1
