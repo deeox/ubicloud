@@ -1,11 +1,7 @@
 PATH
   remote: .
   specs:
-<<<<<<< HEAD
-    ubi-csi (0.15.0)
-=======
     ubi-csi (0.16.0)
->>>>>>> b5e06e408caf8077d9736e27862569556a387ea6
       base64
       grpc (= 1.83.0)
       grpc-tools (= 1.83.0)

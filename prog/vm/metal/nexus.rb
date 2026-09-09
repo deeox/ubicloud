@@ -236,12 +236,7 @@ class Prog::Vm::Metal::Nexus < Prog::Base
     vm.update(display_state: "running", provisioned_at: Time.now)
     Clog.emit("vm provisioned", [vm, {provision: {vm_ubid: vm.ubid, vm_host_ubid: host.ubid, duration: (Time.now - vm.allocated_at).round(3)}}])
 
-<<<<<<< HEAD
-    wakeup_waiting_strand
-    hop_wait
-=======
     hop_wait_and_wakeup_waiting_strand
->>>>>>> b5e06e408caf8077d9736e27862569556a387ea6
   end
 
   label def wait_storage_catchup

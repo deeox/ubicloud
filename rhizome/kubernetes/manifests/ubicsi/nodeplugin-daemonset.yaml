@@ -22,11 +22,7 @@ spec:
       priorityClassName: system-node-critical
       containers:
         - name: ubicsi
-<<<<<<< HEAD
-          image: ubicloud/ubicsi:v0.15.0
-=======
           image: ubicloud/ubicsi:v0.16.0
->>>>>>> b5e06e408caf8077d9736e27862569556a387ea6
           imagePullPolicy: IfNotPresent
           args: ["node"]
           env:

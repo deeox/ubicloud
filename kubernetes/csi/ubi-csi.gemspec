@@ -2,11 +2,7 @@
 
 Gem::Specification.new do |spec|
   spec.name = "ubi-csi"
-<<<<<<< HEAD
-  spec.version = "0.15.0"
-=======
   spec.version = "0.16.0"
->>>>>>> b5e06e408caf8077d9736e27862569556a387ea6
   spec.authors = ["Ubicloud"]
   spec.email = ["support@ubicloud.com"]
 

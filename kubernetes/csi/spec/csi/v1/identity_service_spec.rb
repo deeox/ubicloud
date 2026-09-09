@@ -21,11 +21,7 @@ RSpec.describe Csi::V1::IdentityService do
       request = Csi::V1::GetPluginInfoRequest.new
       response = service.get_plugin_info(request, call)
       expect(response.name).to eq("csi.ubicloud.com")
-<<<<<<< HEAD
-      expect(response.vendor_version).to eq("0.15.0")
-=======
       expect(response.vendor_version).to eq("0.16.0")
->>>>>>> b5e06e408caf8077d9736e27862569556a387ea6
     end
   end
 

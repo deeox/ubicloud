@@ -56,11 +56,7 @@ gem "puma", ">= 6.2.2"
 gem "rack-unreloader", ">= 1.8"
 gem "rake"
 gem "refrigerator", ">= 1"
-<<<<<<< HEAD
-gem "roda", github: "jeremyevans/roda", ref: "e1db28acba4ce59987ce4c7aa0ef98b3ac5915aa"
-=======
 gem "roda", github: "jeremyevans/roda", ref: "aed701cf7d800c171e86904e785da53c3364de8e"
->>>>>>> b5e06e408caf8077d9736e27862569556a387ea6
 gem "rodauth", github: "jeremyevans/rodauth", ref: "2cefbfea8f3c657f30faa199a1af2bfe554b7e22"
 gem "rodauth-omniauth", ">= 0.6.2"
 gem "rodish", ">= 2.0.1"
@@ -91,13 +87,10 @@ group :gcp_cloudsql_iam do
   gem "google-apis-iamcredentials_v1"
 end
 
-<<<<<<< HEAD
 group :chc_notifications do
   gem "aws-sdk-sqs"
 end
 
-=======
->>>>>>> b5e06e408caf8077d9736e27862569556a387ea6
 group :development do
   gem "awesome_print"
   gem "by", ">= 1.1.0"
