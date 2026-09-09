@@ -40,8 +40,8 @@ class GcpInstanceAvailabilityGenerator
     found = Hash.new { |h, k| h[k] = Hash.new { |h2, k2| h2[k2] = Hash.new { |h3, k3| h3[k3] = [] } } }
 
     client.aggregated_list(project: @gcp_project_id).each do |scope, scoped_list|
-      zone = scope.delete_prefix("zones/")
       next unless scope.start_with?("zones/")
+      zone = scope.delete_prefix("zones/")
 
       region = zone.sub(/-[a-z]\z/, "")
       Array(scoped_list.machine_types).each do |machine_type|
@@ -90,17 +90,19 @@ class GcpInstanceAvailabilityGenerator
     end
   end
 
-  # A family present in only some zones of a region is still offered there, but
+  # A size present in only some zones of a region is still offered there, but
   # cannot spread a high availability cluster across zones. The file format has
   # no zone dimension, so surface it to whoever runs the generator.
   def warn_partial_coverage(found)
     found.sort.each do |region, families|
       zones = families.values.flat_map { it.values.flatten }.uniq
       families.sort.each do |family, vcpus|
-        family_zones = vcpus.values.flatten.uniq
-        next if family_zones.size == zones.size
+        vcpus.sort.each do |vcpu, size_zones|
+          size_zones = size_zones.uniq
+          next if size_zones.size == zones.size
 
-        log "  partial: #{family} in #{region} covers #{family_zones.size} of #{zones.size} zones (#{family_zones.sort.join(", ")})"
+          log "  partial: #{family}-#{vcpu} in #{region} covers #{size_zones.size} of #{zones.size} zones (#{size_zones.sort.join(", ")})"
+        end
       end
     end
   end
@@ -109,7 +111,7 @@ end
 if __FILE__ == $0
   flags, positional = ARGV.partition { it.start_with?("--") }
   credentials_flags, unknown_flags = flags.partition { it.start_with?("--credentials=") }
-  credentials_path = credentials_flags.last&.delete_prefix("--credentials=")
+  credentials_path = credentials_flags.last&.delete_prefix("--credentials=")&.then { File.expand_path(it) }
   gcp_project_id, output_file = positional
   output_file ||= "config/instance_availability.yml"
 

@@ -98,12 +98,17 @@ RSpec.describe Option do
       expect { described_class.gcp_instance_type_name("standard", 2) }.to raise_error(KeyError)
     end
 
-    it "derives storage options from the bundled disk count and disk size" do
-      Option::GCP_FAMILY_VM_CONFIG.each do |family, config|
-        config[:shapes].each do |vcpu, disk_count|
-          expect(Option::GCP_STORAGE_SIZE_OPTIONS[family][vcpu]).to eq([disk_count * config[:ssd_gib]])
-        end
-      end
+    it "pins the storage size in GiB for every GCP family and vcpu" do
+      expect(Option::GCP_STORAGE_SIZE_OPTIONS).to eq({
+        "c4a-standard" => {4 => [375], 8 => [750], 16 => [1500], 32 => [2250], 48 => [3750], 64 => [5250], 72 => [6000]},
+        "c4a-highmem" => {4 => [375], 8 => [750], 16 => [1500], 32 => [2250], 48 => [3750], 64 => [5250], 72 => [6000]},
+        "c4-standard" => {4 => [375], 8 => [375], 16 => [750], 24 => [1500], 32 => [1875], 48 => [3000], 96 => [6000], 144 => [9000], 192 => [12000], 288 => [18000]},
+        "c4-highmem" => {4 => [375], 8 => [375], 16 => [750], 24 => [1500], 32 => [1875], 48 => [3000], 96 => [6000], 144 => [9000], 192 => [12000], 288 => [18000]},
+        "c4d-standard" => {8 => [375], 16 => [375], 32 => [750], 48 => [1500], 64 => [2250], 96 => [3000], 192 => [6000], 384 => [12000]},
+        "c4d-highmem" => {8 => [375], 16 => [375], 32 => [750], 48 => [1500], 64 => [2250], 96 => [3000], 192 => [6000], 384 => [12000]},
+        "z3-standardlssd" => {14 => [3000], 22 => [6000], 44 => [9000], 88 => [18000], 176 => [36000]},
+        "z3-highlssd" => {8 => [3000], 16 => [6000], 22 => [9000], 32 => [12000], 44 => [18000], 88 => [36000]},
+      })
     end
 
     it "uses correct memory coefficients for GCP families" do

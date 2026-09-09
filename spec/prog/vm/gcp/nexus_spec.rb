@@ -350,6 +350,7 @@ RSpec.describe Prog::Vm::Gcp::Nexus do
         # non-boot volumes select the lssd machine type; GCE attaches the
         # bundled local SSDs itself rather than us declaring SCRATCH disks.
         expect(args[:instance_resource].machine_type).to end_with("machineTypes/c4a-standard-8-lssd")
+        # GCE attaches the machine type's bundled local SSDs itself.
         disks = args[:instance_resource].disks
         expect(disks.length).to eq(1)
         expect(disks[0].boot).to be true
@@ -822,13 +823,12 @@ RSpec.describe Prog::Vm::Gcp::Nexus do
       )
 
       expect(compute_client).to receive(:get).and_return(instance)
-      expect(Prog::PageNexus).to receive(:assemble).with(
-        /entered terminal state TERMINATED during provisioning/,
-        ["GceProvisionTerminal", vm.ubid, "TERMINATED"],
-        vm.ubid,
-      )
       expect(nx).to receive(:unregister_deadline).with("wait")
       expect { nx.wait_instance_created }.to nap(6 * 60 * 60)
+      page = Page.from_tag_parts("GceProvisionTerminal", vm.ubid, "TERMINATED")
+      expect(page.summary).to eq("GCE VM #{vm.ubid} entered terminal state TERMINATED during provisioning")
+      expect(page.details["related_resources"]).to eq([vm.ubid])
+      expect(page.resource_id).to eq(vm.id)
     end
 
     it "pages and naps if the instance enters SUSPENDED state" do
@@ -838,13 +838,12 @@ RSpec.describe Prog::Vm::Gcp::Nexus do
       )
 
       expect(compute_client).to receive(:get).and_return(instance)
-      expect(Prog::PageNexus).to receive(:assemble).with(
-        /entered terminal state SUSPENDED during provisioning/,
-        ["GceProvisionTerminal", vm.ubid, "SUSPENDED"],
-        vm.ubid,
-      )
       expect(nx).to receive(:unregister_deadline).with("wait")
       expect { nx.wait_instance_created }.to nap(6 * 60 * 60)
+      page = Page.from_tag_parts("GceProvisionTerminal", vm.ubid, "SUSPENDED")
+      expect(page.summary).to eq("GCE VM #{vm.ubid} entered terminal state SUSPENDED during provisioning")
+      expect(page.details["related_resources"]).to eq([vm.ubid])
+      expect(page.resource_id).to eq(vm.id)
     end
   end
 

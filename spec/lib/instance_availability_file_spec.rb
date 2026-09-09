@@ -1,9 +1,17 @@
 # frozen_string_literal: true
 
 require_relative "../spec_helper"
+require "tmpdir"
 
 RSpec.describe InstanceAvailabilityFile do
-  let(:path) { File.join(Dir.mktmpdir, "instance_availability.yml") }
+  around do |example|
+    Dir.mktmpdir do |dir|
+      @tmpdir = dir
+      example.run
+    end
+  end
+
+  let(:path) { File.join(@tmpdir, "instance_availability.yml") }
 
   it "writes the given providers when the file does not exist" do
     described_class.merge_providers(path, {"gcp" => {"locations" => {}}})

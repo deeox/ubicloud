@@ -17891,6 +17891,90 @@ providers:
               memory_gib: 288
               storage_size_options:
               - 6000
+          c4d-highmem:
+            sizes:
+            - name: c4d-highmem-8
+              vcpus: 8
+              memory_gib: 64
+              storage_size_options:
+              - 375
+            - name: c4d-highmem-16
+              vcpus: 16
+              memory_gib: 128
+              storage_size_options:
+              - 375
+            - name: c4d-highmem-32
+              vcpus: 32
+              memory_gib: 256
+              storage_size_options:
+              - 750
+            - name: c4d-highmem-48
+              vcpus: 48
+              memory_gib: 384
+              storage_size_options:
+              - 1500
+            - name: c4d-highmem-64
+              vcpus: 64
+              memory_gib: 512
+              storage_size_options:
+              - 2250
+            - name: c4d-highmem-96
+              vcpus: 96
+              memory_gib: 768
+              storage_size_options:
+              - 3000
+            - name: c4d-highmem-192
+              vcpus: 192
+              memory_gib: 1536
+              storage_size_options:
+              - 6000
+            - name: c4d-highmem-384
+              vcpus: 384
+              memory_gib: 3072
+              storage_size_options:
+              - 12000
+          c4d-standard:
+            sizes:
+            - name: c4d-standard-8
+              vcpus: 8
+              memory_gib: 32
+              storage_size_options:
+              - 375
+            - name: c4d-standard-16
+              vcpus: 16
+              memory_gib: 64
+              storage_size_options:
+              - 375
+            - name: c4d-standard-32
+              vcpus: 32
+              memory_gib: 128
+              storage_size_options:
+              - 750
+            - name: c4d-standard-48
+              vcpus: 48
+              memory_gib: 192
+              storage_size_options:
+              - 1500
+            - name: c4d-standard-64
+              vcpus: 64
+              memory_gib: 256
+              storage_size_options:
+              - 2250
+            - name: c4d-standard-96
+              vcpus: 96
+              memory_gib: 384
+              storage_size_options:
+              - 3000
+            - name: c4d-standard-192
+              vcpus: 192
+              memory_gib: 768
+              storage_size_options:
+              - 6000
+            - name: c4d-standard-384
+              vcpus: 384
+              memory_gib: 1536
+              storage_size_options:
+              - 12000
       gcp-europe-west1:
         families:
           c4-highmem:

@@ -15,7 +15,7 @@ RSpec.describe Scheduling::Allocator do
 
   # Creates a Request object with the given parameters
   #
-  def create_req(vm, storage_volumes, target_host_utilization: 0.55, distinct_storage_devices: false, gpu_count: 0, gpu_device: nil, allocation_state_filter: ["accepting"], host_filter: [], host_exclusion_filter: [], data_center_exclusion_filter: [], location_filter: [], location_preference: [], use_slices: true, require_shared_slice: false, diagnostics: false, family_filter: [], minimum_vhost_block_backend_version: nil)
+  def create_req(vm, storage_volumes, target_host_utilization: 0.55, distinct_storage_devices: false, gpu_count: 0, gpu_device: nil, allocation_state_filter: ["accepting"], host_filter: [], host_exclusion_filter: [], data_center_exclusion_filter: [], location_filter: [], location_preference: [], use_slices: true, require_shared_slice: false, diagnostics: false, family_filter: [], minimum_vhost_block_backend_version: nil, os_filter: nil)
     Al::Request.new(
       vm.id,
       vm.vcpus,
@@ -42,6 +42,7 @@ RSpec.describe Scheduling::Allocator do
       diagnostics,
       family_filter,
       minimum_vhost_block_backend_version,
+      os_filter,
     )
   end
 
@@ -327,6 +328,22 @@ RSpec.describe Scheduling::Allocator do
 
       expect(cand.size).to eq(1)
       expect(cand.first[:vm_host_id]).to eq(vmh1.id)
+    end
+
+    it "applies os filter" do
+      vmh1 = create_vm_host(os_version: "ubuntu-24.04", total_cpus: 10, total_cores: 7, used_cores: 4, total_hugepages_1g: 10, used_hugepages_1g: 2)
+      vmh2 = create_vm_host(os_version: "ubuntu-22.04", total_cpus: 14, total_cores: 7, used_cores: 4, total_hugepages_1g: 10, used_hugepages_1g: 2)
+      StorageDevice.create(vm_host_id: vmh1.id, name: "stor1", available_storage_gib: 100, total_storage_gib: 100)
+      StorageDevice.create(vm_host_id: vmh2.id, name: "stor1", available_storage_gib: 100, total_storage_gib: 100)
+      Address.create(cidr: "1.1.1.0/30", routed_to_host_id: vmh1.id).populate_ipv4_addresses
+      Address.create(cidr: "2.1.1.0/30", routed_to_host_id: vmh2.id).populate_ipv4_addresses
+      BootImage.create(name: "ubuntu-jammy", version: "20220202", vm_host_id: vmh1.id, activated_at: Time.now, size_gib: 3)
+      BootImage.create(name: "ubuntu-jammy", version: "20220202", vm_host_id: vmh2.id, activated_at: Time.now, size_gib: 3)
+
+      req.os_filter = "ubuntu-24.04"
+      cand = Al::Allocation.candidate_hosts(req)
+
+      expect(cand.map { it[:vm_host_id] }).to eq([vmh1.id])
     end
 
     it "filters hosts by minimum vhost block backend version" do
@@ -750,6 +767,39 @@ RSpec.describe Scheduling::Allocator do
       req.storage_gib = 10000
       storage_allocation = Al::StorageAllocation.new(vmhds, req)
       expect(storage_allocation.is_valid).to be_falsey
+    end
+
+    it "skips a device that would be left with less than the reserved space" do
+      reserved = Al::StorageAllocation::RESERVED_STORAGE_GIB
+      vmhds[:storage_devices] = [{"available_storage_gib" => reserved + 100, "id" => "sd1id", "total_storage_gib" => reserved + 100},
+        {"available_storage_gib" => reserved + 500, "id" => "sd2id", "total_storage_gib" => reserved + 500}]
+      vmhds[:available_storage_gib] = 2 * reserved + 600
+      vmhds[:total_storage_gib] = 2 * reserved + 600
+      req.storage_gib = 150
+      req.storage_volumes = [[0, {"size_gib" => 150}]]
+      storage_allocation = Al::StorageAllocation.new(vmhds, req)
+      expect(storage_allocation.is_valid).to be_truthy
+      expect(storage_allocation.volume_to_device_map).to eq({0 => "sd2id"})
+    end
+
+    it "uses the smallest device that keeps the reserved space" do
+      reserved = Al::StorageAllocation::RESERVED_STORAGE_GIB
+      vmhds[:storage_devices] = [{"available_storage_gib" => reserved + 100, "id" => "sd1id", "total_storage_gib" => reserved + 100},
+        {"available_storage_gib" => reserved + 500, "id" => "sd2id", "total_storage_gib" => reserved + 500}]
+      vmhds[:available_storage_gib] = 2 * reserved + 600
+      vmhds[:total_storage_gib] = 2 * reserved + 600
+      req.storage_gib = 50
+      req.storage_volumes = [[0, {"size_gib" => 50}]]
+      storage_allocation = Al::StorageAllocation.new(vmhds, req)
+      expect(storage_allocation.volume_to_device_map).to eq({0 => "sd1id"})
+    end
+
+    it "uses the reserved space if no device can hold the volume without it" do
+      req.storage_gib = 50
+      req.storage_volumes = [[0, {"size_gib" => 50}]]
+      storage_allocation = Al::StorageAllocation.new(vmhds, req)
+      expect(storage_allocation.is_valid).to be_truthy
+      expect(storage_allocation.volume_to_device_map).to eq({0 => "sd2id"})
     end
 
     it "reduces_large_device_multiples? is false when volumes were never mapped to devices" do

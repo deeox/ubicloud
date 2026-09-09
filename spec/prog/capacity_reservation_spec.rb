@@ -365,7 +365,7 @@ RSpec.describe Prog::CapacityReservation do
     it "pages and pops when the location is gone" do
       allow(nx).to receive(:location).and_return(nil)
       expect(Prog::PageNexus).to receive(:assemble)
-        .with(/is gone/, ["CapacityReservation", "LocationGone", location.id], [st.ubid], severity: "warning").and_call_original
+        .with(/is gone/, ["CapacityReservation", "LocationGone", location.id], [st.ubid], resource_id: st.id, severity: "warning").and_call_original
       expect { nx.start }.to exit(location_gone_exit)
     end
   end
@@ -468,7 +468,7 @@ RSpec.describe Prog::CapacityReservation do
     it "pages and pops when the location is gone" do
       allow(nx).to receive(:location).and_return(nil)
       expect(Prog::PageNexus).to receive(:assemble)
-        .with(/is gone/, ["CapacityReservation", "LocationGone", location.id], [st.ubid], severity: "warning").and_call_original
+        .with(/is gone/, ["CapacityReservation", "LocationGone", location.id], [st.ubid], resource_id: st.id, severity: "warning").and_call_original
       expect { nx.measure }.to exit(location_gone_exit)
     end
 
@@ -480,7 +480,7 @@ RSpec.describe Prog::CapacityReservation do
     it "pages and processes nothing when the location has fewer than 3 AZs and the action is PAGE (default)" do
       LocationAz.where(location_id: location.id, az: "c").destroy
       expect(Prog::PageNexus).to receive(:assemble)
-        .with(/only 2 AZ/, ["CapacityReservation", "InsufficientAZs", location.display_name], [st.ubid], severity: "warning")
+        .with(/only 2 AZ/, ["CapacityReservation", "InsufficientAZs", location.display_name], [st.ubid], resource_id: st.id, severity: "warning")
         .and_call_original
       expect { nx.measure }.to hop("reconcile")
       expect(stack_frame["current_target"]).to eq({})
@@ -590,7 +590,7 @@ RSpec.describe Prog::CapacityReservation do
 
       it "pages and skips an instance type whose target exceeds the per-type ceiling" do
         expect(Prog::PageNexus).to receive(:assemble)
-          .with(/exceeds MAX_RESERVED_PER_TYPE/, ["CapacityReservation", "ReservedPerTypeExceeded", location.display_name, "c6gd.4xlarge"], [st.ubid], severity: "warning")
+          .with(/exceeds MAX_RESERVED_PER_TYPE/, ["CapacityReservation", "ReservedPerTypeExceeded", location.display_name, "c6gd.4xlarge"], [st.ubid], resource_id: st.id, severity: "warning")
           .and_call_original
         frame = measure_with({"c6gd.4xlarge" => 5000})
         expect(frame["current_target"]).to eq({})
@@ -601,7 +601,7 @@ RSpec.describe Prog::CapacityReservation do
         usage = {"c6gd.large" => 800, "c6gd.xlarge" => 800, "c6gd.2xlarge" => 800,
                  "c6gd.4xlarge" => 800, "c6gd.8xlarge" => 800, "c6gd.12xlarge" => 800}
         expect(Prog::PageNexus).to receive(:assemble)
-          .with(/MAX_RESERVED_PER_LOCATION/, ["CapacityReservation", "ReservedPerLocationExceeded", location.display_name], [st.ubid], severity: "warning")
+          .with(/MAX_RESERVED_PER_LOCATION/, ["CapacityReservation", "ReservedPerLocationExceeded", location.display_name], [st.ubid], resource_id: st.id, severity: "warning")
           .and_call_original
         frame = measure_with(usage)
         # 960 per type; five fit under 5000, the sixth is skipped.
@@ -773,7 +773,7 @@ RSpec.describe Prog::CapacityReservation do
     it "pages and pops when the location is gone" do
       allow(nx).to receive(:location).and_return(nil)
       expect(Prog::PageNexus).to receive(:assemble)
-        .with(/is gone/, ["CapacityReservation", "LocationGone", location.id], [st.ubid], severity: "warning").and_call_original
+        .with(/is gone/, ["CapacityReservation", "LocationGone", location.id], [st.ubid], resource_id: st.id, severity: "warning").and_call_original
       expect { nx.reconcile }.to exit(location_gone_exit)
     end
 
@@ -829,7 +829,7 @@ RSpec.describe Prog::CapacityReservation do
       })
       client.stub_responses(:create_capacity_reservation, Aws::EC2::Errors::ReservationCapacityExceeded.new(nil, "quota"))
       expect(Prog::PageNexus).to receive(:assemble)
-        .with(/ODCR quota error/, ["CapacityReservation", "ODCRQuotaExceeded", location.display_name, "c6gd.4xlarge"], [st.ubid], severity: "warning")
+        .with(/ODCR quota error/, ["CapacityReservation", "ODCRQuotaExceeded", location.display_name, "c6gd.4xlarge"], [st.ubid], resource_id: st.id, severity: "warning")
         .and_call_original
       expect { nx.reconcile }.to nap(0)
       expect(stack_frame["reconcile_pending"]).to eq([])
@@ -842,7 +842,7 @@ RSpec.describe Prog::CapacityReservation do
       })
       client.stub_responses(:create_capacity_reservation, Aws::EC2::Errors::InvalidParameterValue.new(nil, "bad"))
       expect(Prog::PageNexus).to receive(:assemble)
-        .with(/unexpected AWS error/, ["CapacityReservation", "ReconcileError", location.display_name, "c6gd.4xlarge"], [st.ubid], severity: "warning")
+        .with(/unexpected AWS error/, ["CapacityReservation", "ReconcileError", location.display_name, "c6gd.4xlarge"], [st.ubid], resource_id: st.id, severity: "warning")
         .and_call_original
       expect { nx.reconcile }.to nap(0)
       expect(stack_frame["reconcile_pending"]).to eq([])
@@ -869,7 +869,7 @@ RSpec.describe Prog::CapacityReservation do
       })
       cap_azs("us-west-2c" => 0)
       expect(Prog::PageNexus).to receive(:assemble)
-        .with(/unmet in us-west-2c/, ["CapacityReservation", "UnmetCapacity", location.display_name, "c6gd.4xlarge", "us-west-2c"], [st.ubid], severity: "warning").and_call_original
+        .with(/unmet in us-west-2c/, ["CapacityReservation", "UnmetCapacity", location.display_name, "c6gd.4xlarge", "us-west-2c"], [st.ubid], resource_id: st.id, severity: "warning").and_call_original
       expect { nx.reconcile }.to nap(0)
       expect(stack_frame["current_target"]["c6gd.4xlarge"]["unmet_azs"]["us-west-2c"]).to eq(long_ago) # not reset
     end
@@ -1123,7 +1123,7 @@ RSpec.describe Prog::CapacityReservation do
     it "pages and skips the type when fewer than 3 AZs offer it and the action is PAGE (default)" do
       stub_offerings(%w[us-west-2a us-west-2b])
       expect(Prog::PageNexus).to receive(:assemble)
-        .with(/only 2 AZ\(s\) available for c6gd.4xlarge/, ["CapacityReservation", "InsufficientAZs", location.display_name, "c6gd.4xlarge"], [st.ubid], severity: "warning")
+        .with(/only 2 AZ\(s\) available for c6gd.4xlarge/, ["CapacityReservation", "InsufficientAZs", location.display_name, "c6gd.4xlarge"], [st.ubid], resource_id: st.id, severity: "warning")
         .and_call_original
       expect(nx.reconcile_instance_type("c6gd.4xlarge")).to be_nil
       expect(api(:create_capacity_reservation)).to be_empty
@@ -1263,6 +1263,7 @@ RSpec.describe Prog::CapacityReservation do
           /cannot satisfy failure-domain caps for c6gd.4xlarge \(15 running, target 6, single\/two-AZ caps 3\/5; busiest /,
           ["CapacityReservation", "FailureDomainCapUnsatisfiable", location.display_name, "c6gd.4xlarge"],
           [st.ubid],
+          resource_id: st.id,
           severity: "warning",
           extra_data: hash_including(
             "instance_type" => "c6gd.4xlarge",
@@ -1346,7 +1347,7 @@ RSpec.describe Prog::CapacityReservation do
     # Create an active CapacityReservation page with the same tag #page would mint,
     # and return it so the test can assert it later received a resolve semaphore.
     def make_page(reason, *extra)
-      Prog::PageNexus.assemble("test page", ["CapacityReservation", reason, location.display_name, *extra], [st.ubid])
+      Prog::PageNexus.assemble("test page", ["CapacityReservation", reason, location.display_name, *extra], [st.ubid], resource_id: st.id)
       Page.from_tag_parts("CapacityReservation", reason, location.display_name, *extra)
     end
 

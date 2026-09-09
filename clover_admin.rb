@@ -1300,13 +1300,14 @@ class CloverAdmin < Roda
     model Vm do
       order [Sequel.desc(:created_at), Sequel.desc(:id)]
       eager do |type, _request|
-        [:location, :vm_host, :project, :strand, :semaphores] unless type == :association
+        [:location, :vm_host, :hypervisor, :project, :strand, :semaphores] unless type == :association
       end
-      columns [:name, :display_state, :project, :vm_host, :location, :arch, :boot_image, :family, :vcpus, :created_at]
+      columns [:name, :display_state, :project, :vm_host, :location, :arch, :boot_image, :family, :vcpus, :display_hypervisor, :created_at]
       column_options display_state: {type: "select", options: ["running", "creating", "starting", "rebooting", "deleting"], add_blank: true},
         arch: {type: "select", options: ["x64", "arm64"], add_blank: true},
         family: {type: "select", options: Option::VmFamilies.map(&:name), add_blank: true},
         vcpus: {type: "number"},
+        display_hypervisor: {label: "Hypervisor", type: :text, value: ""},
         created_at: {type: "text"},
         project: ubid_input.call("Project"),
         vm_host: ubid_input.call("VmHost")
@@ -1893,7 +1894,7 @@ class CloverAdmin < Roda
       count_f = ->(cond) { Sequel.function(:count).*.filter(cond) }
       standard_sizes = [2, 4, 8, 16, 30, 60]
       premium_sizes = [2, 4, 8, 16, 30]
-      alien_sizes = [2, 4, 8, 16]
+      alien_sizes = [2, 4, 8, 16, 32]
 
       quota_default = ProjectQuota.default_quotas[(@arch == "arm64") ? "GithubRunnerVCpuArm" : "GithubRunnerVCpu"]
       quota_expr = Sequel.function(
@@ -1954,7 +1955,7 @@ class CloverAdmin < Roda
         .select_append { round(sum(:used_hugepages_1g) * 100.0 / sum(:total_hugepages_1g), 2).cast(:float).as(:hugepage_util) }
         .to_hash(:family, [:vcpu_util, :hugepage_util])
 
-      @spilled_vcpus = Vm.where(arch: @arch, boot_image: Prog::Github::GithubRunnerNexus::AWS_AMI_VERSIONS).sum(:vcpus) || 0
+      @spilled_vcpus, @spilled_runners = GithubRunner.aws_vm_usage(arch: @arch)
 
       view("github_runner_usage")
     end
@@ -2178,6 +2179,72 @@ class CloverAdmin < Roda
         end
 
       view("customer_usage")
+    end
+
+    r.on "accounts-by-ip" do
+      @days = (typecast_params.pos_int("days") || 30).clamp(1, 365)
+      audit_logs = DB[:account_authentication_audit_log].where(at: (Time.now - @days * 24 * 60 * 60)..)
+
+      r.get true do
+        @min_accounts = (typecast_params.pos_int("min_accounts") || 2).clamp(2, 100)
+
+        ip = Sequel.pg_jsonb_op(:metadata).get_text("ip")
+        account_ips = audit_logs
+          .exclude(ip => nil)
+          .distinct
+          .select(ip.as(:ip), :account_id)
+
+        count = Sequel.function(:count).*
+        last_created_at = Sequel.function(:max, Sequel[:accounts][:created_at])
+
+        @data = DB[account_ips.as(:ai)]
+          .join(:accounts, id: Sequel[:ai][:account_id])
+          .group(Sequel[:ai][:ip])
+          .having(count >= @min_accounts)
+          .select(
+            Sequel[:ai][:ip],
+            count.as(:account_count),
+            count.filter(Sequel.~(Sequel[:accounts][:suspended_at] => nil)).as(:suspended_account_count),
+            Sequel.function(:min, Sequel[:accounts][:created_at]).as(:first_created_at),
+            last_created_at.as(:last_created_at),
+          )
+          .reverse(last_created_at)
+          .map do |row|
+            {
+              "IP" => table_link(row[:ip], "/accounts-by-ip/#{row[:ip]}?#{to_query_string("days" => @days)}"),
+              "Accounts" => row[:account_count],
+              "Suspended Accounts" => row[:suspended_account_count],
+              "First Account Created At" => row[:first_created_at],
+              "Last Account Created At" => row[:last_created_at],
+            }
+          end
+
+        view("accounts_by_ip")
+      end
+
+      r.get String do |ip|
+        @ip = ip
+        account_ids = audit_logs
+          .where(Sequel.pg_jsonb_op(:metadata).contains(Sequel.pg_jsonb("ip" => ip)))
+          .select(:account_id)
+
+        @data = DB[:accounts]
+          .where(id: account_ids)
+          .reverse(:created_at)
+          .select(:id, :name, :email, :created_at, :suspended_at)
+          .map do |row|
+            ubid = UBID.to_ubid(row[:id])
+            {
+              "Account" => table_link(ubid, "/model/Account/#{ubid}"),
+              "Name" => row[:name],
+              "Email" => row[:email],
+              "Created At" => row[:created_at],
+              "Suspended At" => row[:suspended_at],
+            }
+          end
+
+        view("accounts_for_ip")
+      end
     end
 
     r.post "close-admin-account" do

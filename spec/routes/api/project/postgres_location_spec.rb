@@ -76,6 +76,7 @@ RSpec.describe Clover, "postgres-location" do
     it "returns AWS locations as-is when accept_missing_provider_availability is true" do
       aws_location = Location.create(name: "ap-fake-1", provider: "aws", ui_name: "AWS", display_name: "Fake AWS", visible: true)
       pg_location = described_class::PostgresLocation.new(aws_location, ["17", "16"], [{name: "m8gd", sizes: []}])
+      get "/project/#{project.ubid}/postgres-location"
 
       result = described_class.filter_with_availability([pg_location], accept_missing_provider_availability: true)
       expect(result.length).to eq(1)

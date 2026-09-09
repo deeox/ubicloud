@@ -8,8 +8,12 @@ elsif (suite = ENV.delete("COVERAGE"))
   require "simplecov"
 
   SimpleCov.start do
-    coverage :line, minimum: 100, minimum_per_file: 100
-    coverage :branch, minimum: 100, minimum_per_file: 100
+    coverage :line, minimum: 100 do
+      minimum 100, per: :file
+    end
+    coverage :branch, minimum: 100 do
+      minimum 100, per: :file
+    end
 
     command_name "#{suite}#{ENV["TEST_ENV_NUMBER"]}"
     parallel_wait_timeout 600
@@ -24,7 +28,8 @@ elsif (suite = ENV.delete("COVERAGE"))
     else
       skip do |file|
         path = file.filename.delete_prefix(File.dirname(__dir__))
-        path.match?(/\A\/(bin|ch-internal|coverage|rhizome|kubernetes|migrate|ruby_lsp|spec|var|vendor|(db|model|loader|\.env)\.rb)/)
+        path.match?(/\A\/(bin|ch-internal|coverage|rhizome|kubernetes|migrate|ruby_lsp|spec|var|vendor|(db|model|loader|\.env)\.rb)/) ||
+          (file.relevant_lines.zero? && file.no_branches?)
       end
 
       # Not "**/*.rb": cover parses every matching file on disk before skip

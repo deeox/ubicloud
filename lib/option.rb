@@ -62,11 +62,7 @@ module Option
   end
 
   # Neither half of the machine type name is derivable from our family name,
-  # so both come from the family config. lssd: false drops the suffix for
-  # boot-disk-only VMs, which cannot launch on an lssd machine type.
-  # lssd: false is only valid for families with a non-lssd base type
-  # (c4a/c4/c4d). z3 is local-SSD-only, but is postgres-only so it always
-  # carries data volumes and never resolves to lssd: false.
+  # so both come from the family config.
   def self.gcp_instance_type_name(family, vcpu_count, lssd: true)
     config = GCP_FAMILY_VM_CONFIG.fetch(family)
     "#{config[:gce_prefix]}-#{vcpu_count}#{"-#{config[:gce_suffix]}" if lssd}"
@@ -135,10 +131,10 @@ module Option
                       shapes: {8 => 1, 16 => 2, 22 => 3, 32 => 4, 44 => 6, 88 => 12}},
   }.freeze
 
-  # GCE live migrates during host maintenance only up to this much attached
-  # local SSD; above it the instance must terminate and restart. z3 rejects an
-  # insert whose policy disagrees, and no shape falls between this and double
-  # it, so one threshold covers every family.
+  # GCE can live migrate a VM with at most this much attached local SSD.
+  # A larger VM must terminate and restart on host maintenance instead.
+  # z3 rejects creation outright when the maintenance policy is wrong.
+  # Only the largest z3 shapes exceed this, so a single limit covers every family.
   GCP_LIVE_MIGRATION_MAX_LOCAL_SSD_GIB = 18000
 
   def self.gcp_on_host_maintenance(family, vcpu_count)

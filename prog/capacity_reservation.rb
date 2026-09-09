@@ -426,6 +426,7 @@ class Prog::CapacityReservation < Prog::Base
       "CapacityReservation: location #{frame["location_id"]} is gone; its ODCRs are orphaned in AWS",
       ["CapacityReservation", "LocationGone", frame["location_id"]],
       [strand.ubid],
+      resource_id: strand.id,
       severity: "warning",
     )
     pop "location is gone; capacity reservation strand exiting"
@@ -984,7 +985,7 @@ class Prog::CapacityReservation < Prog::Base
   end
 
   def page(reason, summary, *extra, extra_data: {})
-    kwargs = {severity: "warning"}
+    kwargs = {resource_id: strand.id, severity: "warning"}
     kwargs[:extra_data] = extra_data unless extra_data.empty?
     Prog::PageNexus.assemble(
       "CapacityReservation #{location.display_name}: #{summary}",

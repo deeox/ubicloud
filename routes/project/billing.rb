@@ -22,7 +22,7 @@ class Clover
           handle_validation_failure("project/billing")
           current_tax_id = billing_info.stripe_data["tax_id"].to_s
           tp = typecast_params
-          new_tax_id = tp.str("tax_id").gsub(/[^a-zA-Z0-9]/, "")
+          new_tax_id = tp.str!("tax_id").gsub(/[^a-zA-Z0-9]/, "")
           begin
             StripeClient.customers.update(billing_info.stripe_id, {
               name: tp.str!("name"),
@@ -130,7 +130,11 @@ class Clover
         end
 
         flash["notice"] = "Payment method added successfully. $#{preauth_amount / 100} is authorized on your card for verification purposes. It's canceled already and depending on your bank, it may take up to two weeks to refund the money."
-        r.redirect billing_path
+        if session["github_actions_setup"]
+          r.redirect "/?setup=github_actions"
+        else
+          r.redirect billing_path
+        end
       end
 
       r.on "payment-method" do

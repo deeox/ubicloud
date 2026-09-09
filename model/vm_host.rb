@@ -44,6 +44,10 @@ class VmHost < Sequel::Model
     sshable.host
   end
 
+  def admin_ssh_user
+    "root"
+  end
+
   # Compute the IPv6 Subnet that can be used to address the host
   # itself, and should not be delegated to any VMs.
   #
@@ -467,7 +471,7 @@ class VmHost < Sequel::Model
     if reading == "up"
       Page.from_tag_parts("VmHostDnsEgressIpv#{family}", id)&.incr_resolve
     elsif rpt >= 5 && Time.now - chg >= 300
-      Prog::PageNexus.assemble("#{ubid} IPv#{family} DNS egress failing", ["VmHostDnsEgressIpv#{family}", id], ubid, severity: "warning")
+      Prog::PageNexus.assemble("#{ubid} IPv#{family} DNS egress failing", ["VmHostDnsEgressIpv#{family}", id], ubid, resource_id: id, severity: "warning")
     end
 
     {"dns_egress#{family}": reading, "dns_egress#{family}_rpt": rpt, "dns_egress#{family}_chg": chg}
