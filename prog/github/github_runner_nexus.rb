@@ -483,12 +483,6 @@ class Prog::Github::GithubRunnerNexus < Prog::Base
     command = [NetSsh.command(<<~COMMAND, setup_info: setup_info.to_json, runtime_token: vm.runtime_token, base_url: Config.base_url)]
       # To make sure the script errors out if any command fails
       set -ueo pipefail
-      echo "image version: $ImageVersion"
-      # runneradmin user on default Github hosted runners is a member of adm and
-      # sudo groups. Having sudo access also allows us getting journalctl logs in
-      # case of any issue on the destroy state below by runneradmin user.
-      sudo usermod -a -G sudo,adm runneradmin
-
       # The `imagedata.json` file contains information about the generated image.
       # I enrich it with details about the Ubicloud environment and placed it in the runner's home directory.
       # GitHub-hosted runners also use this file as setup_info to show on the GitHub UI.
@@ -512,19 +506,6 @@ class Prog::Github::GithubRunnerNexus < Prog::Base
         curl -fsSL -o /tmp/cache-proxy.tar.gz :cache_proxy_url
         sudo tar xzf /tmp/cache-proxy.tar.gz -C /usr/local/share/cache-proxy
         sudo systemctl start cache-proxy.service
-      COMMAND
-    end
-
-    # The runner images bake in the Hetzner apt mirror, but runners in Leaseweb
-    # can't reach it. Point them at Leaseweb's own US Ubuntu mirror instead,
-    # falling back to the canonical Ubuntu archive and security mirrors.
-    if vm.vm_host&.location_id == Location::LEASEWEB_WDC02_ID
-      command << NetSsh.command(<<~COMMAND)
-        sudo tee /etc/apt/apt-mirrors.txt > /dev/null <<MIRRORS
-        https://mirror.us.leaseweb.net/ubuntu/	priority:1
-        https://archive.ubuntu.com/ubuntu/	priority:2
-        https://security.ubuntu.com/ubuntu/	priority:3
-        MIRRORS
       COMMAND
     end
 

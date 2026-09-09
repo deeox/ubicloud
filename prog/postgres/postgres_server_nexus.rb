@@ -409,7 +409,10 @@ TIMER
       vm.sshable.cmd("sudo systemctl enable --now postgres-metrics.timer")
       vm.sshable.cmd("sudo systemctl enable --now pg-collect-metrics.timer")
       vm.sshable.cmd("sudo systemctl enable --now wal-g") if postgres_server.timeline.blob_storage
+<<<<<<< HEAD
       vm.sshable.cmd("sudo systemctl enable --now otelcol-contrib") if Config.postgres_otel_otlp_export_enabled
+=======
+>>>>>>> b5e06e408caf8077d9736e27862569556a387ea6
 
       hop_configure_logs
     end

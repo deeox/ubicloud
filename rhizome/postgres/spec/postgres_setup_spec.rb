@@ -200,7 +200,10 @@ RSpec.describe PostgresSetup do
         MemoryHigh=2G
         MemoryMax=2560M
       SLICE
+<<<<<<< HEAD
       expect(WalgHardening).to receive(:apply)
+=======
+>>>>>>> b5e06e408caf8077d9736e27862569556a387ea6
       expect(pg_setup).to receive(:_run_command).with("systemctl daemon-reload")
       expect(pg_setup).to receive(:_run_command).with("systemctl set-property system-go_services.slice MemoryHigh=2G MemoryMax=2560M")
     end

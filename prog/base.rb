@@ -385,8 +385,14 @@ end
     @frame = nil
   end
 
+<<<<<<< HEAD
   def wakeup_waiting_strand
     strand.wakeup_waiting_strand
+=======
+  def hop_wait_and_wakeup_waiting_strand
+    strand.wakeup_waiting_strand
+    hop_wait
+>>>>>>> b5e06e408caf8077d9736e27862569556a387ea6
   end
 
   # A hop is a kind of jump, as in, like a jump instruction.

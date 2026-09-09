@@ -41,7 +41,14 @@ when "migrate"
   DB.extension :pg_enum
 
   DB.loggers << Logger.new($stdout)
+<<<<<<< HEAD
   opts = {allow_migration_number: 20230117..(Date.today + 5).strftime("%Y%m%d").to_i}
+=======
+  opts = {}
+  if Config.validate_migration_dates
+    opts[:allow_migration_number] = 20230117..(Date.today + 5).strftime("%Y%m%d").to_i
+  end
+>>>>>>> b5e06e408caf8077d9736e27862569556a387ea6
   if version && File.file?(version)
     Sequel::TimestampMigrator.new(DB, "migrate", **opts).run_single(version, :down)
   else

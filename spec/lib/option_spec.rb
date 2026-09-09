@@ -82,6 +82,7 @@ RSpec.describe Option do
 
     it "builds the GCE machine type from the family's prefix, vcpu count and suffix" do
       expect(described_class.gcp_instance_type_name("c4a-standard", 16)).to eq("c4a-standard-16-lssd")
+<<<<<<< HEAD
       expect(described_class.gcp_instance_type_name("c4d-highmem", 96)).to eq("c4d-highmem-96-lssd")
       expect(described_class.gcp_instance_type_name("z3-standardlssd", 44)).to eq("z3-highmem-44-standardlssd")
       expect(described_class.gcp_instance_type_name("z3-highlssd", 32)).to eq("z3-highmem-32-highlssd")
@@ -92,6 +93,9 @@ RSpec.describe Option do
       expect(described_class.gcp_on_host_maintenance("z3-highlssd", 88)).to eq("TERMINATE")
       expect(described_class.gcp_on_host_maintenance("z3-standardlssd", 176)).to eq("TERMINATE")
       expect(described_class.gcp_on_host_maintenance("c4-standard", 288)).to eq("MIGRATE")
+=======
+      expect(described_class.gcp_instance_type_name("c4a-highmem", 72)).to eq("c4a-highmem-72-lssd")
+>>>>>>> b5e06e408caf8077d9736e27862569556a387ea6
     end
 
     it "raises rather than building a machine type for an unknown family" do
@@ -102,12 +106,15 @@ RSpec.describe Option do
       expect(Option::GCP_STORAGE_SIZE_OPTIONS).to eq({
         "c4a-standard" => {4 => [375], 8 => [750], 16 => [1500], 32 => [2250], 48 => [3750], 64 => [5250], 72 => [6000]},
         "c4a-highmem" => {4 => [375], 8 => [750], 16 => [1500], 32 => [2250], 48 => [3750], 64 => [5250], 72 => [6000]},
+<<<<<<< HEAD
         "c4-standard" => {4 => [375], 8 => [375], 16 => [750], 24 => [1500], 32 => [1875], 48 => [3000], 96 => [6000], 144 => [9000], 192 => [12000], 288 => [18000]},
         "c4-highmem" => {4 => [375], 8 => [375], 16 => [750], 24 => [1500], 32 => [1875], 48 => [3000], 96 => [6000], 144 => [9000], 192 => [12000], 288 => [18000]},
         "c4d-standard" => {8 => [375], 16 => [375], 32 => [750], 48 => [1500], 64 => [2250], 96 => [3000], 192 => [6000], 384 => [12000]},
         "c4d-highmem" => {8 => [375], 16 => [375], 32 => [750], 48 => [1500], 64 => [2250], 96 => [3000], 192 => [6000], 384 => [12000]},
         "z3-standardlssd" => {14 => [3000], 22 => [6000], 44 => [9000], 88 => [18000], 176 => [36000]},
         "z3-highlssd" => {8 => [3000], 16 => [6000], 22 => [9000], 32 => [12000], 44 => [18000], 88 => [36000]},
+=======
+>>>>>>> b5e06e408caf8077d9736e27862569556a387ea6
       })
     end
 
@@ -178,6 +185,7 @@ RSpec.describe Option do
       expect(described_class.kubernetes_upgrade_candidate("v1.33")).to eq("v1.34")
       expect(described_class.kubernetes_upgrade_candidate("v1.34")).to eq("v1.35")
       expect(described_class.kubernetes_upgrade_candidate("v1.35")).to eq("v1.36")
+      expect(described_class.kubernetes_upgrade_candidate("v1.36")).to eq("v1.37")
     end
 
     it "returns nil for latest version" do

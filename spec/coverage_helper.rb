@@ -28,7 +28,11 @@ elsif (suite = ENV.delete("COVERAGE"))
     else
       skip do |file|
         path = file.filename.delete_prefix(File.dirname(__dir__))
+<<<<<<< HEAD
         path.match?(/\A\/(bin|ch-internal|coverage|rhizome|kubernetes|migrate|ruby_lsp|spec|var|vendor|(db|model|loader|\.env)\.rb)/) ||
+=======
+        path.match?(/\A\/(coverage|rhizome|kubernetes|migrate|ruby_lsp|spec|var|(db|model|loader|\.env)\.rb)/) ||
+>>>>>>> b5e06e408caf8077d9736e27862569556a387ea6
           (file.relevant_lines.zero? && file.no_branches?)
       end
 

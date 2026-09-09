@@ -27,7 +27,12 @@ workers = [
   {ubid: "stcheckzvsagezalertszzzzza", prog: "CheckUsageAlerts"},
   {ubid: "stexp1repr0ject1nv1tat10na", prog: "ExpireProjectInvitations"},
   {ubid: "st10g0vmh0st0vt111zat10nzz", prog: "LogVmHostUtilizations"},
+<<<<<<< HEAD
   {ubid: "stzzzzzzzz021gz0cp0exp0rt0", prog: "PostgresCpMetricsExport"},
+=======
+  {ubid: "stde1etedrecypart1t10nerzy", prog: "DeletedRecordPartitioner"},
+  {ubid: "stde1etedrecyarch1verzzzzy", prog: "DeletedRecordArchiver"},
+>>>>>>> b5e06e408caf8077d9736e27862569556a387ea6
   Config.heartbeat_url ? {ubid: "stheartbeatheartbheartheaz", prog: "Heartbeat"} : nil,
   Config.github_app_id ? {ubid: "stredelivergith0bfail0reaz", prog: "RedeliverGithubFailures", stack: [{last_check_at: Time.now}]} : nil,
 ]

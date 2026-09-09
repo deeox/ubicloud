@@ -9,8 +9,13 @@ GIT
 
 GIT
   remote: https://github.com/jeremyevans/roda.git
+<<<<<<< HEAD
   revision: e1db28acba4ce59987ce4c7aa0ef98b3ac5915aa
   ref: e1db28acba4ce59987ce4c7aa0ef98b3ac5915aa
+=======
+  revision: aed701cf7d800c171e86904e785da53c3364de8e
+  ref: aed701cf7d800c171e86904e785da53c3364de8e
+>>>>>>> b5e06e408caf8077d9736e27862569556a387ea6
   specs:
     roda (3.107.0)
       rack

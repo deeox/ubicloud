@@ -784,9 +784,12 @@ RSpec.describe Prog::Postgres::PostgresServerNexus do
       server.update(timeline: aws_timeline)
 
       nx.incr_initial_provisioning
+<<<<<<< HEAD
       allow(Config).to receive(:postgres_otel_otlp_export_enabled).and_return(true)
       expect(nx).to receive(:setup_otel)
       expect(nx).to receive(:setup_override_metrics)
+=======
+>>>>>>> b5e06e408caf8077d9736e27862569556a387ea6
       expect(sshable).to receive(:_cmd).with("sudo mkdir -p /usr/local/share/postgresql")
       expect(sshable).to receive(:_cmd).with("sudo tee /usr/local/share/postgresql/postgres_exporter_queries.yaml > /dev/null", stdin: anything)
       expect(sshable).to receive(:_cmd).with("sudo -u prometheus tee /home/prometheus/web-config.yml > /dev/null", stdin: anything)

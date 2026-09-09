@@ -108,6 +108,7 @@ module Config
   override :db_pool_web, Config.db_pool, int
   override :db_pool_respirate, Config.db_pool, int
   override :db_pool_monitor, Config.db_pool, int
+  override :validate_migration_dates, true, bool
   override :dispatcher_max_threads, 8, int
   override :dispatcher_min_threads, 1, int
   override :dispatcher_queue_size_ratio, 4, float
@@ -253,6 +254,12 @@ module Config
   optional :ubicloud_images_blob_storage_access_key, string, clear: true
   optional :ubicloud_images_blob_storage_secret_key, string, clear: true
   optional :ubicloud_images_blob_storage_certs, string
+
+  # Deleted record archival
+  optional :deleted_record_archive_endpoint, string
+  optional :deleted_record_archive_bucket, string
+  optional :deleted_record_archive_access_key, string, clear: true
+  optional :deleted_record_archive_secret_key, string, clear: true
 
   # Ubicloud Images (R2)
   optional :ubicloud_images_r2_bucket_name, string
