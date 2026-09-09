@@ -2,7 +2,6 @@
 
 class PostgresResource < Sequel::Model
   module Gcp
-<<<<<<< HEAD
     # c4a predates per-family gating and stays on unless a project opts out.
     DEFAULT_ENABLED_FAMILIES = ["c4a-standard", "c4a-highmem"].freeze
 
@@ -10,11 +9,6 @@ class PostgresResource < Sequel::Model
       Set.new(
         OptionTreeFilter.filter(provider: "gcp", location: location.name)
           .filter_map { |e| [e[:family], e[:size]] if family_enabled?(e[:family], project) },
-=======
-    def self.available_families_and_sizes(location, _project)
-      Set.new(
-        OptionTreeFilter.filter(provider: "gcp", location: location.name).map { |e| [e[:family], e[:size]] },
->>>>>>> b5e06e408caf8077d9736e27862569556a387ea6
       )
     end
 

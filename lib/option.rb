@@ -113,18 +113,14 @@ module Option
   AWS_FAMILY_OPTIONS = AWS_FAMILY_VM_CONFIG.keys.freeze
 
   c4a_shapes = {4 => 1, 8 => 2, 16 => 4, 32 => 6, 48 => 10, 64 => 14, 72 => 16}
-<<<<<<< HEAD
   c4_shapes = {4 => 1, 8 => 1, 16 => 2, 24 => 4, 32 => 5, 48 => 8, 96 => 16, 144 => 24, 192 => 32, 288 => 48}
   c4d_shapes = {8 => 1, 16 => 1, 32 => 2, 48 => 4, 64 => 6, 96 => 8, 192 => 16, 384 => 32}
-=======
->>>>>>> b5e06e408caf8077d9736e27862569556a387ea6
 
   # shapes maps a vcpu count to the number of bundled local SSDs, not to a
   # storage size: the size is that count times ssd_gib.
   GCP_FAMILY_VM_CONFIG = {
     "c4a-standard" => {gce_prefix: "c4a-standard", gce_suffix: "lssd", arch: "arm64", mem_ratio: 4, ssd_gib: 375, shapes: c4a_shapes},
     "c4a-highmem" => {gce_prefix: "c4a-highmem", gce_suffix: "lssd", arch: "arm64", mem_ratio: 8, ssd_gib: 375, shapes: c4a_shapes},
-<<<<<<< HEAD
     "c4-standard" => {gce_prefix: "c4-standard", gce_suffix: "lssd", arch: "x64", mem_ratio: 4, ssd_gib: 375, shapes: c4_shapes},
     "c4-highmem" => {gce_prefix: "c4-highmem", gce_suffix: "lssd", arch: "x64", mem_ratio: 8, ssd_gib: 375, shapes: c4_shapes},
     "c4d-standard" => {gce_prefix: "c4d-standard", gce_suffix: "lssd", arch: "x64", mem_ratio: 4, ssd_gib: 375, shapes: c4d_shapes},
@@ -146,11 +142,6 @@ module Option
     total_gib = GCP_STORAGE_SIZE_OPTIONS.fetch(family).fetch(vcpu_count).max
     (total_gib > GCP_LIVE_MIGRATION_MAX_LOCAL_SSD_GIB) ? "TERMINATE" : "MIGRATE"
   end
-
-=======
-  }.freeze
-
->>>>>>> b5e06e408caf8077d9736e27862569556a387ea6
   GCP_FAMILY_OPTIONS = GCP_FAMILY_VM_CONFIG.keys.freeze
 
   non_storage_optimized_vm_storage_size_options = {1 => [59], 2 => [118], 4 => [237], 8 => [474], 16 => [950], 32 => [1900], 48 => [2850], 64 => [3800], 96 => [5700], 128 => [7600], 192 => [11400]}

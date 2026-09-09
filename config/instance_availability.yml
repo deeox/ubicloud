@@ -14889,7 +14889,6 @@ providers:
               memory_gib: 1536
               storage_size_options:
               - 11400
-<<<<<<< HEAD
           r8id:
             sizes:
             - name: r8id.large
@@ -15171,12 +15170,6 @@ providers:
               memory_gib: 1152
               storage_size_options:
               - 18000
-=======
-  gcp:
-    locations:
-      gcp-asia-east1:
-        families:
->>>>>>> b5e06e408caf8077d9736e27862569556a387ea6
           c4a-highmem:
             sizes:
             - name: c4a-highmem-4
@@ -15251,7 +15244,6 @@ providers:
               memory_gib: 288
               storage_size_options:
               - 6000
-<<<<<<< HEAD
           c4d-highmem:
             sizes:
             - name: c4d-highmem-8
@@ -15548,10 +15540,6 @@ providers:
               memory_gib: 1152
               storage_size_options:
               - 18000
-=======
-      gcp-asia-northeast1:
-        families:
->>>>>>> b5e06e408caf8077d9736e27862569556a387ea6
           c4a-highmem:
             sizes:
             - name: c4a-highmem-4
@@ -15626,7 +15614,6 @@ providers:
               memory_gib: 288
               storage_size_options:
               - 6000
-<<<<<<< HEAD
           c4d-highmem:
             sizes:
             - name: c4d-highmem-8
@@ -15982,10 +15969,6 @@ providers:
               memory_gib: 1152
               storage_size_options:
               - 18000
-=======
-      gcp-asia-south1:
-        families:
->>>>>>> b5e06e408caf8077d9736e27862569556a387ea6
           c4a-highmem:
             sizes:
             - name: c4a-highmem-4
@@ -16060,7 +16043,6 @@ providers:
               memory_gib: 288
               storage_size_options:
               - 6000
-<<<<<<< HEAD
           z3-highlssd:
             sizes:
             - name: z3-highlssd-8
@@ -16332,10 +16314,6 @@ providers:
               memory_gib: 1152
               storage_size_options:
               - 18000
-=======
-      gcp-asia-southeast1:
-        families:
->>>>>>> b5e06e408caf8077d9736e27862569556a387ea6
           c4a-highmem:
             sizes:
             - name: c4a-highmem-4
@@ -16410,7 +16388,6 @@ providers:
               memory_gib: 288
               storage_size_options:
               - 6000
-<<<<<<< HEAD
           c4d-highmem:
             sizes:
             - name: c4d-highmem-8
@@ -16660,10 +16637,6 @@ providers:
               memory_gib: 1152
               storage_size_options:
               - 18000
-=======
-      gcp-asia-southeast2:
-        families:
->>>>>>> b5e06e408caf8077d9736e27862569556a387ea6
           c4a-highmem:
             sizes:
             - name: c4a-highmem-4
@@ -16738,7 +16711,6 @@ providers:
               memory_gib: 288
               storage_size_options:
               - 6000
-<<<<<<< HEAD
       gcp-asia-southeast3:
         families:
           c4-highmem:
@@ -16951,10 +16923,6 @@ providers:
               memory_gib: 1152
               storage_size_options:
               - 18000
-=======
-      gcp-australia-southeast1:
-        families:
->>>>>>> b5e06e408caf8077d9736e27862569556a387ea6
           c4a-highmem:
             sizes:
             - name: c4a-highmem-4
@@ -17029,7 +16997,6 @@ providers:
               memory_gib: 288
               storage_size_options:
               - 6000
-<<<<<<< HEAD
           z3-highlssd:
             sizes:
             - name: z3-highlssd-8
@@ -17195,10 +17162,6 @@ providers:
               memory_gib: 1152
               storage_size_options:
               - 18000
-=======
-      gcp-australia-southeast2:
-        families:
->>>>>>> b5e06e408caf8077d9736e27862569556a387ea6
           c4a-highmem:
             sizes:
             - name: c4a-highmem-4
@@ -17273,7 +17236,6 @@ providers:
               memory_gib: 288
               storage_size_options:
               - 6000
-<<<<<<< HEAD
           c4d-highmem:
             sizes:
             - name: c4d-highmem-8
@@ -17358,8 +17320,6 @@ providers:
               memory_gib: 1536
               storage_size_options:
               - 12000
-=======
->>>>>>> b5e06e408caf8077d9736e27862569556a387ea6
       gcp-europe-central2:
         families:
           c4a-highmem:
@@ -17514,7 +17474,6 @@ providers:
               - 6000
       gcp-europe-north2:
         families:
-<<<<<<< HEAD
           c4-highmem:
             sizes:
             - name: c4-highmem-4
@@ -17619,8 +17578,6 @@ providers:
               memory_gib: 1152
               storage_size_options:
               - 18000
-=======
->>>>>>> b5e06e408caf8077d9736e27862569556a387ea6
           c4a-highmem:
             sizes:
             - name: c4a-highmem-4
@@ -17695,7 +17652,6 @@ providers:
               memory_gib: 288
               storage_size_options:
               - 6000
-<<<<<<< HEAD
           z3-highlssd:
             sizes:
             - name: z3-highlssd-8
@@ -17861,10 +17817,6 @@ providers:
               memory_gib: 1152
               storage_size_options:
               - 18000
-=======
-      gcp-europe-southwest1:
-        families:
->>>>>>> b5e06e408caf8077d9736e27862569556a387ea6
           c4a-highmem:
             sizes:
             - name: c4a-highmem-4
@@ -17939,7 +17891,6 @@ providers:
               memory_gib: 288
               storage_size_options:
               - 6000
-<<<<<<< HEAD
           c4d-highmem:
             sizes:
             - name: c4d-highmem-8
@@ -18130,10 +18081,6 @@ providers:
               memory_gib: 1152
               storage_size_options:
               - 18000
-=======
-      gcp-europe-west1:
-        families:
->>>>>>> b5e06e408caf8077d9736e27862569556a387ea6
           c4a-highmem:
             sizes:
             - name: c4a-highmem-4
@@ -18208,7 +18155,6 @@ providers:
               memory_gib: 288
               storage_size_options:
               - 6000
-<<<<<<< HEAD
           c4d-highmem:
             sizes:
             - name: c4d-highmem-8
@@ -18603,10 +18549,6 @@ providers:
               memory_gib: 1152
               storage_size_options:
               - 18000
-=======
-      gcp-europe-west2:
-        families:
->>>>>>> b5e06e408caf8077d9736e27862569556a387ea6
           c4a-highmem:
             sizes:
             - name: c4a-highmem-4
@@ -18681,7 +18623,6 @@ providers:
               memory_gib: 288
               storage_size_options:
               - 6000
-<<<<<<< HEAD
           c4d-highmem:
             sizes:
             - name: c4d-highmem-8
@@ -18931,10 +18872,6 @@ providers:
               memory_gib: 1152
               storage_size_options:
               - 18000
-=======
-      gcp-europe-west3:
-        families:
->>>>>>> b5e06e408caf8077d9736e27862569556a387ea6
           c4a-highmem:
             sizes:
             - name: c4a-highmem-4
@@ -19009,7 +18946,6 @@ providers:
               memory_gib: 288
               storage_size_options:
               - 6000
-<<<<<<< HEAD
           z3-highlssd:
             sizes:
             - name: z3-highlssd-8
@@ -19175,10 +19111,6 @@ providers:
               memory_gib: 1152
               storage_size_options:
               - 18000
-=======
-      gcp-europe-west4:
-        families:
->>>>>>> b5e06e408caf8077d9736e27862569556a387ea6
           c4a-highmem:
             sizes:
             - name: c4a-highmem-4
@@ -19253,7 +19185,6 @@ providers:
               memory_gib: 288
               storage_size_options:
               - 6000
-<<<<<<< HEAD
           c4d-highmem:
             sizes:
             - name: c4d-highmem-8
@@ -19503,10 +19434,6 @@ providers:
               memory_gib: 1152
               storage_size_options:
               - 18000
-=======
-      gcp-europe-west6:
-        families:
->>>>>>> b5e06e408caf8077d9736e27862569556a387ea6
           c4a-highmem:
             sizes:
             - name: c4a-highmem-4
@@ -19581,7 +19508,6 @@ providers:
               memory_gib: 288
               storage_size_options:
               - 6000
-<<<<<<< HEAD
           z3-highlssd:
             sizes:
             - name: z3-highlssd-8
@@ -19853,8 +19779,6 @@ providers:
               memory_gib: 1152
               storage_size_options:
               - 18000
-=======
->>>>>>> b5e06e408caf8077d9736e27862569556a387ea6
       gcp-me-central1:
         families:
           c4a-highmem:
@@ -20048,7 +19972,6 @@ providers:
               - 6000
       gcp-northamerica-northeast1:
         families:
-<<<<<<< HEAD
           c4-highmem:
             sizes:
             - name: c4-highmem-4
@@ -20153,8 +20076,6 @@ providers:
               memory_gib: 1152
               storage_size_options:
               - 18000
-=======
->>>>>>> b5e06e408caf8077d9736e27862569556a387ea6
           c4a-highmem:
             sizes:
             - name: c4a-highmem-4
@@ -20231,7 +20152,6 @@ providers:
               - 6000
       gcp-northamerica-northeast2:
         families:
-<<<<<<< HEAD
           c4-highmem:
             sizes:
             - name: c4-highmem-4
@@ -20336,8 +20256,6 @@ providers:
               memory_gib: 1152
               storage_size_options:
               - 18000
-=======
->>>>>>> b5e06e408caf8077d9736e27862569556a387ea6
           c4a-highmem:
             sizes:
             - name: c4a-highmem-4
@@ -20414,7 +20332,6 @@ providers:
               - 6000
       gcp-northamerica-south1:
         families:
-<<<<<<< HEAD
           c4-highmem:
             sizes:
             - name: c4-highmem-4
@@ -20519,8 +20436,6 @@ providers:
               memory_gib: 1152
               storage_size_options:
               - 18000
-=======
->>>>>>> b5e06e408caf8077d9736e27862569556a387ea6
           c4a-highmem:
             sizes:
             - name: c4a-highmem-4
@@ -20595,7 +20510,6 @@ providers:
               memory_gib: 288
               storage_size_options:
               - 6000
-<<<<<<< HEAD
           z3-highlssd:
             sizes:
             - name: z3-highlssd-8
@@ -20761,10 +20675,6 @@ providers:
               memory_gib: 1152
               storage_size_options:
               - 18000
-=======
-      gcp-southamerica-east1:
-        families:
->>>>>>> b5e06e408caf8077d9736e27862569556a387ea6
           c4a-highmem:
             sizes:
             - name: c4a-highmem-4
@@ -20841,7 +20751,6 @@ providers:
               - 6000
       gcp-southamerica-west1:
         families:
-<<<<<<< HEAD
           c4-highmem:
             sizes:
             - name: c4-highmem-4
@@ -20946,8 +20855,6 @@ providers:
               memory_gib: 1152
               storage_size_options:
               - 18000
-=======
->>>>>>> b5e06e408caf8077d9736e27862569556a387ea6
           c4a-highmem:
             sizes:
             - name: c4a-highmem-4
@@ -21024,7 +20931,6 @@ providers:
               - 6000
       gcp-us-central1:
         families:
-<<<<<<< HEAD
           c4-highmem:
             sizes:
             - name: c4-highmem-4
@@ -21129,8 +21035,6 @@ providers:
               memory_gib: 1152
               storage_size_options:
               - 18000
-=======
->>>>>>> b5e06e408caf8077d9736e27862569556a387ea6
           c4a-highmem:
             sizes:
             - name: c4a-highmem-4
@@ -21205,7 +21109,6 @@ providers:
               memory_gib: 288
               storage_size_options:
               - 6000
-<<<<<<< HEAD
           c4d-highmem:
             sizes:
             - name: c4d-highmem-8
@@ -21455,10 +21358,6 @@ providers:
               memory_gib: 1152
               storage_size_options:
               - 18000
-=======
-      gcp-us-east1:
-        families:
->>>>>>> b5e06e408caf8077d9736e27862569556a387ea6
           c4a-highmem:
             sizes:
             - name: c4a-highmem-4
@@ -21533,7 +21432,6 @@ providers:
               memory_gib: 288
               storage_size_options:
               - 6000
-<<<<<<< HEAD
           c4d-highmem:
             sizes:
             - name: c4d-highmem-8
@@ -21783,10 +21681,6 @@ providers:
               memory_gib: 1152
               storage_size_options:
               - 18000
-=======
-      gcp-us-east4:
-        families:
->>>>>>> b5e06e408caf8077d9736e27862569556a387ea6
           c4a-highmem:
             sizes:
             - name: c4a-highmem-4
@@ -21861,7 +21755,6 @@ providers:
               memory_gib: 288
               storage_size_options:
               - 6000
-<<<<<<< HEAD
           c4d-highmem:
             sizes:
             - name: c4d-highmem-8
@@ -22111,10 +22004,6 @@ providers:
               memory_gib: 1152
               storage_size_options:
               - 18000
-=======
-      gcp-us-east5:
-        families:
->>>>>>> b5e06e408caf8077d9736e27862569556a387ea6
           c4a-highmem:
             sizes:
             - name: c4a-highmem-4
@@ -22189,7 +22078,6 @@ providers:
               memory_gib: 288
               storage_size_options:
               - 6000
-<<<<<<< HEAD
           c4d-highmem:
             sizes:
             - name: c4d-highmem-8
@@ -22439,10 +22327,6 @@ providers:
               memory_gib: 1152
               storage_size_options:
               - 18000
-=======
-      gcp-us-south1:
-        families:
->>>>>>> b5e06e408caf8077d9736e27862569556a387ea6
           c4a-highmem:
             sizes:
             - name: c4a-highmem-4
@@ -22517,7 +22401,6 @@ providers:
               memory_gib: 288
               storage_size_options:
               - 6000
-<<<<<<< HEAD
           z3-highlssd:
             sizes:
             - name: z3-highlssd-8
@@ -22683,10 +22566,6 @@ providers:
               memory_gib: 1152
               storage_size_options:
               - 18000
-=======
-      gcp-us-west1:
-        families:
->>>>>>> b5e06e408caf8077d9736e27862569556a387ea6
           c4a-highmem:
             sizes:
             - name: c4a-highmem-4
@@ -22761,7 +22640,6 @@ providers:
               memory_gib: 288
               storage_size_options:
               - 6000
-<<<<<<< HEAD
           z3-highlssd:
             sizes:
             - name: z3-highlssd-8
@@ -22927,10 +22805,6 @@ providers:
               memory_gib: 1152
               storage_size_options:
               - 18000
-=======
-      gcp-us-west2:
-        families:
->>>>>>> b5e06e408caf8077d9736e27862569556a387ea6
           c4a-highmem:
             sizes:
             - name: c4a-highmem-4
@@ -23005,7 +22879,6 @@ providers:
               memory_gib: 288
               storage_size_options:
               - 6000
-<<<<<<< HEAD
       gcp-us-west3:
         families:
           c4-highmem:
@@ -23302,10 +23175,6 @@ providers:
               memory_gib: 1152
               storage_size_options:
               - 18000
-=======
-      gcp-us-west4:
-        families:
->>>>>>> b5e06e408caf8077d9736e27862569556a387ea6
           c4a-highmem:
             sizes:
             - name: c4a-highmem-4
@@ -23380,7 +23249,6 @@ providers:
               memory_gib: 288
               storage_size_options:
               - 6000
-<<<<<<< HEAD
           c4d-highmem:
             sizes:
             - name: c4d-highmem-8
@@ -23465,5 +23333,3 @@ providers:
               memory_gib: 1536
               storage_size_options:
               - 12000
-=======
->>>>>>> b5e06e408caf8077d9736e27862569556a387ea6
