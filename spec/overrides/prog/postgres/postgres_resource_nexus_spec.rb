@@ -91,12 +91,17 @@ RSpec.describe Prog::Postgres::PostgresResourceNexus::PrependMethods do # ruboco
   describe "#update_billing_records" do
     before { postgres_server }
 
-    it "no-ops and hops to wait when the resource is deactivated (prevents billing reopen during pause)" do
+    it "finalizes records left open by an earlier deactivate and creates no replacements" do
       postgres_resource.update(tags: Sequel.pg_jsonb([{"key" => "chc_state", "value" => "deactivated"}]))
+      leaked = BillingRecord.create(project_id: project.id, resource_id: postgres_resource.id, resource_name: postgres_resource.name, billing_rate_id:, amount: 999, resource_tags: Sequel.pg_jsonb({"slot" => "primary-vcpu"}))
+      # now() is transaction-fixed; without backdating, finalize writes an empty range.
+      postgres_resource.active_billing_records_dataset.update(span: Sequel.lit("tstzrange(lower(span) - interval '10 seconds', NULL)"))
       nx.incr_update_billing_records
       st.update(label: "update_billing_records")
       expect(nx).not_to receive(:create_billing_record)
       expect { nx.update_billing_records }.to hop("wait")
+      expect(leaked.reload.span.end).not_to be_nil
+      expect(BillingRecord.where(resource_id: postgres_resource.id).count).to eq(1)
     end
 
     it "drains initial_provisioning when deactivated (matches upstream's always-drain semantics)" do
@@ -123,12 +128,16 @@ RSpec.describe Prog::Postgres::PostgresResourceNexus::PrependMethods do # ruboco
       expect { nx.update_billing_records }.to hop("wait")
     end
 
-    it "calls super unconditionally when chc_postgres_deactivate_lockout flag is OFF (even if deactivated)" do
+    it "finalizes and creates nothing when deactivated with the lockout flag OFF" do
       project.set_ff_chc_postgres_deactivate_lockout(false)
       postgres_resource.update(tags: Sequel.pg_jsonb([{"key" => "chc_state", "value" => "deactivated"}]))
+      leaked = BillingRecord.create(project_id: project.id, resource_id: postgres_resource.id, resource_name: postgres_resource.name, billing_rate_id:, amount: 999, resource_tags: Sequel.pg_jsonb({"slot" => "primary-vcpu"}))
+      postgres_resource.active_billing_records_dataset.update(span: Sequel.lit("tstzrange(lower(span) - interval '10 seconds', NULL)"))
       nx.incr_update_billing_records
       st.update(label: "update_billing_records")
+      expect(nx).not_to receive(:create_billing_record)
       expect { nx.update_billing_records }.to hop("wait")
+      expect(leaked.reload.span.end).not_to be_nil
     end
   end
 
