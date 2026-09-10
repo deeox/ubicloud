@@ -21,16 +21,21 @@ class Serializers::PostgresWalShadow < Serializers::Base
     base
   end
 
+  STATUS_KEYS = %w[
+    paused rows_synced backfills_pending lag_bytes lag_seconds uptime_secs
+    ch_host tables
+    crossing_blocked_on crossing_detail
+    promotion_blocked_on promotion_ready
+    source_swap_blocked_on source_swap_pending
+    pause_consumed_lsn pause_received_lsn pause_refrozen
+    drain emitter_ack floor floor_timeline
+    shadow_replay shadow_replay_timeline shadow_served_timeline
+    source_received source_system_id source_timeline
+    target_in_recovery target_receive_lsn target_replay_lsn
+  ].freeze
+
   def self.serialize_status(ws)
     status = ws.status || {}
-    {
-      paused: status["paused"],
-      rows_synced: status["rows_synced"],
-      backfills_pending: status["backfills_pending"],
-      lag_bytes: status["lag_bytes"],
-      lag_seconds: status["lag_seconds"],
-      uptime_secs: status["uptime_secs"],
-      refreshed_at: ws.status_at&.iso8601,
-    }
+    STATUS_KEYS.to_h { [it.to_sym, status[it]] }.merge(refreshed_at: ws.status_at&.iso8601)
   end
 end
