@@ -630,6 +630,7 @@ components:
       type: object
       additionalProperties: true
     WalShadowStatus:
+      description: Cached walshadow-stream ctl status snapshot
       type: object
       properties:
         paused:
@@ -650,6 +651,80 @@ components:
         uptime_secs:
           type: number
           nullable: true
+        ch_host:
+          type: string
+          nullable: true
+        tables:
+          type: array
+          nullable: true
+          items:
+            type: string
+        crossing_blocked_on:
+          type: string
+          nullable: true
+        crossing_detail:
+          type: string
+          nullable: true
+        promotion_blocked_on:
+          type: string
+          nullable: true
+        promotion_ready:
+          type: boolean
+          nullable: true
+        source_swap_blocked_on:
+          type: string
+          nullable: true
+        source_swap_pending:
+          type: boolean
+          nullable: true
+        pause_consumed_lsn:
+          type: string
+          nullable: true
+        pause_received_lsn:
+          type: string
+          nullable: true
+        pause_refrozen:
+          type: boolean
+          nullable: true
+        drain:
+          type: string
+          nullable: true
+        emitter_ack:
+          type: string
+          nullable: true
+        floor:
+          type: string
+          nullable: true
+        floor_timeline:
+          type: number
+          nullable: true
+        shadow_replay:
+          type: string
+          nullable: true
+        shadow_replay_timeline:
+          type: number
+          nullable: true
+        shadow_served_timeline:
+          type: number
+          nullable: true
+        source_received:
+          type: string
+          nullable: true
+        source_system_id:
+          type: string
+          nullable: true
+        source_timeline:
+          type: number
+          nullable: true
+        target_in_recovery:
+          type: boolean
+          nullable: true
+        target_receive_lsn:
+          type: string
+          nullable: true
+        target_replay_lsn:
+          type: string
+          nullable: true
         refreshed_at:
           type: string
           nullable: true
@@ -661,6 +736,30 @@ components:
         - lag_bytes
         - lag_seconds
         - uptime_secs
+        - ch_host
+        - tables
+        - crossing_blocked_on
+        - crossing_detail
+        - promotion_blocked_on
+        - promotion_ready
+        - source_swap_blocked_on
+        - source_swap_pending
+        - pause_consumed_lsn
+        - pause_received_lsn
+        - pause_refrozen
+        - drain
+        - emitter_ack
+        - floor
+        - floor_timeline
+        - shadow_replay
+        - shadow_replay_timeline
+        - shadow_served_timeline
+        - source_received
+        - source_system_id
+        - source_timeline
+        - target_in_recovery
+        - target_receive_lsn
+        - target_replay_lsn
         - refreshed_at
   responses:
     ClickgresTestingRhizomeStatus:
