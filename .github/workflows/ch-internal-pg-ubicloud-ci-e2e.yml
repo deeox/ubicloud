@@ -51,9 +51,13 @@ jobs:
           role-to-assume: arn:aws:iam::176778311874:role/GitHubOpenIdConnect
           role-session-name: pg-ubicloud-ci
           aws-region: ${{ env.AWS_REGION }}
+          role-duration-seconds: 14400
 
       - name: Verify AWS Identity
         run: aws sts get-caller-identity
+
+      - name: Sweep leftovers from previous runs (pre-flight)
+        run: bash ch-internal/scripts/cleanup-stale-aws.sh --region "$AWS_REGION"
 
       - name: Set up Depot CLI
         uses: depot/setup-action@15c09a5f77a0840ad4bce955686522a257853461 # v1
@@ -331,125 +335,22 @@ jobs:
             -f .devcontainer/docker-compose.ci.yml \
             exec -T app .devcontainer/scripts/cleanup-all-resources.sh 2>&1 || true
 
+      # The run's own credentials last 4h now, but this step is the one whose
+      # silent failure caused the leak that broke the pipeline, so it gets a
+      # freshly minted session and no longer depends on how long the tests took.
+      # The OIDC token request stays valid for the life of the job.
+      - name: Refresh AWS credentials for cleanup
+        if: always()
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: arn:aws:iam::176778311874:role/GitHubOpenIdConnect
+          role-session-name: pg-ubicloud-ci-cleanup
+          aws-region: ${{ env.AWS_REGION }}
+
       - name: Cleanup stale AWS resources (2+ hours old)
         if: always()
         continue-on-error: true
-        run: |
-          set +e
-          REGION=us-west-2
-          CUTOFF=$(date -u -d '2 hours ago' +%Y-%m-%dT%H:%M:%S 2>/dev/null || date -u -v-2H +%Y-%m-%dT%H:%M:%S)
-          echo "Cleaning resources launched before $CUTOFF"
-
-          echo "=== Terminating stale instances ==="
-          INSTANCES=$(aws ec2 describe-instances --region $REGION \
-            --filters "Name=instance-state-name,Values=pending,running,stopping,stopped" \
-              "Name=tag:Ubicloud,Values=true" \
-            --query "Reservations[].Instances[?LaunchTime<'${CUTOFF}'].InstanceId" \
-            --output text || true)
-          if [ -n "$(echo "$INSTANCES" | tr -d ' \t\n')" ]; then
-            echo "Terminating: $INSTANCES"
-            aws ec2 terminate-instances --instance-ids $INSTANCES --region $REGION || true
-            aws ec2 wait instance-terminated --instance-ids $INSTANCES --region $REGION || true
-          else
-            echo "No stale instances"
-          fi
-
-          # Delete orphaned ENIs before releasing EIPs, so an EIP stranded on a detached ENI gets reclaimed.
-          echo "=== Deleting orphaned ENIs ==="
-          for eni in $(aws ec2 describe-network-interfaces --region $REGION \
-            --filters "Name=status,Values=available" \
-            --query 'NetworkInterfaces[].NetworkInterfaceId' --output text 2>/dev/null); do
-            echo "Deleting ENI: $eni"
-            aws ec2 delete-network-interface --network-interface-id $eni --region $REGION 2>/dev/null || true
-          done
-
-          echo "=== Releasing unattached EIPs ==="
-          for alloc in $(aws ec2 describe-addresses --region $REGION \
-            --query 'Addresses[?AssociationId==null].AllocationId' --output text 2>/dev/null || true); do
-            echo "Releasing unattached EIP: $alloc"
-            aws ec2 release-address --allocation-id $alloc --region $REGION 2>/dev/null || true
-          done
-
-          echo "=== Deleting empty VPCs (no running instances) ==="
-          for vpc_id in $(aws ec2 describe-vpcs --region $REGION \
-            --filters "Name=isDefault,Values=false" \
-            --query 'Vpcs[].VpcId' --output text 2>/dev/null); do
-            # Skip VPCs that still have running instances
-            if ! ACTIVE=$(aws ec2 describe-instances --region $REGION \
-              --filters "Name=vpc-id,Values=$vpc_id" "Name=instance-state-name,Values=pending,running" \
-              --query 'Reservations[].Instances[] | length(@)' --output text 2>/dev/null); then
-              echo "Skipping VPC $vpc_id (failed to check active instances)"
-              continue
-            fi
-            if ! [[ "$ACTIVE" =~ ^[0-9]+$ ]]; then
-              echo "Skipping VPC $vpc_id (unexpected instance count: $ACTIVE)"
-              continue
-            fi
-            if [ "$ACTIVE" != "0" ]; then
-              echo "Skipping VPC $vpc_id (has $ACTIVE active instances)"
-              continue
-            fi
-            echo "Deleting empty VPC: $vpc_id"
-            for igw in $(aws ec2 describe-internet-gateways --filters "Name=attachment.vpc-id,Values=$vpc_id" \
-              --query 'InternetGateways[].InternetGatewayId' --output text --region $REGION 2>/dev/null); do
-              aws ec2 detach-internet-gateway --internet-gateway-id $igw --vpc-id $vpc_id --region $REGION 2>/dev/null || true
-              aws ec2 delete-internet-gateway --internet-gateway-id $igw --region $REGION 2>/dev/null || true
-            done
-            for subnet in $(aws ec2 describe-subnets --filters "Name=vpc-id,Values=$vpc_id" \
-              --query 'Subnets[].SubnetId' --output text --region $REGION 2>/dev/null); do
-              aws ec2 delete-subnet --subnet-id $subnet --region $REGION 2>/dev/null || true
-            done
-            for sg in $(aws ec2 describe-security-groups --filters "Name=vpc-id,Values=$vpc_id" \
-              --query 'SecurityGroups[?GroupName!=`default`].GroupId' --output text --region $REGION 2>/dev/null); do
-              aws ec2 delete-security-group --group-id $sg --region $REGION 2>/dev/null || true
-            done
-            for rt in $(aws ec2 describe-route-tables --filters "Name=vpc-id,Values=$vpc_id" \
-              --query 'RouteTables[?Associations[0].Main!=`true`].RouteTableId' --output text --region $REGION 2>/dev/null); do
-              aws ec2 delete-route-table --route-table-id $rt --region $REGION 2>/dev/null || true
-            done
-            aws ec2 delete-vpc --vpc-id $vpc_id --region $REGION 2>/dev/null || true
-          done
-
-          # Postgres timeline blob storage. Buckets and IAM policies are named
-          # after the timeline ubid (pt + 24 base32 chars) and are intentionally
-          # retained after the database is dropped, so the EC2 sweep above never
-          # touches them. Force-delete the stale ones here.
-          echo "=== Deleting stale Postgres timeline S3 buckets ==="
-          for bucket in $(aws s3api list-buckets \
-            --query "Buckets[?CreationDate<'${CUTOFF}'].Name" --output text 2>/dev/null || true); do
-            [[ "$bucket" =~ ^pt[a-tv-z0-9]{24}$ ]] || continue
-            echo "Emptying and deleting bucket: $bucket"
-            # Empty (batched DeleteObjects) + delete the bucket. Redirect stdout to
-            # drop the per-object "delete:" lines; real errors still surface on stderr.
-            # S3 has no delete-non-empty-bucket API, so emptying first is unavoidable.
-            # NB: --only-show-errors is invalid for `s3 rb` (transfer-commands only).
-            aws s3 rb "s3://$bucket" --force --region $REGION >/dev/null || true
-          done
-
-          echo "=== Deleting stale Postgres timeline IAM policies ==="
-          for arn in $(aws iam list-policies --scope Local \
-            --query "Policies[?CreateDate<'${CUTOFF}'].Arn" --output text 2>/dev/null || true); do
-            name="${arn##*/}"
-            [[ "$name" =~ ^pt[a-tv-z0-9]{24}$ ]] || continue
-            echo "Deleting IAM policy: $arn"
-            # Detach from any principals (non-iam-access mode attaches to a user)
-            # and remove non-default versions before delete-policy can succeed.
-            for u in $(aws iam list-entities-for-policy --policy-arn "$arn" --query 'PolicyUsers[].UserName' --output text 2>/dev/null || true); do
-              aws iam detach-user-policy --user-name "$u" --policy-arn "$arn" 2>/dev/null || true
-            done
-            for r in $(aws iam list-entities-for-policy --policy-arn "$arn" --query 'PolicyRoles[].RoleName' --output text 2>/dev/null || true); do
-              aws iam detach-role-policy --role-name "$r" --policy-arn "$arn" 2>/dev/null || true
-            done
-            for g in $(aws iam list-entities-for-policy --policy-arn "$arn" --query 'PolicyGroups[].GroupName' --output text 2>/dev/null || true); do
-              aws iam detach-group-policy --group-name "$g" --policy-arn "$arn" 2>/dev/null || true
-            done
-            for ver in $(aws iam list-policy-versions --policy-arn "$arn" --query 'Versions[?IsDefaultVersion==`false`].VersionId' --output text 2>/dev/null || true); do
-              aws iam delete-policy-version --policy-arn "$arn" --version-id "$ver" 2>/dev/null || true
-            done
-            aws iam delete-policy --policy-arn "$arn" 2>/dev/null || true
-          done
-
-          echo "=== Stale resource cleanup complete ==="
+        run: bash ch-internal/scripts/cleanup-stale-aws.sh --region "$AWS_REGION"
 
       - name: Upload logs
         if: always()
