@@ -5,6 +5,9 @@
 # Usage: start-foreman.sh [--restart]
 #   --restart  Stop any running foreman instance first, then start fresh.
 #              Without this flag, exits early if foreman is already running.
+#
+# Returns only once the API is answering, so callers can use the API
+# immediately. Override the wait with FOREMAN_READY_TIMEOUT (seconds).
 
 set -e
 
@@ -20,6 +23,31 @@ done
 
 is_foreman_running() {
   pgrep -f "foreman: main" > /dev/null 2>&1
+}
+
+# `foreman start` backgrounds web/respirate/monitor and this script returned as
+# soon as it was spawned, so callers continued while Puma was still binding.
+# prepare-pg-ubicloud.sh runs this as its last step, and CI raced the gap: in
+# run 34822079956 prepare "finished" at 08:24:59, both smoke-test attempts were
+# refused at 08:25:02-03, and Puma reached "Listening on 0.0.0.0:3100" at
+# 08:25:03. Block until the API answers instead.
+wait_for_api() {
+  local port="${PORT:-3100}"
+  local timeout="${FOREMAN_READY_TIMEOUT:-120}"
+  local deadline=$((SECONDS + timeout))
+
+  echo "=== Waiting for the API on port $port ==="
+  while [ "$SECONDS" -lt "$deadline" ]; do
+    if curl -fsS -o /dev/null --max-time 3 "http://localhost:$port/"; then
+      echo "API ready on port $port"
+      return 0
+    fi
+    sleep 1
+  done
+
+  echo "Timed out after ${timeout}s waiting for the API on port $port" >&2
+  echo "  tail -f $LOG_FILE" >&2
+  return 1
 }
 
 stop_foreman() {
@@ -46,6 +74,7 @@ if is_foreman_running; then
   else
     echo "Foreman already running"
     echo "  tail -f $LOG_FILE"
+    wait_for_api
     exit 0
   fi
 fi
@@ -77,3 +106,5 @@ if ! pgrep -x cron > /dev/null 2>&1; then
   echo "=== Starting cron for log rotation ==="
   sudo cron
 fi
+
+wait_for_api
