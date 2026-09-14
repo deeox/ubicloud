@@ -27,7 +27,10 @@ services:
       - "${HOST_PORT:-3100}:3100"
     # command: sleep infinity  # Default CMD from Dockerfile; override for interactive use: bash
     healthcheck:
-      test: [ "CMD-SHELL", "pgrep -f 'foreman: main' > /dev/null 2>&1" ]
+      # pgrep alone only proves the foreman supervisor exists, so `up --wait`
+      # reported ready while Puma was still binding and callers raced the API.
+      # Probe the port too — / redirects to /login, which curl -f accepts.
+      test: [ "CMD-SHELL", "pgrep -f 'foreman: main' > /dev/null 2>&1 && curl -fsS -o /dev/null --max-time 3 http://localhost:3100/" ]
       interval: 10s
       timeout: 5s
       retries: 60

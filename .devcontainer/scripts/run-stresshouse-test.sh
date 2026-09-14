@@ -6,7 +6,7 @@
 #
 # Required env: TEST_NAME, ENTRYPOINT, PLUGIN_CONFIG, IMAGE, NETWORK, API_HOST
 # Optional env: LOG_DIR (default /tmp/ci-logs), TIMEOUT_MIN (default 20),
-#               MAX_ATTEMPTS (default 2)
+#               MAX_ATTEMPTS (default 2), API_READY_TIMEOUT (default 90)
 
 set -uo pipefail
 
@@ -23,6 +23,25 @@ MAX_ATTEMPTS="${MAX_ATTEMPTS:-2}"
 LOG_NAME=$(echo "$TEST_NAME" | tr ' A-Z' '-a-z' | tr -cs 'a-z0-9-' '-')
 mkdir -p "$LOG_DIR"
 
+# The API can bounce between attempts — prepare-pg-ubicloud.sh restarts foreman,
+# and a crashed web worker gets respawned — so probe before every attempt rather
+# than once up front. Advisory by design: if the probe cannot reach the
+# container the attempt still runs, so this can only prevent a failure, never
+# cause one.
+wait_for_api() {
+  local timeout="${API_READY_TIMEOUT:-90}"
+  local deadline=$((SECONDS + timeout))
+
+  while [ "$SECONDS" -lt "$deadline" ]; do
+    if (exec 3<>"/dev/tcp/${API_HOST}/3100") 2>/dev/null; then
+      return 0
+    fi
+    sleep 2
+  done
+
+  echo "WARN: ${API_HOST}:3100 did not accept connections within ${timeout}s; running anyway"
+}
+
 for ATTEMPT in $(seq 1 "$MAX_ATTEMPTS"); do
   if [ "$ATTEMPT" -eq 1 ]; then
     LOG_FILE="$LOG_DIR/${LOG_NAME}.log"
@@ -31,6 +50,8 @@ for ATTEMPT in $(seq 1 "$MAX_ATTEMPTS"); do
   fi
 
   echo "=== ${TEST_NAME} attempt ${ATTEMPT}/${MAX_ATTEMPTS} started $(date -u +%Y-%m-%dT%H:%M:%SZ) ===" > "$LOG_FILE"
+
+  wait_for_api >> "$LOG_FILE" 2>&1
 
   EXIT_CODE=0
   timeout "${TIMEOUT_MIN}m" docker run --rm \
