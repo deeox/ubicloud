@@ -22,7 +22,10 @@ env:
 jobs:
   pg-ubicloud-ci:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    # Bounds the worst case of the parallel test step: the avail-replicas pair
+    # runs two 35-minute attempts (70 min) on top of ~12 min of image build and
+    # devcontainer start and ~23 min of triage and cleanup.
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v7
         with:
@@ -200,11 +203,16 @@ jobs:
             echo "Launched $name (pid=$!)"
           }
 
+          # 35 rather than the 25-minute default: these two wait for HA
+          # convergence twice (enabling sync replication, then failover), and
+          # each wait takes 7-10 minutes with five tests provisioning Postgres
+          # concurrently. At 25 both were killed mid-run in 34812450033 with no
+          # application error, PG18 clearing its retry with 2.5 minutes to spare.
           launch "E2E avail replicas PG17" /app/pg_ubi_avail_replicas \
-            "{$BASE,\"server_size\":\"m8gd.large\",\"target_size\":\"m8gd.xlarge\",\"storage_size\":118,\"target_storage_size\":237,\"pg_version\":\"17\"}"
+            "{$BASE,\"server_size\":\"m8gd.large\",\"target_size\":\"m8gd.xlarge\",\"storage_size\":118,\"target_storage_size\":237,\"pg_version\":\"17\"}" 35
 
           launch "E2E avail replicas PG18" /app/pg_ubi_avail_replicas \
-            "{$BASE,\"server_size\":\"m8gd.large\",\"target_size\":\"m8gd.xlarge\",\"storage_size\":118,\"target_storage_size\":237,\"pg_version\":\"18\"}"
+            "{$BASE,\"server_size\":\"m8gd.large\",\"target_size\":\"m8gd.xlarge\",\"storage_size\":118,\"target_storage_size\":237,\"pg_version\":\"18\"}" 35
 
           launch "E2E async HA PG18" /app/pg_ubi_async_ha \
             "{$BASE,\"server_size\":\"m8gd.large\",\"storage_size\":118,\"pg_version\":\"18\"}"
