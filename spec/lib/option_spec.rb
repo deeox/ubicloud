@@ -85,6 +85,7 @@ RSpec.describe Option do
       expect(described_class.gcp_instance_type_name("c4d-highmem", 96)).to eq("c4d-highmem-96-lssd")
       expect(described_class.gcp_instance_type_name("z3-standardlssd", 44)).to eq("z3-highmem-44-standardlssd")
       expect(described_class.gcp_instance_type_name("z3-highlssd", 32)).to eq("z3-highmem-32-highlssd")
+      expect(described_class.gcp_instance_type_name("c4a-highmem", 72)).to eq("c4a-highmem-72-lssd")
     end
 
     it "terminates rather than live migrates above the local SSD migration limit" do
@@ -178,6 +179,7 @@ RSpec.describe Option do
       expect(described_class.kubernetes_upgrade_candidate("v1.33")).to eq("v1.34")
       expect(described_class.kubernetes_upgrade_candidate("v1.34")).to eq("v1.35")
       expect(described_class.kubernetes_upgrade_candidate("v1.35")).to eq("v1.36")
+      expect(described_class.kubernetes_upgrade_candidate("v1.36")).to eq("v1.37")
     end
 
     it "returns nil for latest version" do

@@ -112,11 +112,11 @@ RSpec.describe Prog::Test::Kubernetes do
   end
 
   describe "#test_nodes" do
-    it "succeeds and hops to test_csi" do
+    it "succeeds and hops to test_nodepool_label" do
       response = Net::SSH::Connection::Session::StringWithExitstatus.new("NAME      STATUS   ROLES           AGE     VERSION\ncp-node   Ready    control-plane   7m47s   v1.34.0\nw1-node   Ready    control-plane   7m47s   v1.34.0\nw2-node   Ready    control-plane   7m47s   v1.34.0\n", 0)
       expect(session).to receive(:_exec!).with("sudo kubectl --kubeconfig=/etc/kubernetes/admin.conf --request-timeout=30s get nodes").and_return(response)
 
-      expect { kubernetes_test.test_nodes }.to hop("test_csi")
+      expect { kubernetes_test.test_nodes }.to hop("test_nodepool_label")
     end
 
     it "fails and hops to destroy_kubernetes with fail message" do
@@ -135,6 +135,25 @@ RSpec.describe Prog::Test::Kubernetes do
     end
   end
 
+  describe "#test_nodepool_label" do
+    let(:nodepool) { kubernetes_test.nodepool }
+
+    it "hops to test_csi when every nodepool node carries the nodepool label" do
+      response = Net::SSH::Connection::Session::StringWithExitstatus.new("node/w1-node\nnode/w2-node\n", 0)
+      expect(session).to receive(:_exec!).with("sudo kubectl --kubeconfig=/etc/kubernetes/admin.conf --request-timeout=30s get nodes -l ubicloud.com/nodepool=#{nodepool.ubid} -o name").and_return(response)
+
+      expect { kubernetes_test.test_nodepool_label }.to hop("test_csi")
+    end
+
+    it "fails and hops to destroy_kubernetes when a nodepool node is missing the label" do
+      response = Net::SSH::Connection::Session::StringWithExitstatus.new("node/w1-node\n", 0)
+      expect(session).to receive(:_exec!).with("sudo kubectl --kubeconfig=/etc/kubernetes/admin.conf --request-timeout=30s get nodes -l ubicloud.com/nodepool=#{nodepool.ubid} -o name").and_return(response)
+
+      expect { kubernetes_test.test_nodepool_label }.to hop("destroy_kubernetes")
+      expect(kubernetes_test.strand.stack[0]["fail_message"]).to eq "nodes labeled with nodepool #{nodepool.ubid} are w1-node, expected w1-node, w2-node"
+    end
+  end
+
   describe "#test_csi" do
     it "creates a statefulset for the following tests" do
       expect(sshable).to receive(:_cmd).with("sudo kubectl --kubeconfig /etc/kubernetes/admin.conf apply -f -", stdin: /apiVersion: apps/)
@@ -146,13 +165,56 @@ RSpec.describe Prog::Test::Kubernetes do
     it "waits for the stateful pod to become running" do
       response = Net::SSH::Connection::Session::StringWithExitstatus.new("Running", 0)
       expect(session).to receive(:_exec!).with("sudo kubectl --kubeconfig=/etc/kubernetes/admin.conf --request-timeout=30s get pods ubuntu-statefulset-0 -ojsonpath={.status.phase}").and_return(response)
-      expect { kubernetes_test.wait_for_statefulset }.to hop("test_lsblk")
+      expect { kubernetes_test.wait_for_statefulset }.to hop("test_node_dns")
     end
 
     it "naps if pod is not running yet" do
       response = Net::SSH::Connection::Session::StringWithExitstatus.new("ContainerCreating", 0)
       expect(session).to receive(:_exec!).with("sudo kubectl --kubeconfig=/etc/kubernetes/admin.conf --request-timeout=30s get pods ubuntu-statefulset-0 -ojsonpath={.status.phase}").and_return(response)
       expect { kubernetes_test.wait_for_statefulset }.to nap(5)
+    end
+  end
+
+  describe "#test_node_dns" do
+    let(:node_addresses) { {"cp-node" => ["10.39.0.5", "fd8c:1::2"], "w1-node" => ["10.39.0.9", "fd8c:2::2"], "w2-node" => ["10.39.0.13", "fd8c:3::2"]} }
+
+    before do
+      Vm[name: "cp-node"].user_nic.update(private_ipv4: "10.39.0.5/32", private_ipv6: "fd8c:1::/79")
+      Vm[name: "w1-node"].user_nic.update(private_ipv4: "10.39.0.9/32", private_ipv6: "fd8c:2::/79")
+      Vm[name: "w2-node"].user_nic.update(private_ipv4: "10.39.0.13/32", private_ipv6: "fd8c:3::/79")
+    end
+
+    def expect_resolve(database, name, ip)
+      response = Net::SSH::Connection::Session::StringWithExitstatus.new("#{ip}\n", 0)
+      expect(session).to receive(:_exec!).with("sudo kubectl --kubeconfig=/etc/kubernetes/admin.conf --request-timeout=30s exec -t ubuntu-statefulset-0 -- sh -c getent\\ #{database}\\ #{name}\\ \\|\\ awk\\ \\'\\{print\\ \\$1\\;\\ exit\\}\\'").and_return(response)
+    end
+
+    def expect_connect(ip, exitstatus)
+      response = Net::SSH::Connection::Session::StringWithExitstatus.new("", exitstatus)
+      expect(session).to receive(:_exec!).with("sudo kubectl --kubeconfig=/etc/kubernetes/admin.conf --request-timeout=30s exec -t ubuntu-statefulset-0 -- timeout 5 bash -c exec\\ 3\\<\\>/dev/tcp/#{ip}/10250").and_return(response)
+    end
+
+    it "resolves every node name to its private addresses, connects to kubelet on both and hops to test_lsblk" do
+      node_addresses.each do |name, (ipv4, ipv6)|
+        expect_resolve("ahostsv4", name, ipv4)
+        expect_connect(ipv4, 0)
+        expect_resolve("ahostsv6", name, ipv6)
+        expect_connect(ipv6, 0)
+      end
+      expect { kubernetes_test.test_node_dns }.to hop("test_lsblk")
+    end
+
+    it "fails when a node name resolves to a different address" do
+      expect_resolve("ahostsv4", "cp-node", "178.63.152.196")
+      expect { kubernetes_test.test_node_dns }.to hop("destroy_kubernetes")
+      expect(kubernetes_test.strand.stack.first["fail_message"]).to eq "cp-node resolved to \"178.63.152.196\" from a pod, expected 10.39.0.5"
+    end
+
+    it "fails when the resolved address does not accept connections on 10250" do
+      expect_resolve("ahostsv4", "cp-node", "10.39.0.5")
+      expect_connect("10.39.0.5", 124)
+      expect { kubernetes_test.test_node_dns }.to hop("destroy_kubernetes")
+      expect(kubernetes_test.strand.stack.first["fail_message"]).to eq "cp-node (10.39.0.5) is not reachable on port 10250 from a pod"
     end
   end
 
@@ -569,16 +631,16 @@ RSpec.describe Prog::Test::Kubernetes do
     let(:sshable) { node.sshable }
 
     it "captures nft rules, reboots the node, and hops to verify_reboot_nftables" do
-      expect(sshable).to receive(:_cmd).with("sudo nft list chain ip nat postrouting").and_return("table ip nat { ... }")
-      expect(sshable).to receive(:_cmd).with("sudo nft list chain ip6 pod_access ingress_egress_control").and_return("table ip6 pod_access { ... }")
+      expect(sshable).to receive(:_cmd).with("sudo nft --stateless list chain ip nat postrouting").and_return("table ip nat { ... }")
+      expect(sshable).to receive(:_cmd).with("sudo nft --stateless list chain ip6 pod_access ingress_egress_control").and_return("table ip6 pod_access { ... }")
       expect(sshable).to receive(:_cmd).with("sudo systemctl reboot")
       expect { kubernetes_test.test_reboot_nftables }.to hop("verify_reboot_nftables")
       expect(kubernetes_test.strand.stack.first).to include("reboot_node_id" => node.id, "nat_rules_before_reboot" => "table ip nat { ... }", "pod_access_rules_before_reboot" => "table ip6 pod_access { ... }")
     end
 
     it "rescues SSH error during reboot and still hops" do
-      expect(sshable).to receive(:_cmd).with("sudo nft list chain ip nat postrouting").and_return("table ip nat { ... }")
-      expect(sshable).to receive(:_cmd).with("sudo nft list chain ip6 pod_access ingress_egress_control").and_return("table ip6 pod_access { ... }")
+      expect(sshable).to receive(:_cmd).with("sudo nft --stateless list chain ip nat postrouting").and_return("table ip nat { ... }")
+      expect(sshable).to receive(:_cmd).with("sudo nft --stateless list chain ip6 pod_access ingress_egress_control").and_return("table ip6 pod_access { ... }")
       expect(sshable).to receive(:_cmd).with("sudo systemctl reboot").and_raise("connection closed")
       expect { kubernetes_test.test_reboot_nftables }.to hop("verify_reboot_nftables")
     end
@@ -607,8 +669,8 @@ RSpec.describe Prog::Test::Kubernetes do
       })
       kubernetes_test.instance_variable_set(:@frame, nil)
       expect(sshable).to receive(:_cmd).with("uptime").and_return("up")
-      expect(sshable).to receive(:_cmd).with("sudo nft list chain ip nat postrouting").and_return("table ip nat { ... }")
-      expect(sshable).to receive(:_cmd).with("sudo nft list chain ip6 pod_access ingress_egress_control").and_return("table ip6 pod_access { ... }")
+      expect(sshable).to receive(:_cmd).with("sudo nft --stateless list chain ip nat postrouting").and_return("table ip nat { ... }")
+      expect(sshable).to receive(:_cmd).with("sudo nft --stateless list chain ip6 pod_access ingress_egress_control").and_return("table ip6 pod_access { ... }")
       expect { kubernetes_test.verify_reboot_nftables }.to hop("destroy_kubernetes")
     end
 
@@ -620,8 +682,8 @@ RSpec.describe Prog::Test::Kubernetes do
       })
       kubernetes_test.instance_variable_set(:@frame, nil)
       expect(sshable).to receive(:_cmd).with("uptime").and_return("up")
-      expect(sshable).to receive(:_cmd).with("sudo nft list chain ip nat postrouting").and_return("different nat rules")
-      expect(sshable).to receive(:_cmd).with("sudo nft list chain ip6 pod_access ingress_egress_control").and_return("table ip6 pod_access { ... }")
+      expect(sshable).to receive(:_cmd).with("sudo nft --stateless list chain ip nat postrouting").and_return("different nat rules")
+      expect(sshable).to receive(:_cmd).with("sudo nft --stateless list chain ip6 pod_access ingress_egress_control").and_return("table ip6 pod_access { ... }")
       expect { kubernetes_test.verify_reboot_nftables }.to hop("destroy_kubernetes")
       expect(kubernetes_test.strand.stack.first["fail_message"]).to eq("ip nat rules changed after reboot")
     end
@@ -634,8 +696,8 @@ RSpec.describe Prog::Test::Kubernetes do
       })
       kubernetes_test.instance_variable_set(:@frame, nil)
       expect(sshable).to receive(:_cmd).with("uptime").and_return("up")
-      expect(sshable).to receive(:_cmd).with("sudo nft list chain ip nat postrouting").and_return("table ip nat { ... }")
-      expect(sshable).to receive(:_cmd).with("sudo nft list chain ip6 pod_access ingress_egress_control").and_return("different pod_access rules")
+      expect(sshable).to receive(:_cmd).with("sudo nft --stateless list chain ip nat postrouting").and_return("table ip nat { ... }")
+      expect(sshable).to receive(:_cmd).with("sudo nft --stateless list chain ip6 pod_access ingress_egress_control").and_return("different pod_access rules")
       expect { kubernetes_test.verify_reboot_nftables }.to hop("destroy_kubernetes")
       expect(kubernetes_test.strand.stack.first["fail_message"]).to eq("ip6 pod_access rules changed after reboot")
     end

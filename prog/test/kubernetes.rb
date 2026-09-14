@@ -52,6 +52,17 @@ class Prog::Test::Kubernetes < Prog::Test::KubernetesBase
       self.fail_message = "node #{missing_nodes.join(", ")} not found in cluster"
       hop_destroy_kubernetes
     end
+    hop_test_nodepool_label
+  end
+
+  label def test_nodepool_label
+    nodepool_ubid = nodepool.ubid
+    labeled_nodes = kubernetes_cluster.client.kubectl("get nodes -l ubicloud.com/nodepool=:nodepool_ubid -o name", nodepool_ubid:).split.map! { it.delete_prefix("node/") }.sort!
+    expected_nodes = nodepool.nodes.map(&:name).sort!
+    if labeled_nodes != expected_nodes
+      self.fail_message = "nodes labeled with nodepool #{nodepool_ubid} are #{labeled_nodes.join(", ")}, expected #{expected_nodes.join(", ")}"
+      hop_destroy_kubernetes
+    end
     hop_test_csi
   end
 
@@ -63,6 +74,29 @@ class Prog::Test::Kubernetes < Prog::Test::KubernetesBase
   label def wait_for_statefulset
     pod_status = kubernetes_cluster.client.kubectl("get pods ubuntu-statefulset-0 -ojsonpath={.status.phase}").strip
     nap 5 unless pod_status == "Running"
+    hop_test_node_dns
+  end
+
+  label def test_node_dns
+    client = kubernetes_cluster.client
+    kubernetes_cluster.all_nodes(eager: {vm: :nics}).each do |node|
+      {"ahostsv4" => node.vm.private_ipv4_string, "ahostsv6" => node.vm.private_ipv6_string}.each do |database, expected_ip|
+        command = NetSsh.command("getent :database :name | awk '{print $1; exit}'", database:, name: node.name)
+        resolved_ip = client.kubectl("exec -t ubuntu-statefulset-0 -- sh -c :command", command:).strip
+        if resolved_ip != expected_ip
+          self.fail_message = "#{node.name} resolved to #{resolved_ip.inspect} from a pod, expected #{expected_ip}"
+          hop_destroy_kubernetes
+        end
+
+        connect = NetSsh.command("exec 3<>/dev/tcp/:ip/10250", ip: expected_ip)
+        begin
+          client.kubectl("exec -t ubuntu-statefulset-0 -- timeout 5 bash -c :connect", connect:)
+        rescue RuntimeError
+          self.fail_message = "#{node.name} (#{expected_ip}) is not reachable on port 10250 from a pod"
+          hop_destroy_kubernetes
+        end
+      end
+    end
     hop_test_lsblk
   end
 
@@ -256,8 +290,8 @@ class Prog::Test::Kubernetes < Prog::Test::KubernetesBase
 
   label def test_reboot_nftables
     node = nodepool.nodes.first
-    nat_rules = node.vm.sshable.cmd("sudo nft list chain ip nat postrouting")
-    pod_access_rules = node.vm.sshable.cmd("sudo nft list chain ip6 pod_access ingress_egress_control")
+    nat_rules = node.vm.sshable.cmd("sudo nft --stateless list chain ip nat postrouting")
+    pod_access_rules = node.vm.sshable.cmd("sudo nft --stateless list chain ip6 pod_access ingress_egress_control")
 
     self.reboot_node_id = node.id
     self.nat_rules_before_reboot = nat_rules
@@ -275,8 +309,8 @@ class Prog::Test::Kubernetes < Prog::Test::KubernetesBase
   label def verify_reboot_nftables
     reboot_node = nodepool.nodes.find { |n| n.id == reboot_node_id }
     nap 5 unless vm_ready?(reboot_node.vm)
-    nat_rules = reboot_node.vm.sshable.cmd("sudo nft list chain ip nat postrouting")
-    pod_access_rules = reboot_node.vm.sshable.cmd("sudo nft list chain ip6 pod_access ingress_egress_control")
+    nat_rules = reboot_node.vm.sshable.cmd("sudo nft --stateless list chain ip nat postrouting")
+    pod_access_rules = reboot_node.vm.sshable.cmd("sudo nft --stateless list chain ip6 pod_access ingress_egress_control")
     if nat_rules != nat_rules_before_reboot
       self.fail_message = "ip nat rules changed after reboot"
       hop_destroy_kubernetes

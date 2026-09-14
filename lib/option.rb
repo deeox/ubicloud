@@ -15,7 +15,7 @@ module Option
   end
 
   def self.kubernetes_versions
-    ["v1.36", "v1.35", "v1.34", "v1.33"].freeze
+    ["v1.37", "v1.36", "v1.35", "v1.34", "v1.33"].freeze
   end
 
   def self.selectable_kubernetes_versions
@@ -40,6 +40,7 @@ module Option
       "v1.33" => "v1.34",
       "v1.34" => "v1.35",
       "v1.35" => "v1.36",
+      "v1.36" => "v1.37",
     }.freeze[version]
   end
 
@@ -141,7 +142,6 @@ module Option
     total_gib = GCP_STORAGE_SIZE_OPTIONS.fetch(family).fetch(vcpu_count).max
     (total_gib > GCP_LIVE_MIGRATION_MAX_LOCAL_SSD_GIB) ? "TERMINATE" : "MIGRATE"
   end
-
   GCP_FAMILY_OPTIONS = GCP_FAMILY_VM_CONFIG.keys.freeze
 
   non_storage_optimized_vm_storage_size_options = {1 => [59], 2 => [118], 4 => [237], 8 => [474], 16 => [950], 32 => [1900], 48 => [2850], 64 => [3800], 96 => [5700], 128 => [7600], 192 => [11400]}
