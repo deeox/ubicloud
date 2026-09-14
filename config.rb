@@ -218,6 +218,8 @@ module Config
   optional :postgres_notification_email, string
   # ClickHouse fork: customer notification events to the CP NotificationEventQueue
   optional :chc_notification_queue_url, string
+  optional :chc_notification_aws_role_arn, string
+  optional :chc_notification_gcp_audience, string
   override :aws_postgres_iam_access, false, bool
   override :aws_vm_attach_ssm_permissions, false, bool
   optional :aws_s3_custom_builds_bucket_names, array(string)
