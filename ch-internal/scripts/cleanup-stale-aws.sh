@@ -41,6 +41,7 @@ fi
 
 AWS=(aws --region "$REGION")
 LIST_FAILURES=0
+BACKLOG_FAILURES=0
 DELETE_FAILURES=0
 
 warn() {
@@ -48,15 +49,36 @@ warn() {
   DELETE_FAILURES=$((DELETE_FAILURES + 1))
 }
 
+# Fatal: without these the sweep cannot see what blocks the next run.
 list_failed() {
-  echo "  ERROR: $*" >&2
+  echo "::error::cleanup-stale-aws: $*"
   LIST_FAILURES=$((LIST_FAILURES + 1))
+}
+
+# Non-fatal: buckets and policies are a growing quota concern, not a blocker,
+# so a missing permission here must not fail every run.
+backlog_failed() {
+  echo "::warning::cleanup-stale-aws: $*"
+  BACKLOG_FAILURES=$((BACKLOG_FAILURES + 1))
 }
 
 # `aws --output text` returns tab-separated ids, and the literal "None" when
 # empty. Emit one id per line, dropping None and blanks.
 normalize_ids() {
   tr '\t' '\n' | grep -vE '^(None)?$'
+}
+
+# detach_all <arn> <name> <jmespath> <label> <subcommand> <id-flag>
+detach_all() {
+  local arn="$1" name="$2" query="$3" label="$4" subcommand="$5" flag="$6" out entity
+  if ! out=$(aws iam list-entities-for-policy --policy-arn "$arn" --query "$query" --output text 2>&1); then
+    backlog_failed "could not list ${label}s attached to $name: $out"
+    return
+  fi
+  for entity in $(echo "$out" | normalize_ids); do
+    aws iam "$subcommand" "$flag" "$entity" --policy-arn "$arn" >/dev/null 2>&1 \
+      || warn "detach $name from $label $entity"
+  done
 }
 
 if [ "$CUTOFF_HOURS" -eq 0 ]; then
@@ -268,7 +290,7 @@ echo
 echo "=== Deleting stale Postgres timeline S3 buckets (max $MAX_BUCKETS) ==="
 if ! buckets=$(aws s3api list-buckets \
   --query "Buckets[?CreationDate<'${CUTOFF}'].Name" --output text 2>&1); then
-  list_failed "could not list buckets: $buckets"
+  backlog_failed "could not list buckets: $buckets"
   buckets=""
 fi
 selected=$(echo "$buckets" | tr '\t' '\n' | grep -E '^pt[a-tv-z0-9]{24}$' | head -n "$MAX_BUCKETS")
@@ -289,7 +311,7 @@ echo
 echo "=== Deleting stale Postgres timeline IAM policies ==="
 if ! arns=$(aws iam list-policies --scope Local \
   --query "Policies[?CreateDate<'${CUTOFF}'].Arn" --output text 2>&1); then
-  list_failed "could not list IAM policies: $arns"
+  backlog_failed "could not list IAM policies: $arns"
   arns=""
 fi
 arns=$(echo "$arns" | normalize_ids)
@@ -299,17 +321,19 @@ for arn in $arns; do
   [[ "$name" =~ ^pt[a-tv-z0-9]{24}$ ]] || continue
   echo "  deleting policy $name"
   # Detach and drop non-default versions first; delete-policy fails otherwise.
-  for u in $(aws iam list-entities-for-policy --policy-arn "$arn" --query 'PolicyUsers[].UserName' --output text 2>/dev/null | normalize_ids); do
-    aws iam detach-user-policy --user-name "$u" --policy-arn "$arn" >/dev/null 2>&1 || warn "detach $name from user $u"
-  done
-  for r in $(aws iam list-entities-for-policy --policy-arn "$arn" --query 'PolicyRoles[].RoleName' --output text 2>/dev/null | normalize_ids); do
-    aws iam detach-role-policy --role-name "$r" --policy-arn "$arn" >/dev/null 2>&1 || warn "detach $name from role $r"
-  done
-  for g in $(aws iam list-entities-for-policy --policy-arn "$arn" --query 'PolicyGroups[].GroupName' --output text 2>/dev/null | normalize_ids); do
-    aws iam detach-group-policy --group-name "$g" --policy-arn "$arn" >/dev/null 2>&1 || warn "detach $name from group $g"
-  done
-  for ver in $(aws iam list-policy-versions --policy-arn "$arn" --query 'Versions[?IsDefaultVersion==`false`].VersionId' --output text 2>/dev/null | normalize_ids); do
-    aws iam delete-policy-version --policy-arn "$arn" --version-id "$ver" >/dev/null 2>&1 || warn "delete $name version $ver"
+  # These listings must surface their errors: swallowing them turns a missing
+  # iam:ListEntitiesForPolicy into an unexplained DeleteConflict below.
+  detach_all "$arn" "$name" 'PolicyUsers[].UserName' user detach-user-policy --user-name
+  detach_all "$arn" "$name" 'PolicyRoles[].RoleName' role detach-role-policy --role-name
+  detach_all "$arn" "$name" 'PolicyGroups[].GroupName' group detach-group-policy --group-name
+  if ! vers=$(aws iam list-policy-versions --policy-arn "$arn" \
+    --query 'Versions[?IsDefaultVersion==`false`].VersionId' --output text 2>&1); then
+    backlog_failed "could not list versions of $name: $vers"
+    vers=""
+  fi
+  for ver in $(echo "$vers" | normalize_ids); do
+    aws iam delete-policy-version --policy-arn "$arn" --version-id "$ver" >/dev/null 2>&1 \
+      || warn "delete $name version $ver"
   done
   if ! out=$(aws iam delete-policy --policy-arn "$arn" 2>&1); then
     warn "delete policy $name failed: $out"
@@ -325,6 +349,7 @@ echo "  instances terminated: $INSTANCE_COUNT"
 echo "  ENIs deleted:         $eni_count"
 echo "  EIPs released:        $eip_count"
 echo "  listing failures:     $LIST_FAILURES"
+echo "  backlog failures:     $BACKLOG_FAILURES"
 echo "  deletion warnings:    $DELETE_FAILURES"
 
 if [ "$LIST_FAILURES" -gt 0 ]; then
