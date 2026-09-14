@@ -52,10 +52,12 @@ class Prog::Postgres::PostgresResourceNexus
       postgres_resource.project.get_ff_chc_postgres_deactivate_lockout
     end
 
+    # Super only finalizes when its computed set differs; a reopened set never does.
     def update_billing_records
-      if chc_postgres_deactivate_lockout? && (postgres_resource.deactivate_requested? || postgres_resource.mark_billing_deactivated_set?)
+      if postgres_resource.deactivate_requested? || mark_billing_deactivated_set?
         decr_update_billing_records
         decr_initial_provisioning
+        postgres_resource.active_billing_records.each(&:finalize)
         hop_wait
       end
       super

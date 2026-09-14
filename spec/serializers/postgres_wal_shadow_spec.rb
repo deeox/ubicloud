@@ -36,14 +36,17 @@ RSpec.describe Serializers::PostgresWalShadow do
   end
 
   it "serializes null status fields before the first refresh" do
-    expect(described_class.serialize_status(ws)).to eq({
-      paused: nil,
-      rows_synced: nil,
-      backfills_pending: nil,
-      lag_bytes: nil,
-      lag_seconds: nil,
-      uptime_secs: nil,
-      refreshed_at: nil,
-    })
+    data = described_class.serialize_status(ws)
+    expect(data.keys).to eq(described_class::STATUS_KEYS.map(&:to_sym) + [:refreshed_at])
+    expect(data.values.compact).to be_empty
+  end
+
+  it "serializes the full status field set" do
+    ws.update(status: {"tables" => ["public.harshil"], "ch_host" => "h", "promotion_ready" => false, "target_replay_lsn" => "0/0"}, status_at: Time.now)
+    data = described_class.serialize_status(ws)
+    expect(data[:tables]).to eq ["public.harshil"]
+    expect(data[:ch_host]).to eq "h"
+    expect(data[:promotion_ready]).to be false
+    expect(data[:target_replay_lsn]).to eq "0/0"
   end
 end
