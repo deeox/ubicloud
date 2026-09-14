@@ -267,12 +267,16 @@ class Project < Sequel::Model
     :authentication_audit_log,
     :aws_alien_runners_ratio,
     :aws_cloudwatch_logs,
+<<<<<<< HEAD
     :enable_c4_highmem,
     :enable_c4_standard,
     :enable_c4a_highmem,
     :enable_c4a_standard,
     :enable_c4d_highmem,
     :enable_c4d_standard,
+=======
+    :early_jit_registration,
+>>>>>>> 398cad387ce9154c919fd967065a199c676f94cf
     :enable_c6gd,
     :enable_c6id,
     :enable_c7gd,

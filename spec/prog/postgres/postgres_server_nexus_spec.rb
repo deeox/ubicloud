@@ -69,6 +69,16 @@ RSpec.describe Prog::Postgres::PostgresServerNexus do
       expect(st.subject.vm.strand.stack[0]["waiting_strand_id"]).to eq(st.id)
     end
 
+    it "stamps the resource's image family on the new server and threads it into the boot image name" do
+      postgres_resource.update(target_image_family: "ubuntu-2604")
+      postgres_timeline = create_postgres_timeline(location_id:)
+      firewall
+
+      st = described_class.assemble(resource_id: postgres_resource.id, timeline_id: postgres_timeline.id, timeline_access: "push", is_representative: true)
+      expect(st.subject.image_family).to eq("ubuntu-2604")
+      expect(st.subject.vm.boot_image).to eq("postgres-ubuntu-2604")
+    end
+
     it "creates read replica server with catching_up status even when representative" do
       postgres_timeline = create_postgres_timeline(location_id:)
       firewall
@@ -97,7 +107,7 @@ RSpec.describe Prog::Postgres::PostgresServerNexus do
     end
 
     it "picks correct base image for AWS-pg16" do
-      ami = PgAwsAmi[aws_location_name: "us-west-2", pg_version: "16", arch: "x64"]
+      ami = PgAwsAmi[aws_location_name: "us-west-2", pg_version: "16", arch: "x64", family: "ubuntu-2204"]
 
       aws_resource = create_postgres_resource(project: user_project, location_id: aws_location.id)
       aws_resource.update(target_version: "16")
@@ -109,7 +119,7 @@ RSpec.describe Prog::Postgres::PostgresServerNexus do
     end
 
     it "picks correct base image for AWS-pg17" do
-      ami = PgAwsAmi[aws_location_name: "us-west-2", pg_version: "17", arch: "x64"]
+      ami = PgAwsAmi[aws_location_name: "us-west-2", pg_version: "17", arch: "x64", family: "ubuntu-2204"]
 
       aws_resource = create_postgres_resource(project: user_project, location_id: aws_location.id)
       aws_resource.update(target_version: "17")
@@ -192,7 +202,7 @@ RSpec.describe Prog::Postgres::PostgresServerNexus do
 
       expect {
         described_class.assemble(resource_id: aws_resource.id, timeline_id: postgres_timeline.id, timeline_access: "push", is_representative: true)
-      }.to raise_error RuntimeError, "No AMI found for PostgreSQL 16 (x64) in eu-central-1"
+      }.to raise_error RuntimeError, "No AMI found for PostgreSQL 16 (x64, ubuntu-2204) in eu-central-1"
     end
   end
 
@@ -1056,11 +1066,11 @@ RSpec.describe Prog::Postgres::PostgresServerNexus do
       expect { nx.configure_logs }.to nap(5)
     end
 
-    it "hops to setup_hugepages after success during initial provisioning" do
+    it "hops to configure after success during initial provisioning" do
       nx.incr_initial_provisioning
       expect(sshable).to receive(:d_check).with("configure_logs").and_return("Succeeded")
       expect(sshable).to receive(:d_clean).with("configure_logs")
-      expect { nx.configure_logs }.to hop("setup_hugepages")
+      expect { nx.configure_logs }.to hop("configure")
     end
 
     it "hops to setup_cloudwatch after success during initial provisioning if timeline is AWS" do
@@ -1082,12 +1092,12 @@ RSpec.describe Prog::Postgres::PostgresServerNexus do
   end
 
   describe "#setup_cloudwatch" do
-    it "collects the postgresql log files only, then hops to setup_hugepages" do
+    it "collects the postgresql log files only, then hops to configure" do
       written = nil
       expect(sshable).to receive(:_cmd).with("sudo mkdir -p /opt/aws/amazon-cloudwatch-agent/etc/amazon-cloudwatch-agent.d")
       expect(sshable).to receive(:_cmd).with("sudo tee /opt/aws/amazon-cloudwatch-agent/etc/amazon-cloudwatch-agent.d/001-ubicloud-config.json > /dev/null", stdin: anything) { |_, stdin:| written = stdin }
       expect(sshable).to receive(:_cmd).with("sudo /opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl -a fetch-config -m ec2 -c file:/opt/aws/amazon-cloudwatch-agent/etc/amazon-cloudwatch-agent.d/001-ubicloud-config.json -s")
-      expect { nx.setup_cloudwatch }.to hop("setup_hugepages")
+      expect { nx.setup_cloudwatch }.to hop("configure")
 
       collect_list = JSON.parse(written).dig("logs", "logs_collected", "files", "collect_list")
       expect(collect_list).to eq([{
@@ -1096,31 +1106,6 @@ RSpec.describe Prog::Postgres::PostgresServerNexus do
         "log_stream_name" => "#{server.ubid}/postgresql",
         "timestamp_format" => "%Y-%m-%d %H:%M:%S",
       }])
-    end
-  end
-
-  describe "#setup_hugepages" do
-    it "hops to configure if the setup succeeds" do
-      expect(sshable).to receive(:_cmd).with("common/bin/daemonizer2 check setup_hugepages").and_return("Succeeded")
-      expect(sshable).to receive(:_cmd).with("common/bin/daemonizer2 clean setup_hugepages")
-      expect { nx.setup_hugepages }.to hop("configure")
-    end
-
-    it "retries the setup if it fails" do
-      expect(sshable).to receive(:_cmd).with("common/bin/daemonizer2 check setup_hugepages").and_return("Failed")
-      expect(sshable).to receive(:_cmd).with("common/bin/daemonizer2 run setup_hugepages sudo postgres/bin/setup-hugepages", {log: true, stdin: nil})
-      expect { nx.setup_hugepages }.to nap(5)
-    end
-
-    it "starts the setup if it is not started" do
-      expect(sshable).to receive(:_cmd).with("common/bin/daemonizer2 check setup_hugepages").and_return("NotStarted")
-      expect(sshable).to receive(:_cmd).with("common/bin/daemonizer2 run setup_hugepages sudo postgres/bin/setup-hugepages", {log: true, stdin: nil})
-      expect { nx.setup_hugepages }.to nap(5)
-    end
-
-    it "naps for 5 seconds if the setup is unknown" do
-      expect(sshable).to receive(:_cmd).with("common/bin/daemonizer2 check setup_hugepages").and_return("Unknown")
-      expect { nx.setup_hugepages }.to nap(5)
     end
   end
 
@@ -1970,6 +1955,13 @@ RSpec.describe Prog::Postgres::PostgresServerNexus do
     it "hops to configure" do
       expect { nx.finalize_taking_over }.to hop("configure")
     end
+
+    it "switches to a fresh timeline when a switch was requested on promote" do
+      server.incr_switch_timeline_on_promote
+      expect(server).to receive(:switch_to_new_timeline).with(parent_id: nil)
+      expect { nx.finalize_taking_over }.to hop("configure")
+      expect(server.switch_timeline_on_promote_set?(cached: false)).to be false
+    end
   end
 
   describe "#taking_over" do
@@ -2014,6 +2006,24 @@ RSpec.describe Prog::Postgres::PostgresServerNexus do
         expect(Semaphore.where(strand_id: server.id, name: "configure").count).to eq(1)
         expect(Semaphore.where(strand_id: server.id, name: "configure_metrics").count).to eq(1)
       end
+    end
+
+    it "skips the WAL archive backfill and hops to finalize_taking_over if the server was upgraded in place" do
+      postgres_server.update(version: "17")
+      standby = create_postgres_server(resource: postgres_resource, timeline: postgres_timeline, is_representative: false)
+      standby.strand.update(stack: [{"take_over_mode" => "planned"}])
+      standby_nx = described_class.new(standby.strand)
+      standby_sshable = standby_nx.postgres_server.vm.sshable
+
+      expect(standby_sshable).to receive(:d_check).with("promote_postgres").and_return("Succeeded")
+      expect(standby_nx).to receive(:register_deadline).with("wait", 10 * 60)
+
+      expect { standby_nx.taking_over }.to hop("finalize_taking_over")
+
+      standby.reload
+      expect(standby.timeline_access).to eq("push")
+      expect(standby.is_representative).to be true
+      expect(Semaphore.where(strand_id: postgres_server.id, name: "destroy").count).to eq(1)
     end
 
     it "naps if script return unknown status" do

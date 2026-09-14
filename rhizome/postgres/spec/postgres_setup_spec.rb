@@ -18,6 +18,14 @@ RSpec.describe PostgresSetup do
       pg_setup.configure_memory_overcommit(strict: true)
     end
 
+    it "reserves more memory for hugepages at a higher hugepage_percent" do
+      # 8 GB = 8388608 KB -> non-hugepage = 8388608 * 0.50; kbytes = that * 0.8 + 2 * 1048576 = 5452595
+      allow(File).to receive(:read).with("/proc/meminfo").and_return("MemTotal:        8388608 kB\n")
+      expect(pg_setup).to receive(:safe_write_to_file).with("/etc/sysctl.d/99-overcommit.conf", "vm.overcommit_memory=2\nvm.overcommit_kbytes=5452595\n")
+      expect(pg_setup).to receive(:_run_command).with("sudo sysctl --system")
+      pg_setup.configure_memory_overcommit(strict: true, hugepage_percent: 50)
+    end
+
     it "removes overcommit config when strict is false" do
       expect(pg_setup).to receive(:_run_command).with("sudo rm -f /etc/sysctl.d/99-overcommit.conf")
       expect(pg_setup).to receive(:_run_command).with("sudo sysctl --system")
@@ -120,11 +128,16 @@ RSpec.describe PostgresSetup do
       expect(pg_setup).to receive(:safe_write_to_file).with(PostgresSetup::JOURNALD_CONF_PATH, <<~JOURNALD)
         [Journal]
         Storage=persistent
-        SystemMaxUse=4G
+        SystemMaxUse=1G
+        SystemMaxFileSize=64M
+        MaxRetentionSec=1month
+        SplitMode=none
         Compress=yes
         ForwardToSyslog=no
       JOURNALD
       expect(pg_setup).to receive(:_run_command).with("systemctl", "restart", "systemd-journald")
+      expect(pg_setup).to receive(:_run_command).with("journalctl", "--rotate")
+      expect(pg_setup).to receive(:_run_command).with("journalctl", "--vacuum-size=1G")
       expect(File).to receive(:exist?).with("/usr/sbin/rsyslogd").and_return(true)
       expect(pg_setup).to receive(:_run_command).with("env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "purge", "-y", "rsyslog")
       expect(Dir).to receive(:glob).with(PostgresSetup::RSYSLOG_LOGS_GLOB).and_return(["/var/log/syslog", "/var/log/syslog.1", "/var/log/auth.log.2.gz"])
@@ -144,10 +157,12 @@ RSpec.describe PostgresSetup do
 
     it "rewrites the drop-in when the content differs" do
       expect(File).to receive(:exist?).with(PostgresSetup::JOURNALD_CONF_PATH).and_return(true)
-      expect(File).to receive(:read).with(PostgresSetup::JOURNALD_CONF_PATH).and_return("[Journal]\nSystemMaxUse=1G\n")
+      expect(File).to receive(:read).with(PostgresSetup::JOURNALD_CONF_PATH).and_return("[Journal]\nStorage=persistent\nSystemMaxUse=4G\nCompress=yes\nForwardToSyslog=no\n")
       expect(pg_setup).to receive(:_run_command).with("mkdir", "-p", "/etc/systemd/journald.conf.d")
       expect(pg_setup).to receive(:safe_write_to_file).with(PostgresSetup::JOURNALD_CONF_PATH, PostgresSetup::JOURNALD_CONF)
       expect(pg_setup).to receive(:_run_command).with("systemctl", "restart", "systemd-journald")
+      expect(pg_setup).to receive(:_run_command).with("journalctl", "--rotate")
+      expect(pg_setup).to receive(:_run_command).with("journalctl", "--vacuum-size=1G")
       expect(File).to receive(:exist?).with("/usr/sbin/rsyslogd").and_return(false)
 
       pg_setup.configure_journald
@@ -180,6 +195,52 @@ RSpec.describe PostgresSetup do
       ["/var/log/postgresql.log", "/var/log/journal", "/var/log/wtmp", "/var/log/dpkg.log"].each do |path|
         expect(File.fnmatch?(PostgresSetup::RSYSLOG_LOGS_GLOB, path, File::FNM_EXTGLOB)).to be(false), "#{path} matched"
       end
+    end
+  end
+
+  describe "#quiet_periodic_units" do
+    let(:dropin) { PostgresSetup::PERIODIC_UNIT_DROPIN }
+    let(:units) { PostgresSetup::PERIODIC_UNITS }
+
+    def dropin_path(unit) = "/etc/systemd/system/#{unit}.d/50-quiet-journal.conf"
+
+    it "raises the unit's own output to notice so LogLevelMax keeps it and drops only systemd's" do
+      expect(dropin).to eq("[Service]\nSyslogLevel=notice\nLogLevelMax=notice\n")
+      expect(units).to contain_exactly("postgres-metrics.service", "io-throttle@.service", "disk-full-check@.service")
+    end
+
+    it "writes a drop-in per unit and reloads systemd" do
+      units.each do |unit|
+        expect(File).to receive(:exist?).with(dropin_path(unit)).and_return(false)
+        expect(pg_setup).to receive(:_run_command).with("mkdir", "-p", "/etc/systemd/system/#{unit}.d")
+        expect(pg_setup).to receive(:safe_write_to_file).with(dropin_path(unit), dropin)
+      end
+      expect(pg_setup).to receive(:_run_command).with("systemctl", "daemon-reload")
+
+      pg_setup.quiet_periodic_units
+    end
+
+    it "skips the reload when every drop-in already matches" do
+      units.each do |unit|
+        expect(File).to receive(:exist?).with(dropin_path(unit)).and_return(true)
+        expect(File).to receive(:read).with(dropin_path(unit)).and_return(dropin)
+      end
+      expect(pg_setup).not_to receive(:safe_write_to_file)
+      expect(pg_setup).not_to receive(:_run_command)
+
+      pg_setup.quiet_periodic_units
+    end
+
+    it "rewrites a drop-in whose content differs" do
+      units.each do |unit|
+        expect(File).to receive(:exist?).with(dropin_path(unit)).and_return(true)
+        expect(File).to receive(:read).with(dropin_path(unit)).and_return((unit == units.first) ? "[Service]\nLogLevelMax=info\n" : dropin)
+      end
+      expect(pg_setup).to receive(:_run_command).with("mkdir", "-p", "/etc/systemd/system/#{units.first}.d")
+      expect(pg_setup).to receive(:safe_write_to_file).with(dropin_path(units.first), dropin)
+      expect(pg_setup).to receive(:_run_command).with("systemctl", "daemon-reload")
+
+      pg_setup.quiet_periodic_units
     end
   end
 

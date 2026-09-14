@@ -30,12 +30,12 @@ class PostgresSetup
     end
   end
 
-  def configure_memory_overcommit(strict: false)
+  def configure_memory_overcommit(strict: false, hugepage_percent: 25)
     if strict
       total_mem_kb = File.read("/proc/meminfo").match(/MemTotal:\s+(\d+)/)[1].to_i
-      # 25% of memory is reserved for hugepages, which do not count towards the
-      # commit limit, so only the remaining 75% is available for overcommit.
-      non_hugepage_mem_kb = total_mem_kb * 0.75
+      # hugepage_percent of memory is reserved for hugepages, which do not count
+      # towards the commit limit, so only the remainder is available for overcommit.
+      non_hugepage_mem_kb = total_mem_kb * (100 - hugepage_percent) / 100.0
       overcommit_kbytes = (non_hugepage_mem_kb * 0.8 + 2 * 1048576).round
       safe_write_to_file("/etc/sysctl.d/99-overcommit.conf", "vm.overcommit_memory=2\nvm.overcommit_kbytes=#{overcommit_kbytes}\n")
     else
@@ -56,10 +56,15 @@ class PostgresSetup
 
   JOURNALD_CONF_PATH = "/etc/systemd/journald.conf.d/50-persistent.conf"
 
+  JOURNAL_MAX_USE = "1G"
+
   JOURNALD_CONF = <<~JOURNALD
     [Journal]
     Storage=persistent
-    SystemMaxUse=4G
+    SystemMaxUse=#{JOURNAL_MAX_USE}
+    SystemMaxFileSize=64M
+    MaxRetentionSec=1month
+    SplitMode=none
     Compress=yes
     ForwardToSyslog=no
   JOURNALD
@@ -77,6 +82,8 @@ class PostgresSetup
       r "mkdir", "-p", File.dirname(JOURNALD_CONF_PATH)
       safe_write_to_file(JOURNALD_CONF_PATH, JOURNALD_CONF)
       r "systemctl", "restart", "systemd-journald"
+      r "journalctl", "--rotate"
+      r "journalctl", "--vacuum-size=#{JOURNAL_MAX_USE}"
     end
 
     return unless File.exist?("/usr/sbin/rsyslogd")
@@ -86,6 +93,26 @@ class PostgresSetup
     r "env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "purge", "-y", "rsyslog"
 
     FileUtils.rm_f(Dir.glob(RSYSLOG_LOGS_GLOB))
+  end
+
+  PERIODIC_UNITS = %w[postgres-metrics.service io-throttle@.service disk-full-check@.service].freeze
+
+  PERIODIC_UNIT_DROPIN = <<~DROPIN
+    [Service]
+    SyslogLevel=notice
+    LogLevelMax=notice
+  DROPIN
+
+  def quiet_periodic_units
+    changed = false
+    PERIODIC_UNITS.each do |unit|
+      path = "/etc/systemd/system/#{unit}.d/50-quiet-journal.conf"
+      next if File.exist?(path) && File.read(path) == PERIODIC_UNIT_DROPIN
+      r "mkdir", "-p", File.dirname(path)
+      safe_write_to_file(path, PERIODIC_UNIT_DROPIN)
+      changed = true
+    end
+    r "systemctl", "daemon-reload" if changed
   end
 
   def configure_service_slice

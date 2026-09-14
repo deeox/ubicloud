@@ -278,6 +278,34 @@ RSpec.describe PostgresResource do
 
       postgres_resource.update_target_sizes_with_replicas(target_vm_size: postgres_resource.target_vm_size, target_storage_size_gib: 256)
     end
+
+    it "clamps ubicloud.shared_memory_percent on self and replicas when scaling down" do
+      # standard-8 is 32 GiB, so 75 is allowed; standard-4 is 16 GiB, where the
+      # ceiling drops to 50.
+      postgres_resource.update(target_vm_size: "standard-8", user_config: {"ubicloud.shared_memory_percent" => "75", "work_mem" => "32MB"})
+      replica.update(user_config: {"ubicloud.shared_memory_percent" => "60"})
+
+      postgres_resource.update_target_sizes_with_replicas(target_vm_size: "standard-4", target_storage_size_gib: 256)
+
+      expect(postgres_resource.reload.user_config).to eq({"ubicloud.shared_memory_percent" => "50", "work_mem" => "32MB"})
+      expect(replica.reload.user_config).to eq({"ubicloud.shared_memory_percent" => "50"})
+    end
+
+    it "leaves ubicloud.shared_memory_percent alone when the new size still allows it" do
+      postgres_resource.update(user_config: {"ubicloud.shared_memory_percent" => "50"})
+
+      postgres_resource.update_target_sizes_with_replicas(target_vm_size: "standard-8", target_storage_size_gib: 256)
+
+      expect(postgres_resource.reload.user_config).to eq({"ubicloud.shared_memory_percent" => "50"})
+    end
+
+    it "leaves a config without ubicloud.shared_memory_percent untouched" do
+      postgres_resource.update(user_config: {"work_mem" => "32MB"})
+
+      postgres_resource.update_target_sizes_with_replicas(target_vm_size: "standard-8", target_storage_size_gib: 256)
+
+      expect(postgres_resource.reload.user_config).to eq({"work_mem" => "32MB"})
+    end
   end
 
   describe "#provision_new_standby" do
@@ -488,6 +516,54 @@ RSpec.describe PostgresResource do
     expect(postgres_resource.has_enough_fresh_servers?).to be(false)
   end
 
+  describe "family image migration" do
+    def create_family_server(name:, image_family:, is_representative:, ready: true)
+      vm = create_hosted_vm(project, private_subnet, name)
+      server = PostgresServer.create(timeline:, resource_id: postgres_resource.id, vm_id: vm.id,
+        is_representative:, synchronization_status: "ready",
+        timeline_access: is_representative ? "push" : "fetch", version: "17", image_family:)
+      Strand.create_with_id(server, prog: "Postgres::PostgresServerNexus", label: ready ? "wait" : "start")
+      server
+    end
+
+    it "#family_migration_in_progress? is true while the representative runs a different family" do
+      create_family_server(name: "pg-rep", image_family: "ubuntu-2204", is_representative: true)
+      postgres_resource.update(target_image_family: "ubuntu-2604")
+      expect(postgres_resource.reload.family_migration_in_progress?).to be(true)
+    end
+
+    it "#family_migration_in_progress? is false once the representative runs the target family" do
+      create_family_server(name: "pg-rep", image_family: "ubuntu-2604", is_representative: true)
+      postgres_resource.update(target_image_family: "ubuntu-2604")
+      expect(postgres_resource.reload.family_migration_in_progress?).to be(false)
+    end
+
+    it "#family_migration_in_progress? is false for a read replica" do
+      create_family_server(name: "pg-rep", image_family: "ubuntu-2204", is_representative: true)
+      parent = create_postgres_resource(project:, location_id:)
+      postgres_resource.update(parent_id: parent.id, target_image_family: "ubuntu-2604")
+      expect(postgres_resource.reload.family_migration_in_progress?).to be(false)
+    end
+
+    it "#family_migration_candidate returns the newest target-family standby" do
+      create_family_server(name: "pg-rep", image_family: "ubuntu-2204", is_representative: true)
+      postgres_resource.update(target_image_family: "ubuntu-2604")
+      candidate = create_family_server(name: "pg-cand", image_family: "ubuntu-2604", is_representative: false)
+      expect(postgres_resource.reload.family_migration_candidate).to eq(candidate)
+    end
+
+    it "gates convergence on a single fresh, ready candidate during the migration" do
+      create_family_server(name: "pg-rep", image_family: "ubuntu-2204", is_representative: true)
+      postgres_resource.update(target_image_family: "ubuntu-2604")
+      expect(postgres_resource.reload.has_enough_fresh_servers?).to be(false)
+      expect(postgres_resource.has_enough_ready_servers?).to be(false)
+
+      create_family_server(name: "pg-cand", image_family: "ubuntu-2604", is_representative: false)
+      expect(postgres_resource.reload.has_enough_fresh_servers?).to be(true)
+      expect(postgres_resource.has_enough_ready_servers?).to be(true)
+    end
+  end
+
   describe "#upgrade_candidate_server" do
     let(:vm_host) { create_vm_host }
     let(:storage_device) {
@@ -635,17 +711,17 @@ RSpec.describe PostgresResource do
   describe "#boot_image" do
     it "returns the standard metal image for the standard flavor" do
       postgres_resource.update(flavor: PostgresResource::Flavor::STANDARD)
-      expect(postgres_resource.boot_image("16", "x64")).to eq("postgres-ubuntu-2204")
+      expect(postgres_resource.boot_image("16", "x64", "ubuntu-2204")).to eq("postgres-ubuntu-2204")
     end
 
     it "returns the lantern metal image for the lantern flavor" do
       postgres_resource.update(flavor: PostgresResource::Flavor::LANTERN)
-      expect(postgres_resource.boot_image("16", "x64")).to eq("postgres16-lantern-ubuntu-2204")
+      expect(postgres_resource.boot_image("16", "x64", "ubuntu-2204")).to eq("postgres16-lantern-ubuntu-2204")
     end
 
     it "raises for an unknown metal flavor" do
       expect(postgres_resource).to receive(:flavor).twice.and_return("unknown")
-      expect { postgres_resource.boot_image("16", "x64") }.to raise_error("Unknown PostgreSQL flavor: unknown")
+      expect { postgres_resource.boot_image("16", "x64", "ubuntu-2204") }.to raise_error("Unknown PostgreSQL flavor: unknown")
     end
 
     it "delegates to the location's pg_aws_ami for AWS resources" do
@@ -660,8 +736,10 @@ RSpec.describe PostgresResource do
         target_storage_size_gib: 64,
       )
       PgAwsAmi.create(aws_location_name: aws_location.name, aws_ami_id: "ami-12345678", pg_version: "17", arch: "x64")
+      PgAwsAmi.create(aws_location_name: aws_location.name, aws_ami_id: "ami-2604abcd", pg_version: "17", arch: "x64", family: "ubuntu-2604")
 
-      expect(aws_resource.boot_image("17", "x64")).to eq("ami-12345678")
+      expect(aws_resource.boot_image("17", "x64", "ubuntu-2204")).to eq("ami-12345678")
+      expect(aws_resource.boot_image("17", "x64", "ubuntu-2604")).to eq("ami-2604abcd")
     end
   end
 

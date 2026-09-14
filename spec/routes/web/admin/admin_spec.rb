@@ -972,6 +972,18 @@ RSpec.describe CloverAdmin do
     expect(page.title).to eq "Ubicloud Admin - Vm #{vm.ubid}"
   end
 
+  it "omits the backtrace from the details of active pages on index page" do
+    page1 = Prog::PageNexus.assemble("some problem", %w[a].freeze, nil, resource_id: nil, extra_data: {"exception_class" => "RuntimeError", "backtrace" => ["clover.rb:1"]}).subject
+    visit "/"
+    expect(page_data).to eq [
+      ["", "some problem", "[]", "{\"exception_class\" => \"RuntimeError\"}"],
+    ]
+    expect(page).to have_no_content "clover.rb:1"
+
+    click_link page1.summary
+    expect(page).to have_content "clover.rb:1"
+  end
+
   it "hides snoozed pages on index page and shows a note about them" do
     page1 = Prog::PageNexus.assemble("some problem", %w[a].freeze, nil, resource_id: nil).subject
     page2 = Prog::PageNexus.assemble("another problem", %w[b].freeze, nil, resource_id: nil).subject
@@ -1642,7 +1654,7 @@ RSpec.describe CloverAdmin do
 
     download_strands = Strand.where(prog: "DownloadBootImage").all
     downloaded_names = download_strands.map { it.stack.first["image_name"] }.sort
-    expect(downloaded_names).to eq %w[almalinux-9 debian-12 github-ubuntu-2204 github-ubuntu-2404 postgres-ubuntu-2204 ubuntu-jammy ubuntu-noble].freeze
+    expect(downloaded_names).to eq %w[almalinux-9 debian-12 github-ubuntu-2204 github-ubuntu-2404 postgres-ubuntu-2204 postgres-ubuntu-2604 ubuntu-jammy ubuntu-noble].freeze
   end
 
   it "supports moving VmHost to github-runners location and downloading github images" do
@@ -3154,6 +3166,26 @@ RSpec.describe CloverAdmin do
 
     expect(page).to have_content("No data available for Virtual Machines table")
     expect(page.find_field("days").value).to eq "5"
+  end
+
+  # Destroys write to deleted_record now, so archived_record is only reachable
+  # through the fallback until its remaining partitions age out.
+  it "still finds VMs archived before the destroy path was switched over" do
+    vm_id = Vm.generate_uuid
+    ArchivedRecord.create(model_name: "Vm", model_values: {
+      "id" => vm_id, "name" => "legacy-vm", "created_at" => Time.now.to_s,
+      "boot_image" => "ubuntu-jammy", "project_id" => Project.generate_uuid,
+    })
+    ArchivedRecord.create(model_name: "AssignedVmAddress", model_values: {
+      "ip" => "172.16.2.1/32", "dst_vm_id" => vm_id,
+    })
+
+    visit "/vm-by-ipv4"
+    fill_in "ips", with: "172.16.2.1"
+    click_button "Show Virtual Machines"
+
+    expect(page).to have_content("legacy-vm")
+    expect(page).to have_content(UBID.to_ubid(vm_id))
   end
 
   describe "theme" do
