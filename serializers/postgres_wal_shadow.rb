@@ -11,6 +11,7 @@ class Serializers::PostgresWalShadow < Serializers::Base
       storage_size_gib: ws.strand.stack.first["storage_size_gib"],
       data_on_boot_volume: ws.data_on_boot_volume,
       created_at: ws.created_at.iso8601,
+      clickhouse: ws.clickhouse_info,
     }
 
     if options[:detailed]
@@ -22,6 +23,8 @@ class Serializers::PostgresWalShadow < Serializers::Base
   end
 
   STATUS_KEYS = %w[
+    error error_detail error_at error_count
+    daemon_state daemon_result daemon_restarts
     paused rows_synced backfills_pending lag_bytes lag_seconds uptime_secs
     ch_host tables
     crossing_blocked_on crossing_detail

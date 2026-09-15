@@ -13,20 +13,21 @@ class PostgresWalShadow < Sequel::Model
   plugin SemaphoreMethods, :update_config, :destroy
 
   DEFAULT_STORAGE_SIZE_GIB = 40
+  # consecutive failed status polls (every 30s in wait) before the walshadow
+  # counts as down: pages, and stops reporting itself as running
+  STATUS_FAILURE_THRESHOLD = 5
+  STATUS_ERROR_MAX_BYTES = 2000
+  MIN_VCPUS = 2
 
-  # Size walshadow to 1/4th of source vCPU; durable state prefers the
-  # non-instance-store family, but only when it's billable at the location
-  def self.default_vm_size(postgres_resource, data_on_boot_volume)
+  def self.default_vm_size(postgres_resource)
     source = vm_size_option(postgres_resource.target_vm_size)
     family = source.family
-    if data_on_boot_volume
-      base = family.delete_suffix("d")
-      if base != family && Option::VmSizes.any? { it.family == base && it.arch == source.arch } &&
-          BillingRate.from_resource_properties("VmVCpu", base, postgres_resource.location.name)
-        family = base
-      end
+    local = "#{family}d"
+    if Option::VmSizes.any? { it.family == local && it.arch == source.arch } &&
+        BillingRate.from_resource_properties("VmVCpu", local, postgres_resource.location.name)
+      family = local
     end
-    family_sizes = Option::VmSizes.select { it.family == family && it.arch == source.arch }
+    family_sizes = Option::VmSizes.select { it.family == family && it.arch == source.arch && it.vcpus >= MIN_VCPUS }
     vcpus = [source.vcpus / 4, family_sizes.map(&:vcpus).min].max
     family_sizes.select { it.vcpus <= vcpus }.max_by(&:vcpus).name
   end
@@ -66,10 +67,6 @@ class PostgresWalShadow < Sequel::Model
     ChConfig.render_toml(backup_config_hash)
   end
 
-  def instance_store_path
-    data_on_boot_volume ? "/var/lib/walshadow/out" : "/var/lib/walshadow"
-  end
-
   def display_location
     postgres_resource.display_location
   end
@@ -78,8 +75,21 @@ class PostgresWalShadow < Sequel::Model
     "#{postgres_resource.path}/wal-shadow"
   end
 
+  def status_error
+    status&.[]("error")
+  end
+
+  def status_error_count
+    status&.[]("error_count").to_i
+  end
+
+  def status_failing?
+    status_error_count >= STATUS_FAILURE_THRESHOLD
+  end
+
   def display_state
     return "deleting" if destroy_set? || destroying_set? || strand.nil?
+    return "unavailable" if strand.label == "wait" && status_failing?
     (strand.label == "wait") ? "running" : "creating"
   end
 
@@ -89,6 +99,32 @@ class PostgresWalShadow < Sequel::Model
 
   def api_config_toml
     ChConfig.render_toml(api_config_hash)
+  end
+
+  def base_config_hash
+    ChConfig.parse(base_ch_config)
+  end
+
+  # what the daemon ends up with: ch-config.d/50-api.toml is deep-merged over
+  # ch-config.toml in filename order
+  def effective_config_hash
+    ChConfig.deep_merge(base_config_hash, api_config_hash)
+  end
+
+  def ch_config_hash
+    ch = effective_config_hash["ch"]
+    ch.is_a?(Hash) ? ch : {}
+  end
+
+  def clickhouse_info
+    ch = ch_config_hash
+    {
+      host: ch["host"],
+      port: ch["port"],
+      database: ch["database"],
+      user: ch["user"],
+      secure: ch["secure"],
+    }
   end
 
   def merge_api_config!(config)
