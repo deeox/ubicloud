@@ -233,14 +233,18 @@ module UbicloudSetup
     DB.transaction do
       DB.run "SET LOCAL clickgres.bypass_dml_blocker__pg_aws_ami = 'true'"
       {arch_arm64: "arm64", arch_x64: "x64"}.each do |arch_attr, arch|
+        # The unique index gained `family` upstream (20260914_add_family_to_pg_aws_ami_add_index),
+        # so the conflict target must name it too. This path registers the
+        # ubuntu-2204 images; the 2604 set is seeded by its own migration.
         DB[:pg_aws_ami].insert_conflict(
-          target: [:aws_location_name, :pg_version, :arch],
+          target: [:aws_location_name, :pg_version, :arch, :family],
           update: {aws_ami_id: archs[arch_attr]},
         ).insert(
           id: SecureRandom.uuid,
           aws_location_name: region,
           pg_version:,
           arch:,
+          family: "ubuntu-2204",
           aws_ami_id: archs[arch_attr],
         )
       end

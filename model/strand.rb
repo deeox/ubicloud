@@ -374,6 +374,12 @@ SQL
   def time_string(time)
     time.strftime("%F %T.%6N %z")
   end
+
+  private
+
+  def create_deleted_record
+    super unless prog.end_with?("Nexus")
+  end
 end
 
 # Table: strand
@@ -389,7 +395,9 @@ end
 #  retval    | jsonb                    |
 #  try       | integer                  | NOT NULL DEFAULT 0
 # Indexes:
-#  strand_pkey | PRIMARY KEY btree (id)
+#  strand_pkey                  | PRIMARY KEY btree (id)
+#  strand_parent_id_idx         | btree (parent_id) WHERE parent_id IS NOT NULL
+#  strand_schedule_id_lease_idx | btree (schedule, id, lease) WHERE exitval IS NULL
 # Foreign key constraints:
 #  strand_parent_id_fkey | (parent_id) REFERENCES strand(id)
 # Referenced By:

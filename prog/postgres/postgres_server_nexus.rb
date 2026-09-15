@@ -28,7 +28,7 @@ class Prog::Postgres::PostgresServerNexus < Prog::Base
       end
 
       arch = Option::VmSizes.find { it.name == postgres_resource.target_vm_size.gsub("hobby", "burstable") }.arch
-      boot_image = postgres_resource.boot_image(server_version, arch)
+      boot_image = postgres_resource.boot_image(server_version, arch, postgres_resource.target_image_family)
 
       vm_st = Prog::Vm::Nexus.assemble_with_sshable(
         Config.postgres_service_project_id,
@@ -64,6 +64,7 @@ class Prog::Postgres::PostgresServerNexus < Prog::Base
         synchronization_status:,
         vm_id: vm_st.id,
         version: server_version,
+        image_family: postgres_resource.target_image_family,
       )
 
       vm_st.subject.add_vm_firewall(postgres_resource.internal_firewall)
@@ -428,7 +429,7 @@ TIMER
       vm.sshable.d_clean("configure_logs")
       when_initial_provisioning_set? do
         hop_setup_cloudwatch if postgres_server.aws_cloudwatch_logs?
-        hop_setup_hugepages
+        hop_configure
       end
       hop_wait
     when "Failed", "NotStarted"
@@ -461,20 +462,7 @@ CONFIG
     vm.sshable.cmd("sudo mkdir -p :filepath", filepath:)
     vm.sshable.write_file("#{filepath}/#{filename}", config)
     vm.sshable.cmd("sudo /opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl -a fetch-config -m ec2 -c file::filepath/:filename -s", filepath:, filename:)
-    hop_setup_hugepages
-  end
-
-  label def setup_hugepages
-    case vm.sshable.d_check("setup_hugepages")
-    when "Succeeded"
-      vm.sshable.d_clean("setup_hugepages")
-
-      hop_configure
-    when "Failed", "NotStarted"
-      vm.sshable.d_run("setup_hugepages", "sudo", "postgres/bin/setup-hugepages")
-    end
-
-    nap 5
+    hop_configure
   end
 
   label def configure
@@ -927,6 +915,7 @@ SQL
 
     case vm.sshable.d_check("promote_postgres")
     when "Succeeded"
+      upgraded = postgres_server.version != resource.version
       resource.representative_server.update(is_representative: false)
       resource.representative_server.incr_destroy
       postgres_server.update(timeline_access: "push", is_representative: true, synchronization_status: "ready")
@@ -934,7 +923,10 @@ SQL
       resource.server_incr("configure", "configure_metrics", "configure_logs")
       resource.servers.reject(&:primary?).each { it.update(synchronization_status: "catching_up") }
       postgres_server.incr_send_failover_notification
-      hop_backfill_wal_archive
+      hop_backfill_wal_archive unless upgraded
+
+      register_deadline("wait", 10 * 60)
+      hop_finalize_taking_over
     when "Failed"
       vm.sshable.d_run("promote_postgres", "sudo", "postgres/bin/promote", postgres_server.version)
       nap 0
@@ -969,6 +961,11 @@ SQL
   # Post-promote finalization, run once after a successful promote.
   # Allows forks to override post-promote behavior.
   label def finalize_taking_over
+    if postgres_server.switch_timeline_on_promote_set?
+      postgres_server.decr_switch_timeline_on_promote
+      postgres_server.switch_to_new_timeline(parent_id: nil)
+    end
+
     hop_configure
   end
 

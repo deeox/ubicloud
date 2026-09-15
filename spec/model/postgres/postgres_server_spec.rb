@@ -212,6 +212,14 @@ RSpec.describe PostgresServer do
       expect(postgres_server.configure_hash[:strict_overcommit]).to be false
     end
 
+    it "passes ubicloud.shared_memory_percent through to the guest config" do
+      allow(postgres_server.vm).to receive(:memory_gib).and_return(32)
+      resource.update(user_config: {"ubicloud.shared_memory_percent" => "50", "work_mem" => "32MB"})
+      user_config = postgres_server.configure_hash[:user_config]
+      expect(user_config["ubicloud.shared_memory_percent"]).to eq("50")
+      expect(user_config["work_mem"]).to eq("32MB")
+    end
+
     it "downgrades serializable default_transaction_isolation to repeatable read on standbys" do
       resource.update(user_config: {"default_transaction_isolation" => "serializable", "max_connections" => "100"})
       expect(postgres_server.configure_hash[:user_config]["default_transaction_isolation"]).to eq("serializable")
@@ -442,6 +450,33 @@ RSpec.describe PostgresServer do
     end
   end
 
+  describe "#user_config" do
+    it "leaves ubicloud.shared_memory_percent alone when the VM has the memory for it" do
+      allow(postgres_server.vm).to receive(:memory_gib).and_return(32)
+      resource.update(user_config: {"ubicloud.shared_memory_percent" => "75"})
+      expect(postgres_server.user_config["ubicloud.shared_memory_percent"]).to eq("75")
+    end
+
+    it "bounds ubicloud.shared_memory_percent against the VM this server actually runs on" do
+      # A scale up to 32 GiB has been requested, so the stored 75 is valid for
+      # target_vm_size, but this server is still on the 8 GiB VM.
+      allow(postgres_server.vm).to receive(:memory_gib).and_return(8)
+      resource.update(user_config: {"ubicloud.shared_memory_percent" => "75"})
+      expect(postgres_server.user_config["ubicloud.shared_memory_percent"]).to eq("50")
+    end
+
+    it "treats 16 GiB as below the threshold" do
+      allow(postgres_server.vm).to receive(:memory_gib).and_return(16)
+      resource.update(user_config: {"ubicloud.shared_memory_percent" => "75"})
+      expect(postgres_server.user_config["ubicloud.shared_memory_percent"]).to eq("50")
+    end
+
+    it "leaves the config untouched when the percent is unset" do
+      resource.update(user_config: {"work_mem" => "32MB"})
+      expect(postgres_server.user_config).to eq({"work_mem" => "32MB"})
+    end
+  end
+
   describe "#trigger_failover" do
     it "logs error when server is not primary" do
       expect(postgres_server).to receive(:is_representative).and_return(false)
@@ -464,6 +499,17 @@ RSpec.describe PostgresServer do
       expect(postgres_server).to receive(:failover_target).with(mode: "planned").and_return(standby)
       expect(standby).to receive(:incr_planned_take_over)
       expect(postgres_server.trigger_failover(mode: "planned")).to be true
+    end
+
+    it "requests a timeline switch on promote when switch_timeline is set" do
+      standby = described_class.create(
+        timeline:, resource_id: resource.id, vm_id: create_hosted_vm(project, private_subnet, "standby-switch").id,
+        synchronization_status: "ready", timeline_access: "fetch", version: "16",
+      )
+      expect(postgres_server).to receive(:failover_target).with(mode: "planned").and_return(standby)
+      expect(standby).to receive(:incr_switch_timeline_on_promote)
+      expect(standby).to receive(:incr_planned_take_over)
+      expect(postgres_server.trigger_failover(mode: "planned", switch_timeline: true)).to be true
     end
   end
 
@@ -545,6 +591,12 @@ RSpec.describe PostgresServer do
       allow(postgres_server).to receive(:vm).and_return(instance_double(Vm, display_size: "burstable-2", vm_storage_volumes: []))
       allow(resource).to receive(:target_vm_size).and_return("hobby-2")
       expect(postgres_server.needs_recycling?).to be false
+    end
+
+    it "recycles when the image family does not match the resource's target" do
+      expect(postgres_server.needs_recycling?).to be false
+      resource.update(target_image_family: "ubuntu-2604")
+      expect(postgres_server.needs_recycling?).to be true
     end
   end
 
