@@ -634,7 +634,7 @@ RSpec.describe Prog::Postgres::PostgresServerNexus::PrependMethods do # rubocop:
       nx.incr_initial_provisioning
       expect(Clog).to receive(:emit).with("configure_logs skipped; logs handled by configure_metrics")
       expect(sshable).to receive(:d_run).with("configure_logs", "true")
-      expect { nx.configure_logs }.to hop("setup_hugepages")
+      expect { nx.configure_logs }.to hop("configure")
     end
   end
 
