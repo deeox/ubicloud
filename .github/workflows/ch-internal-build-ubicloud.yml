@@ -64,7 +64,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Install Helm
-        uses: azure/setup-helm@v4
+        uses: azure/setup-helm@v5
       - uses: alexellis/arkade-get@d5c58f37f95955f9132a791e477e3fdddb0cebd6
         with:
           kubeconform: latest
@@ -89,7 +89,7 @@ jobs:
               "$f" > "kubeconform-${f%.yaml}.xml"
           done
       - name: Report test results
-        uses: test-summary/action@31493c76ec9e7aa675f1585d3ed6f1da69269a86 #v2
+        uses: test-summary/action@37b508cfee6d4d080eedd00b5bb240a6a784a6a5 #v2
         with:
           show: "fail, skip"
           paths: ${{ matrix.chart.dir }}/kubeconform-*.xml

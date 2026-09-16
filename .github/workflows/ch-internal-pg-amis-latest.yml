@@ -133,7 +133,7 @@ jobs:
             fi
           done > ubuntu-ami-${{ matrix.arch }}.yaml
       - name: Upload AMI YAML artifact
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: ami-${{ matrix.arch }}
           path: |
@@ -162,11 +162,11 @@ jobs:
         with:
           token: ${{ steps.generate-token.outputs.token }}
       - name: Download x64 AMI YAML
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           name: ami-x64
       - name: Download arm64 AMI YAML
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           name: ami-arm64
       - name: Merge AMI YAMLs and update values.yaml
