@@ -22,9 +22,14 @@ class Clover
     end
   end
 
+  def fail_ch_config(problem)
+    fail CloverError.new(400, "InvalidRequest", "walshadow [ch] #{problem}")
+  end
+
   # deep-merge into the API config, persist, and signal the strand to reconcile
   def apply_wal_shadow_config(ws, config)
     validate_wal_shadow_config!(config)
+    fail_ch_config("must be a config section") if config.key?("ch") && !config["ch"].is_a?(Hash)
     DB.transaction do
       ws.merge_api_config!(config)
       ws.incr_update_config

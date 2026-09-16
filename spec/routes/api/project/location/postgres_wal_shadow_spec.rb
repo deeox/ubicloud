@@ -18,12 +18,14 @@ RSpec.describe Clover, "postgres wal-shadow" do
     ).subject
   end
 
+  let(:ch_config) { "[ch]\nhost = \"ch.example.com\"\nport = 9440\ndatabase = \"default\"\nuser = \"default\"\npassword = \"s3cret\"\nsecure = true\n" }
+
   def base
     "/project/#{project.ubid}/location/#{pg.display_location}/postgres/#{pg.name}/wal-shadow"
   end
 
   def assemble_wal_shadow
-    Prog::Postgres::PostgresWalShadowNexus.assemble(pg.id, ch_config: "[ch]\nurl = \"h\"\n").subject
+    Prog::Postgres::PostgresWalShadowNexus.assemble(pg.id, ch_config:).subject
   end
 
   describe "unauthenticated" do
@@ -63,55 +65,67 @@ RSpec.describe Clover, "postgres wal-shadow" do
 
     describe "create" do
       it "creates a walshadow" do
-        post base, {ch_config: "[ch]\nurl = \"h\"\n"}.to_json
+        post base, {ch_config:}.to_json
 
         expect(last_response.status).to eq(200)
         body = JSON.parse(last_response.body)
         expect(body["postgres_id"]).to eq pg.ubid
         expect(body["state"]).to eq "creating"
         expect(body["config"]).to eq({})
+        expect(body["clickhouse"]).to eq({"host" => "ch.example.com", "port" => 9440, "database" => "default", "user" => "default", "secure" => true})
         ws = pg.reload.postgres_wal_shadow
-        expect(ws.base_ch_config).to eq "[ch]\nurl = \"h\"\n"
+        expect(ws.base_ch_config).to eq ch_config
         expect(ws.strand.stack.first["vm_size"]).to eq "standard-2"
       end
 
       it "accepts and ignores deprecated boot_image and git_ref" do
-        post base, {ch_config: "[ch]\n", boot_image: "ami-legacy", git_ref: "main"}.to_json
+        post base, {ch_config:, boot_image: "ami-legacy", git_ref: "main"}.to_json
 
         expect(last_response.status).to eq(200)
         expect(pg.reload.postgres_wal_shadow.strand.stack.first).not_to have_key("boot_image")
       end
 
-      it "accepts explicit sizing and storage for durable state" do
-        post base, {ch_config: "[ch]\n", vm_size: "m8g.xlarge", storage_size_gib: 80, data_on_boot_volume: true}.to_json
+      it "accepts explicit sizing and a boot volume size" do
+        post base, {ch_config:, vm_size: "m8g.xlarge", storage_size_gib: 80}.to_json
 
         expect(last_response.status).to eq(200)
         ws = pg.reload.postgres_wal_shadow
         expect(ws.strand.stack.first["vm_size"]).to eq "m8g.xlarge"
         expect(ws.strand.stack.first["storage_size_gib"]).to eq 80
-        expect(ws.data_on_boot_volume).to be true
       end
 
-      it "accepts ephemeral state without a boot volume size" do
-        post base, {ch_config: "[ch]\n", vm_size: "m8gd.xlarge", data_on_boot_volume: false}.to_json
+      it "defaults the boot volume size" do
+        post base, {ch_config:, vm_size: "m8gd.xlarge"}.to_json
 
         expect(last_response.status).to eq(200)
         ws = pg.reload.postgres_wal_shadow
         expect(ws.strand.stack.first["vm_size"]).to eq "m8gd.xlarge"
         expect(ws.strand.stack.first["storage_size_gib"]).to eq PostgresWalShadow::DEFAULT_STORAGE_SIZE_GIB
-        expect(ws.data_on_boot_volume).to be false
       end
 
-      it "rejects storage_size_gib for ephemeral state" do
-        post base, {ch_config: "[ch]\n", vm_size: "m8gd.xlarge", storage_size_gib: 80, data_on_boot_volume: false}.to_json
+      it "accepts and ignores the deprecated data_on_boot_volume" do
+        post base, {ch_config:, vm_size: "m8gd.xlarge", storage_size_gib: 80, data_on_boot_volume: true}.to_json
 
-        expect(last_response).to have_api_error(400, "Validation failed for following fields: storage_size_gib")
+        expect(last_response.status).to eq(200)
+        expect(pg.reload.postgres_wal_shadow.data_on_boot_volume).to be false
       end
 
       it "rejects a second walshadow" do
         assemble_wal_shadow
-        post base, {ch_config: "[ch]\n"}.to_json
+        post base, {ch_config:}.to_json
         expect(last_response).to have_api_error(400, "walshadow already exists for this database")
+      end
+    end
+
+    describe "create with an invalid ch_config" do
+      it "rejects a ch_config that is not valid TOML" do
+        post base, {ch_config: "[ch\nhost = "}.to_json
+        expect(last_response).to have_api_error(400, "Validation failed for following fields: ch_config")
+      end
+
+      it "rejects a ch_config without a [ch] section" do
+        post base, {ch_config: "host = \"ch.example.com\"\n"}.to_json
+        expect(last_response).to have_api_error(400, "Validation failed for following fields: ch_config")
       end
     end
 
@@ -184,11 +198,30 @@ RSpec.describe Clover, "postgres wal-shadow" do
 
       it "deep-merges a config" do
         ws = assemble_wal_shadow
-        patch "#{base}/config", {config: {ch: {url: "http://ch", password: "secret", secure: true}}}.to_json
+        patch "#{base}/config", {config: {ch: {url: "http://ch", password: "secret", compression: "lz4"}}}.to_json
         expect(last_response.status).to eq(200)
-        expect(JSON.parse(last_response.body)).to eq({"config" => {"ch" => {"url" => "http://ch", "password" => "secret", "secure" => true}}})
+        expect(JSON.parse(last_response.body)).to eq({"config" => {"ch" => {"url" => "http://ch", "password" => "secret", "compression" => "lz4"}}})
         expect(ws.reload.api_config_hash["ch"]["password"]).to eq "secret"
         expect(SemSnap.new(ws.id).set?("update_config")).to be true
+      end
+
+      it "rejects a patch whose ch is not a config section" do
+        assemble_wal_shadow
+        patch "#{base}/config", {config: {ch: "ch.example.com"}}.to_json
+        expect(last_response).to have_api_error(400, "walshadow [ch] must be a config section")
+      end
+
+      it "repoints the ClickHouse endpoint" do
+        ws = assemble_wal_shadow
+        patch "#{base}/config", {config: {ch: {host: "other.example.com", port: 8123}}}.to_json
+        expect(last_response.status).to eq(200)
+        expect(ws.reload.clickhouse_info).to include(host: "other.example.com", port: 8123)
+      end
+
+      it "accepts a patch outside [ch]" do
+        assemble_wal_shadow
+        patch "#{base}/config", {config: {stream: {replicate_all: true}}}.to_json
+        expect(last_response.status).to eq(200)
       end
 
       it "rejects source edits" do

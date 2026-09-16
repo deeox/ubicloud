@@ -16,10 +16,17 @@ RSpec.describe Serializers::PostgresWalShadow do
       location: postgres_resource.display_location,
       state: "creating",
       vm_size: "standard-2",
-      storage_size_gib: 40,
-      data_on_boot_volume: true,
+      storage_size_gib: PostgresWalShadow::DEFAULT_STORAGE_SIZE_GIB,
+      data_on_boot_volume: false,
       created_at: ws.created_at.iso8601,
+      clickhouse: {host: nil, port: nil, database: nil, user: nil, secure: nil},
     })
+  end
+
+  it "serializes the clickhouse target from the config, before any status" do
+    ws.update(base_ch_config: "[ch]\nhost = \"ch.example.com\"\nport = 9440\ndatabase = \"default\"\nuser = \"default\"\npassword = \"s\"\nsecure = true\n")
+    data = described_class.serialize(ws)
+    expect(data[:clickhouse]).to eq({host: "ch.example.com", port: 9440, database: "default", user: "default", secure: true})
   end
 
   it "serializes the detailed view with config and cached status" do
@@ -39,6 +46,16 @@ RSpec.describe Serializers::PostgresWalShadow do
     data = described_class.serialize_status(ws)
     expect(data.keys).to eq(described_class::STATUS_KEYS.map(&:to_sym) + [:refreshed_at])
     expect(data.values.compact).to be_empty
+  end
+
+  it "serializes a status poll failure alongside the stale counters" do
+    ws.update(status: {"rows_synced" => 7, "error" => "walshadow.service failed", "error_at" => "2026-09-15T10:00:00+00:00", "error_count" => 6}, status_at: Time.now - 300)
+    data = described_class.serialize_status(ws)
+    expect(data[:rows_synced]).to eq 7
+    expect(data[:error]).to eq "walshadow.service failed"
+    expect(data[:error_at]).to eq "2026-09-15T10:00:00+00:00"
+    expect(data[:error_count]).to eq 6
+    expect(data[:refreshed_at]).to eq ws.status_at.iso8601
   end
 
   it "serializes the full status field set" do

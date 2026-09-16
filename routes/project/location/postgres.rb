@@ -402,11 +402,9 @@ class Clover
             ch_config = typecast_params.nonempty_str!("ch_config")
             vm_size = typecast_params.nonempty_str("vm_size")
             storage_size_gib = typecast_params.pos_int("storage_size_gib")
-            data_on_boot_volume = typecast_params.bool("data_on_boot_volume")
-            data_on_boot_volume = true if data_on_boot_volume.nil?
 
             ws = DB.transaction do
-              wal_shadow = Prog::Postgres::PostgresWalShadowNexus.assemble(pg.id, ch_config:, vm_size:, storage_size_gib:, data_on_boot_volume:).subject
+              wal_shadow = Prog::Postgres::PostgresWalShadowNexus.assemble(pg.id, ch_config:, vm_size:, storage_size_gib:).subject
               audit_log(wal_shadow, "create", pg)
               wal_shadow
             end

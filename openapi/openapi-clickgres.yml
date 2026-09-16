@@ -471,7 +471,8 @@ paths:
                   description: Boot volume size in GiB
                   type: integer
                 data_on_boot_volume:
-                  description: Keep shadow-data and spill (resume cursor) off instance store, so VM state survives instance-store loss
+                  description: Deprecated and ignored; all walshadow state lives on the instance store.
+                  deprecated: true
                   type: boolean
                 boot_image:
                   description: Deprecated and ignored; the boot image is resolved from the walshadow AMI catalog.
@@ -608,9 +609,12 @@ components:
         storage_size_gib:
           type: integer
         data_on_boot_volume:
+          deprecated: true
           type: boolean
         created_at:
           type: string
+        clickhouse:
+          $ref: '#/components/schemas/WalShadowClickhouse'
         status:
           $ref: '#/components/schemas/WalShadowStatus'
         config:
@@ -625,14 +629,73 @@ components:
         - storage_size_gib
         - data_on_boot_volume
         - created_at
+        - clickhouse
+    WalShadowClickhouse:
+      description: >-
+        ClickHouse target read out of the walshadow's [ch] config (base config
+        with the API overlay merged over it). Available as soon as the walshadow
+        is created, unlike status, which comes from the running daemon. The
+        password is never returned.
+      type: object
+      properties:
+        host:
+          type: string
+          nullable: true
+        port:
+          type: integer
+          nullable: true
+        database:
+          type: string
+          nullable: true
+        user:
+          type: string
+          nullable: true
+        secure:
+          type: boolean
+          nullable: true
+      additionalProperties: false
+      required:
+        - host
+        - port
+        - database
+        - user
+        - secure
     WalShadowConfigData:
       description: walshadow config fragment; TOML tables represented as nested objects
       type: object
       additionalProperties: true
     WalShadowStatus:
-      description: Cached walshadow-stream ctl status snapshot
+      description: >-
+        Cached walshadow-stream ctl status snapshot. When a status poll fails,
+        the error/daemon fields describe the failure while the counters stay at
+        their last good values, dated by refreshed_at. error is the daemon's own
+        fatal reason; error_detail is the raw systemd and journal capture it was
+        read out of.
       type: object
       properties:
+        error:
+          type: string
+          nullable: true
+        error_detail:
+          type: string
+          nullable: true
+        error_at:
+          type: string
+          nullable: true
+        error_count:
+          type: integer
+          nullable: true
+        daemon_state:
+          description: systemd SubState of walshadow.service, e.g. running, failed
+          type: string
+          nullable: true
+        daemon_result:
+          description: systemd Result of walshadow.service, e.g. exit-code
+          type: string
+          nullable: true
+        daemon_restarts:
+          type: integer
+          nullable: true
         paused:
           type: boolean
           nullable: true
@@ -730,6 +793,13 @@ components:
           nullable: true
       additionalProperties: false
       required:
+        - error
+        - error_detail
+        - error_at
+        - error_count
+        - daemon_state
+        - daemon_result
+        - daemon_restarts
         - paused
         - rows_synced
         - backfills_pending

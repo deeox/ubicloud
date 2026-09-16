@@ -18,6 +18,7 @@ RSpec.describe Prog::Postgres::PostgresWalShadowNexus do
   let(:vm_strand) { Prog::Vm::Nexus.assemble_with_sshable(project.id, sshable_unix_user: "ubi", location_id:) }
   let(:vm_sshable) { nx.vm.sshable }
   let(:ctl_status_cmd) { "sudo -u postgres walshadow-stream ctl status" }
+  let(:daemon_detail_cmd) { "sudo systemctl show -p SubState -p Result -p NRestarts walshadow && sudo journalctl -u walshadow -n 50 --no-pager -o cat" }
   let(:base_config_cmd) { "sudo install -d /etc/walshadow && sudo install -d -o postgres -g postgres /etc/walshadow/ch-config.d && sudo install -m 600 -o postgres -g postgres /dev/null /etc/walshadow/ch-config.toml && sudo tee /etc/walshadow/ch-config.toml > /dev/null" }
   let(:api_config_cmd) { "sudo install -m 600 -o postgres -g postgres /dev/null /etc/walshadow/ch-config.d/50-api.toml && sudo tee /etc/walshadow/ch-config.d/50-api.toml > /dev/null" }
   let(:backup_config_cmd) { "sudo install -m 600 -o postgres -g postgres /dev/null /etc/walshadow/ch-config.d/10-backup.toml && sudo tee /etc/walshadow/ch-config.d/10-backup.toml > /dev/null" }
@@ -27,48 +28,46 @@ RSpec.describe Prog::Postgres::PostgresWalShadowNexus do
       expect(st.prog).to eq "Postgres::PostgresWalShadowNexus"
       expect(st.label).to eq "start"
       expect(st.parent_id).to eq postgres_resource.id
-      expect(st.stack.first).to eq({"vm_size" => "standard-2", "storage_size_gib" => 40})
+      expect(st.stack.first).to eq({"vm_size" => "standard-2", "storage_size_gib" => PostgresWalShadow::DEFAULT_STORAGE_SIZE_GIB})
       expect(st.id).to eq ws.id
       expect(ws).to be_a PostgresWalShadow
       expect(ws.project_id).to eq project.id
       expect(ws.postgres_resource_id).to eq postgres_resource.id
       expect(ws.base_ch_config).to eq "[ch]\nurl = \"h\"\n"
-      expect(ws.data_on_boot_volume).to be true
     end
 
-    it "steps down a tier and drops the instance-store 'd' when the base family is billable" do
-      postgres_resource.update(target_vm_size: "m8gd.16xlarge")
-      allow(BillingRate).to receive(:from_resource_properties).with("VmVCpu", "m8g", postgres_resource.location.name).and_return({})
+    it "steps down a tier and moves to the instance-store 'd' family when it is billable" do
+      postgres_resource.update(target_vm_size: "m8g.16xlarge")
+      allow(BillingRate).to receive(:from_resource_properties).with("VmVCpu", "m8gd", postgres_resource.location.name).and_return({})
+      expect(described_class.assemble(postgres_resource.id, ch_config: "[ch]\n").stack.first["vm_size"]).to eq "m8gd.4xlarge"
+    end
+
+    it "keeps the source family when its instance-store counterpart isn't billable at the location" do
+      postgres_resource.update(target_vm_size: "m8g.16xlarge")
+      allow(BillingRate).to receive(:from_resource_properties).with("VmVCpu", "m8gd", postgres_resource.location.name).and_return(nil)
       expect(described_class.assemble(postgres_resource.id, ch_config: "[ch]\n").stack.first["vm_size"]).to eq "m8g.4xlarge"
     end
 
-    it "keeps the instance-store family when the base isn't billable at the location" do
+    it "keeps a source family that already has an instance store" do
       postgres_resource.update(target_vm_size: "m8gd.16xlarge")
       expect(described_class.assemble(postgres_resource.id, ch_config: "[ch]\n").stack.first["vm_size"]).to eq "m8gd.4xlarge"
     end
 
-    it "keeps the instance-store 'd' family for ephemeral state" do
-      postgres_resource.update(target_vm_size: "m8gd.16xlarge")
-      expect(described_class.assemble(postgres_resource.id, ch_config: "[ch]\n", data_on_boot_volume: false).stack.first["vm_size"]).to eq "m8gd.4xlarge"
+    it "never sizes the walshadow below 2 vcpus" do
+      postgres_resource.update(target_vm_size: "burstable-2")
+      expect(described_class.assemble(postgres_resource.id, ch_config: "[ch]\n").stack.first["vm_size"]).to eq "burstable-2"
+      expect(PostgresWalShadow.vm_size_option("burstable-2").vcpus).to eq PostgresWalShadow::MIN_VCPUS
     end
 
-    it "accepts explicit size and storage for durable state" do
-      st = described_class.assemble(postgres_resource.id, ch_config: "[ch]\n", vm_size: "m8g.xlarge", storage_size_gib: 60, data_on_boot_volume: true)
+    it "accepts an explicit size and boot volume size" do
+      st = described_class.assemble(postgres_resource.id, ch_config: "[ch]\n", vm_size: "m8g.xlarge", storage_size_gib: 60)
       expect(st.stack.first["vm_size"]).to eq "m8g.xlarge"
       expect(st.stack.first["storage_size_gib"]).to eq 60
-      expect(st.subject.data_on_boot_volume).to be true
     end
 
-    it "defaults the boot volume for ephemeral state" do
-      st = described_class.assemble(postgres_resource.id, ch_config: "[ch]\n", vm_size: "m8gd.xlarge", data_on_boot_volume: false)
+    it "defaults the boot volume size" do
+      st = described_class.assemble(postgres_resource.id, ch_config: "[ch]\n", vm_size: "m8gd.xlarge")
       expect(st.stack.first["storage_size_gib"]).to eq PostgresWalShadow::DEFAULT_STORAGE_SIZE_GIB
-      expect(st.subject.data_on_boot_volume).to be false
-    end
-
-    it "rejects storage_size_gib when data is on the instance store" do
-      expect {
-        described_class.assemble(postgres_resource.id, ch_config: "[ch]\n", vm_size: "m8gd.xlarge", storage_size_gib: 60, data_on_boot_volume: false)
-      }.to raise_error Validation::ValidationFailed, "Validation failed for following fields: storage_size_gib"
     end
 
     it "rejects an unknown size" do
@@ -236,7 +235,7 @@ RSpec.describe Prog::Postgres::PostgresWalShadowNexus do
     ["Failed", "NotStarted"].each do |state|
       it "runs the mount script when #{state}" do
         expect(vm_sshable).to receive(:_cmd).with("common/bin/daemonizer2 check mount_walshadow_instance_store").and_return(state)
-        expect(vm_sshable).to receive(:_cmd).with("common/bin/daemonizer2 run mount_walshadow_instance_store #{["sudo", "postgres/bin/mount-walshadow-instance-store", "/var/lib/walshadow/out"].shelljoin}", stdin: nil, log: true)
+        expect(vm_sshable).to receive(:_cmd).with("common/bin/daemonizer2 run mount_walshadow_instance_store #{["sudo", "postgres/bin/mount-walshadow-instance-store", "/var/lib/walshadow"].shelljoin}", stdin: nil, log: true)
         expect { nx.mount_instance_store }.to nap(5)
       end
     end
@@ -517,7 +516,29 @@ RSpec.describe Prog::Postgres::PostgresWalShadowNexus do
   end
 
   describe "#refresh_status" do
+    # the symptom the failed ctl call reports (a missing control socket) is not
+    # the cause; the daemon's own Error: line in the journal is
+    let(:ctl_socket_stderr) { "Error: connect control socket /run/walshadow/control.sock\n\nCaused by:\n    No such file or directory (os error 2)\n" }
+    let(:crashed_journal) {
+      <<~JOURNAL
+        Result=exit-code
+        NRestarts=6
+        SubState=failed
+        2026-09-15T13:27:38.779905Z  INFO walshadow::control: control socket listening socket=/run/walshadow/control.sock
+        Error: shadow data dir /var/lib/walshadow/shadow-data contains walshadow_bootstrap.incomplete; bootstrap incomplete, automatic rebootstrap unsupported, choose a new empty data dir or use operator recovery
+        walshadow.service: Main process exited, code=exited, status=1/FAILURE
+        walshadow.service: Failed with result 'exit-code'.
+        walshadow.service: Start request repeated too quickly.
+        Failed to start walshadow catalog-replay daemon.
+      JOURNAL
+    }
+    let(:bootstrap_error) { "shadow data dir /var/lib/walshadow/shadow-data contains walshadow_bootstrap.incomplete; bootstrap incomplete, automatic rebootstrap unsupported, choose a new empty data dir or use operator recovery" }
+
     before { ws.update(vm_id: vm_strand.id) }
+
+    def fail_ctl_status(stderr = ctl_socket_stderr)
+      expect(vm_sshable).to receive(:_cmd).with(ctl_status_cmd).and_raise(Sshable::SshError.new(ctl_status_cmd, "", stderr, 1, nil))
+    end
 
     it "caches the parsed control-socket status" do
       expect(vm_sshable).to receive(:_cmd).with(ctl_status_cmd).and_return("paused = true\nrows_synced = 5\nlag_seconds = 1.5\n")
@@ -526,11 +547,122 @@ RSpec.describe Prog::Postgres::PostgresWalShadowNexus do
       expect(ws.status_at).not_to be_nil
     end
 
-    it "keeps the stale snapshot when the control socket errors" do
-      expect(vm_sshable).to receive(:_cmd).with(ctl_status_cmd).and_raise(Sshable::SshError.new(ctl_status_cmd, "", "ERR not running", 1, nil))
-      expect(Clog).to receive(:emit).with("walshadow status refresh failed", hash_including(:postgres_wal_shadow, :error))
+    it "keeps the stale counters and reports the daemon's own error, not the socket symptom" do
+      ws.update(status: {"paused" => false, "rows_synced" => 7}, status_at: Time.now - 60)
+      fail_ctl_status
+      expect(vm_sshable).to receive(:_cmd).with(daemon_detail_cmd).and_return(crashed_journal)
+      expect(Clog).to receive(:emit).with("walshadow status refresh failed", hash_including(:postgres_wal_shadow, :error, :error_count))
+
+      status_at = ws.reload.status_at
       nx.refresh_status
-      expect(ws.reload.status).to be_nil
+
+      status = ws.reload.status
+      expect(status["rows_synced"]).to eq 7
+      expect(status["error"]).to eq bootstrap_error
+      expect(status["error"]).not_to include "control.sock"
+      expect(status["error_detail"]).to include "connect control socket"
+      expect(status["error_detail"]).to include "Start request repeated too quickly"
+      expect(status["daemon_state"]).to eq "failed"
+      expect(status["daemon_result"]).to eq "exit-code"
+      expect(status["daemon_restarts"]).to eq 6
+      expect(status["error_count"]).to eq 1
+      expect(status["error_at"]).not_to be_nil
+      expect(ws.status_at).to eq status_at
+      expect(Page.active.count).to eq 0
+    end
+
+    it "keeps the rust Caused by context with the error" do
+      fail_ctl_status
+      expect(vm_sshable).to receive(:_cmd).with(daemon_detail_cmd)
+        .and_return("SubState=failed\nError: bootstrap failed\n\nCaused by:\n    disk full (os error 28)\nwalshadow.service: Failed.\n")
+      nx.refresh_status
+      expect(ws.reload.status["error"]).to eq "bootstrap failed\nCaused by:\n    disk full (os error 28)"
+    end
+
+    it "reports the newest error when a restart loop repeats it" do
+      fail_ctl_status
+      expect(vm_sshable).to receive(:_cmd).with(daemon_detail_cmd).and_return("Error: old reason\nnoise\nError: current reason\nwalshadow.service: Failed.\n")
+      nx.refresh_status
+      expect(ws.reload.status["error"]).to eq "current reason"
+    end
+
+    it "falls back to the ctl error when the journal has no daemon error" do
+      fail_ctl_status
+      expect(vm_sshable).to receive(:_cmd).with(daemon_detail_cmd).and_return("SubState=activating\nINFO starting up\n")
+      nx.refresh_status
+      status = ws.reload.status
+      expect(status["error"]).to eq "connect control socket /run/walshadow/control.sock\nCaused by:\n    No such file or directory (os error 2)"
+      expect(status["daemon_state"]).to eq "activating"
+      expect(status["daemon_restarts"]).to be_nil
+    end
+
+    it "records the failure when the status output is not valid TOML" do
+      expect(vm_sshable).to receive(:_cmd).with(ctl_status_cmd).and_return("not = = toml")
+      expect(vm_sshable).to receive(:_cmd).with(daemon_detail_cmd).and_return("SubState=running\n")
+      nx.refresh_status
+      status = ws.reload.status
+      expect(status["error_count"]).to eq 1
+      expect(status["daemon_state"]).to eq "running"
+    end
+
+    it "falls back to the ssh error when the vm is unreachable too" do
+      fail_ctl_status("")
+      expect(vm_sshable).to receive(:_cmd).with(daemon_detail_cmd).and_raise(Errno::ECONNREFUSED)
+      nx.refresh_status
+      status = ws.reload.status
+      expect(status["error"]).to eq "command exited with an error: #{ctl_status_cmd}"
+      expect(status["daemon_state"]).to be_nil
+    end
+
+    it "uses the first stderr line when nothing matches the daemon error format" do
+      fail_ctl_status("some noise\nmore noise\n")
+      expect(vm_sshable).to receive(:_cmd).with(daemon_detail_cmd).and_return("SubState=failed\n")
+      nx.refresh_status
+      expect(ws.reload.status["error"]).to eq "some noise"
+    end
+
+    it "truncates a long failure detail" do
+      fail_ctl_status("x")
+      expect(vm_sshable).to receive(:_cmd).with(daemon_detail_cmd).and_return("y" * 5000)
+      nx.refresh_status
+      expect(ws.reload.status["error_detail"].bytesize).to eq PostgresWalShadow::STATUS_ERROR_MAX_BYTES
+    end
+
+    it "truncates a multibyte failure message to whole characters within the byte limit" do
+      fail_ctl_status("x")
+      expect(vm_sshable).to receive(:_cmd).with(daemon_detail_cmd).and_return("Error: #{"字" * 5000}")
+      nx.refresh_status
+      status = ws.reload.status
+      [status["error"], status["error_detail"]].each do |text|
+        expect(text.bytesize).to be <= PostgresWalShadow::STATUS_ERROR_MAX_BYTES
+        expect(text).to be_valid_encoding
+        expect(text).to end_with "字"
+      end
+    end
+
+    it "pages once the failures pass the threshold, and resolves on recovery" do
+      ws.update(status: {"error_count" => PostgresWalShadow::STATUS_FAILURE_THRESHOLD - 1})
+      ws.strand.update(label: "wait")
+      fail_ctl_status
+      expect(vm_sshable).to receive(:_cmd).with(daemon_detail_cmd).and_return(crashed_journal)
+
+      nx.refresh_status
+
+      expect(ws.reload.status_failing?).to be true
+      expect(ws.display_state).to eq "unavailable"
+      page = Page.active.first
+      expect(page.summary).to eq "#{ws.ubid} walshadow status unavailable for #{PostgresWalShadow::STATUS_FAILURE_THRESHOLD} polls: #{bootstrap_error[0, 200]}"
+      expect(page.summary).not_to include "control.sock"
+      expect(page.details["error"]).to eq bootstrap_error
+      expect(page.details["error_count"]).to eq PostgresWalShadow::STATUS_FAILURE_THRESHOLD
+      expect(page.details["daemon_substate"]).to eq "failed"
+      expect(page.details["daemon_nrestarts"]).to eq "6"
+      expect(page.details["related_resources"]).to eq [ws.ubid, postgres_resource.ubid]
+
+      expect(vm_sshable).to receive(:_cmd).with(ctl_status_cmd).and_return("paused = false\n")
+      nx.refresh_status
+      expect(ws.reload.status).to eq({"paused" => false})
+      expect(SemSnap.new(page.id).set?("resolve")).to be true
     end
   end
 
@@ -563,6 +695,13 @@ RSpec.describe Prog::Postgres::PostgresWalShadowNexus do
       ws_id = ws.id
       expect { nx.wait_vm_destroyed }.to exit({"msg" => "walshadow destroyed"})
       expect(PostgresWalShadow[ws_id]).to be_nil
+    end
+
+    it "resolves pages about the walshadow so none outlives it" do
+      Prog::PageNexus.assemble("#{ws.ubid} walshadow status unavailable", ["WalShadowStatusUnavailable", ws.id], ws.ubid, resource_id: ws.id)
+      page = Page.active.first
+      expect { nx.wait_vm_destroyed }.to exit({"msg" => "walshadow destroyed"})
+      expect(SemSnap.new(page.id).set?("resolve")).to be true
     end
 
     # vm_id FK is ON DELETE SET NULL so the vm nexus can delete the vm row while

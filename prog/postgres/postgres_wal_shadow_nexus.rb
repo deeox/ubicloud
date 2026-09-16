@@ -7,17 +7,15 @@ class Prog::Postgres::PostgresWalShadowNexus < Prog::Base
 
   frame_accessor :vm_size, :storage_size_gib, :otel_token_jwt
 
-  def self.assemble(postgres_resource_id, ch_config:, vm_size: nil, storage_size_gib: nil, data_on_boot_volume: true)
+  DAEMON_ERROR_LINE = /\A\s*(?:Error|ERROR|error):\s*(\S.*)\z/
+  PAGE_SUMMARY_ERROR_CHARS = 200
+
+  def self.assemble(postgres_resource_id, ch_config:, vm_size: nil, storage_size_gib: nil)
     postgres_resource = PostgresResource[postgres_resource_id]
     fail "No existing PostgresResource" unless postgres_resource
     fail "walshadow already exists for this PostgresResource" if postgres_resource.postgres_wal_shadow
 
-    vm_size ||= PostgresWalShadow.default_vm_size(postgres_resource, data_on_boot_volume)
-    # ephemeral state stores data on the fixed-size instance store, so a boot volume
-    # size is meaningless; size the instance-store family instead
-    if storage_size_gib && !data_on_boot_volume
-      fail Validation::ValidationFailed.new({storage_size_gib: "cannot be set when data is on the instance store"})
-    end
+    vm_size ||= PostgresWalShadow.default_vm_size(postgres_resource)
     storage_size_gib ||= PostgresWalShadow::DEFAULT_STORAGE_SIZE_GIB
     Validation.validate_vm_size(vm_size, PostgresWalShadow.vm_size_option(vm_size)&.arch)
 
@@ -35,7 +33,7 @@ class Prog::Postgres::PostgresWalShadowNexus < Prog::Base
         project_id: postgres_resource.project_id,
         postgres_resource_id:,
         base_ch_config: ch_config,
-        data_on_boot_volume:,
+        data_on_boot_volume: false,
       )
       # child of the resource strand: destroy fans out here and reaps the VM before subnet teardown
       Strand.create_with_id(postgres_wal_shadow, prog: "Postgres::PostgresWalShadowNexus", label: "start", parent_id: postgres_resource_id, stack: [{"vm_size" => vm_size, "storage_size_gib" => storage_size_gib}])
@@ -116,15 +114,13 @@ class Prog::Postgres::PostgresWalShadowNexus < Prog::Base
     reap(:mount_instance_store, nap: 5)
   end
 
-  # out/ rides instance store when the family ships it; shadow-data + spill join
-  # it only when data_on_boot_volume is off, else everything stays on the boot volume
   label def mount_instance_store
     case vm.sshable.d_check("mount_walshadow_instance_store")
     when "Succeeded"
       vm.sshable.d_clean("mount_walshadow_instance_store")
       hop_write_config
     when "Failed", "NotStarted"
-      vm.sshable.d_run("mount_walshadow_instance_store", "sudo", "postgres/bin/mount-walshadow-instance-store", postgres_wal_shadow.instance_store_path)
+      vm.sshable.d_run("mount_walshadow_instance_store", "sudo", "postgres/bin/mount-walshadow-instance-store", "/var/lib/walshadow")
     end
     nap 5
   end
@@ -179,6 +175,8 @@ class Prog::Postgres::PostgresWalShadowNexus < Prog::Base
 
   label def wait_vm_destroyed
     nap 5 if vm
+    # resolve every page about the walshadow so none orphans after it is gone
+    Page.incr_resolve(Page.active.for_resource(postgres_wal_shadow.id).select(:id))
     postgres_wal_shadow.destroy
     pop "walshadow destroyed"
   end
@@ -204,12 +202,95 @@ class Prog::Postgres::PostgresWalShadowNexus < Prog::Base
   end
 
   # best-effort status poll; keeps the stale snapshot rather than crash-looping
-  # when the daemon is starting or the VM is briefly unreachable
+  # when the daemon is starting or the VM is briefly unreachable. a failure is
+  # recorded into the snapshot so the API can report why the numbers are stale;
+  # a good poll replaces the whole snapshot, which clears it
   def refresh_status
     output = vm.sshable.cmd("sudo -u postgres walshadow-stream ctl status")
     postgres_wal_shadow.update(status: ChConfig.parse_status_toml(output), status_at: Time.now)
-  rescue Sshable::SshError, *Sshable::SSH_CONNECTION_ERRORS => e
-    Clog.emit("walshadow status refresh failed", {postgres_wal_shadow: postgres_wal_shadow.ubid, error: e.message})
+    Page.from_tag_parts("WalShadowStatusUnavailable", postgres_wal_shadow.id)&.incr_resolve
+  rescue Sshable::SshError, ChConfig::ParseError, *Sshable::SSH_CONNECTION_ERRORS => e
+    record_status_failure(e)
+  end
+
+  def record_status_failure(e)
+    count = postgres_wal_shadow.status_error_count + 1
+    detail = daemon_detail
+    unit = unit_properties(detail)
+    error = daemon_error(detail) || ctl_error(e)
+
+    # status_at is left alone: it dates the counters, which are still the last
+    # good ones, while error_at dates the failure
+    postgres_wal_shadow.update(status: (postgres_wal_shadow.status || {}).merge(
+      "error" => error,
+      "error_detail" => full_failure_text(e, detail),
+      "error_at" => Time.now.iso8601,
+      "error_count" => count,
+      "daemon_state" => unit["SubState"],
+      "daemon_result" => unit["Result"],
+      "daemon_restarts" => unit["NRestarts"]&.to_i,
+    ))
+    Clog.emit("walshadow status refresh failed", {postgres_wal_shadow: postgres_wal_shadow.ubid, error:, error_count: count})
+
+    if count >= PostgresWalShadow::STATUS_FAILURE_THRESHOLD
+      Prog::PageNexus.assemble(
+        "#{postgres_wal_shadow.ubid} walshadow status unavailable for #{count} polls: #{error.each_line.first.to_s.strip[0, PAGE_SUMMARY_ERROR_CHARS]}",
+        ["WalShadowStatusUnavailable", postgres_wal_shadow.id],
+        [postgres_wal_shadow.ubid, postgres_resource.ubid],
+        resource_id: postgres_wal_shadow.id,
+        extra_data: {error:, error_count: count}.merge(unit.transform_keys { "daemon_#{it.downcase}" }),
+      )
+    end
+  end
+
+  # the daemon's own account of the crash, which the failed ctl status call
+  # cannot give; best-effort, since the VM itself may be unreachable
+  def daemon_detail
+    vm.sshable.cmd("sudo systemctl show -p SubState -p Result -p NRestarts walshadow && sudo journalctl -u walshadow -n 50 --no-pager -o cat")
+  rescue Sshable::SshError, *Sshable::SSH_CONNECTION_ERRORS
+    nil
+  end
+
+  def unit_properties(detail)
+    detail.to_s.scan(/^(SubState|Result|NRestarts)=(.*)$/).to_h { [it[0], it[1].strip] }
+  end
+
+  # The daemon logs its fatal reason as an "Error: ..." line before systemd
+  # reports the exit, so that line is the cause; everything systemd adds after
+  # it, and the ctl socket failure itself, are only symptoms of it. Take the
+  # last one: a restart loop repeats the same reason, and the newest is current.
+  def daemon_error(detail)
+    extract_error(detail, :rindex)
+  end
+
+  # SshError#message carries only the command, so the daemon's complaint on
+  # stderr is the only account of the failure left when the journal is unreadable
+  def ctl_error(e)
+    stderr = e.stderr.to_s if e.is_a?(Sshable::SshError)
+    extract_error(stderr, :index) || clamp((stderr.to_s.each_line.first || e.message).strip)
+  end
+
+  def extract_error(text, pick)
+    lines = text.to_s.lines.map(&:chomp)
+    index = lines.public_send(pick) { DAEMON_ERROR_LINE.match?(it) }
+    return unless index
+
+    # a rust error carries its context in an indented "Caused by:" block below,
+    # separated from the message by a blank line
+    cause = lines[(index + 1)..]
+      .take_while { it.strip.empty? || it.start_with?(" ", "\t", "Caused by:") }
+      .reject { it.strip.empty? }
+    clamp([lines[index][DAEMON_ERROR_LINE, 1], *cause].join("\n").strip)
+  end
+
+  def full_failure_text(e, detail)
+    stderr = e.stderr if e.is_a?(Sshable::SshError)
+    clamp([e.message, stderr, detail].filter_map { it&.strip }.reject(&:empty?).join("\n"))
+  end
+
+  # byteslice can cut a multibyte character in half; scrub drops the remnant
+  def clamp(text)
+    text.byteslice(0, PostgresWalShadow::STATUS_ERROR_MAX_BYTES).scrub("")
   end
 
   def otel_config_params

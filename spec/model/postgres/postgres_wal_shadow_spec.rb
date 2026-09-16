@@ -23,17 +23,21 @@ RSpec.describe PostgresWalShadow do
       expect(ws.display_state).to eq "deleting"
     end
 
+    it "is unavailable once status polls keep failing in wait" do
+      ws.strand.update(label: "wait")
+      ws.update(status: {"error" => "boom", "error_count" => PostgresWalShadow::STATUS_FAILURE_THRESHOLD})
+      expect(ws.display_state).to eq "unavailable"
+    end
+
+    it "stays running while failures are below the threshold" do
+      ws.strand.update(label: "wait")
+      ws.update(status: {"error" => "boom", "error_count" => 1})
+      expect(ws.display_state).to eq "running"
+    end
+
     it "is deleting when there is no strand" do
       bare = described_class.create(project_id: project.id, postgres_resource_id: postgres_resource.id, base_ch_config: "x")
       expect(bare.display_state).to eq "deleting"
-    end
-  end
-
-  describe "#instance_store_path" do
-    it "keeps shadow-data and spill off instance store unless durability is waived" do
-      expect(ws.instance_store_path).to eq "/var/lib/walshadow/out"
-      ws.update(data_on_boot_volume: false)
-      expect(ws.instance_store_path).to eq "/var/lib/walshadow"
     end
   end
 
@@ -52,6 +56,49 @@ RSpec.describe PostgresWalShadow do
     it "parses the stored json" do
       ws.update(api_ch_config: JSON.generate({"ch" => {"url" => "u"}}))
       expect(ws.api_config_hash).to eq({"ch" => {"url" => "u"}})
+    end
+  end
+
+  describe "status failure accessors" do
+    it "default to no failure" do
+      expect(ws.status_error).to be_nil
+      expect(ws.status_error_count).to eq 0
+      expect(ws.status_failing?).to be false
+    end
+
+    it "read the failure recorded in the snapshot" do
+      ws.update(status: {"paused" => false, "error" => "boom", "error_count" => 2})
+      expect(ws.status_error).to eq "boom"
+      expect(ws.status_error_count).to eq 2
+      expect(ws.status_failing?).to be false
+      ws.update(status: {"error_count" => PostgresWalShadow::STATUS_FAILURE_THRESHOLD})
+      expect(ws.status_failing?).to be true
+    end
+  end
+
+  describe "#clickhouse_info" do
+    it "is all nil when [ch] is empty" do
+      expect(ws.clickhouse_info).to eq({host: nil, port: nil, database: nil, user: nil, secure: nil})
+    end
+
+    it "reads the base config with the api overlay merged over it" do
+      ws.update(base_ch_config: "[ch]\nhost = \"ch.example.com\"\nport = 9440\ndatabase = \"default\"\nuser = \"default\"\npassword = \"s\"\nsecure = true\n")
+      expect(ws.clickhouse_info).to eq({host: "ch.example.com", port: 9440, database: "default", user: "default", secure: true})
+
+      ws.merge_api_config!({"ch" => {"user" => "writer", "database" => "analytics"}})
+      expect(ws.clickhouse_info).to eq({host: "ch.example.com", port: 9440, database: "analytics", user: "writer", secure: true})
+    end
+
+    it "ignores a ch key that is not a config section" do
+      ws.update(base_ch_config: "ch = \"ch.example.com\"\n")
+      expect(ws.ch_config_hash).to eq({})
+      expect(ws.clickhouse_info).to eq({host: nil, port: nil, database: nil, user: nil, secure: nil})
+    end
+
+    it "never returns the password" do
+      ws.update(base_ch_config: "[ch]\nhost = \"h\"\nuser = \"u\"\npassword = \"s3cret\"\n")
+      expect(ws.clickhouse_info.values).not_to include "s3cret"
+      expect(ws.ch_config_hash["password"]).to eq "s3cret"
     end
   end
 
