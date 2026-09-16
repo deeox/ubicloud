@@ -17,11 +17,8 @@ class Clover < Roda
         ::Account => [:[], :open_with_email, :generate_uuid],
         ::ActionTag => [:options_for_project],
         ::ApiKey => [:create_inference_api_key, :create_personal_access_token, :project_id_for_personal_access_token],
-<<<<<<< HEAD
-        ::BillingRecord => [:where],
-=======
         ::BillingInfo => [:update_or_create_stripe_customer],
->>>>>>> fc794bfc1bda75d39802e5eee6a2b26754832ced
+        ::BillingRecord => [:where],
         ::DiscountCode => [:first],
         ::FirewallRule => [:cidr_for_source_type, :protocol_and_range_for_port_type, :port_options, :source_options],
         ::GithubInstallation => [:with_github_installation_id],
