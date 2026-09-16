@@ -129,6 +129,7 @@ class Prog::Vm::Metal::Nexus < Prog::Base
 
     vm.nics.each(&:incr_vm_allocated)
     decr_waiting_for_capacity
+    wakeup_waiting_strand("allocated_waiting_strand_id")
     if (page = Page.from_tag_parts("NoCapacity", vm.location.display_name, vm.arch, vm.family)) && page.created_at < Time.now - 15 * 60 && queued_vms.count <= 1
       page.incr_resolve
     end
@@ -652,6 +653,10 @@ class Prog::Vm::Metal::Nexus < Prog::Base
   end
 
   label def start_after_host_reboot
+    # Wait out any in-progress storage KEK rotation before restarting the VM,
+    # to avoid starting with the wrong key.
+    nap 5 if vm.vm_storage_volumes.any?(&:key_encryption_key_2_id)
+
     secrets_json = JSON.generate({
       storage: vm.storage_secrets,
     })
