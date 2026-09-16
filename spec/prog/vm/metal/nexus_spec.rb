@@ -641,6 +641,15 @@ RSpec.describe Prog::Vm::Metal::Nexus do
       expect(Page.active.first.resolve_set?).to be true
     end
 
+    it "schedules the allocation waiting strand when the vm is allocated" do
+      waiting_strand = Strand.create(prog: "Test", label: "start", schedule: Time.now + 10000)
+      st.stack = [{"storage_volumes" => storage_volumes, "allocated_waiting_strand_id" => waiting_strand.id}]
+      expect(Scheduling::Allocator).to receive(:allocate)
+
+      expect { nx.start }.to hop("create_unix_user")
+      expect(waiting_strand.reload.schedule).to be_within(10).of(Time.now)
+    end
+
     it "re-raises exceptions other than lack of capacity" do
       expect(Scheduling::Allocator).to receive(:allocate).and_raise(RuntimeError.new("will not allocate because allocating is too mainstream and I'm too cool for that"))
       expect {
@@ -1798,6 +1807,16 @@ RSpec.describe Prog::Vm::Metal::Nexus do
       create_load_balancer
       expect(sshable).to receive(:_cmd).with(/sudo host\/bin\/setup-vm recreate-unpersisted #{nx.vm_name}/, {stdin: '{"storage":{}}'})
       expect { nx.start_after_host_reboot }.to hop("restore_load_balancer")
+    end
+
+    it "waits for an in-progress storage KEK rotation before recreating the vm" do
+      kek1 = StorageKeyEncryptionKey.create(algorithm: "aes-256-gcm", key: "key", init_vector: "iv", auth_data: "somedata")
+      kek2 = StorageKeyEncryptionKey.create(algorithm: "aes-256-gcm", key: "key2", init_vector: "iv2", auth_data: "somedata")
+      dev = StorageDevice.create(name: "nvme0", total_storage_gib: 1000, available_storage_gib: 500)
+      VmStorageVolume.create(vm_id: vm.id, boot: true, size_gib: 20, disk_index: 0, use_bdev_ubi: false, storage_device_id: dev.id, key_encryption_key_1_id: kek1.id, key_encryption_key_2_id: kek2.id)
+
+      expect(sshable).not_to receive(:_cmd)
+      expect { nx.start_after_host_reboot }.to nap(5)
     end
   end
 
