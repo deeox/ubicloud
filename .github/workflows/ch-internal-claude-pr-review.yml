@@ -32,7 +32,11 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-          persist-credentials: false
+          # The action runs `git fetch origin <pr-branch>` during branch setup,
+          # before it swaps in its own token, so checkout's credentials must
+          # stay. The persisted credential is the job GITHUB_TOKEN scoped by the
+          # permissions block above; contents is read-only, so it cannot push.
+          persist-credentials: true
 
       - name: Review with Claude
         uses: anthropics/claude-code-action@a4f54ef2c58884867281bd8e2f8d63352ad019a9 # v1.0.229
