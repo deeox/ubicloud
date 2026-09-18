@@ -14,7 +14,7 @@ A Helm chart for Clickgres Workers
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| buildInfo | object | `{"pgAmisRunNumber":"366","ubicloudVersionTag":"dev"}` | Provenance of the image and AMIs this chart deploys. Stamped at chart-package time by ch-internal-reusable-build-and-push-helm.yml (ubicloudVersionTag) and by the AMI-bump PR from ch-internal-pg-amis-latest.yml (pgAmisRunNumber). Defaults are placeholders for local renders. |
+| buildInfo | object | `{"pgAmisRunNumber":"367","ubicloudVersionTag":"dev"}` | Provenance of the image and AMIs this chart deploys. Stamped at chart-package time by ch-internal-reusable-build-and-push-helm.yml (ubicloudVersionTag) and by the AMI-bump PR from ch-internal-pg-amis-latest.yml (pgAmisRunNumber). Defaults are placeholders for local renders. |
 | clickgresWorkers.config.env.CLOVER_DATABASE_RDS_IAM_AUTH_ENABLED | bool | `true` |  |
 | clickgresWorkers.config.env.CLOVER_DATABASE_URL | string | `nil` | DB connection string, add ?aws_rds_iam_auth_token_generator=default for rds iam auth |
 | clickgresWorkers.config.env.MAX_METRICS_EXPORT_THREADS | int | `128` | Number of threads per monitor pod for pulling metrics, default used to be 32. With a smaller SSH keepalive, it caused SSH failures because of large number of servers to query per thread |
