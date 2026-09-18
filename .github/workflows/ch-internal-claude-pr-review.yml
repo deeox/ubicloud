@@ -1,0 +1,88 @@
+name: Claude PR Review (jeremy-lens)
+
+on:
+  pull_request:
+    types: [opened, synchronize, ready_for_review, reopened]
+
+permissions: {}
+
+concurrency:
+  group: claude-pr-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    name: Review PR with jeremy-lens
+    # Forks do not receive ANTHROPIC_API_KEY; drafts are reviewed once marked ready.
+    # Tracking-comment mode rejects bot actors, so skip automated PRs instead of failing.
+    if: >-
+      github.event.pull_request.draft == false &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      !endsWith(github.actor, '[bot]')
+    runs-on: k8s-medium
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+      id-token: write
+
+    steps:
+      - name: Check out code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Review with Claude
+        uses: anthropics/claude-code-action@a4f54ef2c58884867281bd8e2f8d63352ad019a9 # v1.0.229
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          # One tracking comment per PR that Claude updates in place. track_progress
+          # creates the comment; use_sticky_comment makes later runs reuse it instead
+          # of posting a new one (and reclaims comments left by cancelled runs).
+          track_progress: true
+          use_sticky_comment: true
+          prompt: |
+            REPO: ${{ github.repository }}
+            PR NUMBER: ${{ github.event.pull_request.number }}
+            BASE SHA: ${{ github.event.pull_request.base.sha }}
+            HEAD SHA: ${{ github.event.pull_request.head.sha }}
+
+            You are reviewing this pull request against the repository's
+            jeremy-lens code-quality standard.
+
+            1. Load the standard first: invoke the `jeremy-lens` skill with the
+               Skill tool. If the Skill tool is unavailable, read
+               `.claude/skills/jeremy-lens/SKILL.md` in full. Apply it as the
+               review bar for every file in the diff.
+            2. Get the changes with `gh pr diff` (or `git diff BASE_SHA...HEAD_SHA`)
+               and read surrounding code with Read/Grep/Glob wherever the diff
+               alone is not enough to judge a rule (e.g. whether a stub sits at
+               the network boundary, whether a rescue is inside a strand label).
+            3. Verify before flagging. Grep the real code before asserting a
+               mechanism, and do not flag anything the lens explicitly permits.
+               Only report concrete violations of the lens or correctness bugs.
+               Skip pure style nits that rubocop already enforces.
+            4. Post each finding as an inline review comment on the offending
+               line using mcp__github_inline_comment__create_inline_comment.
+               Each comment names the lens section (e.g. "jeremy-lens s.1
+               mocking boundary"), states the violated rule in one line, and
+               says what to change. Keep comments terse and ASCII-only.
+            5. Finish by writing the summary into your tracking comment with
+               mcp__github_comment__update_claude_comment (never `gh pr comment`,
+               so re-runs update one comment instead of adding more): a verdict
+               (clean / needs changes), findings grouped by lens section, and
+               the "Quick pre-PR checklist" from the skill with each item
+               marked pass, fail, or not applicable. If there are no findings,
+               say so in a short paragraph.
+
+            Do not modify files, do not commit or push, and do not submit a
+            formal approve/request-changes review. Comments only.
+          # --disallowedTools wins over both the checked-out .claude/settings.json
+          # allowlist and the acceptEdits mode that track_progress enables, so the
+          # job stays read-only plus comments.
+          claude_args: >-
+            --max-turns 40
+            --allowedTools "Skill,Read,Grep,Glob,Bash(gh pr view:*),Bash(gh pr diff:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),mcp__github_inline_comment__create_inline_comment,mcp__github_comment__update_claude_comment"
+            --disallowedTools "Edit,MultiEdit,Write,NotebookEdit,WebFetch,WebSearch,Bash(git add:*),Bash(git commit:*),Bash(git push:*),Bash(git rm:*),Bash(git checkout:*),Bash(git reset:*),Bash(git stash:*),Bash(gh pr comment:*),Bash(gh pr review:*),Bash(gh api:*),Bash(curl:*),Bash(wget:*),Bash(ssh:*),Bash(scp:*),Bash(ruby:*),Bash(bundle:*),Bash(rake:*),Bash(python3:*),Bash(docker:*),Bash(aws:*),Bash(psql:*),mcp__github_file_ops__commit_files,mcp__github_file_ops__delete_files"
