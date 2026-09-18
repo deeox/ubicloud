@@ -26,6 +26,8 @@ jobs:
       pull-requests: write
       issues: write
       id-token: write
+      # Lets the action install its CI-status MCP server instead of warning.
+      actions: read
 
     steps:
       - name: Check out code
@@ -86,7 +88,9 @@ jobs:
           # --disallowedTools wins over both the checked-out .claude/settings.json
           # allowlist and the acceptEdits mode that track_progress enables, so the
           # job stays read-only plus comments.
+          # The action fails the job when Claude overshoots --max-turns even after a
+          # successful result (a real review took 48). timeout-minutes is the guard.
           claude_args: >-
-            --max-turns 40
+            --max-turns 100
             --allowedTools "Skill,Read,Grep,Glob,Bash(gh pr view:*),Bash(gh pr diff:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),mcp__github_inline_comment__create_inline_comment,mcp__github_comment__update_claude_comment"
             --disallowedTools "Edit,MultiEdit,Write,NotebookEdit,WebFetch,WebSearch,Bash(git add:*),Bash(git commit:*),Bash(git push:*),Bash(git rm:*),Bash(git checkout:*),Bash(git reset:*),Bash(git stash:*),Bash(gh pr comment:*),Bash(gh pr review:*),Bash(gh api:*),Bash(curl:*),Bash(wget:*),Bash(ssh:*),Bash(scp:*),Bash(ruby:*),Bash(bundle:*),Bash(rake:*),Bash(python3:*),Bash(docker:*),Bash(aws:*),Bash(psql:*),mcp__github_file_ops__commit_files,mcp__github_file_ops__delete_files"
