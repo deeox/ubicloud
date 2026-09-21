@@ -37,8 +37,19 @@ class Serializers::PostgresWalShadow < Serializers::Base
     target_in_recovery target_receive_lsn target_replay_lsn
   ].freeze
 
+  TABLE_KEYS = %w[source_table destination_table initial_load cdc].freeze
+
   def self.serialize_status(ws)
     status = ws.status || {}
-    STATUS_KEYS.to_h { [it.to_sym, status[it]] }.merge(refreshed_at: ws.status_at&.iso8601)
+    STATUS_KEYS.to_h { [it.to_sym, status[it]] }
+      .merge(tables: serialize_status_tables(status["tables"]), refreshed_at: ws.status_at&.iso8601)
+  end
+
+  # The snapshot is whatever the daemon printed, so a key it adds or drops would
+  # otherwise fail response validation against the fixed table schema.
+  def self.serialize_status_tables(tables)
+    return unless tables.is_a?(Array)
+
+    tables.filter_map { |table| TABLE_KEYS.to_h { [it.to_sym, table[it]] } if table.is_a?(Hash) }
   end
 end

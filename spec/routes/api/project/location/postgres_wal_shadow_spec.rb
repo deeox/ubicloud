@@ -169,6 +169,20 @@ RSpec.describe Clover, "postgres wal-shadow" do
         expect(body["refreshed_at"]).not_to be_nil
       end
 
+      it "returns the per-table snapshot the daemon reports" do
+        ws = assemble_wal_shadow
+        ws.update(status: {"tables" => [
+          {"cdc" => true, "destination_table" => "walshadow.users", "initial_load" => "copy", "source_table" => "postgres.public.users"},
+          {"cdc" => true, "destination_table" => "walshadow.line_items", "initial_load" => "copy", "source_table" => "postgres.shop.items"},
+        ]}, status_at: Time.now)
+        get "#{base}/status"
+        expect(last_response.status).to eq(200)
+        expect(JSON.parse(last_response.body)["tables"]).to eq [
+          {"cdc" => true, "destination_table" => "walshadow.users", "initial_load" => "copy", "source_table" => "postgres.public.users"},
+          {"cdc" => true, "destination_table" => "walshadow.line_items", "initial_load" => "copy", "source_table" => "postgres.shop.items"},
+        ]
+      end
+
       it "returns null fields before the first refresh" do
         assemble_wal_shadow
         get "#{base}/status"

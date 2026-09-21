@@ -721,7 +721,7 @@ components:
           type: array
           nullable: true
           items:
-            type: string
+            $ref: '#/components/schemas/WalShadowStatusTable'
         crossing_blocked_on:
           type: string
           nullable: true
@@ -831,6 +831,32 @@ components:
         - target_receive_lsn
         - target_replay_lsn
         - refreshed_at
+    WalShadowStatusTable:
+      description: >-
+        One replicated table as the daemon reports it, from the [[tables]]
+        array of ctl status. source_table is the fully qualified source
+        relation (database.schema.relation) and destination_table its
+        ClickHouse target (database.table).
+      type: object
+      properties:
+        source_table:
+          type: string
+          nullable: true
+        destination_table:
+          type: string
+          nullable: true
+        initial_load:
+          type: string
+          nullable: true
+        cdc:
+          type: boolean
+          nullable: true
+      additionalProperties: false
+      required:
+        - source_table
+        - destination_table
+        - initial_load
+        - cdc
   responses:
     ClickgresTestingRhizomeStatus:
       description: Per-server rhizome installation status
