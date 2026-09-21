@@ -84,6 +84,11 @@ gcp:
       - c4d-highmem
       - z3-standardlssd
       - z3-highlssd
+      - n2-standard-1xssd
+      - n2-highmem-1xssd
+      - n2-highmem-2xssd
+      - n2-highmem-4xssd
+      - n2-highmem-8xssd
     regions:
       - gcp-us-central1
       - gcp-us-east4
