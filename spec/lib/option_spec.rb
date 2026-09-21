@@ -45,6 +45,11 @@ RSpec.describe Option do
         "c4a-standard", "c4a-highmem",
         "c4-standard", "c4-highmem",
         "c4d-standard", "c4d-highmem",
+<<<<<<< HEAD
+=======
+        "c3-standard",
+        "c3d-standard", "c3d-highmem",
+>>>>>>> a20b37e8ceb2fd0c4814ef99acb8c92276c42a83
         "z3-standardlssd", "z3-highlssd",
       ])
     end
@@ -83,9 +88,23 @@ RSpec.describe Option do
     it "builds the GCE machine type from the family's prefix, vcpu count and suffix" do
       expect(described_class.gcp_instance_type_name("c4a-standard", 16)).to eq("c4a-standard-16-lssd")
       expect(described_class.gcp_instance_type_name("c4d-highmem", 96)).to eq("c4d-highmem-96-lssd")
+<<<<<<< HEAD
       expect(described_class.gcp_instance_type_name("z3-standardlssd", 44)).to eq("z3-highmem-44-standardlssd")
       expect(described_class.gcp_instance_type_name("z3-highlssd", 32)).to eq("z3-highmem-32-highlssd")
       expect(described_class.gcp_instance_type_name("c4a-highmem", 72)).to eq("c4a-highmem-72-lssd")
+=======
+      expect(described_class.gcp_instance_type_name("c3-standard", 88)).to eq("c3-standard-88-lssd")
+      expect(described_class.gcp_instance_type_name("c3d-highmem", 360)).to eq("c3d-highmem-360-lssd")
+      expect(described_class.gcp_instance_type_name("z3-standardlssd", 44)).to eq("z3-highmem-44-standardlssd")
+      expect(described_class.gcp_instance_type_name("z3-highlssd", 32)).to eq("z3-highmem-32-highlssd")
+    end
+
+    it "terminates rather than live migrates above the local SSD migration limit" do
+      expect(described_class.gcp_on_host_maintenance("z3-highlssd", 44)).to eq("MIGRATE")
+      expect(described_class.gcp_on_host_maintenance("z3-highlssd", 88)).to eq("TERMINATE")
+      expect(described_class.gcp_on_host_maintenance("z3-standardlssd", 176)).to eq("TERMINATE")
+      expect(described_class.gcp_on_host_maintenance("c4-standard", 288)).to eq("MIGRATE")
+>>>>>>> a20b37e8ceb2fd0c4814ef99acb8c92276c42a83
     end
 
     it "terminates rather than live migrates above the local SSD migration limit" do
@@ -107,6 +126,12 @@ RSpec.describe Option do
         "c4-highmem" => {4 => [375], 8 => [375], 16 => [750], 24 => [1500], 32 => [1875], 48 => [3000], 96 => [6000], 144 => [9000], 192 => [12000], 288 => [18000]},
         "c4d-standard" => {8 => [375], 16 => [375], 32 => [750], 48 => [1500], 64 => [2250], 96 => [3000], 192 => [6000], 384 => [12000]},
         "c4d-highmem" => {8 => [375], 16 => [375], 32 => [750], 48 => [1500], 64 => [2250], 96 => [3000], 192 => [6000], 384 => [12000]},
+<<<<<<< HEAD
+=======
+        "c3-standard" => {4 => [375], 8 => [750], 22 => [1500], 44 => [3000], 88 => [6000], 176 => [12000]},
+        "c3d-standard" => {8 => [375], 16 => [375], 30 => [750], 60 => [1500], 90 => [3000], 180 => [6000], 360 => [12000]},
+        "c3d-highmem" => {8 => [375], 16 => [375], 30 => [750], 60 => [1500], 90 => [3000], 180 => [6000], 360 => [12000]},
+>>>>>>> a20b37e8ceb2fd0c4814ef99acb8c92276c42a83
         "z3-standardlssd" => {14 => [3000], 22 => [6000], 44 => [9000], 88 => [18000], 176 => [36000]},
         "z3-highlssd" => {8 => [3000], 16 => [6000], 22 => [9000], 32 => [12000], 44 => [18000], 88 => [36000]},
       })
