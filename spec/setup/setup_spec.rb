@@ -881,7 +881,8 @@ RSpec.describe "UbicloudSetup" do
 
       # GCP family ffs are enabled unconditionally (like the AWS ones), even for aws-only configs.
       project = Project.where(name: "clickgres-development").first
-      %w[c4_standard c4_highmem c4d_standard c4d_highmem z3_standardlssd z3_highlssd].each do |family|
+      %w[c4_standard c4_highmem c4d_standard c4d_highmem z3_standardlssd z3_highlssd
+        n2_standard_1xssd n2_highmem_1xssd n2_highmem_2xssd n2_highmem_4xssd n2_highmem_8xssd].each do |family|
         expect(project.send(:"get_ff_enable_#{family}")).to be(true), "expected ff enable_#{family} to be enabled"
       end
 
