@@ -268,12 +268,9 @@ class Project < Sequel::Model
     :aws_alien_runners_ratio,
     :aws_cloudwatch_logs,
     :early_jit_registration,
-<<<<<<< HEAD
-=======
     :enable_c3_standard,
     :enable_c3d_highmem,
     :enable_c3d_standard,
->>>>>>> a20b37e8ceb2fd0c4814ef99acb8c92276c42a83
     :enable_c4_highmem,
     :enable_c4_standard,
     :enable_c4a_highmem,
