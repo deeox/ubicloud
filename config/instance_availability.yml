@@ -15221,6 +15221,43 @@ providers:
               - 9000
       gcp-asia-east1:
         families:
+          c3d-highmem:
+            sizes:
+            - name: c3d-highmem-8
+              vcpus: 8
+              memory_gib: 64
+              storage_size_options:
+              - 375
+            - name: c3d-highmem-16
+              vcpus: 16
+              memory_gib: 128
+              storage_size_options:
+              - 375
+            - name: c3d-highmem-30
+              vcpus: 30
+              memory_gib: 240
+              storage_size_options:
+              - 750
+            - name: c3d-highmem-60
+              vcpus: 60
+              memory_gib: 480
+              storage_size_options:
+              - 1500
+            - name: c3d-highmem-90
+              vcpus: 90
+              memory_gib: 720
+              storage_size_options:
+              - 3000
+            - name: c3d-highmem-180
+              vcpus: 180
+              memory_gib: 1440
+              storage_size_options:
+              - 6000
+            - name: c3d-highmem-360
+              vcpus: 360
+              memory_gib: 2880
+              storage_size_options:
+              - 12000
           c4-highmem:
             sizes:
             - name: c4-highmem-4
@@ -15901,6 +15938,38 @@ providers:
               - 9000
       gcp-asia-northeast1:
         families:
+          c3-standard:
+            sizes:
+            - name: c3-standard-4
+              vcpus: 4
+              memory_gib: 16
+              storage_size_options:
+              - 375
+            - name: c3-standard-8
+              vcpus: 8
+              memory_gib: 32
+              storage_size_options:
+              - 750
+            - name: c3-standard-22
+              vcpus: 22
+              memory_gib: 88
+              storage_size_options:
+              - 1500
+            - name: c3-standard-44
+              vcpus: 44
+              memory_gib: 176
+              storage_size_options:
+              - 3000
+            - name: c3-standard-88
+              vcpus: 88
+              memory_gib: 352
+              storage_size_options:
+              - 6000
+            - name: c3-standard-176
+              vcpus: 176
+              memory_gib: 704
+              storage_size_options:
+              - 12000
           c4-highmem:
             sizes:
             - name: c4-highmem-4
@@ -16379,6 +16448,38 @@ providers:
               - 36000
       gcp-asia-northeast2:
         families:
+          c3-standard:
+            sizes:
+            - name: c3-standard-4
+              vcpus: 4
+              memory_gib: 16
+              storage_size_options:
+              - 375
+            - name: c3-standard-8
+              vcpus: 8
+              memory_gib: 32
+              storage_size_options:
+              - 750
+            - name: c3-standard-22
+              vcpus: 22
+              memory_gib: 88
+              storage_size_options:
+              - 1500
+            - name: c3-standard-44
+              vcpus: 44
+              memory_gib: 176
+              storage_size_options:
+              - 3000
+            - name: c3-standard-88
+              vcpus: 88
+              memory_gib: 352
+              storage_size_options:
+              - 6000
+            - name: c3-standard-176
+              vcpus: 176
+              memory_gib: 704
+              storage_size_options:
+              - 12000
           n2-highmem-1xssd:
             sizes:
             - name: n2-highmem-1xssd-4
@@ -16797,6 +16898,75 @@ providers:
               - 9000
       gcp-asia-south1:
         families:
+          c3-standard:
+            sizes:
+            - name: c3-standard-4
+              vcpus: 4
+              memory_gib: 16
+              storage_size_options:
+              - 375
+            - name: c3-standard-8
+              vcpus: 8
+              memory_gib: 32
+              storage_size_options:
+              - 750
+            - name: c3-standard-22
+              vcpus: 22
+              memory_gib: 88
+              storage_size_options:
+              - 1500
+            - name: c3-standard-44
+              vcpus: 44
+              memory_gib: 176
+              storage_size_options:
+              - 3000
+            - name: c3-standard-88
+              vcpus: 88
+              memory_gib: 352
+              storage_size_options:
+              - 6000
+            - name: c3-standard-176
+              vcpus: 176
+              memory_gib: 704
+              storage_size_options:
+              - 12000
+          c3d-standard:
+            sizes:
+            - name: c3d-standard-8
+              vcpus: 8
+              memory_gib: 32
+              storage_size_options:
+              - 375
+            - name: c3d-standard-16
+              vcpus: 16
+              memory_gib: 64
+              storage_size_options:
+              - 375
+            - name: c3d-standard-30
+              vcpus: 30
+              memory_gib: 120
+              storage_size_options:
+              - 750
+            - name: c3d-standard-60
+              vcpus: 60
+              memory_gib: 240
+              storage_size_options:
+              - 1500
+            - name: c3d-standard-90
+              vcpus: 90
+              memory_gib: 360
+              storage_size_options:
+              - 3000
+            - name: c3d-standard-180
+              vcpus: 180
+              memory_gib: 720
+              storage_size_options:
+              - 6000
+            - name: c3d-standard-360
+              vcpus: 360
+              memory_gib: 1440
+              storage_size_options:
+              - 12000
           c4-highmem:
             sizes:
             - name: c4-highmem-4
@@ -17452,6 +17622,112 @@ providers:
               - 9000
       gcp-asia-southeast1:
         families:
+          c3-standard:
+            sizes:
+            - name: c3-standard-4
+              vcpus: 4
+              memory_gib: 16
+              storage_size_options:
+              - 375
+            - name: c3-standard-8
+              vcpus: 8
+              memory_gib: 32
+              storage_size_options:
+              - 750
+            - name: c3-standard-22
+              vcpus: 22
+              memory_gib: 88
+              storage_size_options:
+              - 1500
+            - name: c3-standard-44
+              vcpus: 44
+              memory_gib: 176
+              storage_size_options:
+              - 3000
+            - name: c3-standard-88
+              vcpus: 88
+              memory_gib: 352
+              storage_size_options:
+              - 6000
+            - name: c3-standard-176
+              vcpus: 176
+              memory_gib: 704
+              storage_size_options:
+              - 12000
+          c3d-highmem:
+            sizes:
+            - name: c3d-highmem-8
+              vcpus: 8
+              memory_gib: 64
+              storage_size_options:
+              - 375
+            - name: c3d-highmem-16
+              vcpus: 16
+              memory_gib: 128
+              storage_size_options:
+              - 375
+            - name: c3d-highmem-30
+              vcpus: 30
+              memory_gib: 240
+              storage_size_options:
+              - 750
+            - name: c3d-highmem-60
+              vcpus: 60
+              memory_gib: 480
+              storage_size_options:
+              - 1500
+            - name: c3d-highmem-90
+              vcpus: 90
+              memory_gib: 720
+              storage_size_options:
+              - 3000
+            - name: c3d-highmem-180
+              vcpus: 180
+              memory_gib: 1440
+              storage_size_options:
+              - 6000
+            - name: c3d-highmem-360
+              vcpus: 360
+              memory_gib: 2880
+              storage_size_options:
+              - 12000
+          c3d-standard:
+            sizes:
+            - name: c3d-standard-8
+              vcpus: 8
+              memory_gib: 32
+              storage_size_options:
+              - 375
+            - name: c3d-standard-16
+              vcpus: 16
+              memory_gib: 64
+              storage_size_options:
+              - 375
+            - name: c3d-standard-30
+              vcpus: 30
+              memory_gib: 120
+              storage_size_options:
+              - 750
+            - name: c3d-standard-60
+              vcpus: 60
+              memory_gib: 240
+              storage_size_options:
+              - 1500
+            - name: c3d-standard-90
+              vcpus: 90
+              memory_gib: 360
+              storage_size_options:
+              - 3000
+            - name: c3d-standard-180
+              vcpus: 180
+              memory_gib: 720
+              storage_size_options:
+              - 6000
+            - name: c3d-standard-360
+              vcpus: 360
+              memory_gib: 1440
+              storage_size_options:
+              - 12000
           c4-highmem:
             sizes:
             - name: c4-highmem-4
@@ -18265,6 +18541,43 @@ providers:
               - 9000
       gcp-asia-southeast3:
         families:
+          c3d-highmem:
+            sizes:
+            - name: c3d-highmem-8
+              vcpus: 8
+              memory_gib: 64
+              storage_size_options:
+              - 375
+            - name: c3d-highmem-16
+              vcpus: 16
+              memory_gib: 128
+              storage_size_options:
+              - 375
+            - name: c3d-highmem-30
+              vcpus: 30
+              memory_gib: 240
+              storage_size_options:
+              - 750
+            - name: c3d-highmem-60
+              vcpus: 60
+              memory_gib: 480
+              storage_size_options:
+              - 1500
+            - name: c3d-highmem-90
+              vcpus: 90
+              memory_gib: 720
+              storage_size_options:
+              - 3000
+            - name: c3d-highmem-180
+              vcpus: 180
+              memory_gib: 1440
+              storage_size_options:
+              - 6000
+            - name: c3d-highmem-360
+              vcpus: 360
+              memory_gib: 2880
+              storage_size_options:
+              - 12000
           c4-highmem:
             sizes:
             - name: c4-highmem-4
@@ -18371,6 +18684,38 @@ providers:
               - 18000
       gcp-australia-southeast1:
         families:
+          c3-standard:
+            sizes:
+            - name: c3-standard-4
+              vcpus: 4
+              memory_gib: 16
+              storage_size_options:
+              - 375
+            - name: c3-standard-8
+              vcpus: 8
+              memory_gib: 32
+              storage_size_options:
+              - 750
+            - name: c3-standard-22
+              vcpus: 22
+              memory_gib: 88
+              storage_size_options:
+              - 1500
+            - name: c3-standard-44
+              vcpus: 44
+              memory_gib: 176
+              storage_size_options:
+              - 3000
+            - name: c3-standard-88
+              vcpus: 88
+              memory_gib: 352
+              storage_size_options:
+              - 6000
+            - name: c3-standard-176
+              vcpus: 176
+              memory_gib: 704
+              storage_size_options:
+              - 12000
           c4-highmem:
             sizes:
             - name: c4-highmem-4
@@ -19415,6 +19760,43 @@ providers:
               - 9000
       gcp-europe-north1:
         families:
+          c3d-standard:
+            sizes:
+            - name: c3d-standard-8
+              vcpus: 8
+              memory_gib: 32
+              storage_size_options:
+              - 375
+            - name: c3d-standard-16
+              vcpus: 16
+              memory_gib: 64
+              storage_size_options:
+              - 375
+            - name: c3d-standard-30
+              vcpus: 30
+              memory_gib: 120
+              storage_size_options:
+              - 750
+            - name: c3d-standard-60
+              vcpus: 60
+              memory_gib: 240
+              storage_size_options:
+              - 1500
+            - name: c3d-standard-90
+              vcpus: 90
+              memory_gib: 360
+              storage_size_options:
+              - 3000
+            - name: c3d-standard-180
+              vcpus: 180
+              memory_gib: 720
+              storage_size_options:
+              - 6000
+            - name: c3d-standard-360
+              vcpus: 360
+              memory_gib: 1440
+              storage_size_options:
+              - 12000
           c4a-highmem:
             sizes:
             - name: c4a-highmem-4
@@ -19646,6 +20028,43 @@ providers:
               - 9000
       gcp-europe-north2:
         families:
+          c3d-highmem:
+            sizes:
+            - name: c3d-highmem-8
+              vcpus: 8
+              memory_gib: 64
+              storage_size_options:
+              - 375
+            - name: c3d-highmem-16
+              vcpus: 16
+              memory_gib: 128
+              storage_size_options:
+              - 375
+            - name: c3d-highmem-30
+              vcpus: 30
+              memory_gib: 240
+              storage_size_options:
+              - 750
+            - name: c3d-highmem-60
+              vcpus: 60
+              memory_gib: 480
+              storage_size_options:
+              - 1500
+            - name: c3d-highmem-90
+              vcpus: 90
+              memory_gib: 720
+              storage_size_options:
+              - 3000
+            - name: c3d-highmem-180
+              vcpus: 180
+              memory_gib: 1440
+              storage_size_options:
+              - 6000
+            - name: c3d-highmem-360
+              vcpus: 360
+              memory_gib: 2880
+              storage_size_options:
+              - 12000
           c4-highmem:
             sizes:
             - name: c4-highmem-4
@@ -20304,6 +20723,75 @@ providers:
               - 9000
       gcp-europe-west1:
         families:
+          c3-standard:
+            sizes:
+            - name: c3-standard-4
+              vcpus: 4
+              memory_gib: 16
+              storage_size_options:
+              - 375
+            - name: c3-standard-8
+              vcpus: 8
+              memory_gib: 32
+              storage_size_options:
+              - 750
+            - name: c3-standard-22
+              vcpus: 22
+              memory_gib: 88
+              storage_size_options:
+              - 1500
+            - name: c3-standard-44
+              vcpus: 44
+              memory_gib: 176
+              storage_size_options:
+              - 3000
+            - name: c3-standard-88
+              vcpus: 88
+              memory_gib: 352
+              storage_size_options:
+              - 6000
+            - name: c3-standard-176
+              vcpus: 176
+              memory_gib: 704
+              storage_size_options:
+              - 12000
+          c3d-standard:
+            sizes:
+            - name: c3d-standard-8
+              vcpus: 8
+              memory_gib: 32
+              storage_size_options:
+              - 375
+            - name: c3d-standard-16
+              vcpus: 16
+              memory_gib: 64
+              storage_size_options:
+              - 375
+            - name: c3d-standard-30
+              vcpus: 30
+              memory_gib: 120
+              storage_size_options:
+              - 750
+            - name: c3d-standard-60
+              vcpus: 60
+              memory_gib: 240
+              storage_size_options:
+              - 1500
+            - name: c3d-standard-90
+              vcpus: 90
+              memory_gib: 360
+              storage_size_options:
+              - 3000
+            - name: c3d-standard-180
+              vcpus: 180
+              memory_gib: 720
+              storage_size_options:
+              - 6000
+            - name: c3d-standard-360
+              vcpus: 360
+              memory_gib: 1440
+              storage_size_options:
+              - 12000
           c4-highmem:
             sizes:
             - name: c4-highmem-4
@@ -21239,6 +21727,38 @@ providers:
               - 9000
       gcp-europe-west2:
         families:
+          c3-standard:
+            sizes:
+            - name: c3-standard-4
+              vcpus: 4
+              memory_gib: 16
+              storage_size_options:
+              - 375
+            - name: c3-standard-8
+              vcpus: 8
+              memory_gib: 32
+              storage_size_options:
+              - 750
+            - name: c3-standard-22
+              vcpus: 22
+              memory_gib: 88
+              storage_size_options:
+              - 1500
+            - name: c3-standard-44
+              vcpus: 44
+              memory_gib: 176
+              storage_size_options:
+              - 3000
+            - name: c3-standard-88
+              vcpus: 88
+              memory_gib: 352
+              storage_size_options:
+              - 6000
+            - name: c3-standard-176
+              vcpus: 176
+              memory_gib: 704
+              storage_size_options:
+              - 12000
           c4-highmem:
             sizes:
             - name: c4-highmem-4
@@ -21717,6 +22237,75 @@ providers:
               - 36000
       gcp-europe-west3:
         families:
+          c3-standard:
+            sizes:
+            - name: c3-standard-4
+              vcpus: 4
+              memory_gib: 16
+              storage_size_options:
+              - 375
+            - name: c3-standard-8
+              vcpus: 8
+              memory_gib: 32
+              storage_size_options:
+              - 750
+            - name: c3-standard-22
+              vcpus: 22
+              memory_gib: 88
+              storage_size_options:
+              - 1500
+            - name: c3-standard-44
+              vcpus: 44
+              memory_gib: 176
+              storage_size_options:
+              - 3000
+            - name: c3-standard-88
+              vcpus: 88
+              memory_gib: 352
+              storage_size_options:
+              - 6000
+            - name: c3-standard-176
+              vcpus: 176
+              memory_gib: 704
+              storage_size_options:
+              - 12000
+          c3d-standard:
+            sizes:
+            - name: c3d-standard-8
+              vcpus: 8
+              memory_gib: 32
+              storage_size_options:
+              - 375
+            - name: c3d-standard-16
+              vcpus: 16
+              memory_gib: 64
+              storage_size_options:
+              - 375
+            - name: c3d-standard-30
+              vcpus: 30
+              memory_gib: 120
+              storage_size_options:
+              - 750
+            - name: c3d-standard-60
+              vcpus: 60
+              memory_gib: 240
+              storage_size_options:
+              - 1500
+            - name: c3d-standard-90
+              vcpus: 90
+              memory_gib: 360
+              storage_size_options:
+              - 3000
+            - name: c3d-standard-180
+              vcpus: 180
+              memory_gib: 720
+              storage_size_options:
+              - 6000
+            - name: c3d-standard-360
+              vcpus: 360
+              memory_gib: 1440
+              storage_size_options:
+              - 12000
           c4-highmem:
             sizes:
             - name: c4-highmem-4
@@ -22111,6 +22700,75 @@ providers:
               - 36000
       gcp-europe-west4:
         families:
+          c3-standard:
+            sizes:
+            - name: c3-standard-4
+              vcpus: 4
+              memory_gib: 16
+              storage_size_options:
+              - 375
+            - name: c3-standard-8
+              vcpus: 8
+              memory_gib: 32
+              storage_size_options:
+              - 750
+            - name: c3-standard-22
+              vcpus: 22
+              memory_gib: 88
+              storage_size_options:
+              - 1500
+            - name: c3-standard-44
+              vcpus: 44
+              memory_gib: 176
+              storage_size_options:
+              - 3000
+            - name: c3-standard-88
+              vcpus: 88
+              memory_gib: 352
+              storage_size_options:
+              - 6000
+            - name: c3-standard-176
+              vcpus: 176
+              memory_gib: 704
+              storage_size_options:
+              - 12000
+          c3d-standard:
+            sizes:
+            - name: c3d-standard-8
+              vcpus: 8
+              memory_gib: 32
+              storage_size_options:
+              - 375
+            - name: c3d-standard-16
+              vcpus: 16
+              memory_gib: 64
+              storage_size_options:
+              - 375
+            - name: c3d-standard-30
+              vcpus: 30
+              memory_gib: 120
+              storage_size_options:
+              - 750
+            - name: c3d-standard-60
+              vcpus: 60
+              memory_gib: 240
+              storage_size_options:
+              - 1500
+            - name: c3d-standard-90
+              vcpus: 90
+              memory_gib: 360
+              storage_size_options:
+              - 3000
+            - name: c3d-standard-180
+              vcpus: 180
+              memory_gib: 720
+              storage_size_options:
+              - 6000
+            - name: c3d-standard-360
+              vcpus: 360
+              memory_gib: 1440
+              storage_size_options:
+              - 12000
           c4-highmem:
             sizes:
             - name: c4-highmem-4
@@ -23736,6 +24394,38 @@ providers:
               - 9000
       gcp-me-central2:
         families:
+          c3-standard:
+            sizes:
+            - name: c3-standard-4
+              vcpus: 4
+              memory_gib: 16
+              storage_size_options:
+              - 375
+            - name: c3-standard-8
+              vcpus: 8
+              memory_gib: 32
+              storage_size_options:
+              - 750
+            - name: c3-standard-22
+              vcpus: 22
+              memory_gib: 88
+              storage_size_options:
+              - 1500
+            - name: c3-standard-44
+              vcpus: 44
+              memory_gib: 176
+              storage_size_options:
+              - 3000
+            - name: c3-standard-88
+              vcpus: 88
+              memory_gib: 352
+              storage_size_options:
+              - 6000
+            - name: c3-standard-176
+              vcpus: 176
+              memory_gib: 704
+              storage_size_options:
+              - 12000
           c4a-standard:
             sizes:
             - name: c4a-standard-4
@@ -23930,6 +24620,38 @@ providers:
               - 9000
       gcp-me-west1:
         families:
+          c3-standard:
+            sizes:
+            - name: c3-standard-4
+              vcpus: 4
+              memory_gib: 16
+              storage_size_options:
+              - 375
+            - name: c3-standard-8
+              vcpus: 8
+              memory_gib: 32
+              storage_size_options:
+              - 750
+            - name: c3-standard-22
+              vcpus: 22
+              memory_gib: 88
+              storage_size_options:
+              - 1500
+            - name: c3-standard-44
+              vcpus: 44
+              memory_gib: 176
+              storage_size_options:
+              - 3000
+            - name: c3-standard-88
+              vcpus: 88
+              memory_gib: 352
+              storage_size_options:
+              - 6000
+            - name: c3-standard-176
+              vcpus: 176
+              memory_gib: 704
+              storage_size_options:
+              - 12000
           c4a-highmem:
             sizes:
             - name: c4a-highmem-4
@@ -24161,6 +24883,38 @@ providers:
               - 9000
       gcp-northamerica-northeast1:
         families:
+          c3-standard:
+            sizes:
+            - name: c3-standard-4
+              vcpus: 4
+              memory_gib: 16
+              storage_size_options:
+              - 375
+            - name: c3-standard-8
+              vcpus: 8
+              memory_gib: 32
+              storage_size_options:
+              - 750
+            - name: c3-standard-22
+              vcpus: 22
+              memory_gib: 88
+              storage_size_options:
+              - 1500
+            - name: c3-standard-44
+              vcpus: 44
+              memory_gib: 176
+              storage_size_options:
+              - 3000
+            - name: c3-standard-88
+              vcpus: 88
+              memory_gib: 352
+              storage_size_options:
+              - 6000
+            - name: c3-standard-176
+              vcpus: 176
+              memory_gib: 704
+              storage_size_options:
+              - 12000
           c4-highmem:
             sizes:
             - name: c4-highmem-4
@@ -24831,6 +25585,80 @@ providers:
               - 9000
       gcp-northamerica-south1:
         families:
+          c3d-highmem:
+            sizes:
+            - name: c3d-highmem-8
+              vcpus: 8
+              memory_gib: 64
+              storage_size_options:
+              - 375
+            - name: c3d-highmem-16
+              vcpus: 16
+              memory_gib: 128
+              storage_size_options:
+              - 375
+            - name: c3d-highmem-30
+              vcpus: 30
+              memory_gib: 240
+              storage_size_options:
+              - 750
+            - name: c3d-highmem-60
+              vcpus: 60
+              memory_gib: 480
+              storage_size_options:
+              - 1500
+            - name: c3d-highmem-90
+              vcpus: 90
+              memory_gib: 720
+              storage_size_options:
+              - 3000
+            - name: c3d-highmem-180
+              vcpus: 180
+              memory_gib: 1440
+              storage_size_options:
+              - 6000
+            - name: c3d-highmem-360
+              vcpus: 360
+              memory_gib: 2880
+              storage_size_options:
+              - 12000
+          c3d-standard:
+            sizes:
+            - name: c3d-standard-8
+              vcpus: 8
+              memory_gib: 32
+              storage_size_options:
+              - 375
+            - name: c3d-standard-16
+              vcpus: 16
+              memory_gib: 64
+              storage_size_options:
+              - 375
+            - name: c3d-standard-30
+              vcpus: 30
+              memory_gib: 120
+              storage_size_options:
+              - 750
+            - name: c3d-standard-60
+              vcpus: 60
+              memory_gib: 240
+              storage_size_options:
+              - 1500
+            - name: c3d-standard-90
+              vcpus: 90
+              memory_gib: 360
+              storage_size_options:
+              - 3000
+            - name: c3d-standard-180
+              vcpus: 180
+              memory_gib: 720
+              storage_size_options:
+              - 6000
+            - name: c3d-standard-360
+              vcpus: 360
+              memory_gib: 1440
+              storage_size_options:
+              - 12000
           c4-highmem:
             sizes:
             - name: c4-highmem-4
@@ -25070,6 +25898,38 @@ providers:
               - 36000
       gcp-southamerica-east1:
         families:
+          c3-standard:
+            sizes:
+            - name: c3-standard-4
+              vcpus: 4
+              memory_gib: 16
+              storage_size_options:
+              - 375
+            - name: c3-standard-8
+              vcpus: 8
+              memory_gib: 32
+              storage_size_options:
+              - 750
+            - name: c3-standard-22
+              vcpus: 22
+              memory_gib: 88
+              storage_size_options:
+              - 1500
+            - name: c3-standard-44
+              vcpus: 44
+              memory_gib: 176
+              storage_size_options:
+              - 3000
+            - name: c3-standard-88
+              vcpus: 88
+              memory_gib: 352
+              storage_size_options:
+              - 6000
+            - name: c3-standard-176
+              vcpus: 176
+              memory_gib: 704
+              storage_size_options:
+              - 12000
           c4-highmem:
             sizes:
             - name: c4-highmem-4
@@ -25740,6 +26600,112 @@ providers:
               - 9000
       gcp-us-central1:
         families:
+          c3-standard:
+            sizes:
+            - name: c3-standard-4
+              vcpus: 4
+              memory_gib: 16
+              storage_size_options:
+              - 375
+            - name: c3-standard-8
+              vcpus: 8
+              memory_gib: 32
+              storage_size_options:
+              - 750
+            - name: c3-standard-22
+              vcpus: 22
+              memory_gib: 88
+              storage_size_options:
+              - 1500
+            - name: c3-standard-44
+              vcpus: 44
+              memory_gib: 176
+              storage_size_options:
+              - 3000
+            - name: c3-standard-88
+              vcpus: 88
+              memory_gib: 352
+              storage_size_options:
+              - 6000
+            - name: c3-standard-176
+              vcpus: 176
+              memory_gib: 704
+              storage_size_options:
+              - 12000
+          c3d-highmem:
+            sizes:
+            - name: c3d-highmem-8
+              vcpus: 8
+              memory_gib: 64
+              storage_size_options:
+              - 375
+            - name: c3d-highmem-16
+              vcpus: 16
+              memory_gib: 128
+              storage_size_options:
+              - 375
+            - name: c3d-highmem-30
+              vcpus: 30
+              memory_gib: 240
+              storage_size_options:
+              - 750
+            - name: c3d-highmem-60
+              vcpus: 60
+              memory_gib: 480
+              storage_size_options:
+              - 1500
+            - name: c3d-highmem-90
+              vcpus: 90
+              memory_gib: 720
+              storage_size_options:
+              - 3000
+            - name: c3d-highmem-180
+              vcpus: 180
+              memory_gib: 1440
+              storage_size_options:
+              - 6000
+            - name: c3d-highmem-360
+              vcpus: 360
+              memory_gib: 2880
+              storage_size_options:
+              - 12000
+          c3d-standard:
+            sizes:
+            - name: c3d-standard-8
+              vcpus: 8
+              memory_gib: 32
+              storage_size_options:
+              - 375
+            - name: c3d-standard-16
+              vcpus: 16
+              memory_gib: 64
+              storage_size_options:
+              - 375
+            - name: c3d-standard-30
+              vcpus: 30
+              memory_gib: 120
+              storage_size_options:
+              - 750
+            - name: c3d-standard-60
+              vcpus: 60
+              memory_gib: 240
+              storage_size_options:
+              - 1500
+            - name: c3d-standard-90
+              vcpus: 90
+              memory_gib: 360
+              storage_size_options:
+              - 3000
+            - name: c3d-standard-180
+              vcpus: 180
+              memory_gib: 720
+              storage_size_options:
+              - 6000
+            - name: c3d-standard-360
+              vcpus: 360
+              memory_gib: 1440
+              storage_size_options:
+              - 12000
           c4-highmem:
             sizes:
             - name: c4-highmem-4
@@ -26218,6 +27184,112 @@ providers:
               - 36000
       gcp-us-east1:
         families:
+          c3-standard:
+            sizes:
+            - name: c3-standard-4
+              vcpus: 4
+              memory_gib: 16
+              storage_size_options:
+              - 375
+            - name: c3-standard-8
+              vcpus: 8
+              memory_gib: 32
+              storage_size_options:
+              - 750
+            - name: c3-standard-22
+              vcpus: 22
+              memory_gib: 88
+              storage_size_options:
+              - 1500
+            - name: c3-standard-44
+              vcpus: 44
+              memory_gib: 176
+              storage_size_options:
+              - 3000
+            - name: c3-standard-88
+              vcpus: 88
+              memory_gib: 352
+              storage_size_options:
+              - 6000
+            - name: c3-standard-176
+              vcpus: 176
+              memory_gib: 704
+              storage_size_options:
+              - 12000
+          c3d-highmem:
+            sizes:
+            - name: c3d-highmem-8
+              vcpus: 8
+              memory_gib: 64
+              storage_size_options:
+              - 375
+            - name: c3d-highmem-16
+              vcpus: 16
+              memory_gib: 128
+              storage_size_options:
+              - 375
+            - name: c3d-highmem-30
+              vcpus: 30
+              memory_gib: 240
+              storage_size_options:
+              - 750
+            - name: c3d-highmem-60
+              vcpus: 60
+              memory_gib: 480
+              storage_size_options:
+              - 1500
+            - name: c3d-highmem-90
+              vcpus: 90
+              memory_gib: 720
+              storage_size_options:
+              - 3000
+            - name: c3d-highmem-180
+              vcpus: 180
+              memory_gib: 1440
+              storage_size_options:
+              - 6000
+            - name: c3d-highmem-360
+              vcpus: 360
+              memory_gib: 2880
+              storage_size_options:
+              - 12000
+          c3d-standard:
+            sizes:
+            - name: c3d-standard-8
+              vcpus: 8
+              memory_gib: 32
+              storage_size_options:
+              - 375
+            - name: c3d-standard-16
+              vcpus: 16
+              memory_gib: 64
+              storage_size_options:
+              - 375
+            - name: c3d-standard-30
+              vcpus: 30
+              memory_gib: 120
+              storage_size_options:
+              - 750
+            - name: c3d-standard-60
+              vcpus: 60
+              memory_gib: 240
+              storage_size_options:
+              - 1500
+            - name: c3d-standard-90
+              vcpus: 90
+              memory_gib: 360
+              storage_size_options:
+              - 3000
+            - name: c3d-standard-180
+              vcpus: 180
+              memory_gib: 720
+              storage_size_options:
+              - 6000
+            - name: c3d-standard-360
+              vcpus: 360
+              memory_gib: 1440
+              storage_size_options:
+              - 12000
           c4-highmem:
             sizes:
             - name: c4-highmem-4
@@ -26696,6 +27768,75 @@ providers:
               - 36000
       gcp-us-east4:
         families:
+          c3-standard:
+            sizes:
+            - name: c3-standard-4
+              vcpus: 4
+              memory_gib: 16
+              storage_size_options:
+              - 375
+            - name: c3-standard-8
+              vcpus: 8
+              memory_gib: 32
+              storage_size_options:
+              - 750
+            - name: c3-standard-22
+              vcpus: 22
+              memory_gib: 88
+              storage_size_options:
+              - 1500
+            - name: c3-standard-44
+              vcpus: 44
+              memory_gib: 176
+              storage_size_options:
+              - 3000
+            - name: c3-standard-88
+              vcpus: 88
+              memory_gib: 352
+              storage_size_options:
+              - 6000
+            - name: c3-standard-176
+              vcpus: 176
+              memory_gib: 704
+              storage_size_options:
+              - 12000
+          c3d-standard:
+            sizes:
+            - name: c3d-standard-8
+              vcpus: 8
+              memory_gib: 32
+              storage_size_options:
+              - 375
+            - name: c3d-standard-16
+              vcpus: 16
+              memory_gib: 64
+              storage_size_options:
+              - 375
+            - name: c3d-standard-30
+              vcpus: 30
+              memory_gib: 120
+              storage_size_options:
+              - 750
+            - name: c3d-standard-60
+              vcpus: 60
+              memory_gib: 240
+              storage_size_options:
+              - 1500
+            - name: c3d-standard-90
+              vcpus: 90
+              memory_gib: 360
+              storage_size_options:
+              - 3000
+            - name: c3d-standard-180
+              vcpus: 180
+              memory_gib: 720
+              storage_size_options:
+              - 6000
+            - name: c3d-standard-360
+              vcpus: 360
+              memory_gib: 1440
+              storage_size_options:
+              - 12000
           c4-highmem:
             sizes:
             - name: c4-highmem-4
@@ -27174,6 +28315,38 @@ providers:
               - 36000
       gcp-us-east5:
         families:
+          c3-standard:
+            sizes:
+            - name: c3-standard-4
+              vcpus: 4
+              memory_gib: 16
+              storage_size_options:
+              - 375
+            - name: c3-standard-8
+              vcpus: 8
+              memory_gib: 32
+              storage_size_options:
+              - 750
+            - name: c3-standard-22
+              vcpus: 22
+              memory_gib: 88
+              storage_size_options:
+              - 1500
+            - name: c3-standard-44
+              vcpus: 44
+              memory_gib: 176
+              storage_size_options:
+              - 3000
+            - name: c3-standard-88
+              vcpus: 88
+              memory_gib: 352
+              storage_size_options:
+              - 6000
+            - name: c3-standard-176
+              vcpus: 176
+              memory_gib: 704
+              storage_size_options:
+              - 12000
           c4-highmem:
             sizes:
             - name: c4-highmem-4
@@ -27652,6 +28825,38 @@ providers:
               - 36000
       gcp-us-south1:
         families:
+          c3-standard:
+            sizes:
+            - name: c3-standard-4
+              vcpus: 4
+              memory_gib: 16
+              storage_size_options:
+              - 375
+            - name: c3-standard-8
+              vcpus: 8
+              memory_gib: 32
+              storage_size_options:
+              - 750
+            - name: c3-standard-22
+              vcpus: 22
+              memory_gib: 88
+              storage_size_options:
+              - 1500
+            - name: c3-standard-44
+              vcpus: 44
+              memory_gib: 176
+              storage_size_options:
+              - 3000
+            - name: c3-standard-88
+              vcpus: 88
+              memory_gib: 352
+              storage_size_options:
+              - 6000
+            - name: c3-standard-176
+              vcpus: 176
+              memory_gib: 704
+              storage_size_options:
+              - 12000
           c4-highmem:
             sizes:
             - name: c4-highmem-4
@@ -28046,6 +29251,38 @@ providers:
               - 36000
       gcp-us-west1:
         families:
+          c3-standard:
+            sizes:
+            - name: c3-standard-4
+              vcpus: 4
+              memory_gib: 16
+              storage_size_options:
+              - 375
+            - name: c3-standard-8
+              vcpus: 8
+              memory_gib: 32
+              storage_size_options:
+              - 750
+            - name: c3-standard-22
+              vcpus: 22
+              memory_gib: 88
+              storage_size_options:
+              - 1500
+            - name: c3-standard-44
+              vcpus: 44
+              memory_gib: 176
+              storage_size_options:
+              - 3000
+            - name: c3-standard-88
+              vcpus: 88
+              memory_gib: 352
+              storage_size_options:
+              - 6000
+            - name: c3-standard-176
+              vcpus: 176
+              memory_gib: 704
+              storage_size_options:
+              - 12000
           c4-highmem:
             sizes:
             - name: c4-highmem-4
@@ -29120,6 +30357,75 @@ providers:
               - 9000
       gcp-us-west4:
         families:
+          c3-standard:
+            sizes:
+            - name: c3-standard-4
+              vcpus: 4
+              memory_gib: 16
+              storage_size_options:
+              - 375
+            - name: c3-standard-8
+              vcpus: 8
+              memory_gib: 32
+              storage_size_options:
+              - 750
+            - name: c3-standard-22
+              vcpus: 22
+              memory_gib: 88
+              storage_size_options:
+              - 1500
+            - name: c3-standard-44
+              vcpus: 44
+              memory_gib: 176
+              storage_size_options:
+              - 3000
+            - name: c3-standard-88
+              vcpus: 88
+              memory_gib: 352
+              storage_size_options:
+              - 6000
+            - name: c3-standard-176
+              vcpus: 176
+              memory_gib: 704
+              storage_size_options:
+              - 12000
+          c3d-standard:
+            sizes:
+            - name: c3d-standard-8
+              vcpus: 8
+              memory_gib: 32
+              storage_size_options:
+              - 375
+            - name: c3d-standard-16
+              vcpus: 16
+              memory_gib: 64
+              storage_size_options:
+              - 375
+            - name: c3d-standard-30
+              vcpus: 30
+              memory_gib: 120
+              storage_size_options:
+              - 750
+            - name: c3d-standard-60
+              vcpus: 60
+              memory_gib: 240
+              storage_size_options:
+              - 1500
+            - name: c3d-standard-90
+              vcpus: 90
+              memory_gib: 360
+              storage_size_options:
+              - 3000
+            - name: c3d-standard-180
+              vcpus: 180
+              memory_gib: 720
+              storage_size_options:
+              - 6000
+            - name: c3d-standard-360
+              vcpus: 360
+              memory_gib: 1440
+              storage_size_options:
+              - 12000
           c4-highmem:
             sizes:
             - name: c4-highmem-4

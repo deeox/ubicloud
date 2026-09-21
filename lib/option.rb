@@ -125,6 +125,7 @@ module Option
   c4a_shapes = {4 => 1, 8 => 2, 16 => 4, 32 => 6, 48 => 10, 64 => 14, 72 => 16}
   c4_shapes = {4 => 1, 8 => 1, 16 => 2, 24 => 4, 32 => 5, 48 => 8, 96 => 16, 144 => 24, 192 => 32, 288 => 48}
   c4d_shapes = {8 => 1, 16 => 1, 32 => 2, 48 => 4, 64 => 6, 96 => 8, 192 => 16, 384 => 32}
+  c3d_shapes = {8 => 1, 16 => 1, 30 => 2, 60 => 4, 90 => 8, 180 => 16, 360 => 32}
 
   # n2 has no lssd machine types; a nil gce_suffix makes the VM nexus attach
   # shapes[vcpu] SCRATCH local SSDs explicitly. The <k>xssd suffix is the storage
@@ -148,6 +149,11 @@ module Option
     "c4-highmem" => {gce_prefix: "c4-highmem", gce_suffix: "lssd", arch: "x64", mem_ratio: 8, ssd_gib: 375, shapes: c4_shapes},
     "c4d-standard" => {gce_prefix: "c4d-standard", gce_suffix: "lssd", arch: "x64", mem_ratio: 4, ssd_gib: 375, shapes: c4d_shapes},
     "c4d-highmem" => {gce_prefix: "c4d-highmem", gce_suffix: "lssd", arch: "x64", mem_ratio: 8, ssd_gib: 375, shapes: c4d_shapes},
+    # c3 has no highmem variant.
+    "c3-standard" => {gce_prefix: "c3-standard", gce_suffix: "lssd", arch: "x64", mem_ratio: 4, ssd_gib: 375,
+                      shapes: {4 => 1, 8 => 2, 22 => 4, 44 => 8, 88 => 16, 176 => 32}},
+    "c3d-standard" => {gce_prefix: "c3d-standard", gce_suffix: "lssd", arch: "x64", mem_ratio: 4, ssd_gib: 375, shapes: c3d_shapes},
+    "c3d-highmem" => {gce_prefix: "c3d-highmem", gce_suffix: "lssd", arch: "x64", mem_ratio: 8, ssd_gib: 375, shapes: c3d_shapes},
     # z3 is highmem only; the suffix selects local SSD per vcpu, not memory.
     "z3-standardlssd" => {gce_prefix: "z3-highmem", gce_suffix: "standardlssd", arch: "x64", mem_ratio: 8, ssd_gib: 3000,
                           shapes: {14 => 1, 22 => 2, 44 => 3, 88 => 6, 176 => 12}},
@@ -170,6 +176,7 @@ module Option
     total_gib = GCP_STORAGE_SIZE_OPTIONS.fetch(family).fetch(vcpu_count).max
     (total_gib > GCP_LIVE_MIGRATION_MAX_LOCAL_SSD_GIB) ? "TERMINATE" : "MIGRATE"
   end
+
   GCP_FAMILY_OPTIONS = GCP_FAMILY_VM_CONFIG.keys.freeze
 
   non_storage_optimized_vm_storage_size_options = {1 => [59], 2 => [118], 4 => [237], 8 => [474], 16 => [950], 32 => [1900], 48 => [2850], 64 => [3800], 96 => [5700], 128 => [7600], 192 => [11400]}
@@ -215,6 +222,7 @@ module Option
     ["ubuntu-jammy", "Ubuntu Jammy 22.04 LTS"],
     ["debian-13", "Debian 13"],
     ["debian-12", "Debian 12"],
+    ["almalinux-10", "AlmaLinux 10"],
     ["almalinux-9", "AlmaLinux 9"],
   ].map { |args| BootImage.new(*args) }.freeze
 
@@ -301,6 +309,9 @@ module Option
     ["c4-highmem", "Memory Optimized, Intel Xeon", "memory-optimized"],
     ["c4d-standard", "General Purpose, AMD EPYC", "general-purpose"],
     ["c4d-highmem", "Memory Optimized, AMD EPYC", "memory-optimized"],
+    ["c3-standard", "General Purpose, Intel Xeon", "general-purpose"],
+    ["c3d-standard", "General Purpose, AMD EPYC", "general-purpose"],
+    ["c3d-highmem", "Memory Optimized, AMD EPYC", "memory-optimized"],
     ["z3-standardlssd", "Storage Optimized, Intel Xeon", "storage-optimized"],
     ["z3-highlssd", "Storage Optimized, Intel Xeon, double storage per vCPU", "storage-optimized"],
     ["n2-standard-1xssd", "General Purpose, Intel Xeon", "general-purpose"],
