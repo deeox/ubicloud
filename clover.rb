@@ -15,6 +15,7 @@ class Clover < Roda
     require "rack/rewindable_input"
     use Rack::RewindableInput::Middleware
   end
+  use ApiMetricsMiddleware if Config.api_metrics_report_enabled?
   # simplecov:enable
 
   include AuditLog
@@ -1198,11 +1199,14 @@ class Clover < Roda
       # (which is thought to be cheaper)
       begin
         @schema_validator = SCHEMA_ROUTER.build_schema_validator(r)
+        if (operation = @schema_validator.operation_object)
+          env["clover.api_operation"] = operation.original_path
+        end
         @schema_validator.request_validate(r)
 
         unless @schema_validator.link_exist?
           if Config.test? && !ENV["IGNORE_INVALID_API_PATHS"]
-            raise "request not found in openapi schema: #{r.request_method} #{r.path_info}"
+            raise Committee::InvalidRequest.new("request not found in openapi schema: #{r.request_method} #{r.path_info}")
           end
 
           next
