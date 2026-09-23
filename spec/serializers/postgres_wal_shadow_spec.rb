@@ -49,13 +49,23 @@ RSpec.describe Serializers::PostgresWalShadow do
   end
 
   it "serializes a status poll failure alongside the stale counters" do
-    ws.update(status: {"rows_synced" => 7, "error" => "walshadow.service failed", "error_at" => "2026-09-15T10:00:00+00:00", "error_count" => 6}, status_at: Time.now - 300)
+    error_at = (Time.now - 60).iso8601
+    ws.update(status: {"rows_synced" => 7, "error" => "walshadow.service failed", "error_at" => error_at, "error_count" => 6}, status_at: Time.now - 300)
     data = described_class.serialize_status(ws)
     expect(data[:rows_synced]).to eq 7
     expect(data[:error]).to eq "walshadow.service failed"
-    expect(data[:error_at]).to eq "2026-09-15T10:00:00+00:00"
+    expect(data[:error_at]).to eq error_at
     expect(data[:error_count]).to eq 6
     expect(data[:refreshed_at]).to eq ws.status_at.iso8601
+  end
+
+  it "stops reporting a failure nothing is re-observing, while keeping the counters" do
+    ws.update(status: {"rows_synced" => 7, "error" => "walshadow.service failed", "error_detail" => "d", "error_count" => 6,
+                       "daemon_state" => "failed", "daemon_result" => "exit-code", "daemon_restarts" => 6,
+                       "error_at" => (Time.now - PostgresWalShadow::STATUS_ERROR_MAX_AGE - 60).iso8601}, status_at: Time.now - 300)
+    data = described_class.serialize_status(ws)
+    expect(data[:rows_synced]).to eq 7
+    described_class::ERROR_KEYS.each { expect(data[it.to_sym]).to be_nil }
   end
 
   it "serializes the full status field set" do

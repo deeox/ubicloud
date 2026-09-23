@@ -62,6 +62,25 @@ class Prog::Postgres::PostgresWalShadowNexus < Prog::Base
     when_destroy_set? do
       hop_destroy unless %w[destroy wait_vm_destroyed].include?(strand.label)
     end
+
+    # primary changed mid-provision; earlier labels have not yet read source host
+    when_restart_set? do
+      decr_restart
+      if %w[start_daemon configure_otel wait].include?(strand.label)
+        # registered before any ssh so an unreachable VM still pages
+        register_deadline("wait", 30 * 60)
+        hop_restart
+      end
+    end
+  end
+
+  # unpaused state from old primary cannot cross promotion, see walshadow docs/failover.md.
+  # daemon-reload since start_daemon may not have loaded the unit yet
+  label def restart
+    vm.sshable.cmd("sudo systemctl daemon-reload && sudo systemctl stop walshadow && sudo find /var/lib/walshadow -mindepth 1 -delete")
+    # wipe drops state from abandoned branch, stuck rebuild pages via wait deadline
+    Page.from_tag_parts("WalShadowSwitchoverGateTimeout", postgres_wal_shadow.id)&.incr_resolve
+    hop_write_config
   end
 
   label def start
@@ -131,6 +150,7 @@ class Prog::Postgres::PostgresWalShadowNexus < Prog::Base
     write_base_config
     write_backup_config
     write_api_config
+    write_source_config
     hop_start_daemon
   end
 
@@ -158,6 +178,16 @@ class Prog::Postgres::PostgresWalShadowNexus < Prog::Base
       write_backup_config
       write_api_config
       vm.sshable.cmd("sudo systemctl reload walshadow")
+    end
+
+    # kept set on failure so next pass retries
+    when_resume_set? do
+      postgres_wal_shadow.switchover_resume
+      decr_resume
+      unregister_deadline(nil)
+    rescue Sshable::SshError, *Sshable::SSH_CONNECTION_ERRORS => e
+      register_deadline(nil, 10 * 60)
+      Clog.emit("walshadow switchover resume failed", Util.exception_to_hash(e, into: {postgres_wal_shadow: postgres_wal_shadow.ubid}))
     end
 
     write_otel_token(postgres_wal_shadow) if Config.postgres_otel_otlp_export_enabled && postgres_wal_shadow.otel_otlp_destination && otel_token_needs_refresh?
@@ -196,6 +226,11 @@ class Prog::Postgres::PostgresWalShadowNexus < Prog::Base
     vm.sshable.cmd("sudo install -m 600 -o postgres -g postgres /dev/null /etc/walshadow/ch-config.d/50-api.toml && sudo tee /etc/walshadow/ch-config.d/50-api.toml > /dev/null", stdin: postgres_wal_shadow.api_config_toml, log: false)
   end
 
+  # seeds the ctl-owned fragment before first start, later switchover repoints merge into it
+  def write_source_config
+    vm.sshable.cmd("sudo install -m 600 -o postgres -g postgres /dev/null /etc/walshadow/ch-config.d/90-ctl.toml && sudo tee /etc/walshadow/ch-config.d/90-ctl.toml > /dev/null", stdin: postgres_wal_shadow.source_config_toml(postgres_resource.representative_server))
+  end
+
   # written here, not via the install script, so the source password never lands
   # in the daemonizer's stored command. mode 600, tee preserves perms
   def write_unit_file
@@ -207,25 +242,26 @@ class Prog::Postgres::PostgresWalShadowNexus < Prog::Base
   # recorded into the snapshot so the API can report why the numbers are stale;
   # a good poll replaces the whole snapshot, which clears it
   def refresh_status
-    output = vm.sshable.cmd("sudo -u postgres walshadow-stream ctl status")
-    postgres_wal_shadow.update(status: ChConfig.parse_status_toml(output), status_at: Time.now)
+    postgres_wal_shadow.update(status: postgres_wal_shadow.ctl_status, status_at: Time.now)
     Page.from_tag_parts("WalShadowStatusUnavailable", postgres_wal_shadow.id)&.incr_resolve
   rescue Sshable::SshError, ChConfig::ParseError, *Sshable::SSH_CONNECTION_ERRORS => e
     record_status_failure(e)
   end
 
   def record_status_failure(e)
-    count = postgres_wal_shadow.status_error_count + 1
     detail = daemon_detail
     unit = unit_properties(detail)
     error = daemon_error(detail) || ctl_error(e)
+    previous = postgres_wal_shadow.status || {}
+    repeat = previous["error"] == error
+    count = [postgres_wal_shadow.status_error_count + 1, PostgresWalShadow::STATUS_FAILURE_THRESHOLD].min
 
     # status_at is left alone: it dates the counters, which are still the last
     # good ones, while error_at dates the failure
-    postgres_wal_shadow.update(status: (postgres_wal_shadow.status || {}).merge(
+    postgres_wal_shadow.update(status: previous.merge(
       "error" => error,
-      "error_detail" => full_failure_text(e, detail),
-      "error_at" => Time.now.iso8601,
+      "error_detail" => repeat ? previous["error_detail"] : full_failure_text(e, detail),
+      "error_at" => repeat ? previous["error_at"] : Time.now.iso8601,
       "error_count" => count,
       "daemon_state" => unit["SubState"],
       "daemon_result" => unit["Result"],
@@ -310,13 +346,16 @@ class Prog::Postgres::PostgresWalShadowNexus < Prog::Base
 
   # PATH lets the shadow spawn find pg_ctl/initdb; RuntimeDirectory gives the daemon
   # /run/walshadow for its control socket; '+' ExecStartPre runs as root to recreate
-  # state dirs after an instance-store wipe (empty shadow-data re-bootstraps)
+  # state dirs after an instance-store wipe (empty shadow-data re-bootstraps only when
+  # [bootstrap] mode is configured); StartLimitIntervalSec=0 drops systemd's 5-starts-
+  # per-10s ceiling, past which it would stop retrying and leave the unit failed
   def unit_file
     <<~UNIT
       [Unit]
       Description=walshadow catalog-replay daemon
       Wants=network-online.target
       After=network-online.target
+      StartLimitIntervalSec=0
 
       [Service]
       User=postgres
@@ -328,7 +367,8 @@ class Prog::Postgres::PostgresWalShadowNexus < Prog::Base
       ExecStartPre=+/usr/bin/install -d -o postgres -g postgres -m 700 /var/lib/walshadow/shadow-data
       ExecStart=/usr/local/bin/walshadow-run
       ExecReload=/bin/kill -HUP $MAINPID
-      Restart=on-failure
+      Restart=always
+      RestartSec=5
       KillMode=control-group
 
       [Install]

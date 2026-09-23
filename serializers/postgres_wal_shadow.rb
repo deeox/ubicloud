@@ -39,8 +39,11 @@ class Serializers::PostgresWalShadow < Serializers::Base
 
   TABLE_KEYS = %w[source_table destination_table initial_load cdc].freeze
 
+  ERROR_KEYS = %w[error error_detail error_at error_count daemon_state daemon_result daemon_restarts].freeze
+
   def self.serialize_status(ws)
     status = ws.status || {}
+    status = status.except(*ERROR_KEYS) if ws.status_error_stale?
     STATUS_KEYS.to_h { [it.to_sym, status[it]] }
       .merge(tables: serialize_status_tables(status["tables"]), refreshed_at: ws.status_at&.iso8601)
   end

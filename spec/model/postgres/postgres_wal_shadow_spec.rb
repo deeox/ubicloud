@@ -8,6 +8,22 @@ RSpec.describe PostgresWalShadow do
   let(:postgres_resource) { create_postgres_resource(project:, location_id:) }
   let(:ws) { Prog::Postgres::PostgresWalShadowNexus.assemble(postgres_resource.id, ch_config: "[ch]\n").subject }
 
+  describe "#status_error_stale?" do
+    it "is false without a recorded failure" do
+      expect(ws.status_error_stale?).to be false
+    end
+
+    it "is false while the failure is still being polled" do
+      ws.update(status: {"error" => "boom", "error_at" => Time.now.iso8601})
+      expect(ws.status_error_stale?).to be false
+    end
+
+    it "is true once nothing has re-observed the failure" do
+      ws.update(status: {"error" => "boom", "error_at" => (Time.now - PostgresWalShadow::STATUS_ERROR_MAX_AGE - 60).iso8601})
+      expect(ws.status_error_stale?).to be true
+    end
+  end
+
   describe "#display_state" do
     it "is creating while the strand is still starting" do
       expect(ws.display_state).to eq "creating"

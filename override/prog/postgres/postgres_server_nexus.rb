@@ -5,7 +5,10 @@ require "yaml"
 class Prog::Postgres::PostgresServerNexus
   label :setup_otel_collector
 
-  frame_accessor :otel_token_jwt
+  frame_accessor :otel_token_jwt, :wal_shadow_switchover, :wal_shadow_deadline
+
+  # old primary is already fenced, so a stuck walshadow must not hold the database down
+  WAL_SHADOW_PROMOTION_GATE_TIMEOUT = 2 * 60
 
   module PrependMethods
     include OtelTokenMethods
@@ -27,12 +30,18 @@ class Prog::Postgres::PostgresServerNexus
       throw(:prog_return, flow_control)
     end
 
+    def prepare_taking_over
+      gate_wal_shadow_promotion
+      prepare_listener_recovery
+      super
+    end
+
     # sync_wal_listener failover recovery: pick recovery_mode before the generic promote flow.
     #   - default: the streaming standby holds every acked commit.
     #   - listener_dr_tail: the listener flushes its tail to S3 and configure recovery
     #     to use it.
     #   - wait: the frontier can't be confirmed yet leads the standby -> block
-    def prepare_taking_over
+    def prepare_listener_recovery
       register_deadline("wait", 10 * 60)
       if !postgres_server.read_replica? && (listener = resource.wal_listener)
         standby_lsn = postgres_server.run_query("SELECT COALESCE(pg_last_wal_receive_lsn(), pg_last_wal_replay_lsn(), '0/0'::pg_lsn)::text").chomp
@@ -57,7 +66,6 @@ class Prog::Postgres::PostgresServerNexus
         else unset_listener_dr_tail_recovery
         end
       end
-      super
     end
 
     # Post-promote: re-point the listener at the new primary.
@@ -78,6 +86,86 @@ class Prog::Postgres::PostgresServerNexus
     # even on a VM previously promoted via listener_dr_tail.
     def unset_listener_dr_tail_recovery
       postgres_server.vm.sshable.cmd("sudo rm -f /var/lib/postgresql/walg-tail/recovery_mode /var/lib/postgresql/walg-tail/.target_lsn")
+    end
+
+    def prepare_for_planned_take_over
+      pause_wal_shadow
+      super
+    end
+
+    # walshadow does not support unplanned promotion, see its docs/failover.md
+    def prepare_for_unplanned_take_over
+      self.wal_shadow_switchover = "restart" if wal_shadow_follows_promotion?
+      super
+    end
+
+    def gate_wal_shadow_promotion
+      return unless %w[paused repointed].include?(wal_shadow_switchover) && (ws = resource.postgres_wal_shadow)
+
+      unless wal_shadow_deadline
+        self.wal_shadow_deadline = Time.now.to_i + WAL_SHADOW_PROMOTION_GATE_TIMEOUT
+        # gate waits come on top of take over's own budget
+        register_deadline("backfill_wal_archive", WAL_SHADOW_PROMOTION_GATE_TIMEOUT + 5 * 60, allow_extension: true)
+      end
+      begin
+        # repoint while target is still in recovery, so walshadow checks replay on it
+        if wal_shadow_switchover == "paused"
+          ws.switchover_repoint(postgres_server)
+          self.wal_shadow_switchover = "repointed"
+        end
+        if ws.promotion_ready?
+          # recorded, so a later re-entry cannot re-poll a gate that already
+          # opened and fall through to the page on a transient failure
+          self.wal_shadow_switchover = "gate_open"
+          return
+        end
+      rescue *Sshable::SSH_CONNECTION_ERRORS, Sshable::SshError, ChConfig::ParseError => e
+        Clog.emit("walshadow promotion gate unreadable", Util.exception_to_hash(e, into: {server_ubid: postgres_server.ubid}))
+      end
+
+      nap 1 if Time.now.to_i < wal_shadow_deadline
+
+      Prog::PageNexus.assemble("Walshadow switchover gate did not open before promotion on #{ws.ubid}",
+        ["WalShadowSwitchoverGateTimeout", ws.id], [ws.ubid, resource.ubid], resource_id: ws.id)
+      # promoting past a closed gate forks below walshadow's position
+      self.wal_shadow_switchover = "restart"
+    end
+
+    # super hops only once promote succeeds, naps otherwise
+    def taking_over
+      flow_control = catch(:prog_return) { super }
+      finish_wal_shadow_switchover if flow_control.is_a?(Prog::Base::Hop)
+      throw(:prog_return, flow_control)
+    end
+
+    # walshadow cannot follow a major upgrade's new system identifier, and a read
+    # replica takeover promotes nothing
+    def wal_shadow_follows_promotion?
+      resource.postgres_wal_shadow && !postgres_server.read_replica? && version == resource.version
+    end
+
+    # walshadow crosses a planned promotion only when paused before fence, see its
+    # docs/failover.md, otherwise it is rebuilt once promotion is done
+    def pause_wal_shadow
+      return unless wal_shadow_follows_promotion?
+
+      self.wal_shadow_switchover = "restart"
+      ws = resource.postgres_wal_shadow
+      # still provisioning against old primary
+      return unless ws.strand.label == "wait"
+
+      ws.switchover_pause
+      self.wal_shadow_switchover = "paused"
+    rescue *Sshable::SSH_CONNECTION_ERRORS, Sshable::SshError => e
+      Clog.emit("walshadow pause failed, rebuilding after promotion", Util.exception_to_hash(e, into: {server_ubid: postgres_server.ubid}))
+    end
+
+    def finish_wal_shadow_switchover
+      case wal_shadow_switchover
+      when "repointed", "gate_open" then resource.postgres_wal_shadow&.incr_resume
+      when "restart" then resource.postgres_wal_shadow&.incr_restart
+      end
+      delete_from_stack("wal_shadow_switchover", "wal_shadow_deadline")
     end
 
     def run_post_installation_script
