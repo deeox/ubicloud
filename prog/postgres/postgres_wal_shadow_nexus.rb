@@ -90,6 +90,7 @@ class Prog::Postgres::PostgresWalShadowNexus < Prog::Base
       storage_volumes: [{encrypted: true, size_gib: storage_size_gib}],
     )
     postgres_wal_shadow.update(vm_id: vm_st.id)
+    postgres_wal_shadow.vm.add_vm_firewall(postgres_resource.internal_firewall)
     hop_wait_vm
   end
 
