@@ -100,11 +100,7 @@ class Prog::Postgres::PostgresServerNexus < Prog::Base
     incr_initial_provisioning unless initial_provisioning_set?
     nap 60 unless vm.strand.label == "wait"
 
-<<<<<<< HEAD
-    postgres_server.incr_initial_provisioning
     hop_setup_otel_collector if Config.postgres_otel_otlp_export_enabled
-=======
->>>>>>> f88d5f0eab115e015ba3ad9642725b135b6e42ab
     hop_bootstrap_rhizome
   end
 

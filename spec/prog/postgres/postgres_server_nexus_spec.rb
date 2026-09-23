@@ -247,23 +247,19 @@ RSpec.describe Prog::Postgres::PostgresServerNexus do
       postgres_server.incr_initial_provisioning
     end
 
-<<<<<<< HEAD
-    it "update sshable host and hops to setup_otel_collector when enabled" do
-=======
     it "naps if vm not ready" do
       expect { nx.start }.to nap(60)
       expect(Semaphore.where(strand_id: postgres_server.id, name: "initial_provisioning").count).to eq(1)
     end
 
-    it "hops to bootstrap_rhizome when vm is ready" do
->>>>>>> f88d5f0eab115e015ba3ad9642725b135b6e42ab
+    it "hops to setup_otel_collector when vm is ready and otel enabled" do
       postgres_server.vm.strand.update(label: "wait")
       allow(Config).to receive(:postgres_otel_otlp_export_enabled).and_return(true)
       expect { nx.start }.to hop("setup_otel_collector")
       expect(Semaphore.where(strand_id: postgres_server.id, name: "initial_provisioning").count).to eq(1)
     end
 
-    it "update sshable host and hops to bootstrap_rhizome when otel disabled" do
+    it "hops to bootstrap_rhizome when vm is ready and otel disabled" do
       postgres_server.vm.strand.update(label: "wait")
       allow(Config).to receive(:postgres_otel_otlp_export_enabled).and_return(false)
       expect { nx.start }.to hop("bootstrap_rhizome")
