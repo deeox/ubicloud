@@ -197,12 +197,12 @@ class Prog::DownloadBootImage < Prog::Base
     },
     "postgres-ubuntu-2204" => {
       "x64" => {
-        "20260904.1.0" => "65c60298ca6c6aedf3a8f5cbdd48dc73c1566436888108103995ded68cad2ea7",
+        "20260923.1.0" => "4247a18e389f510ef3b058593d34d133968ce08d3e2953f16ea46e8cc3dc71d4",
       },
     },
     "postgres-ubuntu-2604" => {
       "x64" => {
-        "20260824.1.0" => "16cedbcc22b8776c06f121a78907f01c67d7b9df637d74d69418c235c2c48fb0",
+        "20260923.1.0" => "ea0e3ab9d508b9364092f5ce5460926752839f6188dc22ea7c495cf7fc01d47c",
       },
     },
     "postgres16-lantern-ubuntu-2204" => {
@@ -420,6 +420,12 @@ class Prog::DownloadBootImage < Prog::Base
   end
 
   label def update_available_storage_space
+    if cancel_set?
+      sshable.cmd("sudo rm -f :path", path: image.path)
+      image.destroy
+      pop "operation cancelled"
+    end
+
     size_gib = image_size_gib
     fail "Downloaded boot image has zero size" unless size_gib > 0
     StorageDevice.where(vm_host_id: vm_host.id, name: "DEFAULT").update(
