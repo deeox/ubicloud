@@ -4,15 +4,16 @@ require "yaml"
 
 module NetworkMetering
   module GcpTierMap
+    @cache = {}
+
     def self.load
       path = Config.pg_network_metering_gcp_tier_map_path
       return {} if path.nil? || path.empty?
-      @cache ||= {}
       @cache[path] ||= parse(path)
     end
 
     def self.reset!
-      @cache = {}
+      @cache.clear
     end
 
     def self.parse(path)
