@@ -59,11 +59,26 @@ RSpec.describe Serializers::PostgresWalShadow do
   end
 
   it "serializes the full status field set" do
-    ws.update(status: {"tables" => ["public.harshil"], "ch_host" => "h", "promotion_ready" => false, "target_replay_lsn" => "0/0"}, status_at: Time.now)
+    tables = [{"cdc" => true, "destination_table" => "walshadow.users", "initial_load" => "copy", "source_table" => "postgres.public.users"}]
+    ws.update(status: {"tables" => tables, "ch_host" => "h", "promotion_ready" => false, "target_replay_lsn" => "0/0"}, status_at: Time.now)
     data = described_class.serialize_status(ws)
-    expect(data[:tables]).to eq ["public.harshil"]
+    expect(data[:tables]).to eq [{source_table: "postgres.public.users", destination_table: "walshadow.users", initial_load: "copy", cdc: true}]
     expect(data[:ch_host]).to eq "h"
     expect(data[:promotion_ready]).to be false
     expect(data[:target_replay_lsn]).to eq "0/0"
+  end
+
+  it "reduces each status table to the reported fields" do
+    ws.update(status: {"tables" => [
+      {"source_table" => "postgres.shop.items", "rows" => 12},
+      "postgres.public.users",
+    ]}, status_at: Time.now)
+    expect(described_class.serialize_status(ws)[:tables]).to eq [
+      {source_table: "postgres.shop.items", destination_table: nil, initial_load: nil, cdc: nil},
+    ]
+  end
+
+  it "reports no status tables before the first refresh" do
+    expect(described_class.serialize_status(ws)[:tables]).to be_nil
   end
 end

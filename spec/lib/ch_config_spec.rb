@@ -56,5 +56,27 @@ RSpec.describe ChConfig do
         "note" => "ok",
       })
     end
+
+    it "parses the [[tables]] array into one entry per replicated table" do
+      toml = <<~TOML
+        [[tables]]
+        cdc = true
+        destination_table = "walshadow.users"
+        initial_load = "copy"
+        source_table = "postgres.public.users"
+
+        [[tables]]
+        cdc = true
+        destination_table = "walshadow.line_items"
+        initial_load = "copy"
+        source_table = "postgres.shop.items"
+      TOML
+      expect(described_class.parse_status_toml(toml)).to eq({
+        "tables" => [
+          {"cdc" => true, "destination_table" => "walshadow.users", "initial_load" => "copy", "source_table" => "postgres.public.users"},
+          {"cdc" => true, "destination_table" => "walshadow.line_items", "initial_load" => "copy", "source_table" => "postgres.shop.items"},
+        ],
+      })
+    end
   end
 end
