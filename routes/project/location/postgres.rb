@@ -763,6 +763,12 @@ class Clover
         }
       end
 
+      r.get api?, "extensions" do
+        authorize("Postgres:view", pg)
+
+        postgres_extensions(pg)
+      end
+
       r.get api?, "backup" do
         authorize("Postgres:view", pg)
 

@@ -1656,6 +1656,8 @@ paths:
           $ref: '#/components/responses/Error'
       tags:
         - Postgres Database
+  /project/{project_id}/location/{location}/postgres/{postgres_database_reference}/extensions:
+    $ref: './openapi-clickgres.yml#/paths/~1project~1{project_id}~1location~1{location}~1postgres~1{postgres_database_reference}~1extensions'
   /project/{project_id}/location/{location}/postgres/{postgres_database_reference}/firewall-rule:
     parameters:
       - $ref: '#/components/parameters/location'

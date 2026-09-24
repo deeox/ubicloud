@@ -44,6 +44,7 @@ RSpec.describe Clover, "postgres" do
         [:get, "/project/#{project.ubid}/location/#{pg.display_location}/postgres/#{pg.name}/metrics"],
         [:post, "/project/#{project.ubid}/location/#{pg.display_location}/postgres/#{pg.name}/upgrade"],
         [:get, "/project/#{project.ubid}/location/#{pg.display_location}/postgres/#{pg.name}/backup"],
+        [:get, "/project/#{project.ubid}/location/#{pg.display_location}/postgres/#{pg.name}/extensions"],
       ].each do |method, path|
         send method, path
 
@@ -1850,6 +1851,82 @@ RSpec.describe Clover, "postgres" do
 
         get "/project/#{project.ubid}/location/#{pg.display_location}/postgres/#{pg.name}/logs?query_pattern=#{long_pattern}"
         expect(last_response).to have_api_error(400, "query_pattern must be less than 200 chars")
+      end
+    end
+
+    describe "extensions" do
+      let(:extensions_path) { "/project/#{project.ubid}/location/#{pg.display_location}/postgres/#{pg.ubid}/extensions" }
+      let(:csv) { "plpgsql,1.0,1.0,PL/pgSQL procedural language" }
+
+      # A fresh resource reports "creating"; the endpoint needs "running".
+      before do
+        pg.strand.update(label: "wait")
+        pg.decr_initial_provisioning
+      end
+
+      # The route builds the reader itself and frozen mode forbids stubbing a
+      # class, so intercept the ssh on the prepended module. rake route_spec
+      # runs with PROCESS_TYPE=web, where _cmd does not exist and there is no
+      # seam at all.
+      def with_stub_ssh(output: "", raise_error: nil)
+        skip "no ssh seam while web ssh is disabled" if NetSsh::WEB_SSH_DISABLED
+
+        mod = NetSsh::WarnUnsafe::Sshable
+        original = mod.instance_method(:_cmd)
+        mod.define_method(:start_fresh_session) { |&blk| blk.call(Object.new) }
+        mod.define_method(:_cmd) do |_cmd, **|
+          raise raise_error if raise_error
+          output
+        end
+        route_spec, Thread.current[:route_spec] = Thread.current[:route_spec], nil
+        yield
+      ensure
+        Thread.current[:route_spec] = route_spec
+        mod.define_method(:_cmd, original)
+        mod.send(:remove_method, :start_fresh_session)
+      end
+
+      it "serves the listing read from the primary" do
+        with_stub_ssh(output: "#{csv}\nvector,0.8.0,,vector data type\n") { get extensions_path }
+
+        expect(last_response.status).to eq(200)
+        expect(JSON.parse(last_response.body)["items"]).to eq([
+          {"name" => "plpgsql", "default_version" => "1.0", "installed_version" => "1.0", "installed" => true, "description" => "PL/pgSQL procedural language"},
+          {"name" => "vector", "default_version" => "0.8.0", "installed_version" => nil, "installed" => false, "description" => "vector data type"},
+        ])
+      end
+
+      it "returns 503 when the database cannot be reached" do
+        with_stub_ssh(raise_error: Sshable::SshError.new("cmd", "", "boom", 1, nil)) { get extensions_path }
+
+        expect(last_response).to have_api_error(503, "Could not read the available extensions from the database. Please try again in a few moments.")
+      end
+
+      it "returns 400 while the database is still being created" do
+        pg.strand.update(label: "start")
+
+        get extensions_path
+
+        expect(last_response).to have_api_error(400, "Database is not ready yet; available extensions can be read once it is running")
+      end
+
+      # display_state only reports restarting for a primary sitting at wait.
+      it "returns 400 while the primary is restarting" do
+        pg.representative_server.strand.update(label: "wait")
+        pg.representative_server.incr_restart
+
+        get extensions_path
+
+        expect(last_response).to have_api_error(400, "Database is not ready yet; available extensions can be read once it is running")
+      end
+
+      it "serves the listing while the resource refreshes its certificates" do
+        pg.strand.update(label: "refresh_certificates")
+
+        with_stub_ssh(output: "#{csv}\n") { get extensions_path }
+
+        expect(last_response.status).to eq(200)
+        expect(JSON.parse(last_response.body)["items"].map { it["name"] }).to eq(["plpgsql"])
       end
     end
 

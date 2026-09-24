@@ -589,6 +589,29 @@ paths:
           $ref: './openapi.yml#/components/responses/Error'
       tags:
         - Postgres Walshadow
+  /project/{project_id}/location/{location}/postgres/{postgres_database_reference}/extensions:
+    parameters:
+      - $ref: './openapi.yml#/components/parameters/project_id'
+      - $ref: './openapi.yml#/components/parameters/location'
+      - $ref: './openapi.yml#/components/parameters/postgres_database_reference'
+    get:
+      operationId: listLocationPostgresExtensions
+      summary: List the PostgreSQL extensions available on a database
+      description: >
+        Reads pg_available_extensions from the database's primary, so the list
+        reflects the extension packages the server's image actually carries.
+        Every request queries the VM inline and so takes noticeably longer
+        than an endpoint served from the control plane. The database must be
+        running: one that is still provisioning answers 400, since there is
+        nothing to query yet, and a database that cannot be reached answers
+        503.
+      responses:
+        '200':
+          $ref: '#/components/responses/PostgresExtensions'
+        default:
+          $ref: './openapi.yml#/components/responses/Error'
+      tags:
+        - Postgres Database
 components:
   schemas:
     WalShadow:
@@ -858,6 +881,46 @@ components:
         - initial_load
         - cdc
   responses:
+    PostgresExtensions:
+      description: PostgreSQL extensions available on the database
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required:
+              - items
+            properties:
+              items:
+                type: array
+                description: One entry per available extension, ordered by name.
+                items:
+                  type: object
+                  additionalProperties: false
+                  required:
+                    - name
+                    - default_version
+                    - installed_version
+                    - installed
+                    - description
+                  properties:
+                    name:
+                      type: string
+                    default_version:
+                      type: string
+                      nullable: true
+                      description: Version CREATE EXTENSION installs by default.
+                    installed_version:
+                      type: string
+                      nullable: true
+                      description: Version installed in the postgres database, or null if the extension is available but not installed there.
+                    installed:
+                      type: boolean
+                      description: Whether the extension is installed in the postgres database. Installation is per-database, so an extension installed in another database on the same server reads as false here.
+                    description:
+                      type: string
+                      nullable: true
+                      description: The extension's comment, as Postgres reports it.
     ClickgresTestingRhizomeStatus:
       description: Per-server rhizome installation status
       content:
