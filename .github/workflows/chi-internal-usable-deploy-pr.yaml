@@ -15,7 +15,8 @@ jobs:
     if: github.event.issue.pull_request && (github.event.comment.body == 'deploy dev' || github.event.comment.body == '/deploy dev')
     runs-on: k8s-nano
     outputs:
-      services: ${{ steps.latest-pr-tags.outputs.result }}
+      api_version: ${{ steps.latest-pr-tags.outputs.api_version }}
+      workers_version: ${{ steps.latest-pr-tags.outputs.workers_version }}
       authorized: ${{ steps.check-team.outputs.authorized }}
     steps:
       - name: React to comment
@@ -71,34 +72,53 @@ jobs:
             const result = await latestPrTags({exec, semver}, context.issue.number)
             // latestPrTags returns {} (not an array) when no *-pr-N tags exist.
             const tags = Array.isArray(result) ? result : []
-            const deployable = new Set(['clickgres-api', 'clickgres-workers'])
             // Only ClickPlane components are deployable; clickgres-ubicloud is a base image.
             // ClickPlane accepts plain X.Y.Z, so drop the -pr-N suffix.
-            return tags
-              .filter(s => deployable.has(s.service))
-              .map(s => ({...s, version: s.version.replace(/-pr-\d+$/, '')}))
+            // One output per component (empty when there is nothing to deploy): the deploy
+            // jobs below are spelled out rather than driven by a matrix because a matrix job
+            // only keeps the `release` output of its last leg, and the PR comment links every
+            // component's release. Adding a component therefore means editing this list, adding
+            // its deploy job below, and adding its entry to the `deploys` list in `notify`.
+            const components = [['clickgres-api', 'api_version'], ['clickgres-workers', 'workers_version']]
+            for (const [service, output] of components) {
+              const tag = tags.find(t => t.service === service)
+              core.setOutput(output, tag ? tag.version.replace(/-pr-\d+$/, '') : '')
+            }
 
-  # then for each of those changes run the deploy job
-  do-deploy:
-    if: ${{ needs.collect-changes.outputs.services != '[]' && needs.collect-changes.outputs.services != '{}' }}
-    name: "Deploy"
+  # then run one deploy job per changed component
+  deploy-api:
+    if: ${{ needs.collect-changes.outputs.api_version != '' }}
+    name: "Deploy clickgres-api"
     needs: [collect-changes]
-    strategy:
-      max-parallel: 1
-      matrix:
-        services: ${{ fromJSON(needs.collect-changes.outputs.services) }}
     uses: ClickHouse/clickgres-platform/.github/workflows/reusable-deploy-clickplane.yml@main
     with:
       release_environment: development
-      service: ${{ matrix.services.service }}
-      version: ${{ matrix.services.version }}
+      service: clickgres-api
+      version: ${{ needs.collect-changes.outputs.api_version }}
+    secrets: inherit
+
+  deploy-workers:
+    # Releases run one at a time: wait for the api release, but still deploy when there is no
+    # api change to release. A failed api release stops the rollout, as fail-fast did before.
+    if: >-
+      ${{ !cancelled()
+          && needs.collect-changes.result == 'success'
+          && needs.collect-changes.outputs.workers_version != ''
+          && (needs.deploy-api.result == 'success' || needs.deploy-api.result == 'skipped') }}
+    name: "Deploy clickgres-workers"
+    needs: [collect-changes, deploy-api]
+    uses: ClickHouse/clickgres-platform/.github/workflows/reusable-deploy-clickplane.yml@main
+    with:
+      release_environment: development
+      service: clickgres-workers
+      version: ${{ needs.collect-changes.outputs.workers_version }}
     secrets: inherit
 
   notify:
     name: "Notify release"
     # Skip if the first step was skipped, as that means it's not the right comment
     if: ${{ always() && needs.collect-changes.result != 'skipped'}}
-    needs: [collect-changes, do-deploy]
+    needs: [collect-changes, deploy-api, deploy-workers]
     runs-on: k8s-nano
     steps:
       - name: "Comment on PR"
@@ -115,20 +135,47 @@ jobs:
               })
               return
             }
-            const status = '${{ needs.do-deploy.result }}'
+            // reusable-deploy-clickplane.yml declares a `release` output holding the id of the
+            // ClickPlane release it created. Release ids are global to the prd ClickPlane control
+            // plane, which serves every release environment (including development), so the
+            // link below always uses the prd host.
+            const deploys = [
+              {
+                service: 'clickgres-api',
+                version: '${{ needs.collect-changes.outputs.api_version }}',
+                result: '${{ needs.deploy-api.result }}',
+                release: '${{ needs.deploy-api.outputs.release }}'
+              },
+              {
+                service: 'clickgres-workers',
+                version: '${{ needs.collect-changes.outputs.workers_version }}',
+                result: '${{ needs.deploy-workers.result }}',
+                release: '${{ needs.deploy-workers.outputs.release }}'
+              }
+            ].filter(d => d.version !== '')
+            const releaseUrl = id => `https://clickplane.clickhouse-prd.com/releases/dataplane/releases/${id}`
+            const changes = deploys.map(d => {
+              // A successful deploy without an id means the reusable workflow's output changed;
+              // say so rather than silently dropping the link.
+              var release = ''
+              if (d.release) {
+                release = ` (Track via [release ${d.release}](${releaseUrl(d.release)}))`
+              } else if (d.result === 'success') {
+                release = ' (release id unavailable)'
+              }
+              const outcome = d.result === 'success' ? '' : ` (${d.result})`
+              return `- ${d.service}: \`${d.version}\`${release}${outcome}`
+            }).join('\n')
+            const collected = '${{ needs.collect-changes.result }}' === 'success'
+            const actionLogs = `[action logs](${{github.server_url}}/${{github.repository}}/actions/runs/${{github.run_id}})`
             var body
-            switch(status) {
-              case 'cancelled':
-              case 'failure':
-                body = `Failed to deploy changes. Please check the [action logs](${{github.server_url}}/${{github.repository}}/actions/runs/${{github.run_id}}) for details.`
-                break
-              case 'skipped':
-                body = 'No changes detected to deploy. Please verify if all CI steps (tests, builds, etc.) have successfully completed.'
-                break
-              default:
-                const services = ${{ needs.collect-changes.outputs.services || '[]'}}
-                const changes = services.map(s => `- ${s.service}: \`${s.version}\``).join('\n')
-                body = `Deployed changes:\n${changes}`
+            if (!collected || deploys.some(d => d.result !== 'success')) {
+              body = `Failed to deploy changes. Please check the ${actionLogs} for details.`
+              if (changes) body += `\n${changes}`
+            } else if (deploys.length === 0) {
+              body = 'No changes detected to deploy. Please verify if all CI steps (tests, builds, etc.) have successfully completed.'
+            } else {
+              body = `Deployed changes:\n${changes}`
             }
             github.rest.issues.createComment({
               issue_number: context.issue.number,
