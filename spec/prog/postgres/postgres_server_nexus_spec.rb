@@ -252,6 +252,7 @@ RSpec.describe Prog::Postgres::PostgresServerNexus do
       expect(Semaphore.where(strand_id: postgres_server.id, name: "initial_provisioning").count).to eq(1)
     end
 
+<<<<<<< HEAD
     it "hops to setup_otel_collector when vm is ready and otel enabled" do
       postgres_server.vm.strand.update(label: "wait")
       allow(Config).to receive(:postgres_otel_otlp_export_enabled).and_return(true)
@@ -262,6 +263,10 @@ RSpec.describe Prog::Postgres::PostgresServerNexus do
     it "hops to bootstrap_rhizome when vm is ready and otel disabled" do
       postgres_server.vm.strand.update(label: "wait")
       allow(Config).to receive(:postgres_otel_otlp_export_enabled).and_return(false)
+=======
+    it "hops to bootstrap_rhizome when vm is ready" do
+      postgres_server.vm.update(provisioned_at: Time.now)
+>>>>>>> 2d3e762bc4333709fac491fabea9273a1dd8b882
       expect { nx.start }.to hop("bootstrap_rhizome")
       expect(Semaphore.where(strand_id: postgres_server.id, name: "initial_provisioning").count).to eq(1)
     end
@@ -277,7 +282,7 @@ RSpec.describe Prog::Postgres::PostgresServerNexus do
       end
 
       it "sets the flag before bootstrapping a ready vm" do
-        postgres_server.vm.strand.update(label: "wait")
+        postgres_server.vm.update(provisioned_at: Time.now)
         expect { nx.start }.to hop("bootstrap_rhizome")
         expect(Semaphore.where(strand_id: postgres_server.id, name: "initial_provisioning").count).to eq(1)
       end
