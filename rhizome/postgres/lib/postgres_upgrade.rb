@@ -4,6 +4,7 @@ require_relative "../../common/lib/util"
 require_relative "postgres_config"
 require_relative "postgres_setup"
 require_relative "postgres_extensions"
+require_relative "postgres_listener_dr_tail"
 require "logger"
 require "timeout"
 
@@ -34,6 +35,13 @@ class PostgresUpgrade
       @logger.info("Server is already promoted (not in recovery mode)")
       return
     end
+
+    # START: FORK ONLY: sync_wal_listener HA #
+    # Guard on the recovery mode: only sync_wal_listener listener_dr_tail recovery runs the
+    # gate; every other promote (default) skips straight to pg_promote.
+    listener = PostgresListenerDrTail.new(@version, @logger)
+    listener.recover if listener.set?
+    # END: FORK ONLY: sync_wal_listener HA #
 
     result = r("sudo -u postgres psql -t -c \"SELECT pg_promote(true, 300)\"").strip
     fail "pg_promote returned #{result.inspect}" unless result == "t"

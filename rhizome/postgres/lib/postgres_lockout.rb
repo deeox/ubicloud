@@ -9,14 +9,14 @@ class PostgresLockout
   end
 
   def self.lockout_pg_hba
-    # pg_hba.conf that only allows UNIX socket connections
-    # and connections from ubi_replication user
+    # pg_hba.conf that only allows UNIX socket connections and connections from
+    # the ubi_replication and ubi_wal_listener users
     <<-PG_HBA
 # PostgreSQL Client Authentication Configuration File - LOCKOUT MODE
 # ================================================================
 #
 # This configuration restricts connections to UNIX sockets only
-# and ubi_replication user for replication.
+# and the ubi_replication and ubi_wal_listener users for replication.
 
 # TYPE  DATABASE        USER            ADDRESS                 METHOD
 # Database administrative login by Unix domain socket
@@ -32,6 +32,14 @@ local   all             ubi_monitoring                          peer map=system2
 # HA standbys (SSL connections from ubi_replication user only)
 hostssl replication     ubi_replication all                     cert map=standby2replication
 hostssl postgres        ubi_replication all                     cert map=standby2replication
+
+# The wal-listener is a synchronous quorum member, so terminate_external_connections
+# spares it. Without a network rule it could not come back: a listener that is not
+# already connected, or that drops mid-lockout, would be refused and the primary
+# would lose its second acker exactly when durability matters. Mirrors the
+# standby2listener map from rhizome/postgres/bin/configure, which pg_ident keeps.
+hostssl replication     ubi_wal_listener all                    cert map=standby2listener
+hostssl postgres        ubi_wal_listener all                    cert map=standby2listener
     PG_HBA
   end
 
@@ -43,8 +51,8 @@ hostssl postgres        ubi_replication all                     cert map=standby
   end
 
   def terminate_external_connections
-    @logger.info("Terminating all existing connections except for the current session and ubi_replication user...")
-    r "sudo -u postgres psql -c \"SELECT pg_catalog.pg_terminate_backend(pid) FROM pg_catalog.pg_stat_activity WHERE usename != 'ubi_replication' AND pid <> pg_catalog.pg_backend_pid();\""
+    @logger.info("Terminating all existing connections except for the current session and the ubi_replication and ubi_wal_listener users...")
+    r "sudo -u postgres psql -c \"SELECT pg_catalog.pg_terminate_backend(pid) FROM pg_catalog.pg_stat_activity WHERE usename NOT IN ('ubi_replication', 'ubi_wal_listener') AND pid <> pg_catalog.pg_backend_pid();\""
   end
 
   def lockout

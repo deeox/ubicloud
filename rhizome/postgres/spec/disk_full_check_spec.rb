@@ -176,6 +176,7 @@ RSpec.describe "disk-full-check" do
       expect(psql_calls).to include("pg_terminate_backend")
       expect(psql_calls).to include("ubi_replication")
       expect(psql_calls).to include("ubi_monitoring")
+      expect(psql_calls).to include("ubi_wal_listener")
       expect(File.exist?(pending_restart)).to be false
     end
 
