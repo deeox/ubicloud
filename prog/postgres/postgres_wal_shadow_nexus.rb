@@ -235,7 +235,7 @@ class Prog::Postgres::PostgresWalShadowNexus < Prog::Base
 
     if count >= PostgresWalShadow::STATUS_FAILURE_THRESHOLD
       Prog::PageNexus.assemble(
-        "#{postgres_wal_shadow.ubid} walshadow status unavailable for #{count} polls: #{error.each_line.first.to_s.strip[0, PAGE_SUMMARY_ERROR_CHARS]}",
+        "Walshadow status unavailable on #{postgres_wal_shadow.ubid} for #{count} polls: #{error.each_line.first.to_s.strip[0, PAGE_SUMMARY_ERROR_CHARS]}",
         ["WalShadowStatusUnavailable", postgres_wal_shadow.id],
         [postgres_wal_shadow.ubid, postgres_resource.ubid],
         resource_id: postgres_wal_shadow.id,

@@ -660,7 +660,7 @@ RSpec.describe Prog::Postgres::PostgresWalShadowNexus do
       expect(ws.reload.status_failing?).to be true
       expect(ws.display_state).to eq "unavailable"
       page = Page.active.first
-      expect(page.summary).to eq "#{ws.ubid} walshadow status unavailable for #{PostgresWalShadow::STATUS_FAILURE_THRESHOLD} polls: #{bootstrap_error[0, 200]}"
+      expect(page.summary).to eq "Walshadow status unavailable on #{ws.ubid} for #{PostgresWalShadow::STATUS_FAILURE_THRESHOLD} polls: #{bootstrap_error[0, 200]}"
       expect(page.summary).not_to include "control.sock"
       expect(page.details["error"]).to eq bootstrap_error
       expect(page.details["error_count"]).to eq PostgresWalShadow::STATUS_FAILURE_THRESHOLD
@@ -707,7 +707,7 @@ RSpec.describe Prog::Postgres::PostgresWalShadowNexus do
     end
 
     it "resolves pages about the walshadow so none outlives it" do
-      Prog::PageNexus.assemble("#{ws.ubid} walshadow status unavailable", ["WalShadowStatusUnavailable", ws.id], ws.ubid, resource_id: ws.id)
+      Prog::PageNexus.assemble("Walshadow status unavailable on #{ws.ubid}", ["WalShadowStatusUnavailable", ws.id], ws.ubid, resource_id: ws.id)
       page = Page.active.first
       expect { nx.wait_vm_destroyed }.to exit({"msg" => "walshadow destroyed"})
       expect(SemSnap.new(page.id).set?("resolve")).to be true
