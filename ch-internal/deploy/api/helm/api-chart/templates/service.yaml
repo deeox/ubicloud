@@ -5,6 +5,7 @@ metadata:
   name: clickgres-api
   labels:
     {{- include "clickgres-api.common.labels" . | nindent 4 }}
+    {{ include "component.labelKey" . }}: clickgres-api
 spec:
   selector:
       {{- include "clickgres-api.common.selectorLabels" . | nindent 6 }}
@@ -15,10 +16,10 @@ spec:
       name: http
       port: {{ .Values.clickgresApi.service.http.port }}
       targetPort: {{ .Values.clickgresApi.service.http.containerPort }}
-{{/*    {{ if .Values.clickgresApi.serviceMonitor.enabled }}*/}}
-{{/*    - protocol: TCP*/}}
-{{/*      name: metrics*/}}
-{{/*      port: {{ .Values.serviceMonitor.port }}*/}}
-{{/*      targetPort: {{ .Values.serviceMonitor.port }}*/}}
-{{/*    {{- end }}*/}}
+    {{- if .Values.clickgresApi.serviceMonitor.enabled }}
+    - protocol: TCP
+      name: {{ .Values.clickgresApi.service.metrics.containerPortName }}
+      port: {{ .Values.clickgresApi.service.metrics.port }}
+      targetPort: {{ .Values.clickgresApi.service.metrics.containerPort }}
+    {{- end }}
 {{- end -}}

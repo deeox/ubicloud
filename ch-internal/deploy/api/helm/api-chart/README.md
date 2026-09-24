@@ -127,8 +127,10 @@ A Helm chart for Clickgres API
 | clickgresApi.service.http.containerPort | int | `3000` |  |
 | clickgresApi.service.http.containerPortName | string | `"http"` |  |
 | clickgresApi.service.http.port | int | `80` |  |
+| clickgresApi.service.metrics | object | `{"containerPort":9394,"containerPortName":"metrics","port":9394}` | Prometheus exposition port. The app always listens here (second puma bind); the Service port only renders when serviceMonitor.enabled is true, and the istio gateway never routes it, so it stays cluster-internal. |
 | clickgresApi.service.type | string | `"ClusterIP"` |  |
 | clickgresApi.serviceAccount.enabled | bool | `true` |  |
+| clickgresApi.serviceMonitor | object | `{"enabled":false,"interval":"30s"}` | Renders the metrics Service port and a ServiceMonitor scraped by the cluster's Lighthouse Prometheus. Recording is gated separately: without config.env API_METRICS_REPORT_ENABLED "true" the scrape succeeds with no samples. Changes no container spec, but the pod-template values checksum still triggers a rolling restart when flipped. |
 | clickgresApi.topologySpreadConstraints.enabled | bool | `true` |  |
 | clickgresApi.topologySpreadConstraints.hostname | object | `{"maxSkew":1,"whenUnsatisfiable":"ScheduleAnyway"}` | Best-effort node spread. Defaults to soft (ScheduleAnyway) because co-locating api pods on the same node is acceptable; only AZ spread matters for HA. |
 | clickgresApi.topologySpreadConstraints.zone | object | `{"maxSkew":1,"whenUnsatisfiable":"DoNotSchedule"}` | Hard-balances pods across AZs (no zone can have more than maxSkew extra pods vs any other zone). This is the load-bearing constraint for HA. |
