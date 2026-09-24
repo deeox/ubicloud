@@ -11,11 +11,12 @@ class Location < Sequel::Model
   one_to_one :location_credential_aws, key: :id, read_only: true
   one_to_one :location_credential_gcp, key: :id, read_only: true
   one_to_one :otel_otlp_destination, key: :id, read_only: true
+  one_to_one :wal_listener_cluster, class: :PostgresWalListenerCluster, key: :id, read_only: true
   many_to_one :project
   one_to_many :postgres_resources, read_only: true
   one_to_many :provider_ip_ranges, read_only: true
 
-  plugin :association_dependencies, location_credential_aws: :destroy, location_credential_gcp: :destroy, otel_otlp_destination: :destroy
+  plugin :association_dependencies, location_credential_aws: :destroy, location_credential_gcp: :destroy, otel_otlp_destination: :destroy, wal_listener_cluster: :destroy
 
   HETZNER_FSN1_ID = "caa7a807-36c5-8420-a75c-f906839dad71"
   HETZNER_HEL1_ID = "1f214853-0bc4-8020-b910-dffb867ef44f"
@@ -106,26 +107,27 @@ end
 #  location_project_id_fkey | (project_id) REFERENCES project(id)
 #  location_provider_fkey   | (provider) REFERENCES provider(name)
 # Referenced By:
-#  firewall                  | firewall_location_id_fkey                  | (location_id) REFERENCES location(id)
-#  gcp_vpc                   | gcp_vpc_location_id_fkey                   | (location_id) REFERENCES location(id)
-#  github_runner             | github_runner_location_id_fkey             | (location_id) REFERENCES location(id)
-#  inference_endpoint        | inference_endpoint_location_id_fkey        | (location_id) REFERENCES location(id)
-#  inference_router          | inference_router_location_id_fkey          | (location_id) REFERENCES location(id)
-#  kubernetes_cluster        | kubernetes_cluster_location_id_fkey        | (location_id) REFERENCES location(id)
-#  kubernetes_etcd_backup    | kubernetes_etcd_backup_location_id_fkey    | (location_id) REFERENCES location(id)
-#  location_az               | location_aws_az_location_id_fkey           | (location_id) REFERENCES location(id) ON DELETE CASCADE
-#  location_credential_aws   | location_credential_aws_id_fkey            | (id) REFERENCES location(id)
-#  location_credential_gcp   | location_credential_gcp_id_fkey            | (id) REFERENCES location(id)
-#  machine_image             | machine_image_location_id_fkey             | (location_id) REFERENCES location(id)
-#  machine_image_store       | machine_image_store_location_id_fkey       | (location_id) REFERENCES location(id)
-#  minio_cluster             | minio_cluster_location_id_fkey             | (location_id) REFERENCES location(id)
-#  otel_otlp_destination     | otel_otlp_destination_id_fkey              | (id) REFERENCES location(id) ON DELETE CASCADE
-#  parseable_resource        | parseable_resource_location_id_fkey        | (location_id) REFERENCES location(id)
-#  postgres_resource         | postgres_resource_location_id_fkey         | (location_id) REFERENCES location(id)
-#  postgres_timeline         | postgres_timeline_location_id_fkey         | (location_id) REFERENCES location(id)
-#  private_subnet            | private_subnet_location_id_fkey            | (location_id) REFERENCES location(id)
-#  provider_ip_range         | provider_ip_range_location_id_fkey         | (location_id) REFERENCES location(id) ON DELETE CASCADE
-#  victoria_metrics_resource | victoria_metrics_resource_location_id_fkey | (location_id) REFERENCES location(id)
-#  vm                        | vm_location_id_fkey                        | (location_id) REFERENCES location(id)
-#  vm_host                   | vm_host_location_id_fkey                   | (location_id) REFERENCES location(id)
-#  vm_pool                   | vm_pool_location_id_fkey                   | (location_id) REFERENCES location(id)
+#  firewall                      | firewall_location_id_fkey                  | (location_id) REFERENCES location(id)
+#  gcp_vpc                       | gcp_vpc_location_id_fkey                   | (location_id) REFERENCES location(id)
+#  github_runner                 | github_runner_location_id_fkey             | (location_id) REFERENCES location(id)
+#  inference_endpoint            | inference_endpoint_location_id_fkey        | (location_id) REFERENCES location(id)
+#  inference_router              | inference_router_location_id_fkey          | (location_id) REFERENCES location(id)
+#  kubernetes_cluster            | kubernetes_cluster_location_id_fkey        | (location_id) REFERENCES location(id)
+#  kubernetes_etcd_backup        | kubernetes_etcd_backup_location_id_fkey    | (location_id) REFERENCES location(id)
+#  location_az                   | location_aws_az_location_id_fkey           | (location_id) REFERENCES location(id) ON DELETE CASCADE
+#  location_credential_aws       | location_credential_aws_id_fkey            | (id) REFERENCES location(id)
+#  location_credential_gcp       | location_credential_gcp_id_fkey            | (id) REFERENCES location(id)
+#  machine_image                 | machine_image_location_id_fkey             | (location_id) REFERENCES location(id)
+#  machine_image_store           | machine_image_store_location_id_fkey       | (location_id) REFERENCES location(id)
+#  minio_cluster                 | minio_cluster_location_id_fkey             | (location_id) REFERENCES location(id)
+#  otel_otlp_destination         | otel_otlp_destination_id_fkey              | (id) REFERENCES location(id) ON DELETE CASCADE
+#  parseable_resource            | parseable_resource_location_id_fkey        | (location_id) REFERENCES location(id)
+#  postgres_resource             | postgres_resource_location_id_fkey         | (location_id) REFERENCES location(id)
+#  postgres_timeline             | postgres_timeline_location_id_fkey         | (location_id) REFERENCES location(id)
+#  postgres_wal_listener_cluster | postgres_wal_listener_cluster_id_fkey      | (id) REFERENCES location(id) ON DELETE CASCADE
+#  private_subnet                | private_subnet_location_id_fkey            | (location_id) REFERENCES location(id)
+#  provider_ip_range             | provider_ip_range_location_id_fkey         | (location_id) REFERENCES location(id) ON DELETE CASCADE
+#  victoria_metrics_resource     | victoria_metrics_resource_location_id_fkey | (location_id) REFERENCES location(id)
+#  vm                            | vm_location_id_fkey                        | (location_id) REFERENCES location(id)
+#  vm_host                       | vm_host_location_id_fkey                   | (location_id) REFERENCES location(id)
+#  vm_pool                       | vm_pool_location_id_fkey                   | (location_id) REFERENCES location(id)

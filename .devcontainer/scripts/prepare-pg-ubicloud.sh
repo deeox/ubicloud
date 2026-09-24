@@ -193,6 +193,13 @@ for REGION in "${REGIONS[@]}"; do
   elif [ "$REGION_RC" -ne 0 ]; then
     exit "$REGION_RC"
   fi
+
+  # Point the location at its dev datagres cell, so sync_wal_listener clusters can place
+  # a wal-listener. Only regions with a known cell are seeded, and a failure here
+  # is a warning: the kube context is not part of a standard setup, and every
+  # other HA type provisions fine without the row.
+  "$SCRIPT_DIR/wal-listener/register-wal-listener-cluster.sh" "$REGION" \
+    || echo "WARNING: ${REGION} wal_listener_cluster not seeded — sync_wal_listener HA will not place a listener there" >&2
 done
 
 "$SCRIPT_DIR/aws-sso-login.sh"

@@ -128,6 +128,8 @@ module Parseable; end
 
 module VictoriaMetrics; end
 
+module WalListener; end
+
 provider_dirs = %w[aws metal gcp].freeze
 autoload_normal.call("model", flat: true, exclude_dirs: provider_dirs)
 %w[lib clover.rb clover_admin.rb].freeze.each { autoload_normal.call(it) }

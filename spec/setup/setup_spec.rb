@@ -444,6 +444,45 @@ RSpec.describe "UbicloudSetup" do
       )
     end
 
+    it "creates a wal_listener_cluster when the location has none" do
+      location = Location.create(name: "region", ui_name: "account_name", display_name: "test-location", provider: "aws", visible: true, project_id: nil)
+      cfg = UbicloudSetup::WalListenerClusterConfig.new(cluster_name: "c", egress_cidr: "0.0.0.0/0", zones: "usw2-az1", s3_principal_arn: "arn")
+      UbicloudSetup.add_location(UbicloudSetup::LocationConfig.new(account_name: "account_name", name: "test-location", region: "region", role: "role", dns_suffix: "dns_suffix", wal_listener_cluster: cfg))
+      expect(PostgresWalListenerCluster[location.id]).to have_attributes(cluster_name: "c", zones: "usw2-az1")
+      expect(PostgresWalListenerClusterAws[location.id]).to have_attributes(s3_principal_arn: "arn")
+    end
+
+    it "updates an existing wal_listener_cluster in place" do
+      location = Location.create(name: "region", ui_name: "account_name", display_name: "test-location", provider: "aws", visible: true, project_id: nil)
+      PostgresWalListenerCluster.create(cluster_name: "old") { it.id = location.id }
+      updated = UbicloudSetup::WalListenerClusterConfig.new(cluster_name: "new", egress_cidr: "10.0.0.0/8", zones: "usw2-az2", s3_principal_arn: "arn2")
+      UbicloudSetup.add_location(UbicloudSetup::LocationConfig.new(account_name: "account_name", name: "test-location", region: "region", role: "role", dns_suffix: "dns_suffix", wal_listener_cluster: updated))
+      expect(PostgresWalListenerCluster.count).to eq 1
+      expect(PostgresWalListenerCluster[location.id]).to have_attributes(cluster_name: "new", zones: "usw2-az2")
+      expect(PostgresWalListenerClusterAws[location.id]).to have_attributes(s3_principal_arn: "arn2")
+    end
+
+    # The parent row existing does not imply the AWS side row does: a cell seeded before
+    # the side table was split out has the former and not the latter, so re-running setup
+    # has to cope with either.
+    it "updates an existing AWS side row in place rather than creating a second one" do
+      location = Location.create(name: "region", ui_name: "account_name", display_name: "test-location", provider: "aws", visible: true, project_id: nil)
+      PostgresWalListenerCluster.create(cluster_name: "old") { it.id = location.id }
+      PostgresWalListenerClusterAws.create(cluster_role_arn: "old-role", s3_principal_arn: "old-arn") { it.id = location.id }
+      cfg = UbicloudSetup::WalListenerClusterConfig.new(cluster_name: "new", cluster_role_arn: "new-role", egress_cidr: "10.0.0.0/8", zones: "usw2-az2", s3_principal_arn: "new-arn")
+      UbicloudSetup.add_location(UbicloudSetup::LocationConfig.new(account_name: "account_name", name: "test-location", region: "region", role: "role", dns_suffix: "dns_suffix", wal_listener_cluster: cfg))
+      expect(PostgresWalListenerClusterAws.count).to eq 1
+      expect(PostgresWalListenerClusterAws[location.id]).to have_attributes(cluster_role_arn: "new-role", s3_principal_arn: "new-arn")
+    end
+
+    it "creates no AWS side row for a non-AWS location" do
+      location = Location.create(name: "region", ui_name: "account_name", display_name: "test-location", provider: "gcp", visible: true, project_id: nil)
+      cfg = UbicloudSetup::WalListenerClusterConfig.new(cluster_name: "c", cluster_role_arn: "arn", egress_cidr: "0.0.0.0/0", zones: "usw2-az1", s3_principal_arn: "arn")
+      UbicloudSetup.add_location(UbicloudSetup::LocationConfig.new(account_name: "account_name", name: "test-location", region: "region", role: "role", dns_suffix: "dns_suffix", wal_listener_cluster: cfg))
+      expect(PostgresWalListenerCluster[location.id]).to have_attributes(cluster_name: "c")
+      expect(PostgresWalListenerClusterAws[location.id]).to be_nil
+    end
+
     it "normalizes an empty dns_suffix to nil" do
       UbicloudSetup.add_location(UbicloudSetup::LocationConfig.new(account_name: "account_name", name: "test-location", region: "region", role: "role", dns_suffix: ""))
       expect(Location.where(display_name: "test-location").first.dns_suffix).to be_nil

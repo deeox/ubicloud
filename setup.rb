@@ -135,6 +135,29 @@ module UbicloudSetup
         end
       end
 
+      if (wlc = location.wal_listener_cluster)
+        Clog.emit "Upserting PostgresWalListenerCluster for location #{location.account_name}:#{location.region}"
+        attrs = {
+          cluster_name: wlc.cluster_name,
+          egress_cidr: wlc.egress_cidr,
+          zones: wlc.zones,
+        }
+        if (existing = PostgresWalListenerCluster[created_location.id])
+          existing.update(**attrs)
+        else
+          PostgresWalListenerCluster.create(**attrs) { it.id = created_location.id }
+        end
+
+        if created_location.provider == "aws"
+          aws_attrs = {cluster_role_arn: wlc.cluster_role_arn, s3_principal_arn: wlc.s3_principal_arn}
+          if (existing_aws = PostgresWalListenerClusterAws[created_location.id])
+            existing_aws.update(**aws_attrs)
+          else
+            PostgresWalListenerClusterAws.create(**aws_attrs) { it.id = created_location.id }
+          end
+        end
+      end
+
       return {
         location:,
         location_credential:,
@@ -391,8 +414,12 @@ module UbicloudSetup
   # `role` (assume-role). GCP locations use `gcp_project_id` + `service_account_email`
   # (service-account impersonation; no stored key). `project_visible` (default true) gates
   # a gcp location in the project's visible_postgres_locations ff (the gcp UI gate).
-  LocationConfig = Struct.new(:account_name, :name, :region, :role, :dns_suffix, :otel_otlp_destination, :capacity_reservation, :provider, :gcp_project_id, :service_account_email, :project_visible)
+  LocationConfig = Struct.new(:account_name, :name, :region, :role, :dns_suffix, :otel_otlp_destination, :wal_listener_cluster, :capacity_reservation, :provider, :gcp_project_id, :service_account_email, :project_visible)
   OtelOtlpDestinationConfig = Struct.new(:otlp_data_endpoint, :otlp_arrow_endpoint, :logs_endpoint, :metrics_endpoint, :auth_audience)
+  # Per-location wal-listener EKS cluster (regional). Mirrors OtelOtlpDestinationConfig.
+  # `zones` is the CSV of AZs the wal-listener NVMe node pool has capacity in, as
+  # PHYSICAL zone IDs ("usw2-az1,usw2-az2,...").
+  WalListenerClusterConfig = Struct.new(:cluster_name, :cluster_role_arn, :egress_cidr, :zones, :s3_principal_arn)
   # Standing AWS capacity reservation (ODCR) config for a location. `enabled` defaults to
   # false, so a location only gets a Prog::CapacityReservation strand when opted in.
   CapacityReservationConfig = Struct.new(:enabled, :instance_families, :additional_capacity, :enable_all_families, :allowed_capacity_decrease, :reconcile_interval, :remove_orphaned_reservations, :min_available_az_insufficient_action)
@@ -445,6 +472,9 @@ module UbicloudSetup
       loc[:provider] ||= "aws"
       if (dest = loc[:otel_otlp_destination])
         loc[:otel_otlp_destination] = OtelOtlpDestinationConfig.new(**dest.transform_keys(&:to_sym).slice(*OtelOtlpDestinationConfig.members))
+      end
+      if (wlc = loc[:wal_listener_cluster])
+        loc[:wal_listener_cluster] = WalListenerClusterConfig.new(**wlc.transform_keys(&:to_sym).slice(*WalListenerClusterConfig.members))
       end
       if (cr = loc[:capacity_reservation])
         # Only the top-level keys become struct fields; instance_families keeps its raw

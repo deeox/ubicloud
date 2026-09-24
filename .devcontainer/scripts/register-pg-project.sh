@@ -59,6 +59,7 @@ RACK_ENV=development bundle exec ruby -r ./loader -e '
   end
   project.set_ff_private_locations(true)
   project.set_ff_postgres_aws_use_different_azs_for_standbys(true)
+  project.set_ff_chc_postgres_sync_wal_listener(true)
   puts "Project \"#{project.name}\" (id: #{project.id}, ubid: #{project.ubid})"
 
   # Add POSTGRES_SERVICE_PROJECT_ID to .env.rb

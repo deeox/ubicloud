@@ -64,6 +64,10 @@ class UBID
   TYPE_POSTGRES_SERVER = "pv"
   TYPE_POSTGRES_TIMELINE = "pt"
   TYPE_POSTGRES_WAL_SHADOW = "pw"
+  # "wl" is not storable: L is an alias for 1 in this alphabet ("1IL"), so the
+  # type round-trips through from_base32 as "w1". The constant must hold the
+  # canonical form or TYPE2CLASSNAME would never match a generated ubid.
+  TYPE_POSTGRES_WAL_LISTENER = "w1"
   TYPE_MINIO_CLUSTER = "mc"
   TYPE_MINIO_POOL = "mp"
   TYPE_MINIO_SERVER = "ms"
