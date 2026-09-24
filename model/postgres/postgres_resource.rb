@@ -20,6 +20,10 @@ class PostgresResource < Sequel::Model
   one_to_many :postgres_branch_disks, read_only: true
   one_to_one :postgres_branch_disk_attached, class: :PostgresBranchDisk, key: :attached_to_id, read_only: true
 
+  # START: FORK ONLY: sync_wal_listener HA #
+  one_to_one :wal_listener, class: :PostgresWalListener, read_only: true
+  # END: FORK ONLY: sync_wal_listener HA #
+
   plugin :association_dependencies, metric_destinations: :destroy, log_destinations: :destroy, init_script: :destroy, postgres_branch_disks: :destroy
   dataset_module Pagination
 
@@ -71,11 +75,7 @@ class PostgresResource < Sequel::Model
 
   # Update prog assemble method when updating this
   def uses_publicly_signed_certificates?
-    !!(hostname_version == "v3" &&
-      Config.acme_email &&
-      location.dns_suffix.to_s.empty? &&
-      !project.get_ff_postgres_hostname_override &&
-      dns_zone)
+    PostgresCertificateMode.publicly_signed?(project:, location:, hostname_version:, dns_zone:)
   end
 
   def hostname_suffix
@@ -865,10 +865,18 @@ class PostgresResource < Sequel::Model
     NONE = "none"
     ASYNC = "async"
     SYNC = "sync"
+
+    # START: FORK ONLY: sync_wal_listener HA #
+    SYNC_WAL_LISTENER = "sync_wal_listener"
+    # END: FORK ONLY: sync_wal_listener HA #
   end
 
   def self.ha_type_none
     HaType::NONE
+  end
+
+  def self.ha_type_sync_wal_listener
+    HaType::SYNC_WAL_LISTENER
   end
 
   module Flavor
@@ -1004,4 +1012,5 @@ end
 #  postgres_init_script        | postgres_init_script_id_fkey                          | (id) REFERENCES postgres_resource(id)
 #  postgres_log_destination    | postgres_log_destination_postgres_resource_id_fkey    | (postgres_resource_id) REFERENCES postgres_resource(id)
 #  postgres_metric_destination | postgres_metric_destination_postgres_resource_id_fkey | (postgres_resource_id) REFERENCES postgres_resource(id)
+#  postgres_wal_listener       | postgres_wal_listener_postgres_resource_id_fkey       | (postgres_resource_id) REFERENCES postgres_resource(id)
 #  postgres_wal_shadow         | postgres_wal_shadow_postgres_resource_id_fkey         | (postgres_resource_id) REFERENCES postgres_resource(id)

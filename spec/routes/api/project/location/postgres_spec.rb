@@ -143,6 +143,51 @@ RSpec.describe Clover, "postgres" do
         expect(response_body["pg_config"]).to eq({"wal_level" => "logical"})
       end
 
+      # sync_wal_listener stays in the advertised option list either way; only the create
+      # and modify paths are gated, so an un-flagged project sees it offered and
+      # is refused when it asks for it.
+      it "refuses sync_wal_listener ha_type unless the project is flagged" do
+        post "/project/#{project.ubid}/location/eu-central-h1/postgres/test-pg-sync-wal-listener", {
+          size: "standard-2",
+          storage_size: 64,
+          ha_type: "sync_wal_listener",
+        }.to_json
+
+        expect(last_response.status).to eq(400)
+        expect(JSON.parse(last_response.body).dig("error", "details", "ha_type")).to eq("sync_wal_listener HA is not enabled for this project")
+        expect(PostgresResource[name: "test-pg-sync-wal-listener"]).to be_nil
+      end
+
+      it "creates a sync_wal_listener postgres when the project is flagged" do
+        project.set_ff_chc_postgres_sync_wal_listener(true)
+
+        post "/project/#{project.ubid}/location/eu-central-h1/postgres/test-pg-sync-wal-listener", {
+          size: "standard-2",
+          storage_size: 64,
+          ha_type: "sync_wal_listener",
+        }.to_json
+
+        expect(last_response.status).to eq(200)
+        expect(PostgresResource[name: "test-pg-sync-wal-listener"].ha_type).to eq("sync_wal_listener")
+      end
+
+      # Publicly signed certificates mean no per-resource root CA is generated, and
+      # the listener's control channel has nothing to verify the endpoint against.
+      it "refuses sync_wal_listener ha_type when the resource would get publicly signed certificates" do
+        project.set_ff_chc_postgres_sync_wal_listener(true)
+        expect(PostgresCertificateMode).to receive(:publicly_signed?).and_return(true)
+
+        post "/project/#{project.ubid}/location/eu-central-h1/postgres/test-pg-sync-wal-listener", {
+          size: "standard-2",
+          storage_size: 64,
+          ha_type: "sync_wal_listener",
+        }.to_json
+
+        expect(last_response.status).to eq(400)
+        expect(JSON.parse(last_response.body).dig("error", "details", "ha_type")).to eq("sync_wal_listener HA is not supported for resources with publicly signed certificates")
+        expect(PostgresResource[name: "test-pg-sync-wal-listener"]).to be_nil
+      end
+
       it "sends mail to partners" do
         project.set_ff_postgres_lantern(true)
         expect(Config).to receive(:postgres_lantern_notification_email).and_return("dummy@mail.com")

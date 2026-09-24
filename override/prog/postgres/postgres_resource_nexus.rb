@@ -148,5 +148,17 @@ class Prog::Postgres::PostgresResourceNexus
       postgres_resource.timeline.set_lifecycle_policy(expiration_days: Config.billing_deactivate_retention_days)
       hop_destroy
     end
+
+    def destroy
+      # Tear down wal-listener
+      postgres_resource.wal_listener&.incr_destroy
+      super
+    end
+
+    # The listener FK references this resource; hold here until it has torn down.
+    def wait_children_destroyed
+      nap 5 if postgres_resource.wal_listener
+      super
+    end
   end
 end

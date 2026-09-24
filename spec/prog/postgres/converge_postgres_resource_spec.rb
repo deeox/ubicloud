@@ -115,6 +115,32 @@ RSpec.describe Prog::Postgres::ConvergePostgresResource do
         expect { nx.start }.to hop("provision_servers")
       end
     end
+
+    context "when reconciling the wal-listener" do
+      before do
+        create_server(is_representative: true)
+        timeline.update(latest_backup_size_in_gib: 10)
+      end
+
+      it "assembles the wal-listener when needed (sync_wal_listener) and absent" do
+        pg.update(ha_type: PostgresResource::HaType::SYNC_WAL_LISTENER)
+        expect { nx.start }.to hop("provision_servers")
+        expect(pg.reload.wal_listener).not_to be_nil
+      end
+
+      it "does not assemble the wal-listener when it is not needed" do
+        expect { nx.start }.to hop("provision_servers")
+        expect(pg.reload.wal_listener).to be_nil
+        expect(PostgresWalListener.where(postgres_resource_id: pg.id).count).to eq(0)
+      end
+
+      it "does not re-assemble the wal-listener when it already exists" do
+        pg.update(ha_type: PostgresResource::HaType::SYNC_WAL_LISTENER)
+        Prog::Postgres::PostgresWalListenerNexus.assemble(postgres_resource_id: pg.id)
+        expect { nx.start }.to hop("provision_servers")
+        expect(PostgresWalListener.where(postgres_resource_id: pg.id).count).to eq(1)
+      end
+    end
   end
 
   describe "#provision_servers" do
@@ -745,6 +771,21 @@ RSpec.describe Prog::Postgres::ConvergePostgresResource do
       servers_to_destroy_ids = strand.stack.first["servers_to_destroy"]
       expect(servers_to_destroy_ids).to contain_exactly(old_server.id)
     end
+
+    it "destroys the wal-listener when present but no longer needed" do
+      create_server(is_representative: true)
+      listener = Prog::Postgres::PostgresWalListenerNexus.assemble(postgres_resource_id: pg.id).subject
+      expect { nx.prune_servers }.to hop("wait_prune_servers")
+      expect(listener.reload.destroy_set?).to be true
+    end
+
+    it "keeps the wal-listener when it is still needed (sync_wal_listener)" do
+      pg.update(ha_type: PostgresResource::HaType::SYNC_WAL_LISTENER)
+      create_server(is_representative: true)
+      listener = Prog::Postgres::PostgresWalListenerNexus.assemble(postgres_resource_id: pg.id).subject
+      expect { nx.prune_servers }.to hop("wait_prune_servers")
+      expect(listener.reload.destroy_set?).to be false
+    end
   end
 
   describe "#wait_prune_servers" do
@@ -757,6 +798,16 @@ RSpec.describe Prog::Postgres::ConvergePostgresResource do
       strand.stack.first["servers_to_destroy"] = [server_to_destroy.id]
       strand.modified!(:stack)
       strand.save_changes
+
+      expect { nx.wait_prune_servers }.to nap(30)
+    end
+
+    it "naps if the wal-listener still needs convergence (teardown pending)" do
+      strand.stack.first["servers_to_destroy"] = []
+      strand.modified!(:stack)
+      strand.save_changes
+      pg.update(ha_type: PostgresResource::HaType::ASYNC)
+      Prog::Postgres::PostgresWalListenerNexus.assemble(postgres_resource_id: pg.id)
 
       expect { nx.wait_prune_servers }.to nap(30)
     end

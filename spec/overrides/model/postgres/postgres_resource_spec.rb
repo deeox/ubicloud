@@ -138,4 +138,15 @@ RSpec.describe PostgresResource::PrependMethods do # rubocop:disable RSpec/SpecF
       expect(resource.deactivated?).to be(false)
     end
   end
+
+  describe "#wal_listener_cluster" do
+    it "is nil when the resource's location has no cluster configured" do
+      expect(resource.wal_listener_cluster).to be_nil
+    end
+
+    it "delegates to the location's wal_listener_cluster when present" do
+      cluster = PostgresWalListenerCluster.create(cluster_name: "c") { it.id = resource.location_id }
+      expect(resource.wal_listener_cluster).to eq(cluster)
+    end
+  end
 end

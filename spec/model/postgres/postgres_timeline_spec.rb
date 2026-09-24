@@ -403,16 +403,33 @@ PGDATA=/dat/17/data
     end
 
     it "creates bucket" do
-      expect(postgres_timeline).to receive(:location).and_return(instance_double(Location, aws?: true, provider_dispatcher_group_name: "aws", name: "us-east-2", location_credential_aws: instance_double(LocationCredentialAws, credentials: nil))).at_least(:once)
+      expect(postgres_timeline).to receive(:location).and_return(instance_double(Location, aws?: true, provider_dispatcher_group_name: "aws", name: "us-east-2", location_credential_aws: instance_double(LocationCredentialAws, credentials: nil), wal_listener_cluster: nil)).at_least(:once)
       s3_client.stub_responses(:create_bucket)
       expect(s3_client).to receive(:create_bucket).with({bucket: postgres_timeline.ubid, create_bucket_configuration: {tags: Util.aws_tags(postgres_timeline.ubid), location_constraint: "us-east-2"}})
       postgres_timeline.create_bucket
     end
 
     it "creates bucket in us-east-1" do
-      expect(postgres_timeline).to receive(:location).and_return(instance_double(Location, aws?: true, provider_dispatcher_group_name: "aws", name: "us-east-1", location_credential_aws: instance_double(LocationCredentialAws, credentials: nil))).at_least(:once)
+      expect(postgres_timeline).to receive(:location).and_return(instance_double(Location, aws?: true, provider_dispatcher_group_name: "aws", name: "us-east-1", location_credential_aws: instance_double(LocationCredentialAws, credentials: nil), wal_listener_cluster: nil)).at_least(:once)
       s3_client.stub_responses(:create_bucket)
       expect(s3_client).to receive(:create_bucket).with({bucket: postgres_timeline.ubid, create_bucket_configuration: {tags: Util.aws_tags(postgres_timeline.ubid)}})
+      postgres_timeline.create_bucket
+    end
+
+    it "grants the wal-listener principal cross-account access to the bucket when configured (override)" do
+      expect(postgres_timeline).to receive(:location).and_return(instance_double(Location, aws?: true, provider_dispatcher_group_name: "aws", name: "us-east-2", location_credential_aws: instance_double(LocationCredentialAws, credentials: nil), wal_listener_cluster: instance_double(PostgresWalListenerCluster, aws: instance_double(PostgresWalListenerClusterAws, s3_principal_arn: "arn:aws:iam::794075227955:root")))).at_least(:once)
+      s3_client.stub_responses(:create_bucket)
+      expected_policy = {
+        Version: "2012-10-17",
+        Statement: [{
+          Sid: "WalListenerDRTail",
+          Effect: "Allow",
+          Principal: {AWS: "arn:aws:iam::794075227955:root"},
+          Action: ["s3:GetObject", "s3:PutObject", "s3:ListBucket", "s3:GetBucketLocation"],
+          Resource: ["arn:aws:s3:::#{postgres_timeline.ubid}", "arn:aws:s3:::#{postgres_timeline.ubid}/*"],
+        }],
+      }.to_json
+      expect(s3_client).to receive(:put_bucket_policy).with({bucket: postgres_timeline.ubid, policy: expected_policy})
       postgres_timeline.create_bucket
     end
 
@@ -785,6 +802,18 @@ PGDATA=/dat/17/data
 
     it "is a no-op for metal timelines" do
       expect(postgres_timeline.refresh_blob_storage_policy).to be_nil
+    end
+  end
+
+  describe "#grant_listener_s3_bucket_access (override)" do
+    # postgres_timeline.location_id is nullable, unlike postgres_resource's, so a
+    # timeline can outlive its location. There is no cluster to look a principal
+    # up on then, and the grant must return rather than raise on nil.
+    it "is a no-op when the timeline has no location" do
+      postgres_timeline.update(location_id: nil)
+      expect(postgres_timeline).not_to receive(:blob_storage_client)
+
+      expect(postgres_timeline.grant_listener_s3_bucket_access).to be_nil
     end
   end
 end

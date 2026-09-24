@@ -331,6 +331,7 @@ class Project < Sequel::Model
     :postgres_aws_ssh_ipv6,
     :chc_postgres_deactivate_lockout,
     :ipsec_esn,
+    :chc_postgres_sync_wal_listener,
   )
 end
 

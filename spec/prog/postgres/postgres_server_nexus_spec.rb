@@ -1127,6 +1127,14 @@ RSpec.describe Prog::Postgres::PostgresServerNexus do
       expect { nx.configure }.to nap(5)
     end
 
+    it "registers a deadline so a persistently-failing configure cannot loop forever" do
+      expect(nx).to receive(:register_deadline).with("wait", 10 * 60)
+      expect(server).to receive(:configure_hash).and_return("dummy-configure-hash")
+      expect(sshable).to receive(:_cmd).with("common/bin/daemonizer2 run configure_postgres sudo postgres/bin/configure 18", {log: true, stdin: JSON.generate("dummy-configure-hash")})
+      expect(sshable).to receive(:_cmd).with("common/bin/daemonizer2 check configure_postgres").and_return("Failed")
+      expect { nx.configure }.to nap(5)
+    end
+
     it "handles use_physical_slot semaphore" do
       expect(server).to receive(:configure_hash).and_return("dummy-configure-hash")
       expect(sshable).to receive(:_cmd).with("common/bin/daemonizer2 check configure_postgres").and_return("NotStarted")
@@ -1729,6 +1737,25 @@ RSpec.describe Prog::Postgres::PostgresServerNexus do
       expect { nx.unavailable }.to nap(0)
       expect(Semaphore.where(strand_id: standby.id, name: "unplanned_take_over").count).to eq(1)
     end
+
+    it "arms the listener's flush_frontier while the representative primary is unavailable" do
+      listener = Prog::Postgres::PostgresWalListenerNexus.assemble(postgres_resource_id: postgres_resource.id).subject
+      expect(nx).to receive(:available?).and_return(true)
+      expect(nx).to receive(:decr_recycle_unavailable_server)
+      expect { nx.unavailable }.to hop("wait")
+      expect(listener.reload.flush_frontier_set?).to be true
+    end
+
+    it "does not arm flush_frontier when the unavailable server is not the representative" do
+      listener = Prog::Postgres::PostgresWalListenerNexus.assemble(postgres_resource_id: postgres_resource.id).subject
+      postgres_server
+      standby = create_postgres_server(resource: postgres_resource, timeline: postgres_timeline, is_representative: false)
+      standby_nx = described_class.new(standby.strand)
+      expect(standby_nx).to receive(:available?).and_return(true)
+      expect(standby_nx).to receive(:decr_recycle_unavailable_server)
+      expect { standby_nx.unavailable }.to hop("wait")
+      expect(listener.reload.flush_frontier_set?).to be false
+    end
   end
 
   describe "#fence" do
@@ -1935,8 +1962,47 @@ RSpec.describe Prog::Postgres::PostgresServerNexus do
   end
 
   describe "#prepare_taking_over" do
-    it "hops to taking_over" do
+    let(:res) { postgres_server.resource }
+    # ubid is read by the recovery_mode Clog the failover tests key on, so the
+    # double has to carry one or every verdict branch raises before hopping.
+    let(:listener) { instance_double(PostgresWalListener, ubid: "w1xxxxxxxxxxxxxxxxxxxxxxxx") }
+
+    before do
+      allow(nx).to receive(:resource).and_return(res)
+      allow(res).to receive(:wal_listener).and_return(listener)
+      allow(server).to receive(:_run_query).with("SELECT COALESCE(pg_last_wal_receive_lsn(), pg_last_wal_replay_lsn(), '0/0'::pg_lsn)::text", user: "postgres", dbname: "postgres").and_return("0/5000000")
+    end
+
+    it "promotes a read replica directly, skipping listener orchestration" do
+      allow(server).to receive(:read_replica?).and_return(true)
+      expect(sshable).not_to receive(:_cmd)
       expect { nx.prepare_taking_over }.to hop("taking_over")
+    end
+
+    it "default recovery (no marker) when there is no listener (async/sync HA)" do
+      allow(res).to receive(:wal_listener).and_return(nil)
+      expect(sshable).not_to receive(:_cmd)
+      expect { nx.prepare_taking_over }.to hop("taking_over")
+    end
+
+    it "arms listener_dr_tail markers when the listener verdict is :listener_dr_tail" do
+      expect(listener).to receive(:recovery_decision).with(standby_lsn: "0/5000000").and_return([:listener_dr_tail, "0/5F00000"])
+      expect(sshable).to receive(:_cmd).with(/install -d/)
+      expect(sshable).to receive(:_cmd).with(%r{\.target_lsn}, stdin: "0/5F00000\n")
+      expect(sshable).to receive(:_cmd).with(%r{recovery_mode}, stdin: "listener_dr_tail\n")
+      expect { nx.prepare_taking_over }.to hop("taking_over")
+    end
+
+    it "clears any stale markers (default recovery) when the listener verdict is :default" do
+      expect(listener).to receive(:recovery_decision).with(standby_lsn: "0/5000000").and_return([:default, nil])
+      expect(sshable).to receive(:_cmd).with(%r{rm -f /var/lib/postgresql/walg-tail/recovery_mode})
+      expect { nx.prepare_taking_over }.to hop("taking_over")
+    end
+
+    it "blocks (naps, durability-first) when the listener verdict is :wait" do
+      expect(listener).to receive(:recovery_decision).with(standby_lsn: "0/5000000").and_return([:blocked, nil])
+      expect(sshable).not_to receive(:_cmd)
+      expect { nx.prepare_taking_over }.to nap(5)
     end
   end
 
@@ -2012,6 +2078,21 @@ RSpec.describe Prog::Postgres::PostgresServerNexus do
       expect { nx.taking_over }.to nap(0)
     end
 
+    it "blocks on a Failed promote and fires a page" do
+      expect(nx).not_to receive(:register_deadline)
+      expect(sshable).to receive(:d_check).with("promote_postgres").and_return("Failed")
+      expect(sshable).to receive(:d_run).with("promote_postgres", "sudo", "postgres/bin/promote", "18")
+      expect(Prog::PageNexus).not_to receive(:assemble)
+      expect { nx.taking_over }.to nap(0)
+    end
+
+    it "re-raises an SshError from the promote relaunch (never swallows a failed promote)" do
+      expect(sshable).to receive(:d_check).with("promote_postgres").and_return("Failed")
+      expect(sshable).to receive(:d_run).with("promote_postgres", "sudo", "postgres/bin/promote", "18")
+        .and_raise(Sshable::SshError.new("daemonizer2 run", "", "boom", 1, nil))
+      expect { nx.taking_over }.to raise_error(Sshable::SshError)
+    end
+
     it "updates the metadata and hops to backfill_wal_archive if promote command is succeeded" do
       postgres_server
       standby = create_postgres_server(resource: postgres_resource, timeline: postgres_timeline, is_representative: false)
@@ -2057,6 +2138,25 @@ RSpec.describe Prog::Postgres::PostgresServerNexus do
       expect(standby.timeline_access).to eq("push")
       expect(standby.is_representative).to be true
       expect(Semaphore.where(strand_id: postgres_server.id, name: "destroy").count).to eq(1)
+    end
+
+    it "re-points the wal-g listener at the new primary and hops to configure in finalize_taking_over" do
+      listener = Prog::Postgres::PostgresWalListenerNexus.assemble(postgres_resource_id: postgres_resource.id).subject
+      postgres_server
+      standby = create_postgres_server(resource: postgres_resource, timeline: postgres_timeline, is_representative: false)
+      standby_nx = described_class.new(standby.strand)
+
+      expect { standby_nx.finalize_taking_over }.to hop("configure")
+
+      expect(listener.reload.update_primary_set?).to be true
+    end
+
+    it "finalize_taking_over is a no-op re-target and hops to configure when there is no listener" do
+      postgres_server
+      standby = create_postgres_server(resource: postgres_resource, timeline: postgres_timeline, is_representative: false)
+      standby_nx = described_class.new(standby.strand)
+      expect(standby_nx.resource.wal_listener).to be_nil
+      expect { standby_nx.finalize_taking_over }.to hop("configure")
     end
 
     it "naps if script return unknown status" do

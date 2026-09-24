@@ -43,12 +43,6 @@ class Clover < Roda
     "danger" => "bg-rose-600 hover:bg-rose-700 focus-visible:outline-rose-600",
   ).freeze
 
-  PG_HA_DATA = {
-    PostgresResource::HaType::NONE => "Inactive",
-    PostgresResource::HaType::ASYNC => "Active (1 standby with asynchronous replication)",
-    PostgresResource::HaType::SYNC => "Active (2 standbys with synchronous replication)",
-  }.freeze
-
   def raise_web_error(message)
     raise CloverError.new(400, nil, message)
   end

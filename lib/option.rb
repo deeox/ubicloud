@@ -521,6 +521,10 @@ module Option
     [PostgresResource::HaType::NONE, 0, "No Standbys"],
     [PostgresResource::HaType::ASYNC, 1, "1 Standby"],
     [PostgresResource::HaType::SYNC, 2, "2 Standbys"],
+
+    # START: FORK ONLY: sync_wal_listener HA #
+    [PostgresResource::HaType::SYNC_WAL_LISTENER, 1, "1 Standby (Synchronous)"],
+    # END: FORK ONLY: sync_wal_listener HA #
   ].to_h { |args| [args[0], PostgresHaOption.new(*args)] }.freeze
 
   POSTGRES_LOG_STREAM_OPTIONS = %w[postgres pgbouncer upgrade].freeze

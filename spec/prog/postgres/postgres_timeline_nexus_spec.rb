@@ -157,7 +157,8 @@ RSpec.describe Prog::Postgres::PostgresTimelineNexus do
     describe "when blob storage is aws s3" do
       def move_timeline_to_aws
         aws_location = create_aws_location
-        postgres_timeline.update(location_id: aws_location.id)
+        # Fresh timeline: no IAM creds yet, so `start` mints the IAM user + access key.
+        postgres_timeline.update(location_id: aws_location.id, access_key: nil, secret_key: nil)
         resource = create_postgres_resource(project:, location_id: aws_location.id)
         aws_private_subnet = create_private_subnet(
           name: "aws-pg-subnet",

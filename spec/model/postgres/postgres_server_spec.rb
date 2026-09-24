@@ -90,6 +90,21 @@ RSpec.describe PostgresServer do
       expect(postgres_server.configure_hash[:configs]).to include(synchronous_standby_names: "'ANY 1 (#{standby2.ubid})'")
     end
 
+    it "sets synchronized_standby_slots to the caught-up physical standbys for PG17" do
+      postgres_server.update(version: "17")
+      resource.update(ha_type: PostgresResource::HaType::SYNC_WAL_LISTENER)
+      standby = described_class.create(
+        timeline:, resource_id: resource.id, vm_id: create_hosted_vm(project, private_subnet, "standby1").id,
+        synchronization_status: "ready", timeline_access: "fetch", version: "17",
+      )
+
+      configure_hash = postgres_server.configure_hash
+      # synchronized_standby_slots gates only logical walsenders and must list
+      # only physical standbys -- any wal-g listener is added to the quorum
+      # (synchronous_standby_names) by the override, never here.
+      expect(configure_hash[:configs][:synchronized_standby_slots]).to eq("'#{standby.ubid}'")
+    end
+
     it "sets synchronous_standby_names as empty if there is no caught up standby" do
       resource.update(ha_type: PostgresResource::HaType::SYNC)
 

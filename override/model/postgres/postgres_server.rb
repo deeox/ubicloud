@@ -49,7 +49,28 @@ class PostgresServer
         base_libs = result[:configs]["shared_preload_libraries"].tr("'", "")
         extra_configs["shared_preload_libraries"] = "'#{base_libs},pg_stat_ch'"
       end
-      result.merge(configs: result[:configs].merge(extra_configs))
+      configs = result[:configs].merge(extra_configs)
+      # SYNC_WAL_LISTENER: the wal-listener listener joins the `ANY 1` synchronous quorum as a
+      # second acker once it is caught up (base already lists the streaming standbys).
+      if primary? && timeline.blob_storage && resource.ha_type == PostgresResource::HaType::SYNC_WAL_LISTENER && (listener = resource.wal_listener)&.connected?
+        members = resource.servers.select { it.standby? && it.synchronization_status == "ready" }.map(&:ubid)
+        # It's expected that the listener comes up before the standby and is the first
+        # quorum member, as it keeps the data durability premise earlier than the
+        # standby comes up.
+        members << listener.application_name
+        configs[:synchronous_standby_names] = "'ANY 1 (#{members.join(",")})'"
+      end
+
+      # The wal-listener's cert CN and role, for the pg_hba/pg_ident entries, and
+      # its slot name.
+      if primary? && (listener = resource.wal_listener)
+        result = result.merge(
+          wal_listener_identity: listener.certificate_common_name,
+          wal_listener_user: PostgresWalListener::REPLICATION_USER,
+          listener_slot: listener.slot_name,
+        )
+      end
+      result.merge(configs:)
     end
 
     def read_replica_type
