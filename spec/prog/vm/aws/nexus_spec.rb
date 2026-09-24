@@ -416,7 +416,7 @@ RSpec.describe Prog::Vm::Aws::Nexus do
         ],
       )).and_call_original
       expect { nx.create_instance }.to hop("wait_instance_created")
-      user_data = Base64.decode64(client.api_requests.find { it[:operation_name] == :run_instances }[:params][:user_data])
+      user_data = YAML.safe_load(Base64.decode64(client.api_requests.find { it[:operation_name] == :run_instances }[:params][:user_data]))["runcmd"].last
       # mgmt NIC: only SSH (from-mgmt) on table 100, default suppressed; data NIC: main default + table 200
       expect(user_data).to include("network: {config: disabled}")
       netplan = YAML.safe_load(user_data[/cat > \/etc\/netplan\/61-ubicloud\.yaml <<'NP'\n(.*?)\nNP\n/m, 1])
@@ -449,7 +449,7 @@ RSpec.describe Prog::Vm::Aws::Nexus do
       client.stub_responses(:run_instances, instances: [{instance_id: "i-0123456789abcdefg", network_interfaces: [{subnet_id: "subnet-12345678"}], public_dns_name: "ec2-44-224-119-46.us-west-2.compute.amazonaws.com"}])
 
       expect { nx.create_instance }.to hop("wait_instance_created")
-      user_data = Base64.decode64(client.api_requests.find { it[:operation_name] == :run_instances }[:params][:user_data])
+      user_data = YAML.safe_load(Base64.decode64(client.api_requests.find { it[:operation_name] == :run_instances }[:params][:user_data]))["runcmd"].last
       netplan = YAML.safe_load(user_data[/cat > \/etc\/netplan\/61-ubicloud\.yaml <<'NP'\n(.*?)\nNP\n/m, 1])
       mgmt, user = netplan["network"]["ethernets"].values_at("mgmt-nic", "user-nic")
       expect(mgmt).to include("dhcp6" => true, "accept-ra" => true, "dhcp6-overrides" => {"use-routes" => false})
@@ -498,7 +498,7 @@ RSpec.describe Prog::Vm::Aws::Nexus do
       client.stub_responses(:describe_vpc_endpoints, vpc_endpoints: [{vpc_endpoint_id: "vpce-1", network_interface_ids: ["eni-gd-0000000000"]}])
       client.stub_responses(:run_instances, instances: [{instance_id: "i-0123456789abcdefg", network_interfaces: [{subnet_id: "subnet-12345678"}], public_dns_name: "ec2-44-224-119-46.us-west-2.compute.amazonaws.com"}])
       expect { nx.create_instance }.to hop("wait_instance_created")
-      user_data = Base64.decode64(client.api_requests.find { it[:operation_name] == :run_instances }[:params][:user_data])
+      user_data = YAML.safe_load(Base64.decode64(client.api_requests.find { it[:operation_name] == :run_instances }[:params][:user_data]))["runcmd"].last
       netplan = YAML.safe_load(user_data[/cat > \/etc\/netplan\/61-ubicloud\.yaml <<'NP'\n(.*?)\nNP\n/m, 1])
       expect(netplan.dig("network", "ethernets", "mgmt-nic", "routing-policy")).to eq [
         {"from" => "10.0.1.4/32", "table" => 100},
