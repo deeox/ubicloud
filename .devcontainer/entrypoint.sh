@@ -23,17 +23,6 @@ if [ -f "$GIT_FILE" ]; then
   fi
 fi
 
-# Trust this checkout's mise.toml before any shell activates.
-#
-# MISE_TRUSTED_CONFIG_PATHS is set in the image, but it does not reach the shells
-# VS Code starts, so mise treats mise.toml as untrusted, falls back to whatever
-# global ruby it has, and `mise activate` then puts that version's bin directory
-# on PATH ahead of the shims. Every later `bundle exec` in this container resolves
-# to the wrong ruby -- against a Gemfile that pins an exact version, foreman and
-# rake fail outright with Bundler::RubyVersionMismatch.
-#
-# Trusting the file here makes activation resolve mise.toml's version instead, and
-# installing it means the first shell does not race a compile.
 if command -v mise > /dev/null 2>&1 && [ -f "mise.toml" ]; then
   echo "=== Trusting mise.toml and installing pinned tools ==="
   mise trust "$(pwd)/mise.toml" || true
