@@ -22,13 +22,6 @@ TOKEN=$(cd "$PROJECT_ROOT" && .devcontainer/scripts/get-pat-token.sh)
 API="http://api.localhost:3100"
 
 # Resolve "default" project ID placeholder.
-#
-# 7d825eb38 ("Disallow project list/create from the API") made GET /project
-# web-only, so it now 404s on the api. subdomain. The old lookup grepped that
-# response for an id, got nothing, and substituted an empty string -- every call
-# then went to /project//... and came back 404, which reads like "the resource is
-# gone" rather than "the wrapper is broken". Read the PAT's own project from the
-# database instead, and fail loudly if it cannot be resolved.
 if [[ "$PATH_ARG" == */project/default/* || "$PATH_ARG" == /project/default ]]; then
   DEFAULT_PROJECT_ID=$(cd "$PROJECT_ROOT" && bundle exec ruby -e '
     require_relative "loader"
