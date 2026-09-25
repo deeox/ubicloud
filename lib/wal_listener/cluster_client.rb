@@ -2,6 +2,7 @@
 
 require "kubeclient"
 require "openssl"
+require "http/cookie"
 
 # Kubeclient wrapper for managing WalListener pods.
 class WalListener::ClusterClient

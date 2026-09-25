@@ -3,6 +3,7 @@
 require "base64"
 require "aws-sdk-eks"
 require "kubeclient"
+require "http/cookie"
 
 class PostgresWalListenerCluster < Sequel::Model
   module Aws
