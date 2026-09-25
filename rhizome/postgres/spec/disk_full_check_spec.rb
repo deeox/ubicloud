@@ -8,6 +8,7 @@ RSpec.describe "disk-full-check" do
   let(:script) { File.expand_path("../bin/disk-full-check", __dir__) }
   let(:tmpdir) { Dir.mktmpdir }
   let(:dat) { File.join(tmpdir, "dat") }
+  let(:wal) { File.join(tmpdir, "wal") }
   let(:bin) { File.join(tmpdir, "bin") }
   let(:auto_conf) { File.join(dat, "16", "data", "postgresql.auto.conf") }
   let(:pending_restart) { File.join(dat, "disk-full-read-only-pending-restart-16") }
@@ -18,6 +19,7 @@ RSpec.describe "disk-full-check" do
 
   before do
     FileUtils.mkdir_p(File.join(dat, "16", "data"))
+    FileUtils.mkdir_p(wal)
     FileUtils.mkdir_p(bin)
     FileUtils.mkdir_p(pg_log_throttle_src)
     FileUtils.mkdir_p(conf_d)
@@ -76,8 +78,35 @@ RSpec.describe "disk-full-check" do
     File.chmod(0o755, File.join(bin, "df"))
   end
 
-  def run_check(stuck_slots_bytes: nil)
+  # Answers per filesystem, so /dat and /wal can be at different fullness, and
+  # reports /wal as a real mount point so the script consults it.
+  def fake_split_df(dat_avail:, wal_avail:, dat_total: 107374182400, wal_total: 68719476736)
+    File.write(File.join(bin, "df"), <<~SH)
+      #!/bin/sh
+      for a in "$@"; do last="$a"; done
+      echo "Filesystem     1B-blocks          Used     Available Use% Mounted on"
+      case "$last" in
+        *#{File.basename(wal)}*)
+          echo "/dev/sdb1 #{wal_total} #{wal_total - wal_avail} #{wal_avail} 90% #{wal}"
+          ;;
+        *)
+          echo "/dev/sda1 #{dat_total} #{dat_total - dat_avail} #{dat_avail} 50% #{dat}"
+          ;;
+      esac
+    SH
+    File.chmod(0o755, File.join(bin, "df"))
+
+    File.write(File.join(bin, "mountpoint"), <<~SH)
+      #!/bin/sh
+      case "$2" in *#{File.basename(wal)}*) exit 0 ;; esac
+      exit 1
+    SH
+    File.chmod(0o755, File.join(bin, "mountpoint"))
+  end
+
+  def run_check(stuck_slots_bytes: nil, with_wal: false)
     env = {"PATH" => "#{bin}:#{ENV["PATH"]}", "DAT" => dat, "PG_LOG_THROTTLE_SRC" => pg_log_throttle_src, "CONF_D" => conf_d}
+    env["WAL"] = wal if with_wal
     env["STUCK_SLOTS_BYTES"] = stuck_slots_bytes.to_s if stuck_slots_bytes
     stdout, stderr, status = Open3.capture3(env, "bash", script, "16")
     raise "disk-full-check failed: #{stderr}" unless status.success?
@@ -365,6 +394,56 @@ RSpec.describe "disk-full-check" do
       run_check
       expect(auto_conf_content).not_to include("default_transaction_read_only")
       expect(pg_ctl_calls).to eq "reload"
+    end
+  end
+
+  describe "with WAL on its own filesystem" do
+    it "goes read-only when WAL is low even though the data volume has room" do
+      fake_split_df(dat_avail: 50 * 1024**3, wal_avail: 512 * 1024**2)
+
+      run_check(with_wal: true)
+
+      expect(auto_conf_content).to include("default_transaction_read_only = 'on'")
+      expect(File).to exist(pending_restart)
+    end
+
+    it "leaves a healthy pair alone and clears an earlier read-only" do
+      File.write(auto_conf, "default_transaction_read_only = 'on'\n")
+      FileUtils.touch(pending_restart)
+      fake_split_df(dat_avail: 50 * 1024**3, wal_avail: 32 * 1024**3)
+
+      run_check(with_wal: true)
+
+      expect(auto_conf_content).not_to include("default_transaction_read_only = 'on'")
+      expect(File).not_to exist(pending_restart)
+    end
+
+    it "does not recover while WAL is still low, even with the data volume healthy" do
+      File.write(auto_conf, "default_transaction_read_only = 'on'\n")
+      fake_split_df(dat_avail: 50 * 1024**3, wal_avail: 1536 * 1024**2)
+
+      run_check(with_wal: true)
+
+      expect(auto_conf_content).to include("default_transaction_read_only = 'on'")
+    end
+
+    it "escalates to dropping lagging slots when WAL is critically low" do
+      File.write(auto_conf, "default_transaction_read_only = 'on'\n")
+      FileUtils.touch(pending_restart)
+      fake_split_df(dat_avail: 50 * 1024**3, wal_avail: 128 * 1024**2)
+
+      run_check(with_wal: true, stuck_slots_bytes: 4 * 1024**3)
+
+      expect(psql_calls).to include("pg_drop_replication_slot")
+      expect(psql_calls).to include("CHECKPOINT")
+    end
+
+    it "ignores WAL when it is not a separate mount" do
+      fake_df(50, 50 * 1024**3)
+
+      run_check
+
+      expect(auto_conf_content).not_to include("default_transaction_read_only = 'on'")
     end
   end
 end

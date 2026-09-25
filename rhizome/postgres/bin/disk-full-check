@@ -2,6 +2,10 @@
 set -eu
 
 DAT=${DAT:-/dat}
+# WAL sits on its own filesystem when a network volume holds the data. Filling
+# it crashes PostgreSQL just as surely as filling /dat, and the throttle only
+# slows writes, so both filesystems have to drive this.
+WAL=${WAL:-/wal}
 
 # Logical slot WAL retention threshold to drop the slot. see drop_inactive_or_lagging_logical_slots
 LOGICAL_SLOT_MAX_WAL_BYTES=2147483648
@@ -21,26 +25,52 @@ drop_inactive_or_lagging_logical_slots() {
   return 0
 }
 
-if test "$btotal" -le 68719476736; then # Smaller thresholds for disks <= 64GB (hobby)
-  recover_threshold=2147483648    # 2GB
-  readonly_threshold=1073741824   # 1GB
-  restart_threshold=536870912     # 512MB
-  human_buffer_size=500M
-elif test "$btotal" -le 137438953472; then # Smaller thresholds for disks <= 128GB (minimum cloud size)
-  recover_threshold=7516192768    # 7GB
-  readonly_threshold=5368709120   # 5GB
-  restart_threshold=3221225472    # 3GB
-  human_buffer_size=1G
-elif test "$btotal" -le 549755813888; then # Disks between 128GB and 512GB
-  recover_threshold=10737418240   # 10GB
-  readonly_threshold=7516192768   # 7GB
-  restart_threshold=5368709120    # 5GB
-  human_buffer_size=1G
-else # all larger sizes
-  recover_threshold=$((btotal * 3 / 100))     # 3%
-  readonly_threshold=$((btotal * 2 / 100))    # 2%
-  restart_threshold=$((btotal * 1 / 100))     # 1%
-  human_buffer_size=1G
+# Thresholds scale with the size of the filesystem they apply to.
+set_thresholds() {
+  local total=$1
+  if test "$total" -le 68719476736; then # Smaller thresholds for disks <= 64GB (hobby)
+    recover_threshold=2147483648    # 2GB
+    readonly_threshold=1073741824   # 1GB
+    restart_threshold=536870912     # 512MB
+    human_buffer_size=500M
+  elif test "$total" -le 137438953472; then # Smaller thresholds for disks <= 128GB (minimum cloud size)
+    recover_threshold=7516192768    # 7GB
+    readonly_threshold=5368709120   # 5GB
+    restart_threshold=3221225472    # 3GB
+    human_buffer_size=1G
+  elif test "$total" -le 549755813888; then # Disks between 128GB and 512GB
+    recover_threshold=10737418240   # 10GB
+    readonly_threshold=7516192768   # 7GB
+    restart_threshold=5368709120    # 5GB
+    human_buffer_size=1G
+  else # all larger sizes
+    recover_threshold=$((total * 3 / 100))     # 3%
+    readonly_threshold=$((total * 2 / 100))    # 2%
+    restart_threshold=$((total * 1 / 100))     # 1%
+    human_buffer_size=1G
+  fi
+}
+
+set_thresholds "$btotal"
+
+# Recovery needs every filesystem healthy; read-only and the restart escalation
+# trigger on whichever is worst.
+above_recover=0
+below_readonly=0
+below_restart=0
+test "$bavailable" -gt "$recover_threshold" && above_recover=1
+test "$bavailable" -lt "$readonly_threshold" && below_readonly=1
+test "$bavailable" -lt "$restart_threshold" && below_restart=1
+
+if mountpoint -q "$WAL" 2>/dev/null; then
+  read wal_name wal_total wal_used wal_available wal_usedp wal_mount <<< "$(df -P -B1 "$WAL" | tail -n +2)"
+  # Keep /dat's human_buffer_size; the buffer file lives on /dat.
+  dat_human_buffer_size=$human_buffer_size
+  set_thresholds "$wal_total"
+  human_buffer_size=$dat_human_buffer_size
+  test "$wal_available" -gt "$recover_threshold" || above_recover=0
+  test "$wal_available" -lt "$readonly_threshold" && below_readonly=1
+  test "$wal_available" -lt "$restart_threshold" && below_restart=1
 fi
 
 # pg_log_throttle: force minimize verbosity of Postgres logs under severe 
@@ -71,7 +101,7 @@ disable_pg_log_throttle() {
 
 reload_needed=0
 
-if test "$bavailable" -gt "$recover_threshold"; then
+if test "$above_recover" = 1; then
   if grep -q "default_transaction_read_only = 'on'" "$PGDATA/postgresql.auto.conf"; then
     sed -i "/default_transaction_read_only = 'on'/d" "$PGDATA/postgresql.auto.conf"
     test -f "$DAT/disk-full-read-only-pending-restart-$1" && rm -f "$DAT/disk-full-read-only-pending-restart-$1"
@@ -84,7 +114,7 @@ if test "$bavailable" -gt "$recover_threshold"; then
       reload_needed=1
     fi
   fi
-elif test "$bavailable" -lt "$readonly_threshold"; then
+elif test "$below_readonly" = 1; then
   if ! grep -q "default_transaction_read_only = 'on'" "$PGDATA/postgresql.auto.conf"; then
     if test -n "$(tail -c 1 "$PGDATA/postgresql.auto.conf")"; then
       echo >> "$PGDATA/postgresql.auto.conf"
@@ -92,7 +122,7 @@ elif test "$bavailable" -lt "$readonly_threshold"; then
     echo "default_transaction_read_only = 'on'" >> "$PGDATA/postgresql.auto.conf"
     touch "$DAT/disk-full-read-only-pending-restart-$1"
     reload_needed=1
-  elif test "$bavailable" -lt "$restart_threshold" && test -f "$DAT/disk-full-read-only-pending-restart-$1"; then
+  elif test "$below_restart" = 1 && test -f "$DAT/disk-full-read-only-pending-restart-$1"; then
     # Try to free WAL first by dropping inactive or lagging logical replication slots
     if drop_inactive_or_lagging_logical_slots; then
       exit 0
