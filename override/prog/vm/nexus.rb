@@ -22,7 +22,11 @@ class Prog::Vm::Nexus
           provisioned_iops: volume[:provisioned_iops],
           provisioned_throughput_mibps: volume[:provisioned_throughput_mibps],
         )
-        super.tap { it.update(network_volume_id: network_volume.id) }
+        # The volume strand needs the attachment to find its VM.
+        super.tap do
+          it.update(network_volume_id: network_volume.id)
+          Prog::Storage::NetworkVolumeNexus.assemble(network_volume.id)
+        end
       end
     end
   end

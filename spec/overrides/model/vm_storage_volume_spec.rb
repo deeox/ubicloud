@@ -39,4 +39,24 @@ RSpec.describe VmStorageVolume::PrependMethods do # rubocop:disable RSpec/SpecFi
     end
   end
 
+  it "asks the network volume to destroy itself with the attachment" do
+    location = Location.create(name: "us-west-1", provider: "aws", project_id: project.id, display_name: "aws-us-west-1", ui_name: "AWS US West 1", visible: true)
+    nv = NetworkVolume.create(location_id: location.id, size_gib: 64)
+    AwsVolume.create_with_id(nv, volume_type: "gp3")
+    Strand.create_with_id(nv, prog: "Storage::AwsNetworkVolumeNexus", label: "wait")
+    vm = create_vm(location_id: location.id)
+    vol = VmStorageVolume.create(vm_id: vm.id, boot: false, size_gib: 64, disk_index: 1, network_volume_id: nv.id)
+
+    vol.destroy
+    # The volume row must survive until its strand deletes the provider volume.
+    expect(nv.reload.destroy_set?).to be true
+    expect(NetworkVolume[nv.id]).not_to be_nil
+  end
+
+  it "leaves a local attachment alone" do
+    vm = create_vm
+    vol = VmStorageVolume.create(vm_id: vm.id, boot: false, size_gib: 64, disk_index: 1)
+
+    expect { vol.destroy }.not_to raise_error
+  end
 end

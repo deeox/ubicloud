@@ -29,6 +29,7 @@ RSpec.describe Prog::Vm::Nexus::PrependClassMethods do # rubocop:disable RSpec/S
     expect(volume.network_volume.config).to be_a AwsVolume
     expect(volume.network_volume.config.provisioned_iops).to eq 4000
     expect(volume.network_volume.location_id).to eq aws_location.id
+    expect(volume.network_volume.strand.label).to eq "start"
   end
 
   it "creates and attaches a GCP volume when one is requested" do

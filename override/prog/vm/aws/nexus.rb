@@ -2,6 +2,12 @@
 
 class Prog::Vm::Aws::Nexus
   module PrependMethods
+    # Guest setup must not mount disks before their volumes attach.
+    def wait_sshable
+      nap 2 unless vm.network_volumes.all?(&:attached?)
+      super
+    end
+
     def create_role_policy
       if Config.aws_s3_custom_builds_bucket_names
         custom_build_s3_policy_document = {

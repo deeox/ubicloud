@@ -1,0 +1,90 @@
+# frozen_string_literal: true
+
+class Prog::Storage::AwsNetworkVolumeNexus < Prog::Base
+  subject_is :network_volume
+  semaphore :destroy
+
+  # A volume must share its instance's zone, and capacity retries move the
+  # instance between zones until it launches, so creation waits for it.
+  label def start
+    nap 2 unless vm.aws_instance
+    hop_create
+  end
+
+  label def create
+    unless network_volume.provider_id
+      limits = network_volume.limits
+      config = network_volume.config
+      params = {
+        availability_zone: vm.location.name + vm.user_nic.nic_aws_resource.subnet_az,
+        size: network_volume.size_gib,
+        encrypted: true,
+        # The volume ubid is EC2's creation idempotency token: a retried label
+        # reuses the volume created by the first attempt.
+        client_token: network_volume.ubid.to_s,
+        tag_specifications: Util.aws_tag_specifications("volume", vm.name),
+        volume_type: network_volume.volume_type,
+        iops: config.provisioned_iops || limits.default_iops,
+      }
+      params[:throughput] = config.provisioned_throughput_mibps || limits.default_throughput_mibps if limits.throughput_mibps
+      network_volume.update(provider_id: client.create_volume(params).volume_id)
+    end
+
+    hop_attach
+  end
+
+  label def attach
+    volume = client.describe_volumes(volume_ids: [network_volume.provider_id]).volumes.first
+    hop_wait if volume.state == "in-use"
+
+    if volume.state == "available"
+      begin
+        client.attach_volume(device: device_name, instance_id: vm.aws_instance.instance_id, volume_id: network_volume.provider_id)
+      rescue Aws::EC2::Errors::VolumeInUse, Aws::EC2::Errors::IncorrectState
+        # A retried attach can race an in-flight attach.
+      end
+    end
+
+    nap 2
+  end
+
+  label def wait
+    nap 30
+  end
+
+  label def destroy
+    # The attachment references this volume without a cascade, so destruction
+    # must wait for Vm to remove the attachment.
+    nap 5 if attachment
+
+    decr_destroy
+    if network_volume.provider_id
+      begin
+        client.delete_volume(volume_id: network_volume.provider_id)
+      rescue Aws::EC2::Errors::VolumeInUse
+        # Nap while instance termination detaches the volume asynchronously.
+        nap 5
+      rescue Aws::EC2::Errors::InvalidVolumeNotFound
+        # Already gone.
+      end
+    end
+
+    network_volume.destroy
+    pop "network volume destroyed"
+  end
+
+  private
+
+  def attachment
+    @attachment ||= VmStorageVolume.first(network_volume_id: network_volume.id)
+  end
+
+  def vm = attachment.vm
+
+  def client = network_volume.location.location_credential_aws.client
+
+  # EC2 leaves device names from /dev/sdf onward available for data disks.
+  def device_name
+    "/dev/sd#{("f".ord + attachment.disk_index).chr}"
+  end
+end

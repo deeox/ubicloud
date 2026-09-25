@@ -3,6 +3,13 @@
 class VmStorageVolume
   many_to_one :network_volume
 
+  # Vm destroys attachments through Sequel on every provider. The volume's
+  # strand handles deletion because it can race asynchronous detach.
+  def before_destroy
+    Semaphore.incr(network_volume_id, "destroy") if network_volume_id
+    super
+  end
+
   module PrependMethods
     private
 
