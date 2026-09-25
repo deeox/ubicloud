@@ -746,4 +746,202 @@ RSpec.describe Prog::Postgres::PostgresServerNexus::PrependMethods do # rubocop:
       expect { nx.wait_synchronization }.to hop("wait")
     end
   end
+
+  describe "walshadow switchover" do
+    let(:standby_nx) {
+      server
+      Prog::Postgres::PostgresServerNexus.new(create_postgres_server(resource: postgres_resource, timeline: postgres_timeline, is_representative: false).strand)
+    }
+
+    def add_wal_shadow(label: "wait")
+      ws = Prog::Postgres::PostgresWalShadowNexus.assemble(postgres_resource.id, ch_config: "[ch]\n").subject
+      ws.strand.update(label:)
+      ws.update(vm_id: Prog::Vm::Nexus.assemble_with_sshable(project.id, sshable_unix_user: "ubi", location_id:).id)
+      standby_nx.resource.reload.postgres_wal_shadow.vm.sshable
+    end
+
+    describe "#prepare_for_unplanned_take_over" do
+      before { standby_nx.incr_unplanned_take_over }
+
+      it "locks out without switchover when there is no walshadow" do
+        expect { standby_nx.prepare_for_unplanned_take_over }.to hop("wait_representative_lockout")
+        expect(standby_nx.wal_shadow_switchover).to be_nil
+      end
+
+      it "marks walshadow for restart" do
+        add_wal_shadow
+        expect { standby_nx.prepare_for_unplanned_take_over }.to hop("wait_representative_lockout")
+        expect(standby_nx.wal_shadow_switchover).to eq("restart")
+      end
+    end
+
+    describe "#prepare_for_planned_take_over" do
+      before { standby_nx.incr_planned_take_over }
+
+      it "fences without switchover when there is no walshadow" do
+        expect { standby_nx.prepare_for_planned_take_over }.to hop("wait_fencing_of_old_primary")
+        expect(standby_nx.wal_shadow_switchover).to be_nil
+      end
+
+      it "pauses a running walshadow before fencing" do
+        ws_sshable = add_wal_shadow
+        expect(ws_sshable).to receive(:_cmd).with("sudo -u postgres walshadow-stream ctl pause")
+        expect { standby_nx.prepare_for_planned_take_over }.to hop("wait_fencing_of_old_primary")
+        expect(Semaphore.where(strand_id: postgres_server.id, name: "fence").count).to eq(1)
+        expect(standby_nx.wal_shadow_switchover).to eq("paused")
+      end
+
+      it "marks a walshadow that is still provisioning for restart" do
+        add_wal_shadow(label: "start_daemon")
+        expect { standby_nx.prepare_for_planned_take_over }.to hop("wait_fencing_of_old_primary")
+        expect(standby_nx.wal_shadow_switchover).to eq("restart")
+      end
+
+      it "leaves walshadow alone for an in-place major upgrade" do
+        add_wal_shadow
+        standby_nx.postgres_server.update(version: "17")
+        expect { standby_nx.prepare_for_planned_take_over }.to hop("wait_fencing_of_old_primary")
+        expect(standby_nx.wal_shadow_switchover).to be_nil
+      end
+
+      it "marks walshadow for restart when it cannot be paused" do
+        ws_sshable = add_wal_shadow
+        expect(ws_sshable).to receive(:_cmd).with("sudo -u postgres walshadow-stream ctl pause").and_raise(Sshable::SshError.new("ctl pause", "", "control socket missing", 1, nil))
+        expect(Clog).to receive(:emit).with("walshadow pause failed, rebuilding after promotion", anything).and_call_original
+        expect { standby_nx.prepare_for_planned_take_over }.to hop("wait_fencing_of_old_primary")
+        expect(Semaphore.where(strand_id: postgres_server.id, name: "fence").count).to eq(1)
+        expect(standby_nx.wal_shadow_switchover).to eq("restart")
+      end
+    end
+
+    describe "#prepare_taking_over" do
+      let(:repoint_cmd) { "sudo -u postgres walshadow-stream ctl apply" }
+      let(:ctl_status_cmd) { "sudo -u postgres walshadow-stream ctl status" }
+
+      it "skips promotion gate for a walshadow marked for restart" do
+        add_wal_shadow(label: "start_daemon")
+        refresh_frame(standby_nx, new_values: {"wal_shadow_switchover" => "restart"})
+        expect { standby_nx.prepare_taking_over }.to hop("taking_over")
+      end
+
+      context "with walshadow paused for switchover" do
+        before do
+          refresh_frame(standby_nx, new_values: {"wal_shadow_switchover" => "paused"})
+        end
+
+        it "hops to taking_over when walshadow is gone" do
+          expect { standby_nx.prepare_taking_over }.to hop("taking_over")
+        end
+
+        it "repoints walshadow at the target and promotes once the gate opens" do
+          ws_sshable = add_wal_shadow
+          expect(ws_sshable).to receive(:_cmd).with(repoint_cmd, stdin: "[source]\nhost = \"#{standby_nx.postgres_server.vm.private_ipv4_string}\"\n")
+          expect(ws_sshable).to receive(:_cmd).with(ctl_status_cmd).and_return("promotion_ready = true\ntarget_in_recovery = true\n")
+          expect { standby_nx.prepare_taking_over }.to hop("taking_over")
+          expect(standby_nx.wal_shadow_switchover).to eq("gate_open")
+        end
+
+        it "leaves an opened gate open when a later pass re-enters past the deadline" do
+          ws_sshable = add_wal_shadow
+          ws = standby_nx.postgres_server.resource.postgres_wal_shadow
+          refresh_frame(standby_nx, new_values: {"wal_shadow_switchover" => "gate_open", "wal_shadow_deadline" => Time.now.to_i - 1})
+          expect(ws_sshable).not_to receive(:_cmd)
+
+          expect { standby_nx.prepare_taking_over }.to hop("taking_over")
+
+          expect(standby_nx.wal_shadow_switchover).to eq("gate_open")
+          expect(Page.from_tag_parts("WalShadowSwitchoverGateTimeout", ws.id)).to be_nil
+        end
+
+        it "waits on the gate without repointing again" do
+          ws_sshable = add_wal_shadow
+          refresh_frame(standby_nx, new_values: {"wal_shadow_switchover" => "repointed", "wal_shadow_deadline" => Time.now.to_i + 60})
+          expect(ws_sshable).to receive(:_cmd).with(ctl_status_cmd).and_return("promotion_ready = false\npromotion_blocked_on = \"target_replay_behind\"\ntarget_in_recovery = true\n")
+          expect { standby_nx.prepare_taking_over }.to nap(1)
+        end
+
+        it "keeps waiting when walshadow is unreachable" do
+          ws_sshable = add_wal_shadow
+          expect(ws_sshable).to receive(:_cmd).with(repoint_cmd, stdin: anything).and_raise(Sshable::SshError.new("ctl reload", "", "control socket missing", 1, nil))
+          expect(Clog).to receive(:emit).with("walshadow promotion gate unreadable", anything).and_call_original
+          expect { standby_nx.prepare_taking_over }.to nap(1)
+          expect(standby_nx.wal_shadow_switchover).to eq("paused")
+          expect(standby_nx.wal_shadow_deadline).to be_within(5).of(Time.now.to_i + Prog::Postgres::PostgresServerNexus::WAL_SHADOW_PROMOTION_GATE_TIMEOUT)
+          expect(standby_nx.strand.stack.first["deadline_target"]).to eq("backfill_wal_archive")
+          expect(Time.new(standby_nx.strand.stack.first["deadline_at"])).to be_within(5).of(Time.now + Prog::Postgres::PostgresServerNexus::WAL_SHADOW_PROMOTION_GATE_TIMEOUT + 5 * 60)
+        end
+
+        it "pages, marks walshadow for restart and promotes once the gate deadline passes" do
+          ws_sshable = add_wal_shadow
+          ws = standby_nx.postgres_server.resource.postgres_wal_shadow
+          refresh_frame(standby_nx, new_values: {"wal_shadow_switchover" => "repointed", "wal_shadow_deadline" => Time.now.to_i - 1})
+          expect(ws_sshable).to receive(:_cmd).with(ctl_status_cmd).and_return("promotion_ready = true\ntarget_in_recovery = false\n")
+          expect { standby_nx.prepare_taking_over }.to hop("taking_over")
+          expect(Page.from_tag_parts("WalShadowSwitchoverGateTimeout", ws.id).resource_id).to eq(ws.id)
+          expect(standby_nx.wal_shadow_switchover).to eq("restart")
+        end
+      end
+    end
+
+    describe "#taking_over" do
+      before do
+        allow(standby_nx.postgres_server.vm.sshable).to receive(:d_check).with("promote_postgres").and_return("Succeeded")
+      end
+
+      it "resumes walshadow once promote succeeds" do
+        add_wal_shadow
+        ws = standby_nx.postgres_server.resource.postgres_wal_shadow
+        refresh_frame(standby_nx, new_values: {"take_over_mode" => "planned", "wal_shadow_switchover" => "gate_open", "wal_shadow_deadline" => Time.now.to_i})
+
+        expect { standby_nx.taking_over }.to hop("backfill_wal_archive")
+
+        expect(Semaphore.where(strand_id: ws.id, name: "resume").count).to eq(1)
+        expect(standby_nx.strand.stack.first.keys).not_to include("wal_shadow_switchover", "wal_shadow_deadline")
+      end
+
+      it "resumes a switchover that was mid-gate across a deploy" do
+        add_wal_shadow
+        ws = standby_nx.postgres_server.resource.postgres_wal_shadow
+        refresh_frame(standby_nx, new_values: {"take_over_mode" => "planned", "wal_shadow_switchover" => "repointed", "wal_shadow_deadline" => Time.now.to_i})
+
+        expect { standby_nx.taking_over }.to hop("backfill_wal_archive")
+
+        expect(Semaphore.where(strand_id: ws.id, name: "resume").count).to eq(1)
+      end
+
+      it "restarts a walshadow that was provisioning once promote succeeds" do
+        add_wal_shadow(label: "start_daemon")
+        ws = standby_nx.postgres_server.resource.postgres_wal_shadow
+        refresh_frame(standby_nx, new_values: {"take_over_mode" => "planned", "wal_shadow_switchover" => "restart"})
+
+        expect { standby_nx.taking_over }.to hop("backfill_wal_archive")
+
+        expect(Semaphore.where(strand_id: ws.id, name: "restart").count).to eq(1)
+        expect(Semaphore.where(strand_id: ws.id, name: "resume").count).to eq(0)
+      end
+
+      it "finishes promotion when walshadow went away mid switchover" do
+        refresh_frame(standby_nx, new_values: {"take_over_mode" => "planned", "wal_shadow_switchover" => "repointed", "wal_shadow_deadline" => Time.now.to_i})
+
+        expect { standby_nx.taking_over }.to hop("backfill_wal_archive")
+        expect(standby_nx.strand.stack.first.keys).not_to include("wal_shadow_switchover")
+      end
+
+      it "finishes promotion when walshadow marked for restart went away" do
+        refresh_frame(standby_nx, new_values: {"take_over_mode" => "planned", "wal_shadow_switchover" => "restart"})
+
+        expect { standby_nx.taking_over }.to hop("backfill_wal_archive")
+        expect(standby_nx.strand.stack.first.keys).not_to include("wal_shadow_switchover")
+      end
+
+      it "keeps switchover state while promote is still running" do
+        add_wal_shadow
+        refresh_frame(standby_nx, new_values: {"take_over_mode" => "planned", "wal_shadow_switchover" => "repointed"})
+        expect(standby_nx.postgres_server.vm.sshable).to receive(:d_check).with("promote_postgres").and_return("InProgress")
+
+        expect { standby_nx.taking_over }.to nap(5)
+        expect(standby_nx.wal_shadow_switchover).to eq("repointed")
+      end
+    end
+  end
 end

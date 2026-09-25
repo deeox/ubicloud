@@ -121,6 +121,38 @@ RSpec.describe Prog::Postgres::PostgresWalShadowNexus do
       st.update(label: "destroy")
       expect { nx.before_run }.not_to hop("destroy")
     end
+
+    it "hops to restart once the daemon config is written" do
+      nx.incr_restart
+      st.update(label: "start_daemon")
+      expect { nx.before_run }.to hop("restart")
+      expect(nx.strand.stack.first["deadline_target"]).to eq("wait")
+    end
+
+    it "drops restart before the daemon config is written" do
+      nx.incr_restart
+      st.update(label: "wait_vm")
+      expect { nx.before_run }.not_to hop("restart")
+      expect(Semaphore.where(strand_id: ws.id, name: "restart")).to be_empty
+    end
+  end
+
+  describe "#restart" do
+    it "stops the daemon, wipes its state and rewrites config" do
+      st.update(label: "restart")
+      ws.update(vm_id: vm_strand.id)
+      expect(vm_sshable).to receive(:_cmd).with("sudo systemctl daemon-reload && sudo systemctl stop walshadow && sudo find /var/lib/walshadow -mindepth 1 -delete")
+      expect { nx.restart }.to hop("write_config")
+    end
+
+    it "resolves switchover gate timeout page" do
+      ws.update(vm_id: vm_strand.id)
+      Prog::PageNexus.assemble("Walshadow switchover gate did not open before promotion on #{ws.ubid}", ["WalShadowSwitchoverGateTimeout", ws.id], ws.ubid, resource_id: ws.id)
+      page = Page.active.first
+      expect(vm_sshable).to receive(:_cmd).with("sudo systemctl daemon-reload && sudo systemctl stop walshadow && sudo find /var/lib/walshadow -mindepth 1 -delete")
+      expect { nx.restart }.to hop("write_config")
+      expect(SemSnap.new(page.id).set?("resolve")).to be true
+    end
   end
 
   describe "#start" do
@@ -263,18 +295,20 @@ RSpec.describe Prog::Postgres::PostgresWalShadowNexus do
         Description=walshadow catalog-replay daemon
         Wants=network-online.target
         After=network-online.target
+        StartLimitIntervalSec=0
 
         [Service]
         User=postgres
         RuntimeDirectory=walshadow
         Environment=PATH=/usr/lib/postgresql/18/bin:/usr/bin:/bin
-        Environment=WALSHADOW_SOURCE_HOST=#{nx.postgres_resource.representative_server.vm.private_ipv4_string}
+        Environment=WALSHADOW_SOURCE_HOST=#{postgres_server.vm.private_ipv4_string}
         Environment=WALSHADOW_SOURCE_PASSWORD=dummy-password
         ExecStartPre=+/usr/bin/install -d -o postgres -g postgres /var/lib/walshadow /var/lib/walshadow/out /var/lib/walshadow/spill
         ExecStartPre=+/usr/bin/install -d -o postgres -g postgres -m 700 /var/lib/walshadow/shadow-data
         ExecStart=/usr/local/bin/walshadow-run
         ExecReload=/bin/kill -HUP $MAINPID
-        Restart=on-failure
+        Restart=always
+        RestartSec=5
         KillMode=control-group
 
         [Install]
@@ -455,13 +489,14 @@ RSpec.describe Prog::Postgres::PostgresWalShadowNexus do
   end
 
   describe "#write_config" do
-    it "writes the unit file, base, backup and api configs and hops" do
+    it "writes the unit file, base, backup, api and source configs and hops" do
       postgres_server
       ws.update(vm_id: vm_strand.id)
       expect(vm_sshable).to receive(:_cmd).with("sudo install -m 600 /dev/null /etc/systemd/system/walshadow.service && sudo tee /etc/systemd/system/walshadow.service > /dev/null", stdin: nx.unit_file, log: false)
       expect(vm_sshable).to receive(:_cmd).with(base_config_cmd, stdin: "[ch]\nurl = \"h\"\n", log: false)
       expect(vm_sshable).to receive(:_cmd).with(backup_config_cmd, stdin: "")
       expect(vm_sshable).to receive(:_cmd).with(api_config_cmd, stdin: "", log: false)
+      expect(vm_sshable).to receive(:_cmd).with("sudo install -m 600 -o postgres -g postgres /dev/null /etc/walshadow/ch-config.d/90-ctl.toml && sudo tee /etc/walshadow/ch-config.d/90-ctl.toml > /dev/null", stdin: "[source]\nhost = \"#{postgres_server.vm.private_ipv4_string}\"\n")
       expect { nx.write_config }.to hop("start_daemon")
     end
   end
@@ -492,6 +527,28 @@ RSpec.describe Prog::Postgres::PostgresWalShadowNexus do
       expect(vm_sshable).to receive(:_cmd).with(ctl_status_cmd).and_return("paused = false\n")
       expect { nx.wait }.to nap(30)
       expect(Semaphore.where(strand_id: ws.id, name: "update_config")).to be_empty
+    end
+
+    it "clears the switchover pause on resume" do
+      nx.incr_resume
+      nx.register_deadline(nil, 10 * 60)
+      expect(vm_sshable).to receive(:_cmd).with("sudo -u postgres walshadow-stream ctl unset", stdin: "[stream]\npaused = \"\"\n")
+      expect(vm_sshable).to receive(:_cmd).with(ctl_status_cmd).and_return("paused = false\n")
+      expect { nx.wait }.to nap(30)
+      expect(Semaphore.where(strand_id: ws.id, name: "resume")).to be_empty
+      expect(nx.strand.stack.first.keys).not_to include("deadline_at", "deadline_target", "deadline_start", "deadline_page")
+    end
+
+    it "keeps resume set and still polls status when the daemon is unreachable" do
+      nx.incr_resume
+      expect(vm_sshable).to receive(:_cmd).with("sudo -u postgres walshadow-stream ctl unset", stdin: "[stream]\npaused = \"\"\n").and_raise(Errno::ECONNREFUSED)
+      expect(vm_sshable).to receive(:_cmd).with(ctl_status_cmd).and_return("paused = true\n")
+      expect(Clog).to receive(:emit).with("walshadow switchover resume failed", anything).and_call_original
+      expect { nx.wait }.to nap(30)
+      expect(Semaphore.where(strand_id: ws.id, name: "resume").count).to eq 1
+      # a resume that fails while ctl status answers pages through this, not through refresh_status
+      expect(nx.strand.stack.first["deadline_target"]).to be_nil
+      expect(Time.new(nx.strand.stack.first["deadline_at"])).to be_within(5).of(Time.now + 10 * 60)
     end
 
     context "with otlp export enabled and a destination" do
@@ -578,6 +635,45 @@ RSpec.describe Prog::Postgres::PostgresWalShadowNexus do
       expect(status["error_at"]).not_to be_nil
       expect(ws.status_at).to eq status_at
       expect(Page.active.count).to eq 0
+    end
+
+    it "treats the same error on every poll as one incident" do
+      ws.update(status: {"error" => bootstrap_error, "error_detail" => "first detail", "error_at" => "2026-09-26T00:00:00Z", "error_count" => 2})
+      fail_ctl_status
+      expect(vm_sshable).to receive(:_cmd).with(daemon_detail_cmd).and_return(crashed_journal)
+      expect(Clog).to receive(:emit).with("walshadow status refresh failed", anything)
+
+      nx.refresh_status
+
+      status = ws.reload.status
+      expect(status["error_at"]).to eq "2026-09-26T00:00:00Z"
+      expect(status["error_detail"]).to eq "first detail"
+      expect(status["error_count"]).to eq 3
+    end
+
+    it "stops counting once the failure has been paged, so a restart loop cannot inflate it" do
+      ws.update(status: {"error" => bootstrap_error, "error_at" => "2026-09-26T00:00:00Z", "error_count" => PostgresWalShadow::STATUS_FAILURE_THRESHOLD})
+      fail_ctl_status
+      expect(vm_sshable).to receive(:_cmd).with(daemon_detail_cmd).and_return(crashed_journal)
+      expect(Clog).to receive(:emit).with("walshadow status refresh failed", anything)
+
+      nx.refresh_status
+
+      expect(ws.reload.status["error_count"]).to eq PostgresWalShadow::STATUS_FAILURE_THRESHOLD
+    end
+
+    it "starts a new incident when the error itself changes" do
+      ws.update(status: {"error" => "an older failure", "error_detail" => "older detail", "error_at" => "2026-09-26T00:00:00Z", "error_count" => 2})
+      fail_ctl_status
+      expect(vm_sshable).to receive(:_cmd).with(daemon_detail_cmd).and_return(crashed_journal)
+      expect(Clog).to receive(:emit).with("walshadow status refresh failed", anything)
+
+      nx.refresh_status
+
+      status = ws.reload.status
+      expect(status["error"]).to eq bootstrap_error
+      expect(status["error_at"]).not_to eq "2026-09-26T00:00:00Z"
+      expect(status["error_detail"]).to include "connect control socket"
     end
 
     it "keeps the rust Caused by context with the error" do

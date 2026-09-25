@@ -10,13 +10,14 @@ class PostgresWalShadow < Sequel::Model
   one_to_one :strand, key: :id, read_only: true
 
   plugin ResourceMethods, encrypted_columns: %i[base_ch_config api_ch_config]
-  plugin SemaphoreMethods, :update_config, :destroy
+  plugin SemaphoreMethods, :update_config, :resume, :restart, :destroy
 
   DEFAULT_STORAGE_SIZE_GIB = 40
   # consecutive failed status polls (every 30s in wait) before the walshadow
   # counts as down: pages, and stops reporting itself as running
   STATUS_FAILURE_THRESHOLD = 5
   STATUS_ERROR_MAX_BYTES = 2000
+  STATUS_ERROR_MAX_AGE = 10 * 60
   MIN_VCPUS = 2
 
   def self.default_vm_size(postgres_resource)
@@ -67,6 +68,34 @@ class PostgresWalShadow < Sequel::Model
     ChConfig.render_toml(backup_config_hash)
   end
 
+  # Planned switchover steps from walshadow docs/failover.md. ctl persists into
+  # 90-ctl.toml, which sorts after the API's 50-api.toml and survives its rewrites
+  def switchover_pause
+    vm.sshable.cmd("sudo -u postgres walshadow-stream ctl pause")
+  end
+
+  def switchover_repoint(server)
+    vm.sshable.cmd("sudo -u postgres walshadow-stream ctl apply", stdin: source_config_toml(server))
+  end
+
+  def source_config_toml(server)
+    ChConfig.render_toml({"source" => {"host" => server.vm.private_ipv4_string}})
+  end
+
+  # unset rather than resume, so a pause set through the API still holds
+  def switchover_resume
+    vm.sshable.cmd("sudo -u postgres walshadow-stream ctl unset", stdin: ChConfig.render_toml({"stream" => {"paused" => ""}}))
+  end
+
+  def ctl_status
+    ChConfig.parse_status_toml(vm.sshable.cmd("sudo -u postgres walshadow-stream ctl status"))
+  end
+
+  def promotion_ready?
+    status = ctl_status
+    status["promotion_ready"] == true && status["target_in_recovery"] == true
+  end
+
   def display_location
     postgres_resource.display_location
   end
@@ -81,6 +110,11 @@ class PostgresWalShadow < Sequel::Model
 
   def status_error_count
     status&.[]("error_count").to_i
+  end
+
+  def status_error_stale?
+    at = status&.[]("error_at")
+    !at.nil? && Time.parse(at) < Time.now - STATUS_ERROR_MAX_AGE
   end
 
   def status_failing?
