@@ -199,6 +199,16 @@ module UbicloudSetup
     Clog.emit "LocationNexus strand for #{ui_name}:#{region} was created concurrently"
   end
 
+  # Singleton strand; no subject resource, so the id is fixed rather than derived.
+  def self.ensure_billing_invariants_strand(project_id)
+    id = Prog::Postgres::CheckBillingInvariants::STRAND_ID
+    return if Strand[id]
+    Clog.emit "Creating Postgres::CheckBillingInvariants strand"
+    Strand.create_with_id(id, prog: "Postgres::CheckBillingInvariants", label: "wait", stack: [{"project_id" => project_id}])
+  rescue Sequel::UniqueConstraintViolation
+    Clog.emit "Postgres::CheckBillingInvariants strand was created concurrently"
+  end
+
   # Create-or-update the capacity-reservation strand when enabled, or pause it (keeping
   # its ODCRs in place) when disabled. A location removed from the config is not visited.
   def self.setup_capacity_reservation(location)
@@ -520,6 +530,8 @@ module UbicloudSetup
     if setup_config.cleanup_default_locations
       hide_default_locations
     end
+
+    ensure_billing_invariants_strand(project_id)
 
     setup_config.locations.each do |location|
       add_location(location)
