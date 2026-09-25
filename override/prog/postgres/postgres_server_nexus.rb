@@ -223,9 +223,12 @@ After=postgresql.service
 
 [Service]
 Type=oneshot
-User=ubi
+User=ubi_monitoring
+# Same privilege model as pg-collect-metrics
+AmbientCapabilities=CAP_DAC_READ_SEARCH
+NoNewPrivileges=true
 TimeoutStartSec=9s
-ExecStart=/home/ubi/postgres/bin/collect-pg-write-availability
+ExecStart=/usr/bin/env ruby /home/ubi/postgres/bin/collect-pg-write-availability
 StandardOutput=journal
 StandardError=journal
 SERVICE

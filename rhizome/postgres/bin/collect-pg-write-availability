@@ -23,9 +23,9 @@ succeeded = false
 xid = nil
 
 begin
-  # Connect as the low-privilege monitoring user; its peer pg_hba rule survives lockout.
+  # Runs as the low-privilege monitoring user; its peer pg_hba rule survives lockout.
   row = r(
-    "sudo", "-u", "ubi_monitoring", "timeout", PROBE_TIMEOUT,
+    "timeout", PROBE_TIMEOUT,
     "psql", "-d", "ubi_admin", "-q", "-t", "-A", "-X",
     "-c", "SELECT applicable, xid FROM monitor.write_probe_check()",
     expect: [0, TIMEOUT_EXIT],
