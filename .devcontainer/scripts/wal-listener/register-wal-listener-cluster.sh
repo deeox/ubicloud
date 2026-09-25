@@ -29,7 +29,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 
-# region | cluster name | kube context | account | egress CIDRs
+# region | cluster name | kube context | SSO profile | account | egress CIDRs
 # Egress is the set of source addresses the listener pods reach Postgres from
 # (the cell's NAT gateways). Empty means "not recorded": the nexus logs and
 # skips the firewall open rather than failing, so the listener will not connect
@@ -39,12 +39,14 @@ cell_for() {
     us-west-2)
       CLUSTER="dev-us-west-2-cell0-datagres"
       CONTEXT_DEFAULT="dev-uw2-datagres"
+      PROFILE="dev-us-west-2-cell0-clickgres-postgresqlreadonly"
       ACCOUNT="423535493707"
       EGRESS_DEFAULT="44.254.143.99/32,54.202.167.134/32,44.253.194.180/32,184.32.204.103/32"
       ;;
     us-east-1)
       CLUSTER="dev-us-east-1-cell0-datagres"
       CONTEXT_DEFAULT="dev-ue1-datagres"
+      PROFILE="dev-us-east-1-cell0-clickgres-postgresqlreadonly"
       ACCOUNT="069372914117"
       EGRESS_DEFAULT=""
       ;;
@@ -127,6 +129,15 @@ discover_zones() {
   done < <(printf '%s' "$status" | grep -oE 'wal-listener-[a-z]-' | awk -F- '{print $3}' | sort -u)
   [ ${#ids[@]} -gt 0 ] && printf '%s\n' "${ids[@]}" | sort -u | paste -sd, -
 }
+
+# ~/.kube is not persisted across container rebuilds, so create the default
+# context on first use. A context that already exists is left untouched.
+if [ -z "$ZONES" ] && [ "$CONTEXT" = "$CONTEXT_DEFAULT" ] \
+   && ! kubectl config get-contexts "$CONTEXT" >/dev/null 2>&1; then
+  echo ">>> creating kube context $CONTEXT via profile $PROFILE"
+  aws --profile "$PROFILE" --region "$REGION" eks update-kubeconfig \
+    --name "$CLUSTER" --alias "$CONTEXT" >/dev/null
+fi
 
 if [ -z "$ZONES" ]; then
   ZONES="$(discover_zones || true)"
