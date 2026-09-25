@@ -1,0 +1,19 @@
+{{- if and .Values.clickgresApi.enabled .Values.clickgresApi.service.enabled .Values.clickgresApi.serviceMonitor.enabled }}
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: clickgres-api
+  labels:
+    {{- include "clickgres-api.common.labels" . | nindent 4 }}
+    {{ include "component.labelKey" . }}: clickgres-api
+spec:
+  jobLabel: {{ include "component.labelKey" . }}
+  selector:
+    matchLabels:
+      {{- include "clickgres-api.common.selectorLabels" . | nindent 6 }}
+      {{ include "component.labelKey" . }}: clickgres-api
+  endpoints:
+    - port: {{ .Values.clickgresApi.service.metrics.containerPortName }}
+      path: /metrics
+      interval: {{ .Values.clickgresApi.serviceMonitor.interval }}
+{{- end }}

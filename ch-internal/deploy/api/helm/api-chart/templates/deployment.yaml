@@ -125,13 +125,19 @@ spec:
             - puma
             - -C
             - puma_config.rb
+            - -C
+            - override/puma_config.rb
           ports:
             - containerPort: {{ .Values.clickgresApi.service.http.containerPort }}
               name: {{ .Values.clickgresApi.service.http.containerPortName }}
+            - containerPort: {{ .Values.clickgresApi.service.metrics.containerPort }}
+              name: {{ .Values.clickgresApi.service.metrics.containerPortName }}
           env:
             {{- include "clickgres-api.commonEnv" . | nindent 12 }}
             - name: PORT
               value: {{ .Values.clickgresApi.service.http.containerPort | quote }}
+            - name: METRICS_PORT
+              value: {{ .Values.clickgresApi.service.metrics.containerPort | quote }}
             {{- range $key, $value := .Values.clickgresApi.config.env }}
             - name: {{ $key }}
               value: {{ $value | quote }}

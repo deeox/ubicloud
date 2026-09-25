@@ -71,10 +71,14 @@ jobs:
       - name: Helm render
         working-directory: ${{ matrix.chart.dir }}
         env:
+          CHART_NAME: ${{ matrix.chart.name }}
           EXTRA_VALUES: ${{ matrix.chart.extra-values }}
         run: |
           set -e
           helm template . -f values.yaml -f values.test.yaml --debug > rendered.yaml
+          if [ "$CHART_NAME" = api ]; then
+            helm template . -f values.yaml -f values.test.yaml --set clickgresApi.serviceMonitor.enabled=false --debug > rendered-no-service-monitor.yaml
+          fi
           if [ -n "$EXTRA_VALUES" ]; then
             helm template . -f values.yaml -f values.test.yaml -f "$EXTRA_VALUES" --debug > rendered-extra.yaml
           fi

@@ -35,7 +35,22 @@ clickgresApi:
       port: 80
       containerPort: 3000
       containerPortName: http
+    # -- Prometheus exposition port. The app always listens here (second puma
+    # bind); the Service port only renders when serviceMonitor.enabled is true,
+    # and the istio gateway never routes it, so it stays cluster-internal.
+    metrics:
+      port: 9394
+      containerPort: 9394
+      containerPortName: metrics
     type: ClusterIP
+  # -- Renders the metrics Service port and a ServiceMonitor scraped by the
+  # cluster's Lighthouse Prometheus. Recording is gated separately: without
+  # config.env API_METRICS_REPORT_ENABLED "true" the scrape succeeds with no
+  # samples. Changes no container spec, but the pod-template values checksum
+  # still triggers a rolling restart when flipped.
+  serviceMonitor:
+    enabled: false
+    interval: 30s
   serviceAccount:
     enabled: true
   config:
