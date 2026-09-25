@@ -84,11 +84,6 @@ sudo mkdir -p "$LOG_DIR"
 sudo chown vscode:vscode "$LOG_DIR"
 cd "$WORKDIR"
 echo "=== Starting foreman (log: $LOG_FILE) ==="
-# Run through mise so foreman gets the ruby mise.toml pins. A shell that activated
-# before the config was trusted carries that ruby's bin directory on PATH ahead of
-# the shims, and bare `bundle exec` then dies with Bundler::RubyVersionMismatch
-# against a Gemfile pinning an exact version. Containers created before the
-# entrypoint started trusting mise.toml still have such shells.
 MISE_RUN=()
 command -v mise > /dev/null 2>&1 && MISE_RUN=(mise exec --)
 RACK_ENV=development PORT="${PORT:-3100}" "${MISE_RUN[@]}" bundle exec foreman start >> "$LOG_FILE" 2>&1 &
