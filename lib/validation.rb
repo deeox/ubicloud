@@ -163,6 +163,7 @@ module Validation
       :max_read_mbytes_per_sec, :max_write_mbytes_per_sec,
       :vring_workers, :track_written, :machine_image_version_id,
       :remote_storage_server_id,
+      *NetworkStorage::VOLUME_KEYS, # Fork-only: network storage
     ]
     fail ValidationFailed.new({storage_volumes: "At least one storage volume is required."}) if storage_volumes.empty?
     if boot_disk_index < 0 || boot_disk_index >= storage_volumes.length
@@ -176,6 +177,7 @@ module Validation
       if !volume.fetch(:encrypted, true) && !volume.fetch(:read_only, false)
         fail ValidationFailed.new({storage_volumes: "Unencrypted non-read-only volumes are not allowed."})
       end
+      NetworkStorage.validate_storage_volume(volume) # Fork-only: network storage
     }
   end
 

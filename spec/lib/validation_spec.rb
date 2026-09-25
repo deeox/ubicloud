@@ -141,6 +141,15 @@ RSpec.describe Validation do
       it "succeeds if unencrypted volume is read-only" do
         expect { described_class.validate_storage_volumes([{encrypted: false, read_only: true}], 0) }.not_to raise_error
       end
+
+      it "succeeds with configuration on a network volume" do
+        expect { described_class.validate_storage_volumes([{encrypted: true, size_gib: 256, network_volume_type: "gp3", provisioned_iops: 16000, provisioned_throughput_mibps: 500}], 0) }.not_to raise_error
+      end
+
+      it "fails if configuration is given without a network volume type" do
+        expect { described_class.validate_storage_volumes([{encrypted: true, size_gib: 256, provisioned_iops: 16000}], 0) }.to raise_error described_class::ValidationFailed
+        expect { described_class.validate_storage_volumes([{encrypted: true, size_gib: 256, provisioned_throughput_mibps: 500}], 0) }.to raise_error described_class::ValidationFailed
+      end
     end
 
     describe "#validate_minio_username" do
