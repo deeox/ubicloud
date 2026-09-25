@@ -710,4 +710,40 @@ RSpec.describe Prog::Postgres::PostgresServerNexus::PrependMethods do # rubocop:
       expect { nx.configure }.to nap(5)
     end
   end
+
+  describe "#wait_synchronization" do
+    let(:listener) { Prog::Postgres::PostgresWalListenerNexus.assemble(postgres_resource_id: postgres_resource.id).subject }
+
+    def sync_state(state)
+      allow(nx.resource.representative_server.vm.sshable).to receive(:_cmd).and_return("#{state}\n")
+    end
+
+    it "asks the listener to reconcile its CR when the standby joins the quorum" do
+      listener
+      sync_state("quorum")
+      expect { nx.wait_synchronization }.to hop("wait")
+      expect(listener.reload.reconcile_cr_set?).to be true
+    end
+
+    it "does not reconcile when the standby falls back to async" do
+      listener
+      sync_state("async")
+      expect { nx.wait_synchronization }.to hop("wait_catch_up")
+      expect(listener.reload.reconcile_cr_set?).to be false
+    end
+
+    it "does not reconcile while super is still waiting for a sync state" do
+      listener
+      sync_state("potential")
+      expect { nx.wait_synchronization }.to nap(30)
+      expect(listener.reload.reconcile_cr_set?).to be false
+    end
+
+    it "is a no-op when the resource has no listener" do
+      postgres_server
+      expect(postgres_resource.wal_listener).to be_nil
+      sync_state("quorum")
+      expect { nx.wait_synchronization }.to hop("wait")
+    end
+  end
 end

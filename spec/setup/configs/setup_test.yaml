@@ -21,6 +21,12 @@ locations:
       logs_endpoint: https://otel-logs.example.com:4317
       metrics_endpoint: https://otel-metrics.example.com:4317
       auth_audience: https://otel.example.com
+    wal_listener_cluster:
+      cluster_name: dev-us-west-2-cell0
+      cluster_role_arn: arn:aws:iam::423535493707:role/ClickgresCellManagementAccessRole
+      egress_cidr: 0.0.0.0/0
+      zones: usw2-az1,usw2-az2
+      s3_principal_arn: arn:aws:iam::123:root
   - account_name: dev-us-east-1-cell0-clickgres
     name: us-east-1-cell-0
     region: us-east-1

@@ -20,6 +20,7 @@
       "Bash(ruby .claude/skills/**/*.rb*)",
       "Bash(.claude/skills/**/*.sh*)",
       "Bash(.devcontainer/scripts/*.sh*)",
+      "Bash(.devcontainer/scripts/wal-listener/*.sh*)",
       "Bash(.devcontainer/scripts/bench/*.sh*)",
       "Bash(.devcontainer/scripts/bench/vm-payloads/*.sh*)",
       "Bash(python3 .devcontainer/scripts/bench/vm-payloads/*.py*)",

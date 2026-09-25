@@ -1032,6 +1032,15 @@ RSpec.describe Prog::Postgres::PostgresResourceNexus do
       expect { nx.destroy }.to hop("wait_children_destroyed")
       expect(Semaphore.where(name: "destroy").select_order_map(:strand_id)).to eq [child_st.id]
     end
+
+    it "explicitly triggers wal-listener teardown (independent strand) when present" do
+      postgres_server
+      listener = Prog::Postgres::PostgresWalListenerNexus.assemble(postgres_resource_id: postgres_resource.id).subject
+      st.update(label: "destroy")
+      nx.incr_destroy
+      expect { nx.destroy }.to hop("wait_children_destroyed")
+      expect(listener.reload.destroy_set?).to be true
+    end
   end
 
   describe "#wait_children_destroyed" do
@@ -1039,6 +1048,13 @@ RSpec.describe Prog::Postgres::PostgresResourceNexus do
       postgres_server
       st.update(label: "wait_children_destroyed")
       Strand.create(prog: "Postgres::ConvergePostgresResource", label: "start", parent: st)
+      expect { nx.wait_children_destroyed }.to nap(5)
+    end
+
+    it "naps while the wal-listener (FK referencing this resource) still exists" do
+      postgres_server
+      st.update(label: "wait_children_destroyed")
+      Prog::Postgres::PostgresWalListenerNexus.assemble(postgres_resource_id: postgres_resource.id)
       expect { nx.wait_children_destroyed }.to nap(5)
     end
 

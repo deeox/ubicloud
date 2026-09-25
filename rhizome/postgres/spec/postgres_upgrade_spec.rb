@@ -52,7 +52,22 @@ RSpec.describe PostgresUpgrade do
   end
 
   describe "#promote" do
+    before do
+      # listener_dr_tail recovery is mode-guarded; unarmed (no marker) promote skips it.
+      # Stub it so promote's own behavior is tested independent of the filesystem.
+      allow(PostgresListenerDrTail).to receive(:new).and_return(instance_double(PostgresListenerDrTail, set?: false, recover: nil))
+    end
+
     it "promotes server using pg_promote" do
+      expect(postgres_upgrade).to receive(:_run_command).with("sudo -u postgres psql -t -c 'SELECT pg_catalog.pg_is_in_recovery();' 2>/dev/null || echo 't'").and_return("t\n")
+      expect(postgres_upgrade).to receive(:_run_command).with("sudo -u postgres psql -t -c \"SELECT pg_promote(true, 300)\"").and_return("t\n")
+      postgres_upgrade.promote(16)
+    end
+
+    it "runs listener_dr_tail recovery before promote when the mode is set" do
+      listener = instance_double(PostgresListenerDrTail, set?: true)
+      allow(PostgresListenerDrTail).to receive(:new).and_return(listener)
+      expect(listener).to receive(:recover)
       expect(postgres_upgrade).to receive(:_run_command).with("sudo -u postgres psql -t -c 'SELECT pg_catalog.pg_is_in_recovery();' 2>/dev/null || echo 't'").and_return("t\n")
       expect(postgres_upgrade).to receive(:_run_command).with("sudo -u postgres psql -t -c \"SELECT pg_promote(true, 300)\"").and_return("t\n")
       postgres_upgrade.promote(16)

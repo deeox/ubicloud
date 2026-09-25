@@ -119,6 +119,7 @@
           "description": "Whether the location is enabled in the project's Postgres UI (the visible_postgres_locations feature flag). Defaults to true. Only gcp locations are gated this way; aws locations are always visible."
         },
         "otel_otlp_destination": { "$ref": "#/definitions/OtelOtlpDestinationConfig" },
+        "wal_listener_cluster": { "$ref": "#/definitions/WalListenerClusterConfig" },
         "capacity_reservation": { "$ref": "#/definitions/CapacityReservationConfig" },
         "otel_otlp_export_endpoint": {
           "type": ["string", "null"],
@@ -213,6 +214,24 @@
         "logs_endpoint": { "type": "string", "format": "uri" },
         "metrics_endpoint": { "type": "string", "format": "uri" },
         "auth_audience": { "type": "string" }
+      }
+    },
+    "WalListenerClusterConfig": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["cluster_name"],
+      "properties": {
+        "cluster_name": {
+          "type": "string",
+          "description": "Bare cluster name. The only identity stored: the endpoint and CA are discovered from the cloud API at runtime, and the control plane signs this name into each short-lived bearer token it mints, so no endpoint, CA or ServiceAccount token belongs in config."
+        },
+        "cluster_role_arn": {
+          "type": ["string", "null"],
+          "description": "Role assumed for cluster discovery and token minting when the location's own role is in a different account than the cluster. Omit when they coincide, which is the case wherever the location role is already the cell role."
+        },
+        "egress_cidr": { "type": "string", "description": "Cluster egress IPs/CIDRs. Postgres VMs allow inbound connections on port 5432 from these." },
+        "zones": { "type": "string", "description": "Comma-separated PHYSICAL zone IDs (e.g. usw2-az1, not us-west-2a) the cluster's wal-listener node pool spans. Used to place the listener away from the primary and standby for AZ-loss durability." },
+        "s3_principal_arn": { "type": "string", "description": "AWS only: ARN of the cluster-level identity used to access S3. The listener's provisioning grants this principal access to the resource's timeline bucket." }
       }
     },
     "ArchAmiPair": {

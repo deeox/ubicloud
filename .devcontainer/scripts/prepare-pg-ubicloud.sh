@@ -179,11 +179,15 @@ else
   fi
 fi
 
+# Log in before registering regions: seeding the wal_listener_cluster row reads
+# the datagres cell through kubectl, whose credentials come from this session.
+"$SCRIPT_DIR/aws-sso-login.sh"
+
 # 5. Register regions (create locations + fetch and update AMIs)
 # The AMI refresh needs GitHub. Exit status 78 means the API was unreachable,
 # in which case the location was still created and the existing AMI rows are
-# left alone, so keep going to the SSO login and foreman restart. Any other
-# failure is a real error and still aborts.
+# left alone, so keep going to the foreman restart. Any other failure is a
+# real error and still aborts.
 GH_REGION_UNAVAILABLE=78
 for REGION in "${REGIONS[@]}"; do
   REGION_RC=0
@@ -193,9 +197,13 @@ for REGION in "${REGIONS[@]}"; do
   elif [ "$REGION_RC" -ne 0 ]; then
     exit "$REGION_RC"
   fi
-done
 
-"$SCRIPT_DIR/aws-sso-login.sh"
+  # Point the location at its dev datagres cell, so sync_wal_listener clusters can place
+  # a wal-listener. Only regions with a known cell are seeded, and a failure here
+  # is a warning: every other HA type provisions fine without the row.
+  "$SCRIPT_DIR/wal-listener/register-wal-listener-cluster.sh" "$REGION" \
+    || echo "WARNING: ${REGION} wal_listener_cluster not seeded — sync_wal_listener HA will not place a listener there" >&2
+done
 
 # 6. Register GCP regions, unless disabled with --no-gcp / ENABLE_GCP=false.
 # GCP_REGIONS defaults to us-east4 when enabled, so an ADC login is part of the

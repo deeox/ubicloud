@@ -923,13 +923,39 @@ RSpec.describe PostgresResource do
     expect(postgres_resource.needs_convergence?).to be(true)
   end
 
-  it "needs_sync_replication? is true only for sync HA" do
+  it "needs_wal_listener? is true only for sync_wal_listener" do
+    postgres_resource.update(ha_type: PostgresResource::HaType::SYNC_WAL_LISTENER)
+    expect(postgres_resource.needs_wal_listener?).to be(true)
     postgres_resource.update(ha_type: PostgresResource::HaType::SYNC)
-    expect(postgres_resource.needs_sync_replication?).to be(true)
+    expect(postgres_resource.needs_wal_listener?).to be(false)
+  end
+
+  it "wal_listener_needs_convergence? is true iff listener presence mismatches the need" do
     postgres_resource.update(ha_type: PostgresResource::HaType::ASYNC)
-    expect(postgres_resource.needs_sync_replication?).to be(false)
+    expect(postgres_resource.wal_listener_needs_convergence?).to be(false) # not needed + absent
+
+    postgres_resource.update(ha_type: PostgresResource::HaType::SYNC_WAL_LISTENER)
+    expect(postgres_resource.wal_listener_needs_convergence?).to be(true)  # needed + absent
+
+    Prog::Postgres::PostgresWalListenerNexus.assemble(postgres_resource_id: postgres_resource.id)
+    expect(postgres_resource.reload.wal_listener_needs_convergence?).to be(false) # needed + present
+
+    postgres_resource.update(ha_type: PostgresResource::HaType::ASYNC)
+    expect(postgres_resource.wal_listener_needs_convergence?).to be(true) # not needed + present
+  end
+
+  it "returns needs_convergence when a wal-listener is present but not needed (servers otherwise converged)" do
+    vm = create_hosted_vm(project, private_subnet, "pg-vm-recv-orphan")
+    vm_host = create_vm_host
+    storage_device = StorageDevice.create(name: "nvme0", vm_host_id: vm_host.id, total_storage_gib: 100, available_storage_gib: 80)
+    VmStorageVolume.create(vm_id: vm.id, boot: false, size_gib: 64, disk_index: 1, storage_device_id: storage_device.id)
+    PostgresServer.create(timeline:, resource_id: postgres_resource.id, vm_id: vm.id,
+      is_representative: true, synchronization_status: "ready", timeline_access: "push", version: "17")
+
+    # NONE -> target 1 server (matches), no listener needed; an orphan listener drives convergence.
     postgres_resource.update(ha_type: PostgresResource::HaType::NONE)
-    expect(postgres_resource.needs_sync_replication?).to be(false)
+    Prog::Postgres::PostgresWalListenerNexus.assemble(postgres_resource_id: postgres_resource.id)
+    expect(postgres_resource.reload.needs_convergence?).to be(true)
   end
 
   describe "#latest_backup_too_large_for_target?" do

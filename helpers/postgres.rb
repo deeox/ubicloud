@@ -185,6 +185,19 @@ class Clover
   def validate_postgres_input(name, postgres_params)
     Validation.validate_name(name)
 
+    if postgres_params["ha_type"] == PostgresResource.ha_type_sync_wal_listener
+      unless @project.get_ff_chc_postgres_sync_wal_listener
+        fail Validation::ValidationFailed.new({ha_type: "sync_wal_listener HA is not enabled for this project"})
+      end
+
+      # The listener reuses the resource's server cert and root CA for its control
+      # channel. To support public CA, the mTLS logic would need to validate exact
+      # DNS name of the listener.
+      if PostgresCertificateMode.publicly_signed?(project: @project, location: postgres_params["location"], hostname_version: Config.postgres_hostname_version_default)
+        fail Validation::ValidationFailed.new({ha_type: "sync_wal_listener HA is not supported for resources with publicly signed certificates"})
+      end
+    end
+
     option_tree, option_parents = PostgresResource.generate_postgres_options(@project)
 
     begin

@@ -77,12 +77,7 @@ class Prog::Postgres::PostgresResourceNexus < Prog::Base
       # default family flips, which lets callers read the target directly.
       target_image_family = "ubuntu-2204" if flavor == PostgresResource::Flavor::LANTERN
 
-      # Copy of conditions from PostgresResource#uses_publicly_signed_certificates?
-      use_publicly_signed_certificates = hostname_version == "v3" &&
-        Config.acme_email &&
-        location.dns_suffix.to_s.empty? &&
-        !project.get_ff_postgres_hostname_override &&
-        DnsZone[project_id: Config.postgres_service_project_id, name: Config.postgres_service_hostname_v3]
+      use_publicly_signed_certificates = PostgresCertificateMode.publicly_signed?(project:, location:, hostname_version:)
 
       if use_publicly_signed_certificates
         strand_frame = {"use_publicly_signed_certificates" => true}

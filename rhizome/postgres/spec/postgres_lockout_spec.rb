@@ -18,14 +18,24 @@ RSpec.describe PostgresLockout do
       expect(config).to include("hostssl replication     ubi_replication all")
       expect(config).to include("hostssl postgres        ubi_replication all")
     end
+
+    # terminate_external_connections spares ubi_wal_listener, so the HBA has to let
+    # it back in; otherwise sparing the session only helps a listener that happens to
+    # be connected already, and any reconnect during lockout is refused.
+    it "lets the wal-listener reconnect, matching the user it is spared under" do
+      config = described_class.lockout_pg_hba
+
+      expect(config).to include("hostssl replication     ubi_wal_listener all                    cert map=standby2listener")
+      expect(config).to include("hostssl postgres        ubi_wal_listener all                    cert map=standby2listener")
+    end
   end
 
   describe "#terminate_external_connections" do
-    it "terminates connections except ubi_replication and current session" do
+    it "terminates connections except ubi_replication, ubi_wal_listener and current session" do
       expect(logger).to receive(:info)
-        .with("Terminating all existing connections except for the current session and ubi_replication user...")
+        .with("Terminating all existing connections except for the current session and the ubi_replication and ubi_wal_listener users...")
       expect(lockout).to receive(:_run_command)
-        .with('sudo -u postgres psql -c "SELECT pg_catalog.pg_terminate_backend(pid) FROM pg_catalog.pg_stat_activity WHERE usename != \'ubi_replication\' AND pid <> pg_catalog.pg_backend_pid();"')
+        .with('sudo -u postgres psql -c "SELECT pg_catalog.pg_terminate_backend(pid) FROM pg_catalog.pg_stat_activity WHERE usename NOT IN (\'ubi_replication\', \'ubi_wal_listener\') AND pid <> pg_catalog.pg_backend_pid();"')
 
       lockout.terminate_external_connections
     end

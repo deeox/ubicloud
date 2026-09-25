@@ -113,6 +113,49 @@ RSpec.describe PostgresServer::PrependMethods do # rubocop:disable RSpec/SpecFil
       base_configs = base_method.call[:configs]
       expect(base_configs).not_to have_key("pg_stat_ch.extra_attributes")
     end
+
+    it "adds a caught-up wal-g listener to synchronous_standby_names for SYNC_WAL_LISTENER" do
+      resource.update(ha_type: PostgresResource::HaType::SYNC_WAL_LISTENER)
+      standby = PostgresServer.create(
+        timeline:, resource_id: resource.id, vm_id: create_hosted_vm(project, private_subnet, "standby1").id,
+        synchronization_status: "ready", timeline_access: "fetch", version: "16",
+      )
+      listener = PostgresWalListener.create(
+        postgres_resource_id: resource.id, name: "#{resource.ubid}-listener",
+        connection_status: "connected",
+      )
+
+      configure_hash = postgres_server.configure_hash
+      # The listener joins under its ubid, the same [a-z0-9]{26} shape as a standby's,
+      # so the list needs no quoting.
+      expect(configure_hash[:configs][:synchronous_standby_names]).to eq("'ANY 1 (#{standby.ubid},#{listener.ubid})'")
+      expect(configure_hash[:configs][:synchronous_standby_names]).not_to include("\"")
+      # The listener's slot is created out-of-band by the listener nexus
+      # (immediately_reserve), so it is intentionally NOT in physical_slots.
+      expect(configure_hash[:physical_slots]).to contain_exactly(standby.ubid)
+    end
+
+    it "keeps synchronous_standby_names to the standbys when the listener is not caught up" do
+      resource.update(ha_type: PostgresResource::HaType::SYNC_WAL_LISTENER)
+      standby = PostgresServer.create(
+        timeline:, resource_id: resource.id, vm_id: create_hosted_vm(project, private_subnet, "standby1").id,
+        synchronization_status: "ready", timeline_access: "fetch", version: "16",
+      )
+      PostgresWalListener.create(
+        postgres_resource_id: resource.id, name: "#{resource.ubid}-listener",
+        connection_status: "provisioning",
+      )
+      expect(postgres_server.configure_hash[:configs][:synchronous_standby_names]).to eq("'ANY 1 (#{standby.ubid})'")
+    end
+
+    it "keeps synchronous_standby_names to the standbys when there is no listener" do
+      resource.update(ha_type: PostgresResource::HaType::SYNC_WAL_LISTENER)
+      standby = PostgresServer.create(
+        timeline:, resource_id: resource.id, vm_id: create_hosted_vm(project, private_subnet, "standby1").id,
+        synchronization_status: "ready", timeline_access: "fetch", version: "16",
+      )
+      expect(postgres_server.configure_hash[:configs][:synchronous_standby_names]).to eq("'ANY 1 (#{standby.ubid})'")
+    end
   end
 
   describe "#pg_stat_ch_queue_capacity" do

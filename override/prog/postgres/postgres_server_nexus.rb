@@ -10,6 +10,76 @@ class Prog::Postgres::PostgresServerNexus
   module PrependMethods
     include OtelTokenMethods
 
+    # While the primary is unavailable, keep the sync_wal_listener listener's tail durable in S3
+    # and its persisted frontier fresh, so recovery_decision's down-listener floor stays
+    # authoritative even if the listener dies too, and so total loss (no candidate ever
+    # promotes) still gets an explicit flush.
+    def unavailable
+      resource.wal_listener&.incr_flush_frontier if postgres_server.is_representative
+      super
+    end
+
+    # Once standby's synchronized - re-apply wal listener to ensure placement in the
+    # correct availability zone.
+    def wait_synchronization
+      flow_control = catch(:prog_return) { super }
+      resource.wal_listener&.incr_reconcile_cr if flow_control.is_a?(Prog::Base::Hop) && flow_control.new_label == "wait"
+      throw(:prog_return, flow_control)
+    end
+
+    # sync_wal_listener failover recovery: pick recovery_mode before the generic promote flow.
+    #   - default: the streaming standby holds every acked commit.
+    #   - listener_dr_tail: the listener flushes its tail to S3 and configure recovery
+    #     to use it.
+    #   - wait: the frontier can't be confirmed yet leads the standby -> block
+    def prepare_taking_over
+      register_deadline("wait", 10 * 60)
+      if !postgres_server.read_replica? && (listener = resource.wal_listener)
+        standby_lsn = postgres_server.run_query("SELECT COALESCE(pg_last_wal_receive_lsn(), pg_last_wal_replay_lsn(), '0/0'::pg_lsn)::text").chomp
+        mode, recovery_floor = listener.recovery_decision(standby_lsn:)
+        # Emit the chosen mode: this is the only record of WHY a failover took the
+        # plain-promote fastpath vs a dr-tail recovery vs blocking, and the failover
+        # tests assert on it (the default branch is otherwise silent).
+        Clog.emit("sync_wal_listener prepare_taking_over recovery_mode=#{mode}", {
+          ubid: postgres_server.ubid,
+          # The resource ubid is what the failover tests key on to scope a run: the
+          # control-plane log is global, so without it a concurrent cluster's failover
+          # is indistinguishable from this one's.
+          resource_ubid: resource.ubid,
+          listener_ubid: listener.ubid,
+          recovery_mode: mode.to_s,
+          standby_lsn:,
+          recovery_floor:,
+        })
+        case mode
+        when :listener_dr_tail then set_listener_dr_tail_recovery(recovery_floor)
+        when :blocked then nap 5
+        else unset_listener_dr_tail_recovery
+        end
+      end
+      super
+    end
+
+    # Post-promote: re-point the listener at the new primary.
+    def finalize_taking_over
+      resource.wal_listener&.retarget_to_new_primary(postgres_server.vm.ip4_string)
+      super
+    end
+
+    # Configure listener_dr_tail recovery on the candidate.
+    def set_listener_dr_tail_recovery(target_lsn)
+      sshable = postgres_server.vm.sshable
+      sshable.cmd("sudo install -d -m 0755 /var/lib/postgresql/walg-tail")
+      sshable.cmd("sudo tee /var/lib/postgresql/walg-tail/.target_lsn > /dev/null", stdin: "#{target_lsn}\n")
+      sshable.cmd("sudo tee /var/lib/postgresql/walg-tail/recovery_mode > /dev/null", stdin: "listener_dr_tail\n")
+    end
+
+    # Clear any listener_dr_tail markers so a default-mode promote is a plain pg_promote
+    # even on a VM previously promoted via listener_dr_tail.
+    def unset_listener_dr_tail_recovery
+      postgres_server.vm.sshable.cmd("sudo rm -f /var/lib/postgresql/walg-tail/recovery_mode /var/lib/postgresql/walg-tail/.target_lsn")
+    end
+
     def run_post_installation_script
       if postgres_server.primary? &&
           postgres_server.resource.flavor == PostgresResource::Flavor::STANDARD &&
@@ -33,6 +103,7 @@ class Prog::Postgres::PostgresServerNexus
     # not exceptions, so intercept the throw, re-lock on a Hop, then re-throw so the
     # strand runner still processes the transition.
     def configure
+      register_deadline("wait", 10 * 60)
       flow_control = catch(:prog_return) { super }
       reapply_lockout_if_still_deactivated if flow_control.is_a?(Prog::Base::Hop)
       throw(:prog_return, flow_control)

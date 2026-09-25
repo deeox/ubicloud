@@ -62,6 +62,12 @@ RUN ARCH=$(uname -m) && case "$ARCH" in x86_64) ARCH=amd64;; aarch64) ARCH=arm64
     && curl -fsSL "https://github.com/open-telemetry/opentelemetry-collector-releases/releases/download/v${OTEL_VERSION}/otelcol-contrib_${OTEL_VERSION}_linux_${ARCH}.tar.gz" \
     | tar xz -C /usr/local/bin otelcol-contrib
 
+# Install kubectl (arch-aware) for .devcontainer/scripts/wal-listener, which reads
+# the dev datagres cells. Keep within one minor version of those EKS clusters.
+ARG KUBECTL_VERSION=1.34.12
+RUN curl -fsSLo /usr/local/bin/kubectl "https://dl.k8s.io/release/v${KUBECTL_VERSION}/bin/linux/$(dpkg --print-architecture)/kubectl" \
+    && chmod 0755 /usr/local/bin/kubectl
+
 # Install Docker CLI ("docker outside of docker" — daemon stays on the host;
 # the socket is bind-mounted in via docker-compose.yml). vscode user has
 # passwordless sudo, so docker is invoked as `sudo docker ...` to sidestep

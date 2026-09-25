@@ -69,6 +69,20 @@ cert_auth_users = configure_hash["cert_auth_users"].map {
   "hostssl all             #{_1}           all                     cert"
 }.join("\n")
 
+# The wal-listener authentication.
+wal_listener_identity = configure_hash["wal_listener_identity"]
+wal_listener_user = configure_hash["wal_listener_user"]
+if wal_listener_identity && wal_listener_user
+  wal_listener_hba = <<-WAL_LISTENER_HBA.chomp
+hostssl replication     #{wal_listener_user} all                     cert map=standby2listener
+hostssl postgres        #{wal_listener_user} all                     cert map=standby2listener
+  WAL_LISTENER_HBA
+  wal_listener_ident = "standby2listener      #{wal_listener_identity}   #{wal_listener_user}"
+else
+  wal_listener_hba = ""
+  wal_listener_ident = ""
+end
+
 pg_hba_entries = <<-PG_HBA
 # PostgreSQL Client Authentication Configuration File
 # ===================================================
@@ -112,6 +126,7 @@ host    replication     all             ::1/128                 scram-sha-256
 # HA standbys
 hostssl replication     ubi_replication all                     cert map=standby2replication
 hostssl postgres        ubi_replication all                     cert map=standby2replication
+#{wal_listener_hba}
 
 # Allow replication connection via postgres user
 hostssl replication     postgres        all                     scram-sha-256
@@ -143,6 +158,7 @@ system2postgres       ubi                     postgres
 system2monitoring     ubi_monitoring          ubi_monitoring
 system2monitoring     ubi                     ubi_monitoring
 standby2replication   #{identity}             ubi_replication
+#{wal_listener_ident}
 PG_IDENT
 safe_write_to_file("/etc/postgresql/#{v}/main/pg_ident.conf", pg_ident_entries)
 
