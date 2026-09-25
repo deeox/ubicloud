@@ -223,9 +223,14 @@ After=postgresql.service
 
 [Service]
 Type=oneshot
-User=ubi
+User=ubi_monitoring
+# Same privilege model as pg-collect-metrics: /var/lib/node_exporter is owned
+# by ubi_monitoring, and ruby is exec'd via env because /home/ubi/postgres/bin
+# is 0700 and CAP_DAC_READ_SEARCH is not effective at execve time.
+AmbientCapabilities=CAP_DAC_READ_SEARCH
+NoNewPrivileges=true
 TimeoutStartSec=9s
-ExecStart=/home/ubi/postgres/bin/collect-pg-write-availability
+ExecStart=/usr/bin/env ruby /home/ubi/postgres/bin/collect-pg-write-availability
 StandardOutput=journal
 StandardError=journal
 SERVICE

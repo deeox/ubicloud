@@ -76,7 +76,7 @@ RSpec.describe Prog::Postgres::PostgresServerNexus::PrependMethods do # rubocop:
 
   describe "#setup_override_metrics" do
     it "writes the write-availability units and enables the timer" do
-      expect(sshable).to receive(:write_file).with("/etc/systemd/system/pg-write-availability.service", include("collect-pg-write-availability"))
+      expect(sshable).to receive(:write_file).with("/etc/systemd/system/pg-write-availability.service", include("User=ubi_monitoring", "collect-pg-write-availability"))
       expect(sshable).to receive(:write_file).with("/etc/systemd/system/pg-write-availability.timer", include("OnUnitActiveSec"))
       expect(sshable).to receive(:_cmd).with("sudo systemctl daemon-reload")
       expect(sshable).to receive(:_cmd).with("sudo systemctl enable --now pg-write-availability.timer")
