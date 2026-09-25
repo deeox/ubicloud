@@ -3,8 +3,52 @@
 # Network-backed PostgreSQL storage requests: parsing them and checking them
 # against provider limits. Fork-only; upstream files call in at one point each.
 module NetworkStorage
+  LOCAL_NVME = "local-nvme"
+
   # Storage volume request keys this module validates.
   VOLUME_KEYS = [:network_volume_type, :provisioned_iops, :provisioned_throughput_mibps].freeze
+
+  # Request fields named for the API, keyed by the names the limits use.
+  API_KEYS = {provisioned_iops: :network_volume_iops, provisioned_throughput_mibps: :network_volume_throughput_mibps}.freeze
+
+  # The target_storage_configuration a PostgreSQL create request asks for, or
+  # nil for local storage.
+  def self.storage_configuration(params, location:, project:, flavor:)
+    storage_type = params.nonempty_str("storage_type", LOCAL_NVME)
+    size_gib = params.pos_int("network_volume_size_gib")
+    iops = params.pos_int("network_volume_iops")
+    throughput_mibps = params.pos_int("network_volume_throughput_mibps")
+
+    if storage_type == LOCAL_NVME
+      if size_gib || iops || throughput_mibps
+        fail Validation::ValidationFailed.new({storage_type: "network volume settings require a network storage type"})
+      end
+      return
+    end
+
+    available_types = volume_types(location)
+    unless available_types.include?(storage_type)
+      fail Validation::ValidationFailed.new({storage_type: "Invalid storage type. Available options: #{[LOCAL_NVME, *available_types].join(", ")}"})
+    end
+    unless flavor == PostgresResource.default_flavor && project.get_ff_postgres_network_backed_storage
+      fail Validation::ValidationFailed.new({storage_type: "Network storage is not available for this flavor or project"})
+    end
+    fail Validation::ValidationFailed.new({network_volume_size_gib: "network_volume_size_gib is required for #{storage_type} storage"}) unless size_gib
+
+    # PostgreSQL's own floor, above whatever the provider allows.
+    min_size_gib = Config.postgres_network_volume_min_size_gib
+    if size_gib < min_size_gib
+      fail Validation::ValidationFailed.new({network_volume_size_gib: "network_volume_size_gib must be at least #{min_size_gib} GiB"})
+    end
+
+    begin
+      validate_volume_config(storage_type, size_gib, iops, throughput_mibps)
+    rescue Validation::ValidationFailed => e
+      fail Validation::ValidationFailed.new(e.details.to_h { |key, value| [API_KEYS.fetch(key, key), value] })
+    end
+
+    PostgresResource.build_storage_configuration(storage_type, size_gib, iops, throughput_mibps)
+  end
 
   # The volume types a location can provision.
   def self.volume_types(location)

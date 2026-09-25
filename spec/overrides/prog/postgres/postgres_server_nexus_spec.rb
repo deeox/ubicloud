@@ -21,6 +21,121 @@ RSpec.describe Prog::Postgres::PostgresServerNexus::PrependMethods do # rubocop:
     allow(Config).to receive(:postgres_service_project_id).and_return(service_project.id)
   end
 
+  describe "network-backed storage" do
+    let(:gp3) { PostgresResource.build_storage_configuration("gp3", 4096, 16_000, 500) }
+
+    describe ".storage_volumes" do
+      it "leaves a local request alone" do
+        volumes = Prog::Postgres::PostgresServerNexus.storage_volumes(postgres_resource)
+
+        expect(volumes.length).to eq 2
+        expect(volumes.last).not_to include(:network_volume_type)
+        expect(volumes.last[:size_gib]).to eq postgres_resource.target_storage_size_gib
+      end
+
+      it "puts the network volume request on the data volume" do
+        postgres_resource.update(target_storage_configuration: gp3)
+        volumes = Prog::Postgres::PostgresServerNexus.storage_volumes(postgres_resource)
+
+        expect(volumes.first).not_to include(:network_volume_type)
+        expect(volumes.last).to include(
+          size_gib: 4096, network_volume_type: "gp3",
+          provisioned_iops: 16_000, provisioned_throughput_mibps: 500,
+        )
+      end
+    end
+
+    describe "#data_mount_options" do
+      it "adds nofail so fstab does not block boot on an unassembled cache" do
+        postgres_resource.update(target_storage_configuration: gp3)
+        expect(nx.data_mount_options).to eq("defaults,noatime,nofail")
+      end
+
+      it "leaves local storage with upstream's options" do
+        expect(nx.data_mount_options).to eq("defaults,noatime")
+      end
+    end
+
+    describe "#mount_data_disk" do
+      it "diverts to bcache assembly when a network volume holds the data" do
+        postgres_resource.update(target_storage_configuration: gp3)
+        expect { nx.mount_data_disk }.to hop("setup_bcache")
+      end
+
+      it "runs upstream for local storage" do
+        expect(sshable).to receive(:d_check).with("format_disk").and_return("NotStarted")
+        expect(server).to receive(:storage_device_paths).and_return(["/dev/nvme1n1"]).at_least(:once)
+        expect(sshable).to receive(:d_run).with("format_disk", "sudo", "mkfs", "--type", "ext4", "/dev/nvme1n1")
+        expect { nx.mount_data_disk }.to nap(5)
+      end
+    end
+
+    describe "#setup_bcache" do
+      let(:network_volume) {
+        NetworkVolume.create(location_id: server.vm.location_id, size_gib: 4096).tap {
+          AwsVolume.create_with_id(it, volume_type: "gp3", provisioned_iops: 16_000)
+        }
+      }
+
+      # Provider device-path dispatch requires an AWS location.
+      let(:aws_location) {
+        Location.create(name: "us-west-2", provider: "aws", project_id: project.id,
+          display_name: "aws-us-west-2", ui_name: "aws-us-west-2", visible: true)
+      }
+
+      before do
+        postgres_resource.update(target_storage_configuration: gp3)
+        server.vm.update(location_id: aws_location.id)
+        network_volume.update(location_id: aws_location.id, provider_id: "vol-0abc123")
+        server.vm.vm_storage_volumes_dataset.exclude(boot: true).update(network_volume_id: network_volume.id)
+      end
+
+      it "runs the assembler over the network volume and the instance store" do
+        expect(sshable).to receive(:d_check).with("setup_bcache").and_return("NotStarted")
+        expect(sshable).to receive(:d_run).with(
+          "setup_bcache", "sudo", "postgres/bin/setup-bcache",
+          "/dev/disk/by-id/nvme-Amazon_Elastic_Block_Store_vol0abc123",
+          "/dev/disk/by-id/nvme-Amazon_EC2_NVMe_Instance_Storage*",
+        )
+        expect { nx.setup_bcache }.to nap(5)
+      end
+
+      it "formats the assembled cache device" do
+        expect(sshable).to receive(:d_check).with("setup_bcache").and_return("Succeeded")
+        expect(sshable).to receive(:d_check).with("format_disk").and_return("NotStarted")
+        expect(sshable).to receive(:d_run).with("format_disk", "sudo", "mkfs", "--type", "ext4", "/dev/bcache0")
+        expect { nx.setup_bcache }.to nap(5)
+      end
+
+      it "waits while the assembler is still running" do
+        expect(sshable).to receive(:d_check).with("setup_bcache").and_return("InProgress")
+        expect(sshable).not_to receive(:d_run)
+        expect { nx.setup_bcache }.to nap(5)
+      end
+
+      it "waits while the format is still running" do
+        expect(sshable).to receive(:d_check).with("setup_bcache").and_return("Succeeded")
+        expect(sshable).to receive(:d_check).with("format_disk").and_return("InProgress")
+        expect(sshable).not_to receive(:d_run)
+        expect { nx.setup_bcache }.to nap(5)
+      end
+
+      it "mounts the cache device, records the WAL filesystem size, and moves on" do
+        expect(sshable).to receive(:d_check).with("setup_bcache").and_return("Succeeded")
+        expect(sshable).to receive(:d_check).with("format_disk").and_return("Succeeded")
+        expect(sshable).to receive(:_cmd).with("sudo tune2fs /dev/bcache0 -r 838860")
+        expect(sshable).to receive(:_cmd).with("sudo mkdir -p /dat")
+        expect(sshable).to receive(:_cmd).with("sudo blkid -s UUID -o value /dev/bcache0").and_return("11111111-2222-3333-4444-555555555555\n")
+        expect(sshable).to receive(:_cmd).with("sudo common/bin/add_to_fstab UUID=11111111-2222-3333-4444-555555555555 /dat ext4 defaults,noatime,nofail 0 0")
+        expect(sshable).to receive(:_cmd).with("sudo mount /dat")
+        expect(sshable).to receive(:_cmd).with("findmnt -bno SIZE /wal").and_return((64 * 1024**3).to_s)
+
+        expect { nx.setup_bcache }.to hop("run_init_script")
+        expect(nx.strand.stack.first["wal_mount_size_gib"]).to eq 64
+      end
+    end
+  end
+
   describe "#run_post_installation_script" do
     it "creates pg_stat_ch for standard flavor primary when post-installation succeeds" do
       allow(sshable).to receive(:d_check).with("post_installation_script").and_return("Succeeded")

@@ -2,6 +2,60 @@
 
 class PostgresServer
   module PrependMethods
+    # Provider modules require uniform methods before this override loads,
+    # so dispatch by provider here.
+    def instance_store_device_glob
+      case vm.location.provider_dispatcher_group_name
+      when "aws" then "/dev/disk/by-id/nvme-Amazon_EC2_NVMe_Instance_Storage*"
+      when "gcp" then "/dev/disk/by-id/google-local-nvme-ssd-*"
+      else fail "no instance-store devices on #{vm.location.provider_dispatcher_group_name}"
+      end
+    end
+
+    # The non-boot volumes, in the order the guest sees them.
+    def data_volumes
+      vm.vm_storage_volumes.reject(&:boot).sort_by(&:disk_index)
+    end
+
+    # The smallest WAL filesystem the guest's assembler reserves (WAL_MIN_BYTES).
+    MIN_WAL_MOUNT_SIZE_GIB = 16
+
+    # Keep the WAL filesystem size in the strand frame because the guest
+    # may be unreachable when it is needed.
+    def wal_mount_size_gib
+      return unless resource.network_backed?
+
+      strand.stack.first["wal_mount_size_gib"] || measure_wal_mount_size_gib
+    end
+
+    def measure_wal_mount_size_gib
+      Integer(vm.sshable.cmd("findmnt -bno SIZE /wal"), 10) / 1024**3
+    rescue Sshable::SshError, ArgumentError, *Sshable::SSH_CONNECTION_ERRORS => ex
+      # Request paths can reach this before /wal is mounted.
+      Clog.emit("Failed to measure WAL partition size", Util.exception_to_hash(ex, into: {postgres_server_id: id}))
+      nil
+    end
+
+    # max_wal_size triggers checkpoints but does not cap WAL. Network storage can
+    # slow checkpoints enough to fill /wal, so keep the trigger well below that
+    # filesystem's capacity rather than a share of the data volume.
+    def max_wal_size_gib
+      return super unless resource.network_backed?
+
+      ((wal_mount_size_gib || MIN_WAL_MOUNT_SIZE_GIB) / 8).clamp(1, super)
+    end
+
+    # WAL backlog must fit on the filesystem holding the segments.
+    def archival_backlog_threshold
+      return super unless (backlog_device_gib = wal_mount_size_gib)
+
+      [(backlog_device_gib * 1024 / (16 * 100)) * 5, 1000].min
+    end
+
+    def billed_storage_size_gib
+      resource.network_backed? ? resource.target_storage_size_gib : super
+    end
+
     # The pulse result never leaves the monitor process otherwise; persist the
     # latest reading so the respirate exporter can publish it as pg_cp_up, a
     # witness for the instance-down alarm independent of the database VM.

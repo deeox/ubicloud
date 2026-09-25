@@ -7,6 +7,102 @@ RSpec.describe PostgresResource::PrependMethods do # rubocop:disable RSpec/SpecF
   let(:location_id) { Location::HETZNER_FSN1_ID }
   let(:resource) { create_postgres_resource(project:, location_id:) }
 
+  describe "storage configuration" do
+    let(:gp3) { PostgresResource.build_storage_configuration("gp3", 4096, 16_000, 500) }
+
+    it "reads the local offering out of an absent configuration" do
+      expect(resource.target_storage_configuration).to be_nil
+      expect(resource.storage_type).to eq(NetworkStorage::LOCAL_NVME)
+      expect(resource).not_to be_network_backed
+      expect(resource.network_volume_size_gib).to be_nil
+      expect(resource.network_volume_iops).to be_nil
+      expect(resource.network_volume_throughput_mibps).to be_nil
+      expect(resource.storage_blueprint_id).to be_nil
+    end
+
+    it "reads each setting back out of the object" do
+      resource.update(target_storage_configuration: gp3)
+
+      expect(resource.storage_type).to eq("gp3")
+      expect(resource).to be_network_backed
+      expect(resource.network_volume_size_gib).to eq(4096)
+      expect(resource.network_volume_iops).to eq(16_000)
+      expect(resource.network_volume_throughput_mibps).to eq(500)
+      expect(resource.storage_blueprint_id).to be_a(String)
+    end
+
+    it "stamps each write with the time it replaced the configuration" do
+      first_at = Time.utc(2026, 9, 25, 12, 0, 0)
+      expect(Time).to receive(:now).and_return(first_at, first_at + 1).twice
+      first = PostgresResource.build_storage_configuration("gp3", 4096, nil, nil)
+      second = PostgresResource.build_storage_configuration("gp3", 4096, nil, nil)
+      expect(first["blueprint_id"]).to eq("2026-09-25T12:00:00.000000Z")
+      expect(second["blueprint_id"]).to be > first["blueprint_id"]
+    end
+
+    describe "#copy_storage_configuration" do
+      it "repeats the request as a generation of its own" do
+        resource.update(target_storage_configuration: gp3)
+        copy = resource.copy_storage_configuration
+
+        expect(copy).to include(
+          "target_network_volume_type" => "gp3",
+          "target_network_storage_size_gib" => 4096,
+          "target_network_iops" => 16_000,
+          "target_network_throughput_mibps" => 500,
+        )
+        expect(copy["blueprint_id"]).not_to eq(resource.storage_blueprint_id)
+      end
+
+      it "copies nothing from a local resource" do
+        expect(resource.copy_storage_configuration).to be_nil
+      end
+    end
+
+    describe "#data_volume_size_gib" do
+      it "is the local storage target when nothing fronts it" do
+        expect(resource.data_volume_size_gib).to eq(resource.target_storage_size_gib)
+      end
+
+      it "is the network volume's size when one holds the data" do
+        resource.update(target_storage_configuration: gp3)
+        expect(resource.data_volume_size_gib).to eq(4096)
+      end
+    end
+
+    describe "#target_storage_capacity_gib" do
+      it "measures a network-backed resource by its data volume, not its cache" do
+        resource.update(target_storage_configuration: gp3)
+        expect(resource.target_storage_capacity_gib).to eq(4096.0)
+      end
+    end
+
+    describe "#next_storage_auto_scale_option" do
+      it "offers nothing for network storage, so upstream alerts without resizing" do
+        resource.update(target_storage_configuration: gp3)
+        expect(resource.next_storage_auto_scale_option).to be_nil
+      end
+
+      it "consults the option tree for local storage" do
+        create_postgres_server(resource:)
+
+        expect(resource.next_storage_auto_scale_option).to include("storage_size")
+      end
+    end
+
+    describe "#can_cancel_storage_auto_scale?" do
+      it "has nothing to restore for network storage" do
+        resource.update(target_storage_configuration: gp3)
+        expect(resource.can_cancel_storage_auto_scale?).to be false
+      end
+
+      it "defers to upstream for local storage" do
+        expect(resource.can_cancel_storage_auto_scale?).to be false
+        expect(resource).not_to be_network_backed
+      end
+    end
+  end
+
   describe "#read_replica_type" do
     it "is none for a non-replica resource" do
       expect(resource.read_replica_type).to eq(PostgresResource::ReadReplicaType::NONE)
