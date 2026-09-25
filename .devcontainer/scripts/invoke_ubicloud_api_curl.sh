@@ -21,9 +21,19 @@ PROJECT_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 TOKEN=$(cd "$PROJECT_ROOT" && .devcontainer/scripts/get-pat-token.sh)
 API="http://api.localhost:3100"
 
-# Resolve "default" project ID placeholder
+# Resolve "default" project ID placeholder.
 if [[ "$PATH_ARG" == */project/default/* || "$PATH_ARG" == /project/default ]]; then
-  DEFAULT_PROJECT_ID=$(curl -s -H "Authorization: Bearer $TOKEN" "$API/project" | grep -o '"id":"[^"]*"' | head -1 | cut -d'"' -f4)
+  DEFAULT_PROJECT_ID=$(cd "$PROJECT_ROOT" && bundle exec ruby -e '
+    require_relative "loader"
+    key = ApiKey.where(used_for: "api").first
+    account = key && Account[key.owner_id]
+    project = account&.projects&.first
+    print(project ? project.ubid : "")
+  ' 2>/dev/null)
+  if [[ -z "$DEFAULT_PROJECT_ID" ]]; then
+    echo "invoke_ubicloud_api_curl.sh: could not resolve the default project" >&2
+    exit 1
+  fi
   PATH_ARG="${PATH_ARG/\/project\/default/\/project\/$DEFAULT_PROJECT_ID}"
 fi
 

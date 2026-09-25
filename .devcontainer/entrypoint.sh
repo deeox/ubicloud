@@ -23,6 +23,12 @@ if [ -f "$GIT_FILE" ]; then
   fi
 fi
 
+if command -v mise > /dev/null 2>&1 && [ -f "mise.toml" ]; then
+  echo "=== Trusting mise.toml and installing pinned tools ==="
+  mise trust "$(pwd)/mise.toml" || true
+  mise install || true
+fi
+
 # Generate .env.rb only if it doesn't exist (preserves encryption keys across
 # container restarts so existing DB data remains decryptable).
 if [ ! -f ".env.rb" ]; then

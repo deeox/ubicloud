@@ -84,7 +84,9 @@ sudo mkdir -p "$LOG_DIR"
 sudo chown vscode:vscode "$LOG_DIR"
 cd "$WORKDIR"
 echo "=== Starting foreman (log: $LOG_FILE) ==="
-RACK_ENV=development PORT="${PORT:-3100}" bundle exec foreman start >> "$LOG_FILE" 2>&1 &
+MISE_RUN=()
+command -v mise > /dev/null 2>&1 && MISE_RUN=(mise exec --)
+RACK_ENV=development PORT="${PORT:-3100}" "${MISE_RUN[@]}" bundle exec foreman start >> "$LOG_FILE" 2>&1 &
 echo "Foreman started (PID: $!)"
 echo "  tail -f $LOG_FILE"
 
