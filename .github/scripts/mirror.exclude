@@ -6,6 +6,9 @@
 .github/scripts/mirror-ci.exclude
 .github/scripts/runner-mapping.yml
 .github/scripts/generate_ubi_ci.sh
+.github/scripts/*.js
+.github/scripts/generate-version.sh
+.github/scripts/generate-version.test.sh
 
 ch-internal/**
 

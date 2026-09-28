@@ -15,6 +15,10 @@ on:
         description: "Release the tag"
         required: false
         type: boolean
+      make-latest:
+        description: "Mark the GitHub release as the repository's latest release"
+        required: true
+        type: boolean
 
 jobs:
   tagVersion:
@@ -58,5 +62,6 @@ jobs:
         uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ inputs.tag }}
+          make_latest: ${{ inputs.make-latest }}
       - name: Generate Summary
-        run: echo '### Tagged version ${{ inputs.tag }}' >> $GITHUB_STEP_SUMMARY
+        run: echo '### Tagged version ${{ inputs.tag }}' >> "$GITHUB_STEP_SUMMARY"

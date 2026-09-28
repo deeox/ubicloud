@@ -20,23 +20,18 @@ jobs:
       BUILD_DATE: ${{ steps.image-version-tag.outputs.BUILD_DATE}}
     steps:
       - uses: actions/checkout@v7
-      - name: Set outputs
-        id: sha_short
-        run: echo "sha_short=$(git rev-parse --short HEAD)" >> $GITHUB_OUTPUT
-      - name: Generate version tag used for images and helm chart from main branch
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - name: Generate version tag used for images and helm chart
         id: image-version-tag
         env:
-          RUN_NUMBER: ${{github.run_number}}
-          PR_NUMBER: ${{github.event.pull_request.number}}
+          MAJOR_VERSION: ${{ inputs.major-version }}
+          RUN_NUMBER: ${{ github.run_number }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          TARGET_BRANCH: ${{ github.event_name == 'pull_request' && github.base_ref || github.ref_name }}
         run: |
-          VERSION_TAG="${{inputs.major-version}}.$RUN_NUMBER"
-          if [ -n "$PR_NUMBER" ]; then
-            VERSION_TAG="$VERSION_TAG.0"
-            # VERSION_TAG="$VERSION_TAG.0-pr-$PR_NUMBER"
-          else
-            VERSION_TAG="$VERSION_TAG.1"
-          fi
-          # VERSION_TAG="${VERSION_TAG}-sha.${{ steps.sha_short.outputs.sha_short }}"
-          echo "VERSION_TAG=$VERSION_TAG" | tee -a $GITHUB_OUTPUT
-          echo "BUILD_DATE=$(date)" | tee -a $GITHUB_OUTPUT
-          echo 'Generated new version as `'$VERSION_TAG'`' >> $GITHUB_STEP_SUMMARY
+          VERSION_TAG="$(.github/scripts/generate-version.sh)"
+          echo "VERSION_TAG=$VERSION_TAG" | tee -a "$GITHUB_OUTPUT"
+          echo "BUILD_DATE=$(date)" | tee -a "$GITHUB_OUTPUT"
+          echo "Generated new version as \`$VERSION_TAG\` for branch \`$TARGET_BRANCH\`" >> "$GITHUB_STEP_SUMMARY"

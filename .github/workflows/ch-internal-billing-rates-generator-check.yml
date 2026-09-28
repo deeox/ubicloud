@@ -9,6 +9,7 @@ on:
   pull_request:
     branches:
       - clickhouse
+      - 'release/clickgres-ubicloud-*'
 jobs:
   check:
     name: Generate overrides and assert no diff

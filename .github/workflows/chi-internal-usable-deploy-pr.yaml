@@ -18,6 +18,7 @@ jobs:
       api_version: ${{ steps.latest-pr-tags.outputs.api_version }}
       workers_version: ${{ steps.latest-pr-tags.outputs.workers_version }}
       authorized: ${{ steps.check-team.outputs.authorized }}
+      hotfix: ${{ steps.check-hotfix.outputs.hotfix }}
     steps:
       - name: React to comment
         uses: actions/github-script@v9
@@ -57,6 +58,19 @@ jobs:
                 throw error
               }
             }
+      - name: Refuse hotfix PRs
+        id: check-hotfix
+        uses: actions/github-script@v9
+        with:
+          script: |
+            const { data: pr } = await github.rest.pulls.get({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              pull_number: context.issue.number
+            })
+            const hotfix = pr.base.ref.startsWith('release/')
+            core.setOutput('hotfix', String(hotfix))
+            if (hotfix) core.setFailed(`PR #${pr.number} targets ${pr.base.ref}; hotfix PRs are not deployed to dev`)
       - name: Checkout code
         uses: actions/checkout@v7
         with:
@@ -127,11 +141,20 @@ jobs:
           script: |
             const authorized = '${{ needs.collect-changes.outputs.authorized }}'
             if (authorized === 'false') {
-              github.rest.issues.createComment({
+              await github.rest.issues.createComment({
                 issue_number: context.issue.number,
                 owner: context.repo.owner,
                 repo: context.repo.repo,
                 body: `@${context.payload.comment.user.login} you are not authorized to deploy. Only members of ClickHouse/clickgres team can deploy.`
+              })
+              return
+            }
+            if ('${{ needs.collect-changes.outputs.hotfix }}' === 'true') {
+              await github.rest.issues.createComment({
+                issue_number: context.issue.number,
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                body: 'This is a hotfix PR against a release branch. `deploy dev` is disabled for hotfix PRs; the merged build is deployed to staging and prod through ClickPlane.'
               })
               return
             }
@@ -177,7 +200,7 @@ jobs:
             } else {
               body = `Deployed changes:\n${changes}`
             }
-            github.rest.issues.createComment({
+            await github.rest.issues.createComment({
               issue_number: context.issue.number,
               owner: context.repo.owner,
               repo: context.repo.repo,

@@ -1,0 +1,26 @@
+name: Label hotfix PRs
+
+# pull_request_target runs with write permission on the base repo and never checks out PR
+# code, so labeling works for any author.
+on:
+  pull_request_target:
+    types: [ opened, reopened, edited ]
+    branches:
+      - 'release/clickgres-ubicloud-*'
+
+permissions:
+  pull-requests: write
+
+jobs:
+  label:
+    runs-on: k8s-nano
+    steps:
+      - uses: actions/github-script@v9
+        with:
+          script: |
+            await github.rest.issues.addLabels({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.payload.pull_request.number,
+              labels: ['release-hotfix']
+            })

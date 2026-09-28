@@ -1,0 +1,30 @@
+name: Workflow scripts CI
+
+on:
+  push:
+    branches:
+      - clickhouse
+      - 'release/clickgres-ubicloud-*'
+    paths:
+      - '.github/scripts/**'
+  pull_request:
+    paths:
+      - '.github/scripts/**'
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: k8s-nano
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - run: node .github/scripts/release-lines.test.js
+      - run: node .github/scripts/create-release-branch.test.js
+      - run: .github/scripts/generate-version.test.sh
+      - run: node .github/scripts/release-branch-guard.test.js
+      - run: node .github/scripts/hotfix-merge-comment.test.js
+      - run: node .github/scripts/hotfix-command.test.js

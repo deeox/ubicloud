@@ -1,0 +1,40 @@
+name: Create release branch
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version currently deployed to prod, e.g. 2.2353.1 (the clickgres-ubicloud-<version> tag must exist)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  create-branch:
+    runs-on: k8s-nano
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      # Uses the default GITHUB_TOKEN on purpose: refs created with it do not fire `push`
+      # workflows, so the new branch does not rebuild the version already in prod.
+      - name: Create branch from prod tag
+        uses: actions/github-script@v9
+        env:
+          VERSION: ${{ inputs.version }}
+        with:
+          script: |
+            const createReleaseBranch = require('./.github/scripts/create-release-branch.js')
+            try {
+              const { branch, sha } = await createReleaseBranch({ github, context }, process.env.VERSION.trim())
+              await core.summary
+                .addHeading(`Created ${branch}`)
+                .addRaw(`at ${sha}. Open hotfix PRs against it; see ch-internal/HOTFIXING.md.`)
+                .write()
+            } catch (error) {
+              await core.summary.addHeading('No branch created').addRaw(error.message).write()
+              core.setFailed(error.message)
+            }

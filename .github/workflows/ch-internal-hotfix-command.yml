@@ -1,0 +1,172 @@
+name: Hotfix command
+
+on:
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: read
+
+jobs:
+  ack:
+    if: github.event.issue.pull_request && (github.event.comment.body == '/hotfix' || startsWith(github.event.comment.body, '/hotfix '))
+    runs-on: k8s-nano
+    permissions:
+      pull-requests: write
+    steps:
+      - name: React to the command
+        uses: actions/github-script@v9
+        with:
+          script: |
+            await github.rest.reactions.createForIssueComment({ ...context.repo, comment_id: context.payload.comment.id, content: 'eyes' })
+
+  # Only the reaction above happens before this passes: no ClickPlane lookup and no edit of the
+  # commenter's text.
+  authorize:
+    if: github.event.issue.pull_request && (github.event.comment.body == '/hotfix' || startsWith(github.event.comment.body, '/hotfix '))
+    runs-on: k8s-nano
+    permissions:
+      contents: read
+      pull-requests: write
+    outputs:
+      resolve: ${{ steps.check.outputs.resolve }}
+    steps:
+      - name: Generate app token
+        id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ secrets.WORKFLOW_AUTH_APP_ID }}
+          private-key: ${{ secrets.WORKFLOW_AUTH_PRIVATE_KEY }}
+          owner: ClickHouse
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - name: Check team membership and PR eligibility
+        id: check
+        uses: actions/github-script@v9
+        with:
+          github-token: ${{ steps.app-token.outputs.token }}
+          script: |
+            const { ineligible, parseCommand } = require('./.github/scripts/hotfix-command.js')
+            const login = context.payload.comment.user.login
+            try {
+              await github.rest.teams.getMembershipForUserInOrg({ org: 'ClickHouse', team_slug: 'clickgres', username: login })
+            } catch (error) {
+              if (error.status !== 404) throw error
+              await github.rest.issues.createComment({ ...context.repo, issue_number: context.issue.number, body: `@${login} you are not authorized to run /hotfix. Only members of ClickHouse/clickgres can.` })
+              core.setFailed(`${login} is not a member of ClickHouse/clickgres`)
+              return
+            }
+            const { data: pr } = await github.rest.pulls.get({ ...context.repo, pull_number: context.issue.number })
+            const reason = ineligible(pr)
+            if (reason) {
+              await github.rest.issues.createComment({ ...context.repo, issue_number: context.issue.number, body: reason })
+              core.setFailed(reason)
+              return
+            }
+            // Versions in the command skip the ClickPlane lookups; an unrecognized command skips
+            // them too and is reported by the plan step.
+            core.setOutput('resolve', String(parseCommand(context.payload.comment.body)?.versions.length === 0))
+            const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`
+            await github.rest.issues.updateComment({
+              ...context.repo,
+              comment_id: context.payload.comment.id,
+              body: `${context.payload.comment.body}\n\n---\n_/hotfix run: ${runUrl}_`,
+            })
+
+  resolve-production:
+    needs: authorize
+    if: needs.authorize.outputs.resolve == 'true'
+    uses: ClickHouse/clickgres-platform/.github/workflows/reusable-resolve-clickplane-versions.yml@main
+    secrets: inherit
+    with:
+      environment: production
+      components: clickgres-api
+
+  resolve-staging:
+    needs: authorize
+    if: needs.authorize.outputs.resolve == 'true'
+    uses: ClickHouse/clickgres-platform/.github/workflows/reusable-resolve-clickplane-versions.yml@main
+    secrets: inherit
+    with:
+      environment: staging
+      components: clickgres-api
+
+  hotfix:
+    needs: [ authorize, resolve-production, resolve-staging ]
+    if: >-
+      ${{ !cancelled()
+          && needs.authorize.result == 'success' }}
+    runs-on: k8s-medium
+    # contents: write is for creating release branches with GITHUB_TOKEN in the plan step.
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    steps:
+      - name: Generate app token
+        id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ secrets.WORKFLOW_AUTH_APP_ID }}
+          private-key: ${{ secrets.WORKFLOW_AUTH_PRIVATE_KEY }}
+          owner: ClickHouse
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          token: ${{ steps.app-token.outputs.token }}
+      - name: Configure git author
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+      # Default token: creating a release branch with it fires no push, so nothing rebuilds.
+      - name: Plan lines and ensure release branches
+        id: plan
+        uses: actions/github-script@v9
+        env:
+          PRODUCTION: ${{ needs.resolve-production.outputs.versions }}
+          PRODUCTION_RESULT: ${{ needs.resolve-production.result }}
+          STAGING: ${{ needs.resolve-staging.outputs.versions }}
+          STAGING_RESULT: ${{ needs.resolve-staging.result }}
+        with:
+          script: |
+            const hotfix = require('./.github/scripts/hotfix-command.js')
+            let plan
+            try {
+              plan = await hotfix.plan({ github, context }, {
+                body: context.payload.comment.body,
+                prNumber: context.issue.number,
+                resolved: [
+                  { environment: 'production', result: process.env.PRODUCTION_RESULT, json: process.env.PRODUCTION },
+                  { environment: 'staging', result: process.env.STAGING_RESULT, json: process.env.STAGING },
+                ],
+              })
+            } catch (error) {
+              plan = { error: `Planning failed: ${error.message}` }
+            }
+            if (plan.error) {
+              await github.rest.issues.createComment({ ...context.repo, issue_number: context.issue.number, body: plan.error })
+              core.setFailed(plan.error)
+              return
+            }
+            for (const { environment, reason } of plan.ignored) core.warning(`${environment}: no hotfix PR will be opened; ${reason}`)
+            core.setOutput('plan', JSON.stringify(plan))
+      # App token: the pushes and PRs must trigger pull_request workflows.
+      - name: Cherry-pick and open hotfix PRs
+        uses: actions/github-script@v9
+        env:
+          PLAN: ${{ steps.plan.outputs.plan }}
+        with:
+          github-token: ${{ steps.app-token.outputs.token }}
+          script: |
+            const hotfix = require('./.github/scripts/hotfix-command.js')
+            const plan = JSON.parse(process.env.PLAN)
+            const repoUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}`
+            const runUrl = `${repoUrl}/actions/runs/${context.runId}`
+            const results = await hotfix.apply({ github, context, exec }, plan, { runUrl, repoUrl })
+            const summary = hotfix.renderSummary(results, runUrl, plan.ignored)
+            await github.rest.issues.createComment({ ...context.repo, issue_number: context.issue.number, body: summary })
+            await core.summary.addRaw(summary).write()
+            const failed = hotfix.failedLines(results)
+            if (failed.length) core.setFailed(`lines failed: ${failed.join(', ')}`)
