@@ -617,6 +617,36 @@ RSpec.describe "UbicloudSetup" do
     end
   end
 
+  describe ".ensure_billing_invariants_strand" do
+    def strand_count = Strand.where(prog: "Postgres::CheckBillingInvariants").count
+    let(:project_id) { Project.generate_uuid }
+
+    it "creates the singleton strand when absent, with project_id in its frame" do
+      expect { UbicloudSetup.ensure_billing_invariants_strand(project_id) }.to change { strand_count }.from(0).to(1)
+      strand = Strand[Prog::Postgres::CheckBillingInvariants::STRAND_ID]
+      expect(strand.label).to eq "wait"
+      expect(strand.stack.first["project_id"]).to eq project_id
+    end
+
+    it "is idempotent when the strand already exists" do
+      UbicloudSetup.ensure_billing_invariants_strand(project_id)
+      expect { UbicloudSetup.ensure_billing_invariants_strand(project_id) }.not_to change { strand_count }
+    end
+
+    it "swallows the unique-constraint violation when another replica wins the race" do
+      id = Prog::Postgres::CheckBillingInvariants::STRAND_ID
+      # Row inserted between the guard's Strand[id] miss and the real
+      # create_with_id call below, so that call raises for real.
+      expect(Clog).to receive(:emit).with(/Creating Postgres::CheckBillingInvariants strand/).ordered.and_wrap_original do |original, *args|
+        original.call(*args)
+        Strand.create_with_id(id, prog: "Postgres::CheckBillingInvariants", label: "wait", stack: [{"project_id" => project_id}])
+      end
+      expect(Clog).to receive(:emit).with(/was created concurrently/).ordered.and_call_original
+      UbicloudSetup.ensure_billing_invariants_strand(project_id)
+      expect(strand_count).to eq 1
+    end
+  end
+
   describe "with project and location" do
     let(:project_id) { UBID.generate UBID::TYPE_PROJECT }
     let(:postgres_service_hostname) { "pg.clickhouse-tests.com" }
