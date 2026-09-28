@@ -498,6 +498,10 @@ module AdminModelSpecHelper
       PgWalshadowGceImage.create(gce_image_name: "walshadow-#{SecureRandom.hex(4)}", arch: "arm64", pg_versions: ["16", "17", "18"])
     end
 
+    def create_pg_walshadow_release
+      PgWalshadowRelease.create(walshadow_version: "v0.#{SecureRandom.hex(2)}.0", pg_version: "17", arch: "arm64", archive_sha256: SecureRandom.hex(32), module_archive_sha256: SecureRandom.hex(32))
+    end
+
     def create_postgres_metric_destination
       project = Project.create(name: "test-project")
       ps = PrivateSubnet.create(name: "test-ps", project_id: project.id, location_id: Location::HETZNER_FSN1_ID, net4: "10.0.0.0/26", net6: "fdfa::/64")

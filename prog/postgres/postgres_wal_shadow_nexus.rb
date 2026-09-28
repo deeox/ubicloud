@@ -5,7 +5,7 @@ class Prog::Postgres::PostgresWalShadowNexus < Prog::Base
 
   subject_is :postgres_wal_shadow
 
-  frame_accessor :vm_size, :storage_size_gib, :otel_token_jwt
+  frame_accessor :vm_size, :storage_size_gib, :otel_token_jwt, :installing_version
 
   DAEMON_ERROR_LINE = /\A\s*(?:Error|ERROR|error):\s*(\S.*)\z/
   PAGE_SUMMARY_ERROR_CHARS = 200
@@ -44,6 +44,11 @@ class Prog::Postgres::PostgresWalShadowNexus < Prog::Base
   def self.update_config(postgres_wal_shadow, ch_config)
     postgres_wal_shadow.update(base_ch_config: ch_config)
     postgres_wal_shadow.incr_update_config
+  end
+
+  def self.upgrade(postgres_wal_shadow, version)
+    postgres_wal_shadow.update(target_walshadow_version: version)
+    postgres_wal_shadow.incr_upgrade
   end
 
   def postgres_resource
@@ -193,7 +198,89 @@ class Prog::Postgres::PostgresWalShadowNexus < Prog::Base
     write_otel_token(postgres_wal_shadow) if Config.postgres_otel_otlp_export_enabled && postgres_wal_shadow.otel_otlp_destination && otel_token_needs_refresh?
 
     refresh_status
+
+    when_upgrade_set? do
+      if !postgres_wal_shadow.needs_upgrade?
+        decr_upgrade
+      elsif postgres_wal_shadow.upgradable?
+        decr_upgrade
+        hop_upgrade
+      end
+    end
+
     nap 30
+  end
+
+  label def upgrade
+    hop_wait unless postgres_wal_shadow.needs_upgrade? && postgres_wal_shadow.upgradable?
+
+    self.installing_version = postgres_wal_shadow.target_walshadow_version
+    hop_upgrade_rhizome
+  end
+
+  label def upgrade_rhizome
+    register_deadline("wait", 30 * 60)
+    bud Prog::InstallRhizome, {"target_folder" => "postgres", "subject_id" => vm.id}
+    hop_wait_upgrade_rhizome
+  end
+
+  label def wait_upgrade_rhizome
+    reap(:install_release, nap: 5)
+  end
+
+  label def install_release
+    case vm.sshable.d_check("install_walshadow")
+    when "Succeeded"
+      vm.sshable.d_clean("install_walshadow")
+      hop_restart_daemon
+    when "Failed"
+      Prog::PageNexus.assemble("#{postgres_wal_shadow.ubid} walshadow binary install failed",
+        ["WalShadowInstallFailed", postgres_wal_shadow.id],
+        [postgres_wal_shadow.ubid, postgres_resource.ubid],
+        resource_id: postgres_wal_shadow.id)
+      vm.sshable.d_clean("install_walshadow")
+      hop_wait
+    when "NotStarted"
+      arch = PostgresWalShadow.vm_size_option(vm_size).arch
+      release = postgres_wal_shadow.release_checksums(installing_version, pg_version, arch)
+      vm.sshable.d_run("install_walshadow", "sudo", "postgres/bin/install-walshadow",
+        postgres_wal_shadow.release_base(installing_version), installing_version, arch, pg_version,
+        release.archive_sha256, release.module_archive_sha256)
+    end
+
+    nap 10
+  end
+
+  label def restart_daemon
+    register_deadline("wait", 15 * 60)
+    refresh_status
+    nap 30 unless postgres_wal_shadow.upgradable?
+
+    # so NRestarts counts only what this restart provokes
+    vm.sshable.cmd("sudo systemctl reset-failed walshadow && sudo systemctl restart walshadow")
+    hop_wait_daemon_healthy
+  end
+
+  label def wait_daemon_healthy
+    refresh_status
+    unless postgres_wal_shadow.status_fresh? && postgres_wal_shadow.status["source_timeline"].to_i > 0
+      hop_revert_release if postgres_wal_shadow.daemon_restarting?
+      nap 30
+    end
+
+    postgres_wal_shadow.update(walshadow_version: postgres_wal_shadow.installed_walshadow_version)
+    Page.from_tag_parts("WalShadowInstallFailed", postgres_wal_shadow.id)&.incr_resolve
+    hop_wait
+  end
+
+  label def revert_release
+    vm.sshable.cmd("sudo postgres/bin/revert-walshadow :pg_version", pg_version:)
+    vm.sshable.cmd("sudo systemctl reset-failed walshadow && sudo systemctl restart walshadow")
+    Prog::PageNexus.assemble("#{postgres_wal_shadow.ubid} reverted a walshadow release that would not run",
+      ["WalShadowInstallFailed", postgres_wal_shadow.id],
+      [postgres_wal_shadow.ubid, postgres_resource.ubid],
+      resource_id: postgres_wal_shadow.id)
+    hop_wait
   end
 
   label def destroy

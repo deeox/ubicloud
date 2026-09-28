@@ -10,7 +10,7 @@ class PostgresWalShadow < Sequel::Model
   one_to_one :strand, key: :id, read_only: true
 
   plugin ResourceMethods, encrypted_columns: %i[base_ch_config api_ch_config]
-  plugin SemaphoreMethods, :update_config, :resume, :restart, :destroy
+  plugin SemaphoreMethods, :update_config, :resume, :restart, :upgrade, :destroy
 
   DEFAULT_STORAGE_SIZE_GIB = 40
   # consecutive failed status polls (every 30s in wait) before the walshadow
@@ -121,10 +121,47 @@ class PostgresWalShadow < Sequel::Model
     status_error_count >= STATUS_FAILURE_THRESHOLD
   end
 
+  LIVE_LABELS = %w[wait upgrade upgrade_rhizome wait_upgrade_rhizome install_release restart_daemon wait_daemon_healthy revert_release].freeze
+
   def display_state
     return "deleting" if destroy_set? || destroying_set? || strand.nil?
-    return "unavailable" if strand.label == "wait" && status_failing?
-    (strand.label == "wait") ? "running" : "creating"
+    return "creating" unless LIVE_LABELS.include?(strand.label)
+    status_failing? ? "unavailable" : "running"
+  end
+
+  def needs_upgrade?
+    !target_walshadow_version.nil? && target_walshadow_version != walshadow_version
+  end
+
+  def status_fresh?
+    !status.nil? && status_error_count.zero?
+  end
+
+  def upgradable?
+    return false unless status_fresh?
+    status["source_timeline"].to_i > 0 && status["crossing_blocked_on"].to_s.empty?
+  end
+
+  def release_base(version)
+    "#{Config.walshadow_release_base_url.chomp("/")}/#{version}"
+  end
+
+  def release_checksums(version, pg_version, arch)
+    release = PgWalshadowRelease.find(walshadow_version: version, pg_version:, arch:)
+    raise "No walshadow release found for #{version} (PostgreSQL #{pg_version}, #{arch})" unless release
+    release
+  end
+
+  # nil on a VM whose binary still comes from its image, which writes a
+  # build-info without a release version
+  def installed_walshadow_version
+    vm.sshable.cmd("cat /usr/local/share/walshadow/build-info")[/^WALSHADOW_VERSION=(\S+)$/, 1]
+  end
+
+  # the unit restarts itself only after it has failed, so this separates a
+  # daemon that is still coming up from one that cannot run at all
+  def daemon_restarting?
+    status&.dig("daemon_restarts").to_i > 0
   end
 
   def api_config_hash
@@ -193,16 +230,18 @@ end
 
 # Table: postgres_wal_shadow
 # Columns:
-#  id                   | uuid                     | PRIMARY KEY DEFAULT gen_random_ubid_uuid(921)
-#  created_at           | timestamp with time zone | NOT NULL DEFAULT CURRENT_TIMESTAMP
-#  project_id           | uuid                     | NOT NULL
-#  postgres_resource_id | uuid                     | NOT NULL
-#  vm_id                | uuid                     |
-#  data_on_boot_volume  | boolean                  | NOT NULL DEFAULT true
-#  base_ch_config       | text                     | NOT NULL
-#  api_ch_config        | text                     |
-#  status               | jsonb                    |
-#  status_at            | timestamp with time zone |
+#  id                       | uuid                     | PRIMARY KEY DEFAULT gen_random_ubid_uuid(921)
+#  created_at               | timestamp with time zone | NOT NULL DEFAULT CURRENT_TIMESTAMP
+#  project_id               | uuid                     | NOT NULL
+#  postgres_resource_id     | uuid                     | NOT NULL
+#  vm_id                    | uuid                     |
+#  data_on_boot_volume      | boolean                  | NOT NULL DEFAULT true
+#  base_ch_config           | text                     | NOT NULL
+#  api_ch_config            | text                     |
+#  status                   | jsonb                    |
+#  status_at                | timestamp with time zone |
+#  walshadow_version        | text                     |
+#  target_walshadow_version | text                     |
 # Indexes:
 #  postgres_wal_shadow_pkey                     | PRIMARY KEY btree (id)
 #  postgres_wal_shadow_postgres_resource_id_key | UNIQUE btree (postgres_resource_id)
