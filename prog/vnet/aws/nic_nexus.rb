@@ -83,21 +83,11 @@ class Prog::Vnet::Aws::NicNexus < Prog::Base
 
   label def wait_network_interface_created
     if get_network_interface.status == "available"
-<<<<<<< HEAD
-      # With postgres_aws_ssh_ipv6, the mgmt NIC is reached over its public
-      # IPv6 and needs no IPv4 EIP.
-      if nic.is_management && nic.private_subnet.postgres_aws_ssh_ipv6?
-        unregister_deadline("attach_eip_network_interface")
-        hop_wait
-      end
-      hop_allocate_eip
-=======
       hop_allocate_eip if nic.nic_aws_resource.use_eip
 
       # NICs without an EIP (e.g. mgmt reached over IPv6) skip EIP allocation.
       unregister_deadline("attach_eip_network_interface")
       hop_wait
->>>>>>> 7c560353b5751af1e4deb81a0e60fab56f085340
     end
 
     nap 1

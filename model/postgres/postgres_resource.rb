@@ -363,11 +363,7 @@ class PostgresResource < Sequel::Model
   def internal_firewall_rules
     pg_cidrs = [private_subnet.net4.to_s, private_subnet.net6.to_s] + Config.postgres_internal_firewall_cidrs
     rules = pg_cidrs.flat_map { |cidr| PG_FIREWALL_RULE_PORT_RANGES.map { |port_range| {cidr:, port_range:} } }
-<<<<<<< HEAD
-    rules += Config.control_plane_outbound_cidrs.map { {cidr: it, port_range: Sequel.pg_range(22..22)} } if mgmt_ssh_via_user_sg?
-=======
     rules += Config.control_plane_outbound_cidrs.map { {cidr: it, port_range: Sequel.pg_range(22..22)} } if mgmt_ssh_via_user_security_group?
->>>>>>> 7c560353b5751af1e4deb81a0e60fab56f085340
     rules
   end
 
@@ -376,11 +372,7 @@ class PostgresResource < Sequel::Model
   # for control plane SSH. New AWS resources use the mgmt group from the
   # start; existing ones switch once the mgmt group is split off and every
   # VM has a management NIC.
-<<<<<<< HEAD
-  def mgmt_ssh_via_user_sg?
-=======
   def mgmt_ssh_via_user_security_group?
->>>>>>> 7c560353b5751af1e4deb81a0e60fab56f085340
     return true unless location.aws?
     return false if servers.empty?
 

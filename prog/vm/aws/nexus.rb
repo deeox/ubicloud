@@ -477,12 +477,8 @@ class Prog::Vm::Aws::Nexus < Prog::Base
   end
 
   def postgres_aws_ssh_ipv6?
-<<<<<<< HEAD
-    user_nic.private_subnet.postgres_aws_ssh_ipv6?
-=======
     subnet = PrivateSubnet[private_subnet_id]
     subnet.project.get_ff_postgres_aws_ssh_ipv6 && subnet.dedicated_mgmt_security_group?
->>>>>>> 7c560353b5751af1e4deb81a0e60fab56f085340
   end
 
   def client
@@ -624,11 +620,7 @@ class Prog::Vm::Aws::Nexus < Prog::Base
       ]).vpc_endpoints.first
       client.describe_network_interfaces(network_interface_ids: endpoint.network_interface_ids).network_interfaces.map(&:private_ip_address)
     else
-<<<<<<< HEAD
-      []
-=======
       [].freeze
->>>>>>> 7c560353b5751af1e4deb81a0e60fab56f085340
     end
 
     subnet6 = if postgres_aws_ssh_ipv6?
@@ -636,11 +628,7 @@ class Prog::Vm::Aws::Nexus < Prog::Base
       NetAddr::IPv6Net.parse(user_nar.aws_subnet.ipv6_cidr.to_s)
     end
 
-<<<<<<< HEAD
-    netplan_install = AwsDualNicNetplan.install_script(
-=======
     netplan = AwsDualNicNetplan.new(
->>>>>>> 7c560353b5751af1e4deb81a0e60fab56f085340
       mgmt: nis[mgmt_nar.network_interface_id],
       user: nis[user_nar.network_interface_id],
       subnet: NetAddr::IPv4Net.parse(user_nar.aws_subnet.ipv4_cidr.to_s),
@@ -651,14 +639,10 @@ class Prog::Vm::Aws::Nexus < Prog::Base
       set -e
       echo 'network: {config: disabled}' > /etc/cloud/cloud.cfg.d/99-disable-network-config.cfg
       rm -f /etc/netplan/50-cloud-init.yaml
-<<<<<<< HEAD
-      #{netplan_install.chomp}
-=======
       echo #{NetSsh.command(":yaml", yaml: netplan.to_yaml.chomp)} > /etc/netplan/61-ubicloud.yaml
       chmod 600 /etc/netplan/61-ubicloud.yaml
       #{NETWORKD_DROPINS if netplan.networkd_dropin?}
       netplan apply
->>>>>>> 7c560353b5751af1e4deb81a0e60fab56f085340
     SCRIPT
   end
 end

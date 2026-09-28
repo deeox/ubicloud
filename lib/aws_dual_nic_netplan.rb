@@ -14,13 +14,6 @@
 # 100; netplan on Ubuntu 22.04 has no setting for the RA route table
 # (newer releases do). Only the user NIC's IPv6 default route remains in
 # the main table, so table 200 needs no IPv6 entries.
-<<<<<<< HEAD
-module AwsDualNicNetplan
-  # mgmt and user are DescribeNetworkInterfaces entries.
-  def self.netplan(mgmt:, user:, subnet:, guardduty_ips: [], subnet6: nil)
-    gw = subnet.nth(1).to_s
-    mgmt_nic = {
-=======
 AwsDualNicNetplan = Data.define(:mgmt, :user, :subnet, :guardduty_ips, :subnet6) do
   MGMT_TABLE = 100
   USER_TABLE = 200
@@ -51,45 +44,10 @@ AwsDualNicNetplan = Data.define(:mgmt, :user, :subnet, :guardduty_ips, :subnet6)
 
   def mgmt_ethernet
     nic = {
->>>>>>> 7c560353b5751af1e4deb81a0e60fab56f085340
       "match" => {"macaddress" => mgmt.mac_address},
       "dhcp4" => true,
       "dhcp4-overrides" => {"use-routes" => false},
       "routes" => [
-<<<<<<< HEAD
-        {"to" => subnet.to_s, "scope" => "link", "table" => 100},
-        {"to" => "0.0.0.0/0", "via" => gw, "table" => 100},
-      ],
-      "routing-policy" => [{"from" => "#{mgmt.private_ip_address}/32", "table" => 100}] +
-        guardduty_ips.map { {"to" => "#{it}/32", "table" => 100} },
-    }
-    user_nic = {
-      "match" => {"macaddress" => user.mac_address},
-      "dhcp4" => true,
-      "routes" => [
-        {"to" => subnet.to_s, "scope" => "link", "table" => 200},
-        {"to" => "0.0.0.0/0", "via" => gw, "table" => 200},
-      ],
-      "routing-policy" => [{"from" => "#{user.private_ip_address}/32", "table" => 200}],
-    }
-    if subnet6
-      mgmt_nic["dhcp6"] = true
-      mgmt_nic["dhcp6-overrides"] = {"use-routes" => false}
-      mgmt_nic["accept-ra"] = true
-      mgmt_nic["routes"] << {"to" => subnet6.to_s, "scope" => "link", "table" => 100}
-      mgmt_nic["routing-policy"] << {"from" => mgmt.ipv_6_addresses.first.ipv_6_address, "table" => 100}
-      user_nic["dhcp6"] = true
-      user_nic["accept-ra"] = true
-    end
-    to_quoted_yaml({"network" => {"version" => 2, "ethernets" => {"mgmt-nic" => mgmt_nic, "user-nic" => user_nic}}})
-  end
-
-  MAC_ADDRESS = /\A\h{2}(:\h{2}){5}\z/
-
-  # Psych does not quote MAC addresses, and YAML 1.1 consumers read
-  # all-digit MACs as sexagesimal integers; emit them double-quoted.
-  def self.to_quoted_yaml(data)
-=======
         {"to" => subnet.to_s, "scope" => "link", "table" => MGMT_TABLE},
         {"to" => "0.0.0.0/0", "via" => gateway, "table" => MGMT_TABLE},
       ],
@@ -126,7 +84,6 @@ AwsDualNicNetplan = Data.define(:mgmt, :user, :subnet, :guardduty_ips, :subnet6)
   # Psych does not quote MAC addresses, and YAML 1.1 consumers read
   # all-digit MACs as sexagesimal integers; emit them double-quoted.
   def to_quoted_yaml(data)
->>>>>>> 7c560353b5751af1e4deb81a0e60fab56f085340
     tree = Psych::Visitors::YAMLTree.create
     tree << data
     tree.tree.each do |node|
@@ -134,28 +91,4 @@ AwsDualNicNetplan = Data.define(:mgmt, :user, :subnet, :guardduty_ips, :subnet6)
     end
     tree.tree.yaml.delete_prefix("---\n")
   end
-<<<<<<< HEAD
-
-  NETWORKD_DROPINS = <<~SCRIPT
-    mkdir -p /etc/systemd/network/10-netplan-mgmt-nic.network.d
-    cat > /etc/systemd/network/10-netplan-mgmt-nic.network.d/10-ubicloud-ipv6.conf <<'CONF'
-    [IPv6AcceptRA]
-    RouteTable=100
-    CONF
-  SCRIPT
-
-  def self.install_script(mgmt:, user:, subnet:, guardduty_ips: [], subnet6: nil)
-    dropins = subnet6 ? NETWORKD_DROPINS : ""
-    yaml = netplan(mgmt:, user:, subnet:, guardduty_ips:, subnet6:)
-    <<~SCRIPT
-      cat > /etc/netplan/61-ubicloud.yaml <<'NP'
-      #{yaml.chomp}
-      NP
-      chmod 600 /etc/netplan/61-ubicloud.yaml
-      #{dropins.chomp}
-      netplan apply
-    SCRIPT
-  end
-=======
->>>>>>> 7c560353b5751af1e4deb81a0e60fab56f085340
 end

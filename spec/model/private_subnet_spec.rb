@@ -40,32 +40,6 @@ RSpec.describe PrivateSubnet do
     expect(ps.errors[:name]).to be_nil
   end
 
-<<<<<<< HEAD
-  describe "#postgres_aws_ssh_ipv6?" do
-    let(:ps_aws) { PrivateSubnetAwsResource.create_with_id(private_subnet.id) }
-
-    it "is false when the feature flag is off" do
-      ps_aws.update(user_security_group_id: "sg-user", mgmt_security_group_id: "sg-mgmt")
-      expect(private_subnet.postgres_aws_ssh_ipv6?).to be false
-    end
-
-    it "is false when the subnet has no mgmt security group recorded" do
-      private_subnet.project.set_ff_postgres_aws_ssh_ipv6(true)
-      ps_aws.update(user_security_group_id: "sg-user", mgmt_security_group_id: nil)
-      expect(private_subnet.postgres_aws_ssh_ipv6?).to be false
-    end
-
-    it "is false when the legacy shared group serves as the mgmt group" do
-      private_subnet.project.set_ff_postgres_aws_ssh_ipv6(true)
-      ps_aws.update(user_security_group_id: "sg-shared", mgmt_security_group_id: "sg-shared")
-      expect(private_subnet.postgres_aws_ssh_ipv6?).to be false
-    end
-
-    it "is true when the flag is on and a dedicated mgmt group exists" do
-      private_subnet.project.set_ff_postgres_aws_ssh_ipv6(true)
-      ps_aws.update(user_security_group_id: "sg-user", mgmt_security_group_id: "sg-mgmt")
-      expect(private_subnet.postgres_aws_ssh_ipv6?).to be true
-=======
   describe "#dedicated_mgmt_security_group?" do
     let(:ps_aws) { PrivateSubnetAwsResource.create_with_id(private_subnet.id) }
 
@@ -82,7 +56,6 @@ RSpec.describe PrivateSubnet do
     it "is true when a dedicated mgmt group exists" do
       ps_aws.update(user_security_group_id: "sg-user", mgmt_security_group_id: "sg-mgmt")
       expect(private_subnet.dedicated_mgmt_security_group?).to be true
->>>>>>> 7c560353b5751af1e4deb81a0e60fab56f085340
     end
   end
 

@@ -161,17 +161,10 @@ RSpec.describe PostgresResource do
     )
   end
 
-<<<<<<< HEAD
-  describe "#mgmt_ssh_via_user_sg?" do
-    it "is true off AWS, keeping port 22 in the internal firewall" do
-      postgres_resource.update(private_subnet_id: private_subnet.id)
-      expect(postgres_resource.mgmt_ssh_via_user_sg?).to be true
-=======
   describe "#mgmt_ssh_via_user_security_group?" do
     it "is true off AWS, keeping port 22 in the internal firewall" do
       postgres_resource.update(private_subnet_id: private_subnet.id)
       expect(postgres_resource.mgmt_ssh_via_user_security_group?).to be true
->>>>>>> 7c560353b5751af1e4deb81a0e60fab56f085340
     end
 
     context "when on AWS" do
@@ -205,10 +198,6 @@ RSpec.describe PostgresResource do
           synchronization_status: "ready", timeline_access: "push", version: "17")
       end
 
-<<<<<<< HEAD
-      it "is false with no servers yet, so new resources omit port 22" do
-        expect(aws_resource.mgmt_ssh_via_user_sg?).to be false
-=======
       describe "#aws_ssh_ipv6?" do
         it "is false for a non-AWS resource" do
           expect(postgres_resource.aws_ssh_ipv6?).to be false
@@ -234,48 +223,31 @@ RSpec.describe PostgresResource do
 
       it "is false with no servers yet, so new resources omit port 22" do
         expect(aws_resource.mgmt_ssh_via_user_security_group?).to be false
->>>>>>> 7c560353b5751af1e4deb81a0e60fab56f085340
         expect(aws_resource.internal_firewall_rules.select { it[:port_range].to_range.cover?(22) }).to be_empty
       end
 
       it "is true when the subnet has no aws resource record" do
         create_aws_server("aws-sg-vm1", with_mgmt_nic: true)
-<<<<<<< HEAD
-        expect(aws_resource.mgmt_ssh_via_user_sg?).to be true
-=======
         expect(aws_resource.mgmt_ssh_via_user_security_group?).to be true
->>>>>>> 7c560353b5751af1e4deb81a0e60fab56f085340
       end
 
       it "is true while the legacy shared group serves both roles" do
         create_aws_server("aws-sg-vm1", with_mgmt_nic: true)
         PrivateSubnetAwsResource.create_with_id(aws_subnet.id, user_security_group_id: "sg-shared", mgmt_security_group_id: "sg-shared")
-<<<<<<< HEAD
-        expect(aws_resource.mgmt_ssh_via_user_sg?).to be true
-=======
         expect(aws_resource.mgmt_ssh_via_user_security_group?).to be true
->>>>>>> 7c560353b5751af1e4deb81a0e60fab56f085340
       end
 
       it "is true while a server lacks a management NIC" do
         PrivateSubnetAwsResource.create_with_id(aws_subnet.id, user_security_group_id: "sg-user", mgmt_security_group_id: "sg-mgmt")
         create_aws_server("aws-sg-vm1", with_mgmt_nic: true)
         create_aws_server("aws-sg-vm2", with_mgmt_nic: false)
-<<<<<<< HEAD
-        expect(aws_resource.mgmt_ssh_via_user_sg?).to be true
-=======
         expect(aws_resource.mgmt_ssh_via_user_security_group?).to be true
->>>>>>> 7c560353b5751af1e4deb81a0e60fab56f085340
       end
 
       it "is false once every server has a management NIC and the mgmt group is dedicated" do
         PrivateSubnetAwsResource.create_with_id(aws_subnet.id, user_security_group_id: "sg-user", mgmt_security_group_id: "sg-mgmt")
         create_aws_server("aws-sg-vm1", with_mgmt_nic: true)
-<<<<<<< HEAD
-        expect(aws_resource.mgmt_ssh_via_user_sg?).to be false
-=======
         expect(aws_resource.mgmt_ssh_via_user_security_group?).to be false
->>>>>>> 7c560353b5751af1e4deb81a0e60fab56f085340
         expect(aws_resource.internal_firewall_rules.select { it[:port_range].to_range.cover?(22) }).to be_empty
       end
     end
