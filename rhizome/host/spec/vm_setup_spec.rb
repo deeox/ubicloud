@@ -226,7 +226,7 @@ RSpec.describe VmSetup do
       expect(vs).to receive(:_run_command).with("mcopy", "-oi", "/vm/test/cloudinit.img", "-s", "/vm/test/user-data", "::")
       expect(vs).to receive(:_run_command).with("mcopy", "-oi", "/vm/test/cloudinit.img", "-s", "/vm/test/meta-data", "::")
       expect(vs).to receive(:_run_command).with("mcopy", "-oi", "/vm/test/cloudinit.img", "-s", "/vm/test/network-config", "::")
-      allow(FileUtils).to receive(:rm_rf)
+      allow(vs).to receive(:rm_if_exists)
       allow(FileUtils).to receive(:chmod)
       allow(FileUtils).to receive(:chown)
     end
@@ -319,8 +319,9 @@ RSpec.describe VmSetup do
   describe "#purge" do
     it "can purge" do
       expect(vs).to receive(:_run_command).with("ip", "netns", "del", "test")
-      expect(FileUtils).to receive(:rm_f).with("/etc/systemd/system/test.service")
-      expect(FileUtils).to receive(:rm_f).with("/etc/systemd/system/test-dnsmasq.service")
+      expect(vs).to receive(:rm_if_exists).with("/etc/systemd/system/test.service")
+      expect(vs).to receive(:rm_if_exists).with("/etc/systemd/system/test.service.d")
+      expect(vs).to receive(:rm_if_exists).with("/etc/systemd/system/test-dnsmasq.service")
       expect(vs).to receive(:_run_command).with("systemctl daemon-reload")
       expect(vs).to receive(:purge_storage)
       expect(vs).to receive(:unmount_hugepages)
@@ -439,6 +440,7 @@ RSpec.describe VmSetup do
         expect(content).to include("[Service]")
         expect(content).to include("Slice=system.slice")
         expect(content).to include("NetworkNamespacePath=/var/run/netns/test")
+        expect(content).not_to include("StandardOutput=")
 
         expect(content).to include("ExecStart=/opt/cloud-hypervisor/v35.1/cloud-hypervisor -v")
         %w[
@@ -462,6 +464,28 @@ RSpec.describe VmSetup do
         expect(content).to include("After=test-2-storage.service")
         expect(content).to include("Requires=test-2-storage.service")
       }
+    end
+
+    it "appends serial output when append_serial_console is set" do
+      stub_const("CloudHypervisor::Version::INSTALLED", CloudHypervisor::Version::SUPPORTED)
+      stub_const("CloudHypervisor::Firmware::INSTALLED", CloudHypervisor::Firmware::SUPPORTED)
+      vs = described_class.new("test",
+        ch_version: CloudHypervisor::Version::SUPPORTED.keys.first,
+        firmware_version: CloudHypervisor::Firmware::SUPPORTED.keys.first,
+        append_serial_console: true)
+
+      expect(File).to receive(:write).with(vs.vp.dnsmasq_service, anything)
+      expect(File).to receive(:write).with(
+        vs.vp.systemd_service,
+        a_string_including(
+          "--console off --serial tty",
+          "StandardOutput=append:/vm/test/serial.log",
+          "StandardError=journal",
+        ),
+      )
+      expect(vs).to receive(:_run_command).with("systemctl daemon-reload")
+
+      vs.install_systemd_unit(*args)
     end
 
     it "disables net offload for almalinux-10, which drops DHCPv6 replies otherwise" do
@@ -817,7 +841,7 @@ NFTABLES_CONF
 
   describe "#block_ip4" do
     it "can block ip4" do
-      expect(FileUtils).to receive(:rm_f).with("/etc/nftables.d/test.conf")
+      expect(vs).to receive(:rm_if_exists).with("/etc/nftables.d/test.conf")
       expect(vs).to receive(:_run_command).with("systemctl reload nftables")
 
       vs.block_ip4
@@ -844,8 +868,9 @@ NFTABLES_CONF
 
   describe "#purge_without_network" do
     it "removes service files, reloads daemon, purges storage and hugepages" do
-      expect(FileUtils).to receive(:rm_f).with("/etc/systemd/system/test.service")
-      expect(FileUtils).to receive(:rm_f).with("/etc/systemd/system/test-dnsmasq.service")
+      expect(vs).to receive(:rm_if_exists).with("/etc/systemd/system/test.service")
+      expect(vs).to receive(:rm_if_exists).with("/etc/systemd/system/test.service.d")
+      expect(vs).to receive(:rm_if_exists).with("/etc/systemd/system/test-dnsmasq.service")
       expect(vs).to receive(:_run_command).with("systemctl daemon-reload")
       expect(vs).to receive(:purge_storage)
       expect(vs).to receive(:unmount_hugepages)
@@ -1357,7 +1382,7 @@ NFTABLES_CONF
       expect(vs).to receive(:_run_command).with("mcopy", "-oi", "/vm/test/cloudinit.img", "-s", "/vm/test/user-data", "::")
       expect(vs).to receive(:_run_command).with("mcopy", "-oi", "/vm/test/cloudinit.img", "-s", "/vm/test/meta-data", "::")
       expect(vs).to receive(:_run_command).with("mcopy", "-oi", "/vm/test/cloudinit.img", "-s", "/vm/test/network-config", "::")
-      allow(FileUtils).to receive(:rm_rf)
+      allow(vs).to receive(:rm_if_exists)
       allow(FileUtils).to receive(:chmod)
       allow(FileUtils).to receive(:chown)
     end

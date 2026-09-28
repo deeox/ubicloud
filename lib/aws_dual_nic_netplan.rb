@@ -14,15 +14,49 @@
 # 100; netplan on Ubuntu 22.04 has no setting for the RA route table
 # (newer releases do). Only the user NIC's IPv6 default route remains in
 # the main table, so table 200 needs no IPv6 entries.
+<<<<<<< HEAD
 module AwsDualNicNetplan
   # mgmt and user are DescribeNetworkInterfaces entries.
   def self.netplan(mgmt:, user:, subnet:, guardduty_ips: [], subnet6: nil)
     gw = subnet.nth(1).to_s
     mgmt_nic = {
+=======
+AwsDualNicNetplan = Data.define(:mgmt, :user, :subnet, :guardduty_ips, :subnet6) do
+  MGMT_TABLE = 100
+  USER_TABLE = 200
+  MAC_ADDRESS = /\A\h{2}(:\h{2}){5}\z/
+
+  # mgmt and user are DescribeNetworkInterfaces entries.
+  def initialize(mgmt:, user:, subnet:, guardduty_ips: [], subnet6: nil)
+    super
+  end
+
+  def to_yaml
+    to_quoted_yaml(network_config)
+  end
+
+  # RA-learned mgmt routes need moving to table 100 only in IPv6 mode; the
+  # prog emits the networkd drop-in when this is true.
+  def networkd_dropin?
+    !subnet6.nil?
+  end
+
+  private
+
+  def network_config
+    {"network" => {"version" => 2, "ethernets" => {"mgmt-nic" => mgmt_ethernet, "user-nic" => user_ethernet}}}
+  end
+
+  def gateway = subnet.nth(1).to_s
+
+  def mgmt_ethernet
+    nic = {
+>>>>>>> 7c560353b5751af1e4deb81a0e60fab56f085340
       "match" => {"macaddress" => mgmt.mac_address},
       "dhcp4" => true,
       "dhcp4-overrides" => {"use-routes" => false},
       "routes" => [
+<<<<<<< HEAD
         {"to" => subnet.to_s, "scope" => "link", "table" => 100},
         {"to" => "0.0.0.0/0", "via" => gw, "table" => 100},
       ],
@@ -55,6 +89,44 @@ module AwsDualNicNetplan
   # Psych does not quote MAC addresses, and YAML 1.1 consumers read
   # all-digit MACs as sexagesimal integers; emit them double-quoted.
   def self.to_quoted_yaml(data)
+=======
+        {"to" => subnet.to_s, "scope" => "link", "table" => MGMT_TABLE},
+        {"to" => "0.0.0.0/0", "via" => gateway, "table" => MGMT_TABLE},
+      ],
+      "routing-policy" => [{"from" => "#{mgmt.private_ip_address}/32", "table" => MGMT_TABLE}] +
+        guardduty_ips.map { {"to" => "#{it}/32", "table" => MGMT_TABLE} },
+    }
+    if subnet6
+      nic["dhcp6"] = true
+      nic["dhcp6-overrides"] = {"use-routes" => false}
+      nic["accept-ra"] = true
+      nic["routes"] << {"to" => subnet6.to_s, "scope" => "link", "table" => MGMT_TABLE}
+      nic["routing-policy"] << {"from" => mgmt.ipv_6_addresses.first.ipv_6_address, "table" => MGMT_TABLE}
+    end
+    nic
+  end
+
+  def user_ethernet
+    nic = {
+      "match" => {"macaddress" => user.mac_address},
+      "dhcp4" => true,
+      "routes" => [
+        {"to" => subnet.to_s, "scope" => "link", "table" => USER_TABLE},
+        {"to" => "0.0.0.0/0", "via" => gateway, "table" => USER_TABLE},
+      ],
+      "routing-policy" => [{"from" => "#{user.private_ip_address}/32", "table" => USER_TABLE}],
+    }
+    if subnet6
+      nic["dhcp6"] = true
+      nic["accept-ra"] = true
+    end
+    nic
+  end
+
+  # Psych does not quote MAC addresses, and YAML 1.1 consumers read
+  # all-digit MACs as sexagesimal integers; emit them double-quoted.
+  def to_quoted_yaml(data)
+>>>>>>> 7c560353b5751af1e4deb81a0e60fab56f085340
     tree = Psych::Visitors::YAMLTree.create
     tree << data
     tree.tree.each do |node|
@@ -62,6 +134,7 @@ module AwsDualNicNetplan
     end
     tree.tree.yaml.delete_prefix("---\n")
   end
+<<<<<<< HEAD
 
   NETWORKD_DROPINS = <<~SCRIPT
     mkdir -p /etc/systemd/network/10-netplan-mgmt-nic.network.d
@@ -83,4 +156,6 @@ module AwsDualNicNetplan
       netplan apply
     SCRIPT
   end
+=======
+>>>>>>> 7c560353b5751af1e4deb81a0e60fab56f085340
 end

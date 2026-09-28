@@ -329,9 +329,12 @@ class Project < Sequel::Model
     :postgres_walg_direct_io_disabled,
     :cache_proxy_download_url,
     :postgres_aws_ssh_ipv6,
+<<<<<<< HEAD
     :chc_postgres_deactivate_lockout,
     :ipsec_esn,
     :chc_postgres_sync_wal_listener,
+=======
+>>>>>>> 7c560353b5751af1e4deb81a0e60fab56f085340
   )
 end
 

@@ -161,10 +161,17 @@ RSpec.describe PostgresResource do
     )
   end
 
+<<<<<<< HEAD
   describe "#mgmt_ssh_via_user_sg?" do
     it "is true off AWS, keeping port 22 in the internal firewall" do
       postgres_resource.update(private_subnet_id: private_subnet.id)
       expect(postgres_resource.mgmt_ssh_via_user_sg?).to be true
+=======
+  describe "#mgmt_ssh_via_user_security_group?" do
+    it "is true off AWS, keeping port 22 in the internal firewall" do
+      postgres_resource.update(private_subnet_id: private_subnet.id)
+      expect(postgres_resource.mgmt_ssh_via_user_security_group?).to be true
+>>>>>>> 7c560353b5751af1e4deb81a0e60fab56f085340
     end
 
     context "when on AWS" do
@@ -198,33 +205,77 @@ RSpec.describe PostgresResource do
           synchronization_status: "ready", timeline_access: "push", version: "17")
       end
 
+<<<<<<< HEAD
       it "is false with no servers yet, so new resources omit port 22" do
         expect(aws_resource.mgmt_ssh_via_user_sg?).to be false
+=======
+      describe "#aws_ssh_ipv6?" do
+        it "is false for a non-AWS resource" do
+          expect(postgres_resource.aws_ssh_ipv6?).to be false
+        end
+
+        it "is false when the feature flag is off" do
+          PrivateSubnetAwsResource.create_with_id(aws_subnet.id, user_security_group_id: "sg-user", mgmt_security_group_id: "sg-mgmt")
+          expect(aws_resource.aws_ssh_ipv6?).to be false
+        end
+
+        it "is false when the subnet lacks a dedicated mgmt security group" do
+          project.set_ff_postgres_aws_ssh_ipv6(true)
+          PrivateSubnetAwsResource.create_with_id(aws_subnet.id, user_security_group_id: "sg-shared", mgmt_security_group_id: "sg-shared")
+          expect(aws_resource.aws_ssh_ipv6?).to be false
+        end
+
+        it "is true when the flag is on and a dedicated mgmt group exists" do
+          project.set_ff_postgres_aws_ssh_ipv6(true)
+          PrivateSubnetAwsResource.create_with_id(aws_subnet.id, user_security_group_id: "sg-user", mgmt_security_group_id: "sg-mgmt")
+          expect(aws_resource.aws_ssh_ipv6?).to be true
+        end
+      end
+
+      it "is false with no servers yet, so new resources omit port 22" do
+        expect(aws_resource.mgmt_ssh_via_user_security_group?).to be false
+>>>>>>> 7c560353b5751af1e4deb81a0e60fab56f085340
         expect(aws_resource.internal_firewall_rules.select { it[:port_range].to_range.cover?(22) }).to be_empty
       end
 
       it "is true when the subnet has no aws resource record" do
         create_aws_server("aws-sg-vm1", with_mgmt_nic: true)
+<<<<<<< HEAD
         expect(aws_resource.mgmt_ssh_via_user_sg?).to be true
+=======
+        expect(aws_resource.mgmt_ssh_via_user_security_group?).to be true
+>>>>>>> 7c560353b5751af1e4deb81a0e60fab56f085340
       end
 
       it "is true while the legacy shared group serves both roles" do
         create_aws_server("aws-sg-vm1", with_mgmt_nic: true)
         PrivateSubnetAwsResource.create_with_id(aws_subnet.id, user_security_group_id: "sg-shared", mgmt_security_group_id: "sg-shared")
+<<<<<<< HEAD
         expect(aws_resource.mgmt_ssh_via_user_sg?).to be true
+=======
+        expect(aws_resource.mgmt_ssh_via_user_security_group?).to be true
+>>>>>>> 7c560353b5751af1e4deb81a0e60fab56f085340
       end
 
       it "is true while a server lacks a management NIC" do
         PrivateSubnetAwsResource.create_with_id(aws_subnet.id, user_security_group_id: "sg-user", mgmt_security_group_id: "sg-mgmt")
         create_aws_server("aws-sg-vm1", with_mgmt_nic: true)
         create_aws_server("aws-sg-vm2", with_mgmt_nic: false)
+<<<<<<< HEAD
         expect(aws_resource.mgmt_ssh_via_user_sg?).to be true
+=======
+        expect(aws_resource.mgmt_ssh_via_user_security_group?).to be true
+>>>>>>> 7c560353b5751af1e4deb81a0e60fab56f085340
       end
 
       it "is false once every server has a management NIC and the mgmt group is dedicated" do
         PrivateSubnetAwsResource.create_with_id(aws_subnet.id, user_security_group_id: "sg-user", mgmt_security_group_id: "sg-mgmt")
         create_aws_server("aws-sg-vm1", with_mgmt_nic: true)
+<<<<<<< HEAD
         expect(aws_resource.mgmt_ssh_via_user_sg?).to be false
+=======
+        expect(aws_resource.mgmt_ssh_via_user_security_group?).to be false
+>>>>>>> 7c560353b5751af1e4deb81a0e60fab56f085340
         expect(aws_resource.internal_firewall_rules.select { it[:port_range].to_range.cover?(22) }).to be_empty
       end
     end
@@ -958,6 +1009,20 @@ RSpec.describe PostgresResource do
     expect(postgres_resource.reload.needs_convergence?).to be(true)
   end
 
+  describe "#target_storage_capacity_gib" do
+    it "converts AWS instance-store capacity from decimal GB to binary GiB" do
+      aws_location = Location.create(name: "us-east-1", provider: "aws", display_name: "aws-us-east-1", ui_name: "aws-us-east-1", visible: true)
+      resource = create_postgres_resource(project:, location_id: aws_location.id)
+      resource.update(target_storage_size_gib: 937)
+      expect(resource.target_storage_capacity_gib).to be_within(0.01).of(872.65)
+    end
+
+    it "leaves metal storage sizes as binary GiB" do
+      postgres_resource.update(target_storage_size_gib: 937)
+      expect(postgres_resource.target_storage_capacity_gib).to eq(937.0)
+    end
+  end
+
   describe "#latest_backup_too_large_for_target?" do
     before do
       create_postgres_server(resource: postgres_resource, timeline:)
@@ -972,6 +1037,52 @@ RSpec.describe PostgresResource do
     it "returns false when latest backup size fits target" do
       timeline.update(latest_backup_size_in_gib: 100)
       expect(postgres_resource.latest_backup_too_large_for_target?).to be(false)
+    end
+
+    it "applies the scale-down headroom only when shrinking storage" do
+      timeline.update(latest_backup_size_in_gib: 205)
+
+      # Same size, so no headroom and 205 still fits 256.
+      same_size = create_postgres_resource(project:, location_id:)
+      same_size.update(target_storage_size_gib: 256)
+      create_postgres_server(resource: same_size, timeline:)
+      expect(same_size.latest_backup_too_large_for_target?).to be(false)
+
+      # Shrinking 512 to 256, so 205 exceeds the 256 * 0.8 = 204.8 threshold.
+      shrinking = create_postgres_resource(project:, location_id:)
+      shrinking.update(target_storage_size_gib: 512)
+      create_postgres_server(resource: shrinking, timeline:)
+      shrinking.update(target_storage_size_gib: 256)
+      expect(shrinking.latest_backup_too_large_for_target?).to be(true)
+    end
+
+    it "treats a resource with no server yet as initial provisioning" do
+      parent = create_postgres_resource(project:, location_id:)
+      parent.update(target_storage_size_gib: 256)
+      create_postgres_server(resource: parent, timeline:)
+      timeline.update(latest_backup_size_in_gib: 205)
+
+      replica = create_postgres_resource(project:, location_id:)
+      replica.update(parent_id: parent.id, target_storage_size_gib: 256)
+      expect(replica.latest_backup_too_large_for_target?).to be(false)
+    end
+
+    it "compares against the binary-GiB filesystem for AWS storage" do
+      aws_location = Location.create(name: "us-east-1", provider: "aws", display_name: "aws-us-east-1", ui_name: "aws-us-east-1", visible: true)
+      LocationCredentialAws.create_with_id(aws_location, access_key: "k", secret_key: "s")
+      LocationAz.create(location_id: aws_location.id, az: "a", zone_id: "usw2-az1")
+      aws_timeline = create_postgres_timeline(location_id: aws_location.id)
+      resource = create_postgres_resource(project:, location_id: aws_location.id)
+      resource.update(target_storage_size_gib: 1875)
+      create_postgres_server(resource:, timeline: aws_timeline)
+      resource.update(target_storage_size_gib: 937)
+
+      # 720 exceeds the converted 872.65 * 0.8 = 698.1 threshold but fits the raw
+      # 937 * 0.8 = 749.6 one, so it only trips after conversion.
+      aws_timeline.update(latest_backup_size_in_gib: 720)
+      expect(described_class[resource.id].latest_backup_too_large_for_target?).to be(true)
+      aws_timeline.update(latest_backup_size_in_gib: 600)
+      expect(described_class[resource.id].latest_backup_too_large_for_target?).to be(false)
     end
 
     it "consults the parent's timeline for read replicas" do

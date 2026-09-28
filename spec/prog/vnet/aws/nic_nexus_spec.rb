@@ -68,10 +68,10 @@ RSpec.describe Prog::Vnet::Aws::NicNexus do
       expect { nx.create_subnet }.to raise_error("No available AWS subnet found")
     end
 
-    it "hops to wait without an eip, skipping network interface and EIP creation" do
+    it "hops to wait when not creating the network interface, letting AWS create it at launch" do
       aws_subnet = AwsSubnet.where(private_subnet_aws_resource_id: nic.private_subnet.private_subnet_aws_resource.id).first
       expect(nx).to receive(:frame).and_return({"aws_subnet_id" => aws_subnet.id}).at_least(:once)
-      nic.nic_aws_resource.update(use_eip: false)
+      nic.nic_aws_resource.update(create_network_interface: false)
       expect { nx.create_subnet }.to hop("wait")
     end
   end
@@ -151,10 +151,15 @@ RSpec.describe Prog::Vnet::Aws::NicNexus do
       expect { nx.wait_network_interface_created }.to hop("allocate_eip")
     end
 
+<<<<<<< HEAD
     it "skips elastic ip for IPv6 management nic and clears the EIP deadline" do
       nic.update(is_management: true)
       nic.private_subnet.project.set_ff_postgres_aws_ssh_ipv6(true)
       nic.private_subnet.private_subnet_aws_resource.update(mgmt_security_group_id: "sg-mgmt")
+=======
+    it "skips elastic ip when the nic has no eip, clearing the EIP deadline" do
+      nic.nic_aws_resource.update(use_eip: false)
+>>>>>>> 7c560353b5751af1e4deb81a0e60fab56f085340
       refresh_frame(nx, new_values: {"deadline_target" => "attach_eip_network_interface", "deadline_at" => (Time.now + 60).to_s})
       client.stub_responses(:describe_network_interfaces, network_interfaces: [{status: "available"}])
       expect(nic.nic_aws_resource).to receive(:network_interface_id).and_return("eni-0123456789abcdefg").at_least(:once)
@@ -163,6 +168,7 @@ RSpec.describe Prog::Vnet::Aws::NicNexus do
       expect(frame_value(nx, "deadline_target")).to be_nil
       expect(frame_value(nx, "deadline_at")).to be_nil
     end
+<<<<<<< HEAD
 
     it "still allocates an elastic ip for a management nic on a legacy subnet despite the flag" do
       nic.update(is_management: true)
@@ -172,6 +178,8 @@ RSpec.describe Prog::Vnet::Aws::NicNexus do
 
       expect { nx.wait_network_interface_created }.to hop("allocate_eip")
     end
+=======
+>>>>>>> 7c560353b5751af1e4deb81a0e60fab56f085340
   end
 
   describe "#allocate_eip" do
@@ -227,8 +235,8 @@ RSpec.describe Prog::Vnet::Aws::NicNexus do
       expect { nx.destroy }.to hop("destroy_entities")
     end
 
-    it "hops to destroy_entities for a use_eip:false nic without deleting the AWS-managed interface" do
-      nic.nic_aws_resource.update(use_eip: false, network_interface_id: "eni-aws-created")
+    it "hops to destroy_entities for an AWS-managed nic without deleting the interface" do
+      nic.nic_aws_resource.update(create_network_interface: false, network_interface_id: "eni-aws-created")
       expect(client).not_to receive(:delete_network_interface)
       expect { nx.destroy }.to hop("destroy_entities")
     end

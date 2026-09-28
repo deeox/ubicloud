@@ -5,6 +5,14 @@ class Prog::Vm::Aws::Nexus < Prog::Base
   frame_reader :alternative_families, :private_subnet_id, :required_availability_zone
   frame_accessor :unsupported_azs, :exclude_availability_zones, :use_separate_management_nic, :ssh_port_open
 
+  NETWORKD_DROPINS = <<~SCRIPT
+    mkdir -p /etc/systemd/network/10-netplan-mgmt-nic.network.d
+    cat > /etc/systemd/network/10-netplan-mgmt-nic.network.d/10-ubicloud-ipv6.conf <<'CONF'
+    [IPv6AcceptRA]
+    RouteTable=100
+    CONF
+  SCRIPT
+
   def before_destroy
     register_deadline(nil, 5 * 60)
     vm.active_billing_records.each(&:finalize)
@@ -154,8 +162,8 @@ class Prog::Vm::Aws::Nexus < Prog::Base
       "runcmd" => runcmd,
     }.to_yaml.delete_prefix("---\n")
 
-    network_interfaces_param = if !user_nic.nic_aws_resource.use_eip
-      # NICs without an EIP have AWS create the primary network interface at
+    network_interfaces_param = if !user_nic.nic_aws_resource.create_network_interface
+      # NICs we don't create ourselves have AWS create the primary network interface at
       # launch and assign it a public IP, which is released automatically when
       # the instance terminates.
       [
@@ -241,7 +249,7 @@ class Prog::Vm::Aws::Nexus < Prog::Base
     az_id = subnet_response.subnets.first.availability_zone_id
     ipv4_dns_name = instance.public_dns_name
 
-    unless user_nic.nic_aws_resource.use_eip
+    unless user_nic.nic_aws_resource.create_network_interface
       user_nic.nic_aws_resource.update(network_interface_id: instance.network_interfaces.first.network_interface_id)
     end
 
@@ -259,7 +267,7 @@ class Prog::Vm::Aws::Nexus < Prog::Base
     user_nic = Prog::Vnet::NicNexus.assemble(private_subnet_id, name: vm.name + "-nic", exclude_availability_zones: all_excluded_azs, availability_zone:).subject
     user_nic.update(vm_id: vm.id)
     if use_separate_management_nic
-      management_nic = Prog::Vnet::NicNexus.assemble(private_subnet_id, name: vm.name + "-mgmt-nic", exclude_availability_zones: all_excluded_azs, availability_zone:, is_management: true).subject
+      management_nic = Prog::Vnet::NicNexus.assemble(private_subnet_id, name: vm.name + "-mgmt-nic", exclude_availability_zones: all_excluded_azs, availability_zone:, is_management: true, use_eip: !postgres_aws_ssh_ipv6?).subject
       management_nic.update(vm_id: vm.id)
     end
     hop_wait_nic_recreated
@@ -469,7 +477,12 @@ class Prog::Vm::Aws::Nexus < Prog::Base
   end
 
   def postgres_aws_ssh_ipv6?
+<<<<<<< HEAD
     user_nic.private_subnet.postgres_aws_ssh_ipv6?
+=======
+    subnet = PrivateSubnet[private_subnet_id]
+    subnet.project.get_ff_postgres_aws_ssh_ipv6 && subnet.dedicated_mgmt_security_group?
+>>>>>>> 7c560353b5751af1e4deb81a0e60fab56f085340
   end
 
   def client
@@ -611,7 +624,11 @@ class Prog::Vm::Aws::Nexus < Prog::Base
       ]).vpc_endpoints.first
       client.describe_network_interfaces(network_interface_ids: endpoint.network_interface_ids).network_interfaces.map(&:private_ip_address)
     else
+<<<<<<< HEAD
       []
+=======
+      [].freeze
+>>>>>>> 7c560353b5751af1e4deb81a0e60fab56f085340
     end
 
     subnet6 = if postgres_aws_ssh_ipv6?
@@ -619,7 +636,11 @@ class Prog::Vm::Aws::Nexus < Prog::Base
       NetAddr::IPv6Net.parse(user_nar.aws_subnet.ipv6_cidr.to_s)
     end
 
+<<<<<<< HEAD
     netplan_install = AwsDualNicNetplan.install_script(
+=======
+    netplan = AwsDualNicNetplan.new(
+>>>>>>> 7c560353b5751af1e4deb81a0e60fab56f085340
       mgmt: nis[mgmt_nar.network_interface_id],
       user: nis[user_nar.network_interface_id],
       subnet: NetAddr::IPv4Net.parse(user_nar.aws_subnet.ipv4_cidr.to_s),
@@ -630,7 +651,14 @@ class Prog::Vm::Aws::Nexus < Prog::Base
       set -e
       echo 'network: {config: disabled}' > /etc/cloud/cloud.cfg.d/99-disable-network-config.cfg
       rm -f /etc/netplan/50-cloud-init.yaml
+<<<<<<< HEAD
       #{netplan_install.chomp}
+=======
+      echo #{NetSsh.command(":yaml", yaml: netplan.to_yaml.chomp)} > /etc/netplan/61-ubicloud.yaml
+      chmod 600 /etc/netplan/61-ubicloud.yaml
+      #{NETWORKD_DROPINS if netplan.networkd_dropin?}
+      netplan apply
+>>>>>>> 7c560353b5751af1e4deb81a0e60fab56f085340
     SCRIPT
   end
 end

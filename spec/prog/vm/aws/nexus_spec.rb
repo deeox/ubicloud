@@ -63,6 +63,12 @@ RSpec.describe Prog::Vm::Aws::Nexus do
     cloud_config(unix_user: vm.unix_user, keys: [vm.sshable.keys.first.public_key], runcmd: ["usermod -L ubuntu"])
   }
 
+  # Returns the dual-NIC netplan runcmd entry from the cloud-config sent to run_instances.
+  def netplan_runcmd
+    user_data = Base64.decode64(client.api_requests.find { it[:operation_name] == :run_instances }[:params][:user_data])
+    YAML.safe_load(user_data.delete_prefix("#cloud-config\n"))["runcmd"].find { it.include?("61-ubicloud.yaml") }
+  end
+
   # Mirrors the cloud-config Prog::Vm::Aws::Nexus#create_instance builds. The key
   # goes in `users` rather than a shell script so cloud-init installs it during
   # its network stage, which is when sshd starts, instead of in modules-final.
@@ -416,11 +422,20 @@ RSpec.describe Prog::Vm::Aws::Nexus do
         ],
       )).and_call_original
       expect { nx.create_instance }.to hop("wait_instance_created")
+<<<<<<< HEAD
       user_data = YAML.safe_load(Base64.decode64(client.api_requests.find { it[:operation_name] == :run_instances }[:params][:user_data]))["runcmd"].last
       # mgmt NIC: only SSH (from-mgmt) on table 100, default suppressed; data NIC: main default + table 200
       expect(user_data).to include("network: {config: disabled}")
       netplan = YAML.safe_load(user_data[/cat > \/etc\/netplan\/61-ubicloud\.yaml <<'NP'\n(.*?)\nNP\n/m, 1])
       expect(user_data).to include('macaddress: "0a:00:00:00:00:01"')
+=======
+      user_data = netplan_runcmd
+      # mgmt NIC: only SSH (from-mgmt) on table 100, default suppressed; data NIC: main default + table 200
+      expect(user_data).to include("network: {config: disabled}")
+      netplan_yaml = user_data[/rm -f \/etc\/netplan\/50-cloud-init\.yaml\necho (.*?) > \/etc\/netplan\/61-ubicloud\.yaml/m, 1].shellsplit.first
+      netplan = YAML.safe_load(netplan_yaml)
+      expect(netplan_yaml).to include('macaddress: "0a:00:00:00:00:01"')
+>>>>>>> 7c560353b5751af1e4deb81a0e60fab56f085340
       mgmt, user = netplan["network"]["ethernets"].values_at("mgmt-nic", "user-nic")
       expect(mgmt["match"]).to eq("macaddress" => "0a:00:00:00:00:01")
       expect(user["match"]).to eq("macaddress" => "0a:1b:2c:3d:4e:5f")
@@ -449,8 +464,13 @@ RSpec.describe Prog::Vm::Aws::Nexus do
       client.stub_responses(:run_instances, instances: [{instance_id: "i-0123456789abcdefg", network_interfaces: [{subnet_id: "subnet-12345678"}], public_dns_name: "ec2-44-224-119-46.us-west-2.compute.amazonaws.com"}])
 
       expect { nx.create_instance }.to hop("wait_instance_created")
+<<<<<<< HEAD
       user_data = YAML.safe_load(Base64.decode64(client.api_requests.find { it[:operation_name] == :run_instances }[:params][:user_data]))["runcmd"].last
       netplan = YAML.safe_load(user_data[/cat > \/etc\/netplan\/61-ubicloud\.yaml <<'NP'\n(.*?)\nNP\n/m, 1])
+=======
+      user_data = netplan_runcmd
+      netplan = YAML.safe_load(user_data[/rm -f \/etc\/netplan\/50-cloud-init\.yaml\necho (.*?) > \/etc\/netplan\/61-ubicloud\.yaml/m, 1].shellsplit.first)
+>>>>>>> 7c560353b5751af1e4deb81a0e60fab56f085340
       mgmt, user = netplan["network"]["ethernets"].values_at("mgmt-nic", "user-nic")
       expect(mgmt).to include("dhcp6" => true, "accept-ra" => true, "dhcp6-overrides" => {"use-routes" => false})
       expect(user).to include("dhcp6" => true, "accept-ra" => true)
@@ -498,8 +518,13 @@ RSpec.describe Prog::Vm::Aws::Nexus do
       client.stub_responses(:describe_vpc_endpoints, vpc_endpoints: [{vpc_endpoint_id: "vpce-1", network_interface_ids: ["eni-gd-0000000000"]}])
       client.stub_responses(:run_instances, instances: [{instance_id: "i-0123456789abcdefg", network_interfaces: [{subnet_id: "subnet-12345678"}], public_dns_name: "ec2-44-224-119-46.us-west-2.compute.amazonaws.com"}])
       expect { nx.create_instance }.to hop("wait_instance_created")
+<<<<<<< HEAD
       user_data = YAML.safe_load(Base64.decode64(client.api_requests.find { it[:operation_name] == :run_instances }[:params][:user_data]))["runcmd"].last
       netplan = YAML.safe_load(user_data[/cat > \/etc\/netplan\/61-ubicloud\.yaml <<'NP'\n(.*?)\nNP\n/m, 1])
+=======
+      user_data = netplan_runcmd
+      netplan = YAML.safe_load(user_data[/rm -f \/etc\/netplan\/50-cloud-init\.yaml\necho (.*?) > \/etc\/netplan\/61-ubicloud\.yaml/m, 1].shellsplit.first)
+>>>>>>> 7c560353b5751af1e4deb81a0e60fab56f085340
       expect(netplan.dig("network", "ethernets", "mgmt-nic", "routing-policy")).to eq [
         {"from" => "10.0.1.4/32", "table" => 100},
         {"to" => "10.0.1.9/32", "table" => 100},
@@ -517,7 +542,7 @@ RSpec.describe Prog::Vm::Aws::Nexus do
     it "uses an AWS-assigned public IP instead of an EIP when the nic does not use an eip" do
       client.stub_responses(:run_instances, instances: [{instance_id: "i-0123456789abcdefg", network_interfaces: [{subnet_id: "subnet-12345678", network_interface_id: "eni-aws-created"}], public_dns_name: "ec2-44-224-119-46.us-west-2.compute.amazonaws.com"}])
       vm.update(unix_user: "runneradmin")
-      vm.user_nic.nic_aws_resource.update(use_eip: false)
+      vm.user_nic.nic_aws_resource.update(use_eip: false, create_network_interface: false)
       vm.user_nic.private_subnet.private_subnet_aws_resource.update(user_security_group_id: "sg-12345678")
       expect(client).to receive(:run_instances).with(hash_including(
         network_interfaces: [
@@ -911,7 +936,7 @@ RSpec.describe Prog::Vm::Aws::Nexus do
     end
 
     it "finds the public IP via the captured interface id for a use_eip:false nic" do
-      vm.user_nic.nic_aws_resource.update(use_eip: false, network_interface_id: "eni-aws-created")
+      vm.user_nic.nic_aws_resource.update(use_eip: false, create_network_interface: false, network_interface_id: "eni-aws-created")
       client.stub_responses(:describe_instances, reservations: [{instances: [{state: {name: "running"},
                                                                               network_interfaces: [{network_interface_id: "eni-aws-created", association: {public_ip: "1.2.3.4"}, ipv_6_addresses: [{ipv_6_address: "2a01:4f8:173:1ed3:aa7c::/79"}]}]}]}])
       expect { nx.wait_instance_created }.to hop("wait_sshable")
