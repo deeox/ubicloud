@@ -509,6 +509,196 @@ RSpec.describe Prog::Postgres::PostgresWalShadowNexus do
     end
   end
 
+  describe ".upgrade" do
+    it "sets the target and nudges the strand in one place" do
+      described_class.upgrade(ws, "v1.2.3")
+      expect(ws.reload.target_walshadow_version).to eq "v1.2.3"
+      expect(Semaphore.where(strand_id: ws.id, name: "upgrade").count).to eq 1
+    end
+  end
+
+  describe "#upgrade" do
+    before { ws.update(vm_id: vm_strand.id, target_walshadow_version: "v1.2.3", status: {"source_timeline" => 2, "crossing_blocked_on" => ""}) }
+
+    it "pins the version being installed and refreshes the rhizome tree first" do
+      expect { nx.upgrade }.to hop("upgrade_rhizome")
+      expect(nx.installing_version).to eq "v1.2.3"
+    end
+
+    it "goes back to wait when the target was retracted before it started" do
+      ws.update(target_walshadow_version: nil)
+      expect { nx.upgrade }.to hop("wait")
+      expect(nx.installing_version).to be_nil
+    end
+
+    it "goes back to wait when the daemon stopped being upgradable" do
+      ws.update(status: {"source_timeline" => 0})
+      expect { nx.upgrade }.to hop("wait")
+    end
+  end
+
+  describe "#upgrade_rhizome" do
+    before { ws.update(vm_id: vm_strand.id) }
+
+    it "buds InstallRhizome for the postgres folder on this VM and bounds the install" do
+      expect { nx.upgrade_rhizome }.to hop("wait_upgrade_rhizome")
+      expect(st.children.map { [it.prog, it.stack.first] }).to eq [
+        ["InstallRhizome", {"target_folder" => "postgres", "subject_id" => ws.vm.id}],
+      ]
+      expect(nx.strand.stack.first["deadline_at"]).not_to be_nil
+      expect(nx.strand.stack.first["deadline_target"]).to eq "wait"
+    end
+  end
+
+  describe "#wait_upgrade_rhizome" do
+    it "hops once the child is reaped" do
+      expect { nx.wait_upgrade_rhizome }.to hop("install_release")
+    end
+
+    it "naps while the rhizome install is still running" do
+      Strand.create(parent_id: st.id, prog: "InstallRhizome", label: "start", stack: [{}], lease: Time.now + 10)
+      expect { nx.wait_upgrade_rhizome }.to nap(5)
+    end
+  end
+
+  describe "#install_release" do
+    before do
+      postgres_server
+      ws.update(vm_id: vm_strand.id, target_walshadow_version: "v1.2.3")
+      nx.installing_version = "v1.2.3"
+      allow(Config).to receive(:walshadow_release_base_url).and_return("https://rel.example")
+      PgWalshadowRelease.create(walshadow_version: "v1.2.3", pg_version: postgres_resource.representative_server.version, arch: "x64", archive_sha256: "binsha", module_archive_sha256: "extsha")
+    end
+
+    it "installs the pinned version even when the target moved on mid-upgrade" do
+      ws.update(target_walshadow_version: "v9.9.9")
+      expect(vm_sshable).to receive(:_cmd).with("common/bin/daemonizer2 check install_walshadow").and_return("NotStarted")
+      expect(vm_sshable).to receive(:_cmd).with("common/bin/daemonizer2 run install_walshadow sudo postgres/bin/install-walshadow https://rel.example/v1.2.3 v1.2.3 x64 #{postgres_resource.representative_server.version} binsha extsha", stdin: nil, log: true)
+      expect { nx.install_release }.to nap(10)
+    end
+
+    it "runs the installer with the release base and the seeded digests" do
+      expect(vm_sshable).to receive(:_cmd).with("common/bin/daemonizer2 check install_walshadow").and_return("NotStarted")
+      expect(vm_sshable).to receive(:_cmd).with("common/bin/daemonizer2 run install_walshadow sudo postgres/bin/install-walshadow https://rel.example/v1.2.3 v1.2.3 x64 #{postgres_resource.representative_server.version} binsha extsha", stdin: nil, log: true)
+      expect { nx.install_release }.to nap(10)
+    end
+
+    it "refuses to install a release whose digests were never seeded" do
+      PgWalshadowRelease.where(walshadow_version: "v1.2.3").destroy
+      expect(vm_sshable).to receive(:_cmd).with("common/bin/daemonizer2 check install_walshadow").and_return("NotStarted")
+      expect { nx.install_release }.to raise_error(/No walshadow release found for v1.2.3/)
+    end
+
+    it "naps while the install is in progress" do
+      expect(vm_sshable).to receive(:_cmd).with("common/bin/daemonizer2 check install_walshadow").and_return("InProgress")
+      expect { nx.install_release }.to nap(10)
+    end
+
+    it "hops to restart when the install succeeded" do
+      expect(vm_sshable).to receive(:_cmd).with("common/bin/daemonizer2 check install_walshadow").and_return("Succeeded")
+      expect(vm_sshable).to receive(:_cmd).with("common/bin/daemonizer2 clean install_walshadow")
+      expect { nx.install_release }.to hop("restart_daemon")
+    end
+
+    it "pages and gives up when the install failed" do
+      expect(vm_sshable).to receive(:_cmd).with("common/bin/daemonizer2 check install_walshadow").and_return("Failed")
+      expect(vm_sshable).to receive(:_cmd).with("common/bin/daemonizer2 clean install_walshadow")
+      expect { nx.install_release }.to hop("wait")
+      page = Page.from_tag_parts("WalShadowInstallFailed", ws.id)
+      expect(page.summary).to eq "#{ws.ubid} walshadow binary install failed"
+      expect(page.details["related_resources"]).to eq [ws.ubid, postgres_resource.ubid]
+      expect(page.resource_id).to eq ws.id
+    end
+  end
+
+  describe "#restart_daemon" do
+    before { ws.update(vm_id: vm_strand.id) }
+
+    it "restarts the daemon and waits for health" do
+      expect(vm_sshable).to receive(:_cmd).with(ctl_status_cmd).and_return("source_timeline = 2\ncrossing_blocked_on = \"\"\n")
+      expect(vm_sshable).to receive(:_cmd).with("sudo systemctl reset-failed walshadow && sudo systemctl restart walshadow")
+      expect { nx.restart_daemon }.to hop("wait_daemon_healthy")
+    end
+
+    it "waits rather than restarting into a crossing that parked during the install" do
+      expect(vm_sshable).to receive(:_cmd).with(ctl_status_cmd).and_return("source_timeline = 2\ncrossing_blocked_on = \"sibling_branch\"\n")
+      expect(vm_sshable).not_to receive(:_cmd).with("sudo systemctl reset-failed walshadow && sudo systemctl restart walshadow")
+      expect { nx.restart_daemon }.to nap(30)
+    end
+  end
+
+  describe "#wait_daemon_healthy" do
+    before do
+      ws.update(vm_id: vm_strand.id, target_walshadow_version: "v1.2.3")
+      nx.installing_version = "v1.2.3"
+    end
+
+    it "naps while the daemon has not rejoined the stream" do
+      expect(vm_sshable).to receive(:_cmd).with(ctl_status_cmd).and_return("source_timeline = 0\n")
+      expect { nx.wait_daemon_healthy }.to nap(30)
+      expect(ws.reload.walshadow_version).to be_nil
+    end
+
+    it "does not record the version when the poll itself failed" do
+      ws.update(status: {"source_timeline" => 3})
+      expect(vm_sshable).to receive(:_cmd).with(ctl_status_cmd).and_raise(Sshable::SshError.new(ctl_status_cmd, "", "connect control socket", 1, nil))
+      expect(vm_sshable).to receive(:_cmd).with(daemon_detail_cmd).and_return("SubState=activating\n")
+      expect(Clog).to receive(:emit).with("walshadow status refresh failed", anything).and_call_original
+      expect { nx.wait_daemon_healthy }.to nap(30)
+      expect(ws.reload.walshadow_version).to be_nil
+    end
+
+    it "records the version once streaming resumes and resolves an earlier install page" do
+      Prog::PageNexus.assemble("stale", ["WalShadowInstallFailed", ws.id], [ws.ubid], resource_id: ws.id)
+      page = Page.from_tag_parts("WalShadowInstallFailed", ws.id)
+      expect(vm_sshable).to receive(:_cmd).with(ctl_status_cmd).and_return("source_timeline = 3\n")
+      expect(vm_sshable).to receive(:_cmd).with("cat /usr/local/share/walshadow/build-info").and_return("WALSHADOW_VERSION=v1.2.3\nWALSHADOW_INSTALLED_IN_PLACE=1\n")
+      expect { nx.wait_daemon_healthy }.to hop("wait")
+      expect(ws.reload.walshadow_version).to eq "v1.2.3"
+      expect(Semaphore.where(strand_id: page.id, name: "resolve").count).to eq 1
+    end
+
+    it "records what the VM reports, not the version it was asked to install" do
+      expect(vm_sshable).to receive(:_cmd).with(ctl_status_cmd).and_return("source_timeline = 3\n")
+      expect(vm_sshable).to receive(:_cmd).with("cat /usr/local/share/walshadow/build-info").and_return("WALSHADOW_REF=main\nWALSHADOW_COMMIT=891e9c0\n")
+      expect { nx.wait_daemon_healthy }.to hop("wait")
+      expect(ws.reload.walshadow_version).to be_nil
+      expect(ws.reload.needs_upgrade?).to be true
+    end
+
+    it "reverts the release when the daemon is restarting instead of running" do
+      ws.update(status: {"source_timeline" => 3, "error_count" => 1, "daemon_restarts" => 4})
+      expect(vm_sshable).to receive(:_cmd).with(ctl_status_cmd).and_raise(Sshable::SshError.new(ctl_status_cmd, "", "connect control socket", 1, nil))
+      expect(vm_sshable).to receive(:_cmd).with(daemon_detail_cmd).and_return("SubState=failed\nNRestarts=5\n")
+      expect(Clog).to receive(:emit).with("walshadow status refresh failed", anything).and_call_original
+      expect { nx.wait_daemon_healthy }.to hop("revert_release")
+    end
+  end
+
+  describe "#revert_release" do
+    before do
+      postgres_server
+      ws.update(vm_id: vm_strand.id, target_walshadow_version: "v1.2.3")
+    end
+
+    it "puts the previous pair back, restarts, and pages without retracting the target" do
+      expect(vm_sshable).to receive(:_cmd).with("sudo postgres/bin/revert-walshadow #{postgres_resource.representative_server.version}")
+      expect(vm_sshable).to receive(:_cmd).with("sudo systemctl reset-failed walshadow && sudo systemctl restart walshadow")
+      expect { nx.revert_release }.to hop("wait")
+
+      page = Page.from_tag_parts("WalShadowInstallFailed", ws.id)
+      expect(page.summary).to eq "#{ws.ubid} reverted a walshadow release that would not run"
+      expect(page.details["related_resources"]).to eq [ws.ubid, postgres_resource.ubid]
+      expect(ws.reload.target_walshadow_version).to eq "v1.2.3"
+      expect(ws.needs_upgrade?).to be true
+    end
+
+    it "does not run again without a new request" do
+      expect(vm_sshable).to receive(:_cmd).with(ctl_status_cmd).and_return("source_timeline = 2\ncrossing_blocked_on = \"\"\n")
+      expect { nx.wait }.to nap(30)
+    end
+  end
+
   describe "#wait" do
     before { ws.update(vm_id: vm_strand.id) }
 
@@ -516,6 +706,37 @@ RSpec.describe Prog::Postgres::PostgresWalShadowNexus do
       expect(vm_sshable).to receive(:_cmd).with(ctl_status_cmd).and_return("paused = false\n")
       expect { nx.wait }.to nap(30)
       expect(ws.reload.status).to eq({"paused" => false})
+    end
+
+    it "hops to upgrade once a requested version can be installed, consuming the request" do
+      ws.update(target_walshadow_version: "v1.2.3")
+      nx.incr_upgrade
+      expect(vm_sshable).to receive(:_cmd).with(ctl_status_cmd).and_return("source_timeline = 2\ncrossing_blocked_on = \"\"\n")
+      expect { nx.wait }.to hop("upgrade")
+      expect(Semaphore.where(strand_id: ws.id, name: "upgrade")).to be_empty
+    end
+
+    it "holds the request while the daemon cannot be restarted yet" do
+      ws.update(target_walshadow_version: "v1.2.3")
+      nx.incr_upgrade
+      expect(vm_sshable).to receive(:_cmd).with(ctl_status_cmd).and_return("source_timeline = 0\n")
+      expect { nx.wait }.to nap(30)
+      expect(Semaphore.where(strand_id: ws.id, name: "upgrade").count).to eq 1
+      expect(ws.reload.needs_upgrade?).to be true
+    end
+
+    it "drops a request nothing can satisfy, rather than leaving it pending forever" do
+      ws.update(target_walshadow_version: "v1.2.3", walshadow_version: "v1.2.3")
+      nx.incr_upgrade
+      expect(vm_sshable).to receive(:_cmd).with(ctl_status_cmd).and_return("source_timeline = 2\ncrossing_blocked_on = \"\"\n")
+      expect { nx.wait }.to nap(30)
+      expect(Semaphore.where(strand_id: ws.id, name: "upgrade")).to be_empty
+    end
+
+    it "does not re-enter upgrade without a new request" do
+      ws.update(target_walshadow_version: "v1.2.3")
+      expect(vm_sshable).to receive(:_cmd).with(ctl_status_cmd).and_return("source_timeline = 2\ncrossing_blocked_on = \"\"\n")
+      expect { nx.wait }.to nap(30)
     end
 
     it "rewrites configs and reloads daemon on update_config" do
