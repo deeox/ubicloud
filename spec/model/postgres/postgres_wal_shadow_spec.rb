@@ -24,6 +24,105 @@ RSpec.describe PostgresWalShadow do
     end
   end
 
+  describe "#needs_upgrade?" do
+    it "is false with no target commit" do
+      expect(ws.needs_upgrade?).to be false
+    end
+
+    it "is false once the installed commit matches the target" do
+      ws.update(target_walshadow_version: "abc", walshadow_version: "abc")
+      expect(ws.needs_upgrade?).to be false
+    end
+
+    it "is true when the target differs from what is installed" do
+      ws.update(target_walshadow_version: "def", walshadow_version: "abc")
+      expect(ws.needs_upgrade?).to be true
+    end
+  end
+
+  describe "#upgradable?" do
+    it "is false with no status yet" do
+      expect(ws.upgradable?).to be false
+    end
+
+    it "is false while still bootstrapping, so a restart cannot restart the load" do
+      ws.update(status: {"source_timeline" => 0, "crossing_blocked_on" => ""})
+      expect(ws.upgradable?).to be false
+    end
+
+    it "is false while a crossing is parked" do
+      ws.update(status: {"source_timeline" => 2, "crossing_blocked_on" => "sibling_branch"})
+      expect(ws.upgradable?).to be false
+    end
+
+    it "is false when the counters came from a poll that failed" do
+      ws.update(status: {"source_timeline" => 2, "crossing_blocked_on" => "", "error" => "boom", "error_count" => 1})
+      expect(ws.upgradable?).to be false
+    end
+
+    it "is true once streaming with no parked crossing" do
+      ws.update(status: {"source_timeline" => 2, "crossing_blocked_on" => ""})
+      expect(ws.upgradable?).to be true
+    end
+  end
+
+  describe "#release_base" do
+    it "builds the release download directory for the version it is given" do
+      allow(Config).to receive(:walshadow_release_base_url).and_return("https://rel.example/releases/download/")
+      expect(ws.release_base("v1.2.3")).to eq "https://rel.example/releases/download/v1.2.3"
+    end
+  end
+
+  describe "#release_checksums" do
+    it "returns the digests seeded for that version, arch and PG major" do
+      PgWalshadowRelease.create(walshadow_version: "v1.2.3", pg_version: "17", arch: "arm64", archive_sha256: "bin", module_archive_sha256: "ext")
+      release = ws.release_checksums("v1.2.3", "17", "arm64")
+      expect([release.archive_sha256, release.module_archive_sha256]).to eq %w[bin ext]
+    end
+
+    it "fails when the release was never seeded, so it cannot be verified" do
+      PgWalshadowRelease.create(walshadow_version: "v1.2.3", pg_version: "17", arch: "x64", archive_sha256: "bin", module_archive_sha256: "ext")
+      expect { ws.release_checksums("v1.2.3", "17", "arm64") }
+        .to raise_error("No walshadow release found for v1.2.3 (PostgreSQL 17, arm64)")
+    end
+  end
+
+  describe "#installed_walshadow_version" do
+    let(:vm) { Prog::Vm::Nexus.assemble_with_sshable(project.id, sshable_unix_user: "ubi", location_id:).subject }
+    let(:build_info_cmd) { "cat /usr/local/share/walshadow/build-info" }
+    let(:vm_sshable) { ws.vm.sshable }
+
+    before { ws.update(vm_id: vm.id) }
+
+    it "reads the version an in-place install recorded" do
+      expect(vm_sshable).to receive(:_cmd).with(build_info_cmd)
+        .and_return("WALSHADOW_VERSION=v1.2.3\nWALSHADOW_INSTALLED_AT=2026-09-28T00:00:00Z\n")
+      expect(ws.installed_walshadow_version).to eq "v1.2.3"
+    end
+
+    it "is nil while the binary is still the image's" do
+      expect(vm_sshable).to receive(:_cmd).with(build_info_cmd)
+        .and_return("WALSHADOW_REF=main\nWALSHADOW_COMMIT=891e9c00ab55\n")
+      expect(ws.installed_walshadow_version).to be_nil
+    end
+  end
+
+  describe "#daemon_restarting?" do
+    it "is false with no status at all" do
+      expect(ws.daemon_restarting?).to be false
+    end
+
+    it "is false while the unit has not restarted itself" do
+      ws.update(status: {"daemon_restarts" => 0})
+      expect(ws.daemon_restarting?).to be false
+    end
+
+    it "is true once the unit has restarted itself" do
+      ws.update(status: {"daemon_restarts" => 3})
+      expect(ws.daemon_restarting?).to be true
+    end
+  end
+
   describe "#display_state" do
     it "is creating while the strand is still starting" do
       expect(ws.display_state).to eq "creating"
@@ -49,6 +148,23 @@ RSpec.describe PostgresWalShadow do
       ws.strand.update(label: "wait")
       ws.update(status: {"error" => "boom", "error_count" => 1})
       expect(ws.display_state).to eq "running"
+    end
+
+    it "names labels the prog actually has" do
+      expect(PostgresWalShadow::LIVE_LABELS - Prog::Postgres::PostgresWalShadowNexus.labels.map(&:to_s)).to be_empty
+    end
+
+    it "stays running through an upgrade rather than reporting creating" do
+      ["upgrade", "install_release", "restart_daemon", "wait_daemon_healthy"].each do |label|
+        ws.strand.update(label:)
+        expect(ws.reload.display_state).to eq "running"
+      end
+    end
+
+    it "still reports unavailable when the daemon is down mid-upgrade" do
+      ws.strand.update(label: "wait_daemon_healthy")
+      ws.update(status: {"error" => "boom", "error_count" => PostgresWalShadow::STATUS_FAILURE_THRESHOLD})
+      expect(ws.display_state).to eq "unavailable"
     end
 
     it "is deleting when there is no strand" do
