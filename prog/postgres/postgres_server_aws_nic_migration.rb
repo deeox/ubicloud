@@ -211,12 +211,12 @@ class Prog::Postgres::PostgresServerAwsNicMigration < Prog::Base
       []
     end
 
-    subnet6 = if private_subnet.postgres_aws_ssh_ipv6?
+    subnet6 = if postgres_aws_ssh_ipv6?
       fail "AWS subnet #{new_nic.nic_aws_resource.aws_subnet.id} is missing ipv6_cidr" if new_nic.nic_aws_resource.aws_subnet.ipv6_cidr.to_s.empty?
       NetAddr::IPv6Net.parse(new_nic.nic_aws_resource.aws_subnet.ipv6_cidr.to_s)
     end
 
-    netplan_install = AwsDualNicNetplan.install_script(
+    netplan = AwsDualNicNetplan.new(
       mgmt: mgmt_nic,
       user: user_nic,
       subnet: NetAddr::IPv4Net.parse(new_nic.nic_aws_resource.aws_subnet.ipv4_cidr.to_s),
@@ -228,7 +228,10 @@ class Prog::Postgres::PostgresServerAwsNicMigration < Prog::Base
     echo 'network: {config: disabled}' > /etc/cloud/cloud.cfg.d/99-disable-network-config.cfg
     if [ -f /etc/netplan/50-cloud-init.yaml ]; then mv /etc/netplan/50-cloud-init.yaml /etc/netplan/50-cloud-init.yaml.bak; fi
     rm -f /etc/netplan/61-user-nic.yaml
-    #{netplan_install.chomp}
+    echo #{NetSsh.command(":yaml", yaml: netplan.to_yaml.chomp)} > /etc/netplan/61-ubicloud.yaml
+    chmod 600 /etc/netplan/61-ubicloud.yaml
+    #{Prog::Vm::Aws::Nexus::NETWORKD_DROPINS if netplan.networkd_dropin?}
+    netplan apply
     for i in $(seq 1 30); do
       iface=$(ip -o link | grep -i "#{user_nic.mac_address}" | awk -F': ' '{print $2; exit}')
       [ -n "$iface" ] && ip -4 addr show "$iface" | grep -q "inet " && break
@@ -261,7 +264,7 @@ class Prog::Postgres::PostgresServerAwsNicMigration < Prog::Base
     # session keyed by the old IPv4 host first. The EIP is released only at
     # release_old_eip, since customer DNS resolves to it until update_dns_record
     # propagates.
-    if private_subnet.postgres_aws_ssh_ipv6?
+    if postgres_aws_ssh_ipv6?
       mgmt_ipv6 = get_network_interface(old_nic).ipv_6_addresses.first.ipv_6_address
       begin
         Socket.tcp(mgmt_ipv6, 22, connect_timeout: 5) {}
@@ -323,13 +326,13 @@ class Prog::Postgres::PostgresServerAwsNicMigration < Prog::Base
   end
 
   label def release_old_eip
-    release_nic_eip(old_nic) if private_subnet.postgres_aws_ssh_ipv6?
+    release_nic_eip(old_nic) if postgres_aws_ssh_ipv6?
     hop_refresh_internal_firewall
   end
 
   label def refresh_internal_firewall
     # Rewrite the internal firewall rules: with every VM on a management NIC
-    # they no longer include port 22 (PostgresResource#mgmt_ssh_via_user_sg?),
+    # they no longer include port 22 (PostgresResource#mgmt_ssh_via_user_security_group?),
     # so Vnet::Aws::UpdateFirewallRules revokes it from the user security
     # group on the next sync.
     resource.internal_firewall.replace_firewall_rules(resource.internal_firewall_rules)
@@ -358,6 +361,10 @@ class Prog::Postgres::PostgresServerAwsNicMigration < Prog::Base
 
   def resource
     @resource ||= postgres_server.resource
+  end
+
+  def postgres_aws_ssh_ipv6?
+    private_subnet.project.get_ff_postgres_aws_ssh_ipv6 && private_subnet.dedicated_mgmt_security_group?
   end
 
   def client

@@ -597,6 +597,15 @@ RSpec.describe Vm do
       json = JSON.parse(vm.params_json)
       expect(json["gpu_partition_id"]).to eq(3)
     end
+
+    it "does not append the serial console for non-runner vms" do
+      expect(JSON.parse(vm.params_json)["append_serial_console"]).to be false
+    end
+
+    it "appends the serial console for github runner vms" do
+      vm.update(location_id: Location::GITHUB_RUNNERS_ID)
+      expect(JSON.parse(vm.params_json)["append_serial_console"]).to be true
+    end
   end
 
   describe "#private_ipv4_string" do
@@ -673,6 +682,27 @@ RSpec.describe Vm do
       ]
       miv.update(status: "creating", archive_size_mib: nil)
       expect { vm.create_storage_volumes(params) }.to raise_error(RuntimeError, "machine image version #{miv.id} is not available")
+    end
+  end
+
+  describe "maintenance window" do
+    let(:vm) { create_vm }
+
+    it "validates maintenance_window_start_at" do
+      expect { vm.update(maintenance_window_start_at: 24) }.to raise_error(Sequel::ValidationFailed, /maintenance_window_start_at must be between 0 and 23/)
+      expect { vm.update(maintenance_window_start_at: -1) }.to raise_error(Sequel::ValidationFailed, /maintenance_window_start_at must be between 0 and 23/)
+      expect { vm.update(maintenance_window_start_at: 9) }.not_to raise_error
+    end
+
+    it "returns in_maintenance_window? correctly" do
+      vm.update(maintenance_window_start_at: nil)
+      expect(vm.in_maintenance_window?).to be(true)
+
+      vm.update(maintenance_window_start_at: 1)
+      expect(Time).to receive(:now).and_return(Time.utc(2025, 5, 1, 2), Time.utc(2025, 5, 1, 4), Time.utc(2025, 5, 1, 0))
+      expect(vm.in_maintenance_window?).to be(true)
+      expect(vm.in_maintenance_window?).to be(false)
+      expect(vm.in_maintenance_window?).to be(false)
     end
   end
 end

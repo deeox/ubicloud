@@ -120,6 +120,7 @@ end
 #  machine_image                 | machine_image_location_id_fkey             | (location_id) REFERENCES location(id)
 #  machine_image_store           | machine_image_store_location_id_fkey       | (location_id) REFERENCES location(id)
 #  minio_cluster                 | minio_cluster_location_id_fkey             | (location_id) REFERENCES location(id)
+#  network_volume                | network_volume_location_id_fkey            | (location_id) REFERENCES location(id)
 #  otel_otlp_destination         | otel_otlp_destination_id_fkey              | (id) REFERENCES location(id) ON DELETE CASCADE
 #  parseable_resource            | parseable_resource_location_id_fkey        | (location_id) REFERENCES location(id)
 #  postgres_resource             | postgres_resource_location_id_fkey         | (location_id) REFERENCES location(id)

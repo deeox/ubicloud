@@ -43,6 +43,14 @@ class PostgresResource < Sequel::Model
     location.display_name
   end
 
+  # AWS management SSH uses IPv6 (so the mgmt NIC gets no IPv4 EIP) only when
+  # the flag is on and the subnet has a dedicated mgmt security group with the
+  # control plane SSH ingress rules.
+  def aws_ssh_ipv6?
+    return false unless location.aws? && project.get_ff_postgres_aws_ssh_ipv6
+    private_subnet.dedicated_mgmt_security_group?
+  end
+
   def path
     "/location/#{display_location}/postgres/#{name}"
   end
@@ -261,8 +269,24 @@ class PostgresResource < Sequel::Model
     read_replica? ? parent.timeline : timeline
   end
 
+  DECIMAL_GB_PER_BINARY_GIB = (1024**3) / 1_000_000_000.0
+
+  # On AWS, target_storage_size_gib is instance-store capacity in decimal GB.
+  # Convert to binary GiB before comparing against df-measured sizes. GCP and
+  # metal are already binary GiB.
+  def target_storage_capacity_gib
+    if location.aws?
+      target_storage_size_gib / DECIMAL_GB_PER_BINARY_GIB
+    else
+      target_storage_size_gib.to_f
+    end
+  end
+
   def latest_backup_too_large_for_target?
-    effective_timeline.latest_backup_size_in_gib > target_storage_size_gib
+    limit = target_storage_capacity_gib
+    current = representative_server&.storage_size_gib
+    limit *= STORAGE_SCALE_DOWN_MAX_USAGE_RATIO if current && target_storage_size_gib < current
+    effective_timeline.latest_backup_size_in_gib > limit
   end
 
   # A scale down is only allowed if the current disk usage stays below this
@@ -339,7 +363,7 @@ class PostgresResource < Sequel::Model
   def internal_firewall_rules
     pg_cidrs = [private_subnet.net4.to_s, private_subnet.net6.to_s] + Config.postgres_internal_firewall_cidrs
     rules = pg_cidrs.flat_map { |cidr| PG_FIREWALL_RULE_PORT_RANGES.map { |port_range| {cidr:, port_range:} } }
-    rules += Config.control_plane_outbound_cidrs.map { {cidr: it, port_range: Sequel.pg_range(22..22)} } if mgmt_ssh_via_user_sg?
+    rules += Config.control_plane_outbound_cidrs.map { {cidr: it, port_range: Sequel.pg_range(22..22)} } if mgmt_ssh_via_user_security_group?
     rules
   end
 
@@ -348,7 +372,7 @@ class PostgresResource < Sequel::Model
   # for control plane SSH. New AWS resources use the mgmt group from the
   # start; existing ones switch once the mgmt group is split off and every
   # VM has a management NIC.
-  def mgmt_ssh_via_user_sg?
+  def mgmt_ssh_via_user_security_group?
     return true unless location.aws?
     return false if servers.empty?
 
@@ -995,16 +1019,18 @@ end
 #  preferred_availability_zone_id  | text                     |
 #  required_availability_zone_id   | text                     |
 #  target_image_family             | text                     | NOT NULL DEFAULT 'ubuntu-2204'::text
+#  target_storage_configuration    | jsonb                    |
 # Indexes:
 #  postgres_server_pkey                               | PRIMARY KEY btree (id)
 #  postgres_resource_project_id_location_id_name_uidx | UNIQUE btree (project_id, location_id, name)
 # Check constraints:
-#  at_most_one_availability_zone_request | (preferred_availability_zone_id IS NULL OR required_availability_zone_id IS NULL)
-#  hostname_version_check                | (hostname_version = ANY (ARRAY['v1'::text, 'v2'::text, 'v3'::text]))
-#  target_image_family_check             | (target_image_family = ANY (ARRAY['ubuntu-2204'::text, 'ubuntu-2604'::text]))
-#  target_version_check                  | (target_version = ANY (ARRAY['16'::text, '17'::text, '18'::text]))
-#  valid_maintenance_window_days_bitmask | (maintenance_window_days_bitmask >= 0 AND maintenance_window_days_bitmask <= 127)
-#  valid_maintenance_windows_start_at    | (maintenance_window_start_at >= 0 AND maintenance_window_start_at <= 23)
+#  at_most_one_availability_zone_request  | (preferred_availability_zone_id IS NULL OR required_availability_zone_id IS NULL)
+#  hostname_version_check                 | (hostname_version = ANY (ARRAY['v1'::text, 'v2'::text, 'v3'::text]))
+#  target_image_family_check              | (target_image_family = ANY (ARRAY['ubuntu-2204'::text, 'ubuntu-2604'::text]))
+#  target_storage_configuration_is_object | (target_storage_configuration IS NULL OR jsonb_typeof(target_storage_configuration) = 'object'::text)
+#  target_version_check                   | (target_version = ANY (ARRAY['16'::text, '17'::text, '18'::text]))
+#  valid_maintenance_window_days_bitmask  | (maintenance_window_days_bitmask >= 0 AND maintenance_window_days_bitmask <= 127)
+#  valid_maintenance_windows_start_at     | (maintenance_window_start_at >= 0 AND maintenance_window_start_at <= 23)
 # Foreign key constraints:
 #  postgres_resource_location_id_fkey       | (location_id) REFERENCES location(id)
 #  postgres_resource_private_subnet_id_fkey | (private_subnet_id) REFERENCES private_subnet(id)
