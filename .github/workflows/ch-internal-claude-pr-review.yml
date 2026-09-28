@@ -69,19 +69,56 @@ jobs:
             3. Verify before flagging. Grep the real code before asserting a
                mechanism, and do not flag anything the lens explicitly permits.
                Only report concrete violations of the lens or correctness bugs.
-               Skip pure style nits that rubocop already enforces.
-            4. Post each finding as an inline review comment on the offending
-               line using mcp__github_inline_comment__create_inline_comment.
-               Each comment names the lens section (e.g. "jeremy-lens s.1
-               mocking boundary"), states the violated rule in one line, and
-               says what to change. Keep comments terse and ASCII-only.
-            5. Finish by writing the summary into your tracking comment with
+               Skip pure style nits that rubocop already enforces. Collect the
+               findings; post nothing yet. Each finding carries a KEY of the
+               form s<section>:<path>:<slug>, where the slug names the rule
+               plus the offending identifier (e.g.
+               s1:spec/prog/vm_spec.rb:allow-any-instance-credential), never
+               the line number, so the same violation gets the same key on
+               every push.
+            4. Only now take stock of prior threads:
+               `.github/scripts/review-threads.sh list REPO PR_NUMBER`
+               prints one JSON line per unresolved review thread. Threads whose
+               author is `claude` or whose body starts with "jeremy-lens" are
+               this review's own earlier findings. Threads by anyone else are
+               not yours to touch. Match each of your findings to these
+               threads by key, or by path and body for threads with a null key.
+            5. Decide once per finding and once per prior lens thread:
+               - finding with no matching thread: post it with
+                 `.github/scripts/review-threads.sh comment REPO PR_NUMBER HEAD_SHA PATH LINE KEY BODY`
+                 where BODY is the last argument, a single shell word; for
+                 more than one paragraph use $'...' quoting with \n escapes,
+                 never a heredoc or a pipe (only the script itself is
+                 allowlisted). Exit 3 means a thread with that key is already
+                 open, so treat it as the next case. A 422 means the line is
+                 not in the diff: anchor on the nearest changed line of the
+                 same hunk. Each comment names the lens section (e.g.
+                 "jeremy-lens s.1 mocking boundary"), states the violated rule
+                 in one line, and says what to change. Terse and ASCII-only.
+               - finding with a matching open thread: reuse that thread. Leave
+                 it untouched unless the finding changed materially since the
+                 thread was opened (moved code, new evidence); then
+                 `.github/scripts/review-threads.sh reply REPO PR_NUMBER THREAD_ID BODY`
+                 with the delta as BODY. Never a new thread and never a
+                 "second raise" reply that restates the finding.
+               - prior lens thread with no matching finding, violation gone at
+                 HEAD_SHA: `.github/scripts/review-threads.sh resolve REPO PR_NUMBER THREAD_ID "Fixed at HEAD_SHA: <one line>"`
+               - prior lens thread duplicating an older unresolved lens thread:
+                 `.github/scripts/review-threads.sh resolve REPO PR_NUMBER THREAD_ID "Duplicate of OLDER_THREAD_ID"`
+                 so one thread carries the finding.
+               - the script exits 4 because a human replied: leave the thread
+                 alone and record it as left to reviewers.
+            6. Finish by writing the summary into your tracking comment with
                mcp__github_comment__update_claude_comment (never `gh pr comment`,
                so re-runs update one comment instead of adding more): a verdict
-               (clean / needs changes), findings grouped by lens section, and
-               the "Quick pre-PR checklist" from the skill with each item
-               marked pass, fail, or not applicable. If there are no findings,
-               say so in a short paragraph.
+               (clean / needs changes), new findings grouped by lens section, a
+               "Prior threads" table with one row per thread from step 4 that
+               was yours (thread id, path, verdict: resolved / still open /
+               replied / duplicate / left to reviewers), and the "Quick pre-PR
+               checklist" from the skill with each item marked pass, fail, or
+               not applicable. If there are no new findings, say so in a short
+               paragraph; the table is still required whenever step 4 listed
+               any of your threads.
 
             Do not modify files, do not commit or push, and do not submit a
             formal approve/request-changes review. Comments only.
@@ -92,5 +129,5 @@ jobs:
           # successful result (a real review took 48). timeout-minutes is the guard.
           claude_args: >-
             --max-turns 100
-            --allowedTools "Skill,Read,Grep,Glob,Bash(gh pr view:*),Bash(gh pr diff:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),mcp__github_inline_comment__create_inline_comment,mcp__github_comment__update_claude_comment"
-            --disallowedTools "Edit,MultiEdit,Write,NotebookEdit,WebFetch,WebSearch,Bash(git add:*),Bash(git commit:*),Bash(git push:*),Bash(git rm:*),Bash(git checkout:*),Bash(git reset:*),Bash(git stash:*),Bash(gh pr comment:*),Bash(gh pr review:*),Bash(gh api:*),Bash(curl:*),Bash(wget:*),Bash(ssh:*),Bash(scp:*),Bash(ruby:*),Bash(bundle:*),Bash(rake:*),Bash(python3:*),Bash(docker:*),Bash(aws:*),Bash(psql:*),mcp__github_file_ops__commit_files,mcp__github_file_ops__delete_files"
+            --allowedTools "Skill,Read,Grep,Glob,Bash(gh pr view:*),Bash(gh pr diff:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(.github/scripts/review-threads.sh:*),mcp__github_comment__update_claude_comment"
+            --disallowedTools "Edit,MultiEdit,Write,NotebookEdit,WebFetch,WebSearch,Bash(git add:*),Bash(git commit:*),Bash(git push:*),Bash(git rm:*),Bash(git checkout:*),Bash(git reset:*),Bash(git stash:*),Bash(gh pr comment:*),Bash(gh pr review:*),Bash(gh api:*),Bash(curl:*),Bash(wget:*),Bash(ssh:*),Bash(scp:*),Bash(ruby:*),Bash(bundle:*),Bash(rake:*),Bash(python3:*),Bash(docker:*),Bash(aws:*),Bash(psql:*),mcp__github_inline_comment__create_inline_comment,mcp__github_file_ops__commit_files,mcp__github_file_ops__delete_files"

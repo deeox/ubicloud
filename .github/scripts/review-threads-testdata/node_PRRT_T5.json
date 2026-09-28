@@ -1,0 +1,15 @@
+{
+  "data": {
+    "node": {
+      "id": "PRRT_T5",
+      "isResolved": false,
+      "comments": {
+        "totalCount": 150,
+        "nodes": [
+          {"databaseId": 1006, "author": {"__typename": "Bot", "login": "claude"}},
+          {"databaseId": 1007, "author": {"__typename": "Bot", "login": "claude"}}
+        ]
+      }
+    }
+  }
+}

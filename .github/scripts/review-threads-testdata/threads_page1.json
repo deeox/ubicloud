@@ -1,0 +1,77 @@
+{
+  "data": {
+    "repository": {
+      "pullRequest": {
+        "headRefOid": "bebf10afaaab5b2335357d86a9c486aa6c7e6536",
+        "reviewThreads": {
+          "pageInfo": {"hasNextPage": true, "endCursor": "CURSOR1"},
+          "nodes": [
+            {
+              "id": "PRRT_T1",
+              "isResolved": false,
+              "isOutdated": false,
+              "path": ".github/scripts/generate-version.sh",
+              "line": 13,
+              "originalLine": 13,
+              "comments": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1001,
+                    "author": {"__typename": "Bot", "login": "claude"},
+                    "createdAt": "2026-09-24T21:28:00Z",
+                    "body": "jeremy-lens s.9: misleading artifacts are worse than missing ones.\n\nOn clickhouse the patch digit encodes the PR number.\n\n<!-- jeremy-lens key=s9:generate-version.sh:patch-digit -->"
+                  }
+                ]
+              }
+            },
+            {
+              "id": "PRRT_T2",
+              "isResolved": false,
+              "isOutdated": true,
+              "path": "ch-internal/HOTFIXING.md",
+              "line": null,
+              "originalLine": 58,
+              "comments": {
+                "totalCount": 2,
+                "nodes": [
+                  {
+                    "databaseId": 1002,
+                    "author": {"__typename": "Bot", "login": "claude"},
+                    "createdAt": "2026-09-24T22:45:50Z",
+                    "body": "jeremy-lens s.11: verify claims against actual code.\n\nHalf of this is wrong."
+                  },
+                  {
+                    "databaseId": 1003,
+                    "author": {"__typename": "User", "login": "tsolodov"},
+                    "createdAt": "2026-09-25T08:00:00Z",
+                    "body": "Disagree, the doc is describing the label workflow only."
+                  }
+                ]
+              }
+            },
+            {
+              "id": "PRRT_T3",
+              "isResolved": true,
+              "isOutdated": false,
+              "path": "lib/foo.rb",
+              "line": 4,
+              "originalLine": 4,
+              "comments": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1004,
+                    "author": {"__typename": "Bot", "login": "claude"},
+                    "createdAt": "2026-09-24T21:00:00Z",
+                    "body": "jeremy-lens s.11: reachability needs an answer.\n\n<!-- jeremy-lens key=s11:lib/foo.rb:guard-unreachable -->"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

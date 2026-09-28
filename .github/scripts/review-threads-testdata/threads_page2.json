@@ -1,0 +1,58 @@
+{
+  "data": {
+    "repository": {
+      "pullRequest": {
+        "headRefOid": "bebf10afaaab5b2335357d86a9c486aa6c7e6536",
+        "reviewThreads": {
+          "pageInfo": {"hasNextPage": false, "endCursor": "CURSOR2"},
+          "nodes": [
+            {
+              "id": "PRRT_T4",
+              "isResolved": false,
+              "isOutdated": false,
+              "path": ".github/scripts/hotfix-command.js",
+              "line": 93,
+              "originalLine": 93,
+              "comments": {
+                "totalCount": 1,
+                "nodes": [
+                  {
+                    "databaseId": 1005,
+                    "author": {"__typename": "Bot", "login": "copilot-pull-request-reviewer"},
+                    "createdAt": "2026-09-24T23:12:00Z",
+                    "body": "Consider handling the merge-commit case."
+                  }
+                ]
+              }
+            },
+            {
+              "id": "PRRT_T5",
+              "isResolved": false,
+              "isOutdated": false,
+              "path": "prog/long_debate.rb",
+              "line": 7,
+              "originalLine": 7,
+              "comments": {
+                "totalCount": 150,
+                "nodes": [
+                  {
+                    "databaseId": 1006,
+                    "author": {"__typename": "Bot", "login": "claude"},
+                    "createdAt": "2026-09-24T23:30:00Z",
+                    "body": "jeremy-lens s.4: rescue inside a label.\n\n<!-- jeremy-lens key=s4:prog/long_debate.rb:rescue-unique-in-label -->"
+                  },
+                  {
+                    "databaseId": 1007,
+                    "author": {"__typename": "Bot", "login": "claude"},
+                    "createdAt": "2026-09-24T23:31:00Z",
+                    "body": "Still applies."
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}
