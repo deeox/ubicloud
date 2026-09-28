@@ -256,8 +256,11 @@ class Prog::Postgres::PostgresWalShadowNexus < Prog::Base
     refresh_status
     nap 30 unless postgres_wal_shadow.upgradable?
 
+    write_certificates
+    install_runner
+    write_unit_file
     # so NRestarts counts only what this restart provokes
-    vm.sshable.cmd("sudo systemctl reset-failed walshadow && sudo systemctl restart walshadow")
+    vm.sshable.cmd("sudo systemctl daemon-reload && sudo systemctl reset-failed walshadow && sudo systemctl restart walshadow")
     hop_wait_daemon_healthy
   end
 

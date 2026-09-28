@@ -646,17 +646,24 @@ RSpec.describe Prog::Postgres::PostgresWalShadowNexus do
   end
 
   describe "#restart_daemon" do
-    before { ws.update(vm_id: vm_strand.id) }
+    before do
+      postgres_server
+      ws.update(vm_id: vm_strand.id)
+    end
 
-    it "restarts the daemon and waits for health" do
+    it "refreshes the certificates, runner and unit the daemon starts from, then restarts" do
       expect(vm_sshable).to receive(:_cmd).with(ctl_status_cmd).and_return("source_timeline = 2\ncrossing_blocked_on = \"\"\n")
-      expect(vm_sshable).to receive(:_cmd).with("sudo systemctl reset-failed walshadow && sudo systemctl restart walshadow")
+      certificate_commands.each { |command, args| expect(vm_sshable).to receive(:_cmd).with(command, **args).ordered }
+      expect(vm_sshable).to receive(:_cmd).with("sudo install -m 755 postgres/bin/walshadow-run /usr/local/bin/walshadow-run").ordered
+      expect(vm_sshable).to receive(:_cmd).with("sudo install -m 600 /dev/null /etc/systemd/system/walshadow.service && sudo tee /etc/systemd/system/walshadow.service > /dev/null", stdin: nx.unit_file, log: false).ordered
+      expect(vm_sshable).to receive(:_cmd).with("sudo systemctl daemon-reload && sudo systemctl reset-failed walshadow && sudo systemctl restart walshadow").ordered
       expect { nx.restart_daemon }.to hop("wait_daemon_healthy")
     end
 
     it "waits rather than restarting into a crossing that parked during the install" do
       expect(vm_sshable).to receive(:_cmd).with(ctl_status_cmd).and_return("source_timeline = 2\ncrossing_blocked_on = \"sibling_branch\"\n")
-      expect(vm_sshable).not_to receive(:_cmd).with("sudo systemctl reset-failed walshadow && sudo systemctl restart walshadow")
+      expect(vm_sshable).not_to receive(:_cmd).with("sudo install -m 755 postgres/bin/walshadow-run /usr/local/bin/walshadow-run")
+      expect(vm_sshable).not_to receive(:_cmd).with("sudo systemctl daemon-reload && sudo systemctl reset-failed walshadow && sudo systemctl restart walshadow")
       expect { nx.restart_daemon }.to nap(30)
     end
   end
