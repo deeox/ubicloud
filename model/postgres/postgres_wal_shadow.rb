@@ -10,7 +10,7 @@ class PostgresWalShadow < Sequel::Model
   one_to_one :strand, key: :id, read_only: true
 
   plugin ResourceMethods, encrypted_columns: %i[base_ch_config api_ch_config]
-  plugin SemaphoreMethods, :update_config, :resume, :restart, :upgrade, :destroy
+  plugin SemaphoreMethods, :update_config, :resume, :restart, :upgrade, :refresh_certificates, :destroy
 
   DEFAULT_STORAGE_SIZE_GIB = 40
   # consecutive failed status polls (every 30s in wait) before the walshadow
@@ -35,6 +35,16 @@ class PostgresWalShadow < Sequel::Model
 
   def self.vm_size_option(vm_size)
     Option::VmSizes.find { it.name == vm_size }
+  end
+
+  # base_ch_config contract shared by assemble and the update_config escape hatch
+  def self.validate_ch_config!(ch_config)
+    parsed = begin
+      ChConfig.parse(ch_config)
+    rescue ChConfig::ParseError
+      fail Validation::ValidationFailed.new({ch_config: "must be valid TOML"})
+    end
+    fail Validation::ValidationFailed.new({ch_config: "must contain a [ch] config section"}) unless parsed.key?("ch")
   end
 
   def timeline

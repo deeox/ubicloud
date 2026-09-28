@@ -22,6 +22,13 @@ RSpec.describe Prog::Postgres::PostgresWalShadowNexus do
   let(:base_config_cmd) { "sudo install -d /etc/walshadow && sudo install -d -o postgres -g postgres /etc/walshadow/ch-config.d && sudo install -m 600 -o postgres -g postgres /dev/null /etc/walshadow/ch-config.toml && sudo tee /etc/walshadow/ch-config.toml > /dev/null" }
   let(:api_config_cmd) { "sudo install -m 600 -o postgres -g postgres /dev/null /etc/walshadow/ch-config.d/50-api.toml && sudo tee /etc/walshadow/ch-config.d/50-api.toml > /dev/null" }
   let(:backup_config_cmd) { "sudo install -m 600 -o postgres -g postgres /dev/null /etc/walshadow/ch-config.d/10-backup.toml && sudo tee /etc/walshadow/ch-config.d/10-backup.toml > /dev/null" }
+  let(:certificate_commands) do
+    [
+      ["sudo install -m 640 -g cert_readers /dev/null /etc/ssl/certs/server-ca.crt.tmp && sudo tee /etc/ssl/certs/server-ca.crt.tmp > /dev/null && sudo mv /etc/ssl/certs/server-ca.crt.tmp /etc/ssl/certs/server-ca.crt", {stdin: "root_cert_1\nroot_cert_2"}],
+      ["sudo install -m 640 -g cert_readers /dev/null /etc/ssl/certs/client.crt.tmp && sudo tee /etc/ssl/certs/client.crt.tmp > /dev/null && sudo mv /etc/ssl/certs/client.crt.tmp /etc/ssl/certs/client.crt", {stdin: "client_cert"}],
+      ["sudo install -m 640 -g cert_readers /dev/null /etc/ssl/certs/client.key.tmp && sudo tee /etc/ssl/certs/client.key.tmp > /dev/null && sudo mv /etc/ssl/certs/client.key.tmp /etc/ssl/certs/client.key", {stdin: "client_cert_key", log: false}],
+    ]
+  end
 
   describe ".assemble" do
     it "creates a postgres_wal_shadow model and strand pointed at it" do
@@ -80,6 +87,11 @@ RSpec.describe Prog::Postgres::PostgresWalShadowNexus do
       expect {
         described_class.assemble(postgres_resource.id, ch_config: "url = \"h\"\n")
       }.to raise_error Validation::ValidationFailed, "Validation failed for following fields: ch_config"
+    end
+
+    it "accepts a [source] section" do
+      st = described_class.assemble(postgres_resource.id, ch_config: "[ch]\n[source]\ndbname = \"app\"\n")
+      expect(st.subject.base_ch_config).to eq "[ch]\n[source]\ndbname = \"app\"\n"
     end
 
     it "rejects ch_config that is not valid TOML" do
@@ -288,7 +300,7 @@ RSpec.describe Prog::Postgres::PostgresWalShadowNexus do
   end
 
   describe "#unit_file" do
-    it "bakes representative server address, password, and pg PATH" do
+    it "configures ubi_replication certificate authentication and pg PATH" do
       postgres_server
       expect(nx.unit_file).to eq <<~UNIT
         [Unit]
@@ -302,7 +314,10 @@ RSpec.describe Prog::Postgres::PostgresWalShadowNexus do
         RuntimeDirectory=walshadow
         Environment=PATH=/usr/lib/postgresql/18/bin:/usr/bin:/bin
         Environment=WALSHADOW_SOURCE_HOST=#{postgres_server.vm.private_ipv4_string}
-        Environment=WALSHADOW_SOURCE_PASSWORD=dummy-password
+        Environment=WALSHADOW_SOURCE_SSLMODE=verify-ca
+        Environment=PGSSLCERT=/etc/ssl/certs/client.crt
+        Environment=PGSSLKEY=/etc/ssl/certs/client.key
+        Environment=PGSSLROOTCERT=/etc/ssl/certs/server-ca.crt
         ExecStartPre=+/usr/bin/install -d -o postgres -g postgres /var/lib/walshadow /var/lib/walshadow/out /var/lib/walshadow/spill
         ExecStartPre=+/usr/bin/install -d -o postgres -g postgres -m 700 /var/lib/walshadow/shadow-data
         ExecStart=/usr/local/bin/walshadow-run
@@ -314,6 +329,23 @@ RSpec.describe Prog::Postgres::PostgresWalShadowNexus do
         [Install]
         WantedBy=multi-user.target
       UNIT
+    end
+
+    it "omits the root cert for publicly signed certificates so walshadow uses its webpki bundle" do
+      postgres_server
+      postgres_resource.update(root_cert_1: nil, root_cert_2: nil)
+
+      expect(nx.unit_file).not_to include("PGSSLROOTCERT")
+    end
+  end
+
+  describe "#write_certificates" do
+    it "omits server CA bundle when source uses publicly signed certificates" do
+      ws.update(vm_id: vm_strand.id)
+      postgres_resource.update(root_cert_1: nil, root_cert_2: nil)
+      certificate_commands.drop(1).each { |command, args| expect(vm_sshable).to receive(:_cmd).with(command, **args).ordered }
+
+      nx.write_certificates
     end
   end
 
@@ -489,9 +521,11 @@ RSpec.describe Prog::Postgres::PostgresWalShadowNexus do
   end
 
   describe "#write_config" do
-    it "writes the unit file, base, backup, api and source configs and hops" do
+    it "writes certificates, runner, unit file, configs, and source config and hops" do
       postgres_server
       ws.update(vm_id: vm_strand.id)
+      certificate_commands.each { |command, args| expect(vm_sshable).to receive(:_cmd).with(command, **args).ordered }
+      expect(vm_sshable).to receive(:_cmd).with("sudo install -m 755 postgres/bin/walshadow-run /usr/local/bin/walshadow-run")
       expect(vm_sshable).to receive(:_cmd).with("sudo install -m 600 /dev/null /etc/systemd/system/walshadow.service && sudo tee /etc/systemd/system/walshadow.service > /dev/null", stdin: nx.unit_file, log: false)
       expect(vm_sshable).to receive(:_cmd).with(base_config_cmd, stdin: "[ch]\nurl = \"h\"\n", log: false)
       expect(vm_sshable).to receive(:_cmd).with(backup_config_cmd, stdin: "")
@@ -770,6 +804,14 @@ RSpec.describe Prog::Postgres::PostgresWalShadowNexus do
       # a resume that fails while ctl status answers pages through this, not through refresh_status
       expect(nx.strand.stack.first["deadline_target"]).to be_nil
       expect(Time.new(nx.strand.stack.first["deadline_at"])).to be_within(5).of(Time.now + 10 * 60)
+    end
+
+    it "rewrites certificates on refresh_certificates" do
+      nx.incr_refresh_certificates
+      certificate_commands.each { |command, args| expect(vm_sshable).to receive(:_cmd).with(command, **args).ordered }
+      expect(vm_sshable).to receive(:_cmd).with(ctl_status_cmd).and_return("paused = false\n")
+      expect { nx.wait }.to nap(30)
+      expect(Semaphore.where(strand_id: ws.id, name: "refresh_certificates")).to be_empty
     end
 
     context "with otlp export enabled and a destination" do

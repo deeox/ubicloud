@@ -1,12 +1,11 @@
 #!/bin/bash
 set -euo pipefail
-export PGSSLMODE=require
 # TODO: have the control plane write [bootstrap] mode; unset resolves to off,
 # so a fresh shadow-data dir never bootstraps without it
 # ctl writes 90-ctl.toml, as control plane rewrites 50-api.toml from its DB
 exec /usr/local/bin/walshadow-stream \
-  --host "$WALSHADOW_SOURCE_HOST" --port 5432 --user postgres --dbname postgres \
-  --password "$WALSHADOW_SOURCE_PASSWORD" \
+  --host "$WALSHADOW_SOURCE_HOST" --port 5432 --user ubi_replication --dbname postgres \
+  --sslmode "$WALSHADOW_SOURCE_SSLMODE" \
   --out-dir /var/lib/walshadow/out --spill-dir /var/lib/walshadow/spill \
   --shadow-socket-dir /var/run/postgresql --shadow-port 5440 \
   --shadow-user postgres --shadow-dbname postgres \

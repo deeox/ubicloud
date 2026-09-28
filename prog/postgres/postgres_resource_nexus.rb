@@ -344,13 +344,13 @@ class Prog::Postgres::PostgresResourceNexus < Prog::Base
     if !use_publicly_signed_certificates? && OpenSSL::X509::Certificate.new(postgres_resource.root_cert_1).not_after < Time.now + 60 * 60 * 24 * 30 * 5
       postgres_resource.root_cert_1, postgres_resource.root_cert_key_1 = postgres_resource.root_cert_2, postgres_resource.root_cert_key_2
       postgres_resource.root_cert_2, postgres_resource.root_cert_key_2 = Util.create_root_certificate(common_name: "#{postgres_resource.ubid} Root Certificate Authority", duration: 60 * 60 * 24 * 365 * 10)
-      PostgresServer.incr_refresh_certificates(server_ids_dataset)
+      refresh_certificate_consumers
     end
 
     if OpenSSL::X509::Certificate.new(postgres_resource.client_root_cert_1).not_after < Time.now + 60 * 60 * 24 * 30 * 5
       postgres_resource.client_root_cert_1, postgres_resource.client_root_cert_key_1 = postgres_resource.client_root_cert_2, postgres_resource.client_root_cert_key_2
       postgres_resource.client_root_cert_2, postgres_resource.client_root_cert_key_2 = Util.create_root_certificate(common_name: "#{postgres_resource.ubid} Client Certificate Authority", duration: 60 * 60 * 24 * 365 * 10)
-      PostgresServer.incr_refresh_certificates(server_ids_dataset)
+      refresh_certificate_consumers
     end
 
     refresh = false
@@ -365,7 +365,7 @@ class Prog::Postgres::PostgresResourceNexus < Prog::Base
         postgres_resource.server_cert, postgres_resource.server_cert_key = create_certificate
       end
       postgres_resource.client_cert, postgres_resource.client_cert_key = create_client_certificate
-      PostgresServer.incr_refresh_certificates(server_ids_dataset)
+      refresh_certificate_consumers
     end
 
     postgres_resource.certificate_last_checked_at = Time.now
@@ -388,7 +388,7 @@ class Prog::Postgres::PostgresResourceNexus < Prog::Base
   label def wait_refresh_public_cert
     wait_for_public_cert("refresh_cert_id")
     postgres_resource.save_changes
-    PostgresServer.incr_refresh_certificates(server_ids_dataset)
+    refresh_certificate_consumers
     decr_refresh_certificates
     hop_wait
   end
@@ -539,6 +539,11 @@ class Prog::Postgres::PostgresResourceNexus < Prog::Base
 
   def server_ids_dataset
     postgres_resource.servers_dataset.select(:id)
+  end
+
+  def refresh_certificate_consumers
+    PostgresServer.incr_refresh_certificates(server_ids_dataset)
+    postgres_resource.postgres_wal_shadow&.incr_refresh_certificates
   end
 
   def use_publicly_signed_certificates?

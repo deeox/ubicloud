@@ -238,12 +238,6 @@ RSpec.describe Clover, "postgres wal-shadow" do
         expect(last_response.status).to eq(200)
       end
 
-      it "rejects source edits" do
-        assemble_wal_shadow
-        patch "#{base}/config", {config: {source: {host: "x"}}}.to_json
-        expect(last_response).to have_api_error(400, "walshadow [source] is derived from the database and cannot be edited via the API")
-      end
-
       it "rejects non-scalar values" do
         assemble_wal_shadow
         patch "#{base}/config", {config: {ch: {hosts: [1, 2]}}}.to_json

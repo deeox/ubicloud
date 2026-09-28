@@ -18,15 +18,7 @@ class Prog::Postgres::PostgresWalShadowNexus < Prog::Base
     vm_size ||= PostgresWalShadow.default_vm_size(postgres_resource)
     storage_size_gib ||= PostgresWalShadow::DEFAULT_STORAGE_SIZE_GIB
     Validation.validate_vm_size(vm_size, PostgresWalShadow.vm_size_option(vm_size)&.arch)
-
-    begin
-      parsed_ch_config = ChConfig.parse(ch_config)
-    rescue ChConfig::ParseError
-      fail Validation::ValidationFailed.new({ch_config: "must be valid TOML"})
-    end
-    unless parsed_ch_config.key?("ch")
-      fail Validation::ValidationFailed.new({ch_config: "must contain a [ch] config section"})
-    end
+    PostgresWalShadow.validate_ch_config!(ch_config)
 
     DB.transaction do
       postgres_wal_shadow = PostgresWalShadow.create(
@@ -42,6 +34,7 @@ class Prog::Postgres::PostgresWalShadowNexus < Prog::Base
 
   # operator escape hatch to replace the base config; the API path mutates api_ch_config
   def self.update_config(postgres_wal_shadow, ch_config)
+    PostgresWalShadow.validate_ch_config!(ch_config)
     postgres_wal_shadow.update(base_ch_config: ch_config)
     postgres_wal_shadow.incr_update_config
   end
@@ -151,6 +144,8 @@ class Prog::Postgres::PostgresWalShadowNexus < Prog::Base
   end
 
   label def write_config
+    write_certificates
+    install_runner
     write_unit_file
     write_base_config
     write_backup_config
@@ -177,6 +172,11 @@ class Prog::Postgres::PostgresWalShadowNexus < Prog::Base
   end
 
   label def wait
+    when_refresh_certificates_set? do
+      decr_refresh_certificates
+      write_certificates
+    end
+
     when_update_config_set? do
       decr_update_config
       write_base_config
@@ -318,8 +318,21 @@ class Prog::Postgres::PostgresWalShadowNexus < Prog::Base
     vm.sshable.cmd("sudo install -m 600 -o postgres -g postgres /dev/null /etc/walshadow/ch-config.d/90-ctl.toml && sudo tee /etc/walshadow/ch-config.d/90-ctl.toml > /dev/null", stdin: postgres_wal_shadow.source_config_toml(postgres_resource.representative_server))
   end
 
-  # written here, not via the install script, so the source password never lands
-  # in the daemonizer's stored command. mode 600, tee preserves perms
+  # temp file + atomic rename so a refresh never exposes a truncated key while
+  # the daemon is running; root:cert_readers 640 keeps the key off world read
+  # while postgres (a cert_readers member per setup_base.sh) can still read it
+  def write_certificates
+    if (ca_certs = postgres_resource.ca_certificates)
+      vm.sshable.cmd("sudo install -m 640 -g cert_readers /dev/null /etc/ssl/certs/server-ca.crt.tmp && sudo tee /etc/ssl/certs/server-ca.crt.tmp > /dev/null && sudo mv /etc/ssl/certs/server-ca.crt.tmp /etc/ssl/certs/server-ca.crt", stdin: ca_certs)
+    end
+    vm.sshable.cmd("sudo install -m 640 -g cert_readers /dev/null /etc/ssl/certs/client.crt.tmp && sudo tee /etc/ssl/certs/client.crt.tmp > /dev/null && sudo mv /etc/ssl/certs/client.crt.tmp /etc/ssl/certs/client.crt", stdin: postgres_resource.client_cert)
+    vm.sshable.cmd("sudo install -m 640 -g cert_readers /dev/null /etc/ssl/certs/client.key.tmp && sudo tee /etc/ssl/certs/client.key.tmp > /dev/null && sudo mv /etc/ssl/certs/client.key.tmp /etc/ssl/certs/client.key", stdin: postgres_resource.client_cert_key, log: false)
+  end
+
+  def install_runner
+    vm.sshable.cmd("sudo install -m 755 postgres/bin/walshadow-run /usr/local/bin/walshadow-run")
+  end
+
   def write_unit_file
     vm.sshable.cmd("sudo install -m 600 /dev/null /etc/systemd/system/walshadow.service && sudo tee /etc/systemd/system/walshadow.service > /dev/null", stdin: unit_file, log: false)
   end
@@ -437,6 +450,10 @@ class Prog::Postgres::PostgresWalShadowNexus < Prog::Base
   # [bootstrap] mode is configured); StartLimitIntervalSec=0 drops systemd's 5-starts-
   # per-10s ceiling, past which it would stop retrying and leave the unit failed
   def unit_file
+    # verify-ca (not verify-full) because switchover repoints the source by IP,
+    # which no cert SAN matches; set PGSSLROOTCERT only for the internal CA, else
+    # walshadow-stream falls back to its webpki bundle for publicly-signed sources
+    pgsslrootcert = "\nEnvironment=PGSSLROOTCERT=/etc/ssl/certs/server-ca.crt" if postgres_resource.ca_certificates
     <<~UNIT
       [Unit]
       Description=walshadow catalog-replay daemon
@@ -449,7 +466,9 @@ class Prog::Postgres::PostgresWalShadowNexus < Prog::Base
       RuntimeDirectory=walshadow
       Environment=PATH=/usr/lib/postgresql/#{pg_version}/bin:/usr/bin:/bin
       Environment=WALSHADOW_SOURCE_HOST=#{postgres_resource.representative_server.vm.private_ipv4_string}
-      Environment=WALSHADOW_SOURCE_PASSWORD=#{postgres_resource.superuser_password}
+      Environment=WALSHADOW_SOURCE_SSLMODE=verify-ca
+      Environment=PGSSLCERT=/etc/ssl/certs/client.crt
+      Environment=PGSSLKEY=/etc/ssl/certs/client.key#{pgsslrootcert}
       ExecStartPre=+/usr/bin/install -d -o postgres -g postgres /var/lib/walshadow /var/lib/walshadow/out /var/lib/walshadow/spill
       ExecStartPre=+/usr/bin/install -d -o postgres -g postgres -m 700 /var/lib/walshadow/shadow-data
       ExecStart=/usr/local/bin/walshadow-run

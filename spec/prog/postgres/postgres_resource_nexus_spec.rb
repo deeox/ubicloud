@@ -744,6 +744,18 @@ RSpec.describe Prog::Postgres::PostgresResourceNexus do
     end
   end
 
+  describe "#refresh_certificate_consumers" do
+    it "refreshes server and walshadow certificates" do
+      postgres_server
+      wal_shadow = Prog::Postgres::PostgresWalShadowNexus.assemble(postgres_resource.id, ch_config: "[ch]\n").subject
+
+      nx.refresh_certificate_consumers
+
+      expect(Semaphore[strand_id: postgres_server.id, name: "refresh_certificates"]).to exist
+      expect(Semaphore[strand_id: wal_shadow.id, name: "refresh_certificates"]).to exist
+    end
+  end
+
   describe "#refresh_certificates", "with dns_zone" do
     before do
       cert_pem, key_pem = Util.create_root_certificate(common_name: "Test Root CA", duration: 60 * 60 * 24 * 365 * 5)
