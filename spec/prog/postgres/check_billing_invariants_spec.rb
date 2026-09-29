@@ -158,29 +158,20 @@ RSpec.describe Prog::Postgres::CheckBillingInvariants do
       expect(page.reload.resolve_set?).to be false
     end
 
-    it "pages and naps without checking when the billing project does not exist" do
+    it "naps without paging when the billing project does not exist" do
       expect(Clog).to receive(:emit).with(/missing or unbillable/, anything).and_call_original
       expect { nx.wait }.to nap(described_class::INTERVAL_SECONDS)
-      expect(Page.from_tag_parts("PostgresBillingInvariant", "project")).not_to be_nil
+      expect(Page.active.count).to eq 0
     end
 
     # update_billing_records skips its whole rewrite when project.billable is
     # false, so treat that the same as a missing project rather than letting
     # every resource read as under billed.
-    it "pages and naps without checking when the billing project is not billable" do
+    it "naps without paging when the billing project is not billable" do
       settle
       project.update(billable: false)
       expect { nx.wait }.to nap(described_class::INTERVAL_SECONDS)
-      expect(Page.from_tag_parts("PostgresBillingInvariant", "project")).not_to be_nil
-      expect(Page.from_tag_parts("PostgresBillingInvariant", "billing_mismatch")).to be_nil
-    end
-
-    it "resolves the project page once the project is billable again" do
-      Prog::PageNexus.assemble("stale", ["PostgresBillingInvariant", "project"], [], resource_id: nil)
-      page = Page.from_tag_parts("PostgresBillingInvariant", "project")
-      project
-      expect { nx.wait }.to nap(described_class::INTERVAL_SECONDS)
-      expect(page.reload.resolve_set?).to be true
+      expect(Page.active.count).to eq 0
     end
 
     it "resolves an existing page once the invariant holds again" do
