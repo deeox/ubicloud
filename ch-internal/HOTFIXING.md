@@ -17,7 +17,8 @@ two ways to get it there.
 
 1. Land the fix on `clickhouse` through a normal PR.
 2. Comment `/hotfix` on that merged PR and wait for the bot's summary comment listing the
-   hotfix PRs.
+   hotfix PRs. If the fix cannot wait for the `clickhouse` review, comment `/hotfix unmerged`
+   on the open PR instead; see below.
 
    <details>
    <summary>What /hotfix does</summary>
@@ -30,9 +31,18 @@ two ways to get it there.
    running in prod and staging from ClickPlane. For each distinct line it cuts the release
    branch if it does not exist, cherry-picks the merge commit onto a branch named after the
    line and the PR (`hotfix/2.2353/pr-846` for PR #846 on line `2.2353`) and opens a PR
-   against the release branch, labeled `release-hotfix`. A cherry-pick that does not apply
-   cleanly is opened as a draft whose body starts with the conflicting files; the markers are
-   committed as-is. Resolve them, push, and mark the PR ready.
+   against the release branch. The PR title leads with the environment the line runs in
+   (`[production] [hotfix 2.2353] ...`, or `[production+staging]` when both run it), and it is
+   labeled `release-hotfix` plus `hotfix-production` or `hotfix-staging`. A cherry-pick that
+   does not apply cleanly is opened as a draft whose body starts with the conflicting files;
+   the markers are committed as-is. Resolve them, push, and mark the PR ready.
+
+   Not every conflict has markers. When the pick changes a file the release branch never
+   had, git has nothing to merge against, so the picked file is committed whole and the PR
+   body says so for that file. That almost always means the fix builds on an earlier PR the
+   line lacks: cherry-pick that PR onto the hotfix branch first, then redo the file on top, or
+   decide the line does not need the fix. The body likewise says when the pick deleted a file
+   the branch had changed (the branch's version is kept) or both sides deleted it.
 
    To run `/hotfix` again, post a new `/hotfix` comment; editing the old one does nothing. A
    re-run only handles lines whose hotfix branch does not exist yet. Lines that already have
@@ -44,7 +54,18 @@ two ways to get it there.
    on that hotfix PR before merging it.
 
    `/hotfix 2.2353.1 2.2985.1` targets those lines instead of asking ClickPlane; any patch is
-   accepted and maps to its line.
+   accepted and maps to its line. Nothing says where such a line runs, so those PRs carry no
+   environment in the title and no `hotfix-<env>` label.
+
+   `/hotfix unmerged`, optionally followed by versions, works on an open PR into `clickhouse`.
+   Instead of a merge commit it picks the PR's changes as they stood when you commented, as
+   one squashed commit with the same content a squash merge would land, and the hotfix PR
+   body says the `clickhouse` PR is still open and which sha was picked. Everything else is
+   the same: same branch names, same summary, same conflict handling. Because the branch
+   names are the same, a later `/hotfix` on the PR once it merges reports the existing hotfix
+   PRs instead of opening new ones; if the PR changed after the pick, delete those hotfix
+   branches and run `/hotfix` again. Land the `clickhouse` PR too, or the fix exists only on
+   the hotfixed lines.
 
    </details>
 
