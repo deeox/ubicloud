@@ -13,14 +13,8 @@ class Prog::Postgres::CheckBillingInvariants < Prog::Base
   frame_accessor :seen_mismatched_ubids, :paged_ubids
 
   label def wait
-    if project&.billable
-      Page.from_tag_parts("PostgresBillingInvariant", "project")&.incr_resolve
-    else
+    unless project&.billable
       Clog.emit("postgres billing invariant project missing or unbillable", {project_id:})
-      Prog::PageNexus.assemble(
-        "Postgres billing invariant project #{project_id} is missing or not billable",
-        ["PostgresBillingInvariant", "project"], [], resource_id: nil, severity: "warning",
-      )
       self.seen_mismatched_ubids = []
       nap INTERVAL_SECONDS
     end
