@@ -1738,6 +1738,26 @@ RSpec.describe CloverAdmin do
     expect(vm.arch).to eq vmh.arch
     expect(vm.ip4_enabled).to be true
     expect(Strand[vm.id].stack.first["force_host_id"]).to eq vmh.id
+    expect(vm.vm_storage_volumes.map(&:size_gib)).to eq [40]
+  end
+
+  it "supports force creating a VM with a custom storage size on a VmHost" do
+    vmh = create_vm_host
+    BootImage.create(vm_host_id: vmh.id, name: "github-ubuntu-2404", version: "1", size_gib: 75, activated_at: Time.now)
+    project = Project.create(name: "force-vm-project")
+
+    visit "/model/VmHost/#{vmh.ubid}/force_create_vm"
+    fill_in "project_id", with: project.ubid
+    fill_in "public_key", with: "ssh-ed25519 key"
+    fill_in "name", with: "forced-vm"
+    select "standard-2", from: "size"
+    select "github-ubuntu-2404", from: "boot_image"
+    fill_in "storage_size_gib", with: "75"
+    click_button "Force Create VM"
+    expect(page).to have_flash_notice("VM creation scheduled")
+
+    vm = Vm[name: "forced-vm"]
+    expect(vm.vm_storage_volumes.map(&:size_gib)).to eq [75]
   end
 
   it "offers burstable sizes for force-create VM only when host accepts slices" do
@@ -2103,18 +2123,63 @@ RSpec.describe CloverAdmin do
   end
 
   it "supports adding credit to Projects" do
-    p = Project.create(name: "Default", credit: 2)
+    p = Project.create(name: "Default")
 
     fill_in "UBID, UUID, or prefix:term", with: p.ubid
     click_button "Show Object"
     expect(page.title).to eq "Ubicloud Admin - Project #{p.ubid}"
 
     click_link "Add credit"
+    fill_in "name", with: "Good behavior"
     fill_in "credit", with: "50.0"
-    expect { click_button "Add credit" }.to change { p.reload.credit }.from(2).to(52)
+    click_button "Add credit"
 
     expect(page).to have_flash_notice("Added credit")
     expect(page.title).to eq "Ubicloud Admin - Project #{p.ubid}"
+    rc = ResourceCredit.all
+    expect(rc.length).to eq 1
+    rc = rc.first
+    expect(rc.project_id).to eq p.id
+    expect(rc.amount).to eq 50
+    expect(rc.name).to eq "Good behavior"
+    t = Time.now.utc
+    expect(rc.active_from).to eq Time.utc(t.year, t.month)
+  end
+
+  it "supports updating name of ResourceCredit" do
+    p = Project.create(name: "Default")
+    rc = ResourceCredit.create(project_id: p.id, name: "Old name", amount: 10, active_from: Time.utc(2026, 1))
+
+    fill_in "UBID, UUID, or prefix:term", with: rc.ubid
+    click_button "Show Object"
+    expect(page.title).to eq "Ubicloud Admin - ResourceCredit #{rc.ubid}"
+
+    click_link "Update Name"
+    expect(page).to have_field("name", with: "Old name")
+    fill_in "name", with: "New name"
+    click_button "Update Name"
+
+    expect(page).to have_flash_notice("Updated name")
+    expect(page.title).to eq "Ubicloud Admin - ResourceCredit #{rc.ubid}"
+    expect(rc.reload.name).to eq "New name"
+  end
+
+  it "supports updating name of ResourceDiscount" do
+    p = Project.create(name: "Default")
+    rd = ResourceDiscount.create(project_id: p.id, name: "Old name", discount_percent: 10, active_from: Time.utc(2026, 1))
+
+    fill_in "UBID, UUID, or prefix:term", with: rd.ubid
+    click_button "Show Object"
+    expect(page.title).to eq "Ubicloud Admin - ResourceDiscount #{rd.ubid}"
+
+    click_link "Update Name"
+    expect(page).to have_field("name", with: "Old name")
+    fill_in "name", with: "New name"
+    click_button "Update Name"
+
+    expect(page).to have_flash_notice("Updated name")
+    expect(page.title).to eq "Ubicloud Admin - ResourceDiscount #{rd.ubid}"
+    expect(rd.reload.name).to eq "New name"
   end
 
   it "supports setting feature flags of Project" do

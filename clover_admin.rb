@@ -712,9 +712,11 @@ class CloverAdmin < Roda
     model Project do
       action "add_credit", "Add credit" do
         flash "Added credit"
-        param :credit, typecast: :float!, type: "number", attr: {min: -10**6, max: 10**6}
-        run do |obj, credit|
-          obj.this.update(credit: Sequel[:credit] + credit)
+        param :name, typecast: :nonempty_str!, required: true
+        param :credit, typecast: :float!, type: "number", attr: {min: 0.01, max: 10**6}, required: true
+        run do |obj, name, amount|
+          now = Time.now.utc
+          obj.add_active_resource_credit(name:, amount:, active_from: Time.utc(now.year, now.month))
         end
       end
 
@@ -783,6 +785,18 @@ class CloverAdmin < Roda
         param :note, typecast: :str, label: "Note", required: nil, value: stripe_value["note"]
         run do |obj, name, email, country, state, city, postal_code, address, tax_id, company_name, note|
           BillingInfo.update_or_create_stripe_customer(obj, name:, email:, country:, state:, city:, postal_code:, address:, tax_id:, company_name:, note:)
+        end
+      end
+    end
+
+    [ResourceCredit, ResourceDiscount].each do |klass|
+      model klass do
+        action "update_name", "Update Name" do
+          flash "Updated name"
+          param :name, typecast: :nonempty_str!, value: :name.to_proc
+          run do |obj, name|
+            obj.update(name:)
+          end
         end
       end
     end
@@ -993,8 +1007,15 @@ class CloverAdmin < Roda
           options: ->(obj) do
             obj.boot_images_dataset.exclude(activated_at: nil).distinct.select_order_map(:name)
           end
-        run do |obj, project_id, public_key, name, size, boot_image|
-          Prog::Vm::Nexus.assemble(public_key, project_id, name:, size:, boot_image:,
+        param :storage_size_gib,
+          typecast: :pos_int,
+          type: "number",
+          required: nil,
+          attr: {min: 1},
+          placeholder: "blank for VM size default"
+        run do |obj, project_id, public_key, name, size, boot_image, storage_size_gib|
+          storage_volumes = [{size_gib: storage_size_gib}] if storage_size_gib
+          Prog::Vm::Nexus.assemble(public_key, project_id, name:, size:, boot_image:, storage_volumes:,
             location_id: obj.location_id, arch: obj.arch, force_host_id: obj.id, enable_ip4: true)
         end
       end
