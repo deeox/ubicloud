@@ -97,6 +97,26 @@ The devcontainer picks it up automatically via `docker-compose.yml`. No need to 
     HOST_PORT=3101 COMPOSE_PROJECT_NAME=clickgres2 docker compose -f .devcontainer/docker-compose.yml down
     ```
 
+## Podman on macOS (workspace not writable)
+
+Podman machine mounts the workspace over virtiofs without remapping file
+ownership, so the in-container `vscode` user (uid 1000) cannot write to files
+owned by your macOS user and the entrypoint fails with `Permission denied` on
+`.env.rb`. Build the image with the `vscode` uid set to your host uid:
+
+```bash
+USER_UID=$(id -u) devcontainer up --workspace-folder .
+```
+
+Pass the same `USER_UID` to every later `devcontainer up` / `docker compose`
+invocation for that instance, otherwise compose will rebuild the image with the
+default uid.
+
+Podman machine also needs macOS permission to read the folder. If reads fail
+with `Operation not permitted` and the workspace lives under `~/Documents`,
+grant Podman Desktop access in System Settings > Privacy & Security > Files and
+Folders (Documents Folder).
+
 ## Teardown
 
 ### Stop containers
