@@ -27,9 +27,12 @@ jobs:
           sparse-checkout: |
             .github/scripts
             .github/workflows
+      - run: npm ci --no-fund --no-audit
+        working-directory: .github/scripts
       - run: node .github/scripts/release-lines.test.js
       - run: node .github/scripts/create-release-branch.test.js
       - run: .github/scripts/generate-version.test.sh
       - run: node .github/scripts/release-branch-guard.test.js
       - run: node .github/scripts/hotfix-merge.test.js
       - run: node .github/scripts/hotfix-command.test.js
+      - run: node .github/scripts/release-branches-issue.test.js

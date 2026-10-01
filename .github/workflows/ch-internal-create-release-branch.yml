@@ -9,6 +9,7 @@ on:
         type: string
 
 permissions:
+  actions: write
   contents: write
 
 jobs:
@@ -28,13 +29,30 @@ jobs:
         with:
           script: |
             const createReleaseBranch = require('./.github/scripts/create-release-branch.js')
+            let branch
             try {
-              const { branch, sha } = await createReleaseBranch({ github, context }, process.env.VERSION.trim())
+              const created = await createReleaseBranch({ github, context }, process.env.VERSION.trim())
+              branch = created.branch
               await core.summary
                 .addHeading(`Created ${branch}`)
-                .addRaw(`at ${sha}. Open hotfix PRs against it; see ch-internal/HOTFIXING.md.`)
+                .addRaw(`at ${created.sha}. Open hotfix PRs against it; see ch-internal/HOTFIXING.md.`)
                 .write()
             } catch (error) {
               await core.summary.addHeading('No branch created').addRaw(error.message).write()
               core.setFailed(error.message)
+              return
+            }
+            // The ref creation fired no push event, and workflow_dispatch is one of the two
+            // events GITHUB_TOKEN may trigger, so the status issue is refreshed this way. The
+            // branch exists whatever happens here, and the daily run refreshes the issue anyway.
+            try {
+              await github.rest.actions.createWorkflowDispatch({
+                ...context.repo,
+                workflow_id: 'ch-internal-release-branches-issue.yml',
+                ref: context.payload.repository.default_branch,
+                inputs: { reason: `release branch ${branch} created` },
+              })
+            } catch (error) {
+              await core.summary.addRaw(`The release branches issue was not refreshed: ${error.message}`).write()
+              core.warning(`status issue not refreshed: ${error.message}`)
             }

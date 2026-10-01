@@ -1,0 +1,8 @@
+{
+  "name": "ubicloud-workflow-scripts",
+  "private": true,
+  "description": "Dependencies for the scripts under .github/scripts; install with npm ci in this directory",
+  "dependencies": {
+    "mustache": "4.2.0"
+  }
+}
