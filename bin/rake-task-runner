@@ -37,6 +37,7 @@ when "migrate"
 
   load_db.call
   Sequel.extension :migration
+  require_relative "../lib/skip_generated_image_migrations"
 
   DB.extension :pg_enum
 

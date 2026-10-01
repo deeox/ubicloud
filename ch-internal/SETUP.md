@@ -40,6 +40,14 @@ bundle exec rake test_up
 bundle exec rake dev_up
 ```
 
+`lib/skip_generated_image_migrations.rb` is prepended onto `Sequel::TimestampMigrator`: an upstream
+migration whose first lines carry `# generated-by: update-postgres-images` loads as a no-op and is
+recorded in `schema_migrations` without running. Those files rewrite `pg_aws_ami`/`pg_gce_image`,
+which deployments populate from the helm setup config via `setup.rb`.
+`spec/skip_generated_image_migrations_spec.rb` fails when a newer upstream migration writes either
+table without the header, so review it on the sync PR and either add the header (generated image
+updates) or list it as reviewed (schema changes that must run).
+
 ## Run tests:
 ```bash
 FORCE_AUTOLOAD=1 COVERAGE=1 bundle exec rspec
