@@ -15,22 +15,25 @@ fi
 
 echo "=== GCP Application Default Credentials ==="
 
-# print-access-token rather than `gcloud auth list`: the latter reports the
-# gcloud user account, which is a different credential from ADC. Only ADC is
-# what the googleauth gem reads.
-if gcloud auth application-default print-access-token > /dev/null 2>&1; then
-  echo "ADC already present"
+# Two separate credentials are needed: ADC is what the googleauth gem reads,
+# while the gcloud CLI checks below (--impersonate-service-account) use the
+# gcloud user credential. print-access-token rather than `gcloud auth list`,
+# since the latter lists accounts even when their tokens have expired.
+if gcloud auth application-default print-access-token > /dev/null 2>&1 &&
+   gcloud auth print-access-token > /dev/null 2>&1; then
+  echo "ADC and gcloud user credentials already present"
 elif [ ! -t 0 ]; then
   # --no-launch-browser waits on a pasted verification code, which nothing will
   # ever type here, so a non-interactive caller would block until its job times
   # out. Say what to do instead of hanging.
-  echo "ERROR: no Application Default Credentials and no terminal to log in from." >&2
+  echo "ERROR: GCP credentials missing or expired and no terminal to log in from." >&2
   echo "Run '$0' from an interactive shell, or skip GCP entirely with" >&2
   echo "'prepare-pg-ubicloud.sh --no-gcp' (or ENABLE_GCP=false)." >&2
   exit 1
 else
-  # No browser in the container, so this prints a URL to paste.
-  gcloud auth application-default login --no-launch-browser
+  # No browser in the container, so this prints a URL to paste. --update-adc
+  # refreshes both credentials from a single login.
+  gcloud auth login --update-adc --no-launch-browser
 fi
 
 # Without a quota project, Google APIs bill quota to whichever project the
