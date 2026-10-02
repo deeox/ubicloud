@@ -1,7 +1,10 @@
 # frozen_string_literal: true
 
+<<<<<<< HEAD
 # generated-by: update-postgres-images
 
+=======
+>>>>>>> 3bcf032069645ef01e075af4acd613d51eec3ca3
 Sequel.migration do
   family = "ubuntu-2604"
 
