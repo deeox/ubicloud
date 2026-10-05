@@ -620,6 +620,9 @@ module UbicloudSetup
     Clog.emit "Restricting Postgres maintenance windows to platform-only events [postgres_maintenance_window_platform_only]"
     project.set_ff_postgres_maintenance_window_platform_only(true)
 
+    Clog.emit "Enabling AWS 48xlarge instance sizes [enable_aws_48xlarge]"
+    project.set_ff_enable_aws_48xlarge(true)
+
     # Enable per-subnet (dedicated) GCP VPCs by default for the project, so each GCP
     # resource gets its own VPC instead of a shared per-location VPC. Column, not a ff.
     Clog.emit "Enabling GCP dedicated subnet VPCs [gcp_dedicated_subnet_vpcs]"
