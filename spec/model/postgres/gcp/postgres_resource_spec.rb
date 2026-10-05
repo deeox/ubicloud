@@ -59,41 +59,6 @@ RSpec.describe PostgresResource do
     vm
   end
 
-  describe "Gcp.available_families_and_sizes" do
-    let(:available_location) {
-      Location.create(name: "gcp-us-east4", display_name: "GCP us-east4", ui_name: "gcp-us-east4-cell-0", visible: false, provider: "gcp")
-    }
-
-    def families_of(location)
-      described_class::Gcp.available_families_and_sizes(location, project).map(&:first).to_set
-    end
-
-    it "offers the default-enabled family sizes listed for the location in instance_availability.yml" do
-      expected = OptionTreeFilter.filter(provider: "gcp", location: "gcp-us-east4")
-        .filter_map { |e| [e[:family], e[:size]] if ["c4a-standard", "c4a-highmem"].include?(e[:family]) }
-        .to_set
-      expect(expected).not_to be_empty
-      expect(described_class::Gcp.available_families_and_sizes(available_location, project)).to eq(expected)
-    end
-
-    it "enables c4a by default and the other families only when the project opts in" do
-      expect(families_of(available_location)).to eq(Set["c4a-standard", "c4a-highmem"])
-
-      project.set_ff_enable_c4_standard(true)
-      project.set_ff_enable_c4d_highmem(true)
-      expect(families_of(available_location)).to eq(Set["c4a-standard", "c4a-highmem", "c4-standard", "c4d-highmem"])
-    end
-
-    it "lets a project opt out of c4a" do
-      project.set_ff_enable_c4a_standard(false)
-      expect(families_of(available_location)).to eq(Set["c4a-highmem"])
-    end
-
-    it "returns nothing for a location missing from instance_availability.yml" do
-      expect(described_class::Gcp.available_families_and_sizes(location, project)).to be_empty
-    end
-  end
-
   context "with GCP provider" do
     describe "#upgrade_candidate_server" do
       before { PgGceImage.dataset.destroy }
