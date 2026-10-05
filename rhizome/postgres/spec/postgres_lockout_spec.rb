@@ -16,7 +16,16 @@ RSpec.describe PostgresLockout do
       expect(config).to include("local   all             postgres")
       expect(config).to include("local   all             ubi_monitoring                          peer map=system2monitoring")
       expect(config).to include("hostssl replication     ubi_replication all")
-      expect(config).to include("hostssl postgres        ubi_replication all")
+      expect(config).to include("hostssl all             ubi_replication all")
+    end
+
+    it "rejects tcp to ubi_admin before the cert entries that would otherwise match it" do
+      config = described_class.lockout_pg_hba
+      reject = config.index("host    ubi_admin       all             all                     reject")
+      cert = config.index("hostssl all             ubi_replication all")
+
+      expect(reject).not_to be_nil
+      expect(reject).to be < cert
     end
 
     # terminate_external_connections spares ubi_wal_listener, so the HBA has to let

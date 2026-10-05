@@ -28,10 +28,13 @@ local   all             postgres                                peer map=system2
 # during lockout, so the map still resolves.
 local   all             ubi_monitoring                          peer map=system2monitoring
 
+# Reject all TCP connections to ubi_admin database.
+host    ubi_admin       all             all                     reject
+
 # Allow replication connection using special replication user for
 # HA standbys (SSL connections from ubi_replication user only)
 hostssl replication     ubi_replication all                     cert map=standby2replication
-hostssl postgres        ubi_replication all                     cert map=standby2replication
+hostssl all             ubi_replication all                     cert map=standby2replication
 
 # The wal-listener is a synchronous quorum member, so terminate_external_connections
 # spares it. Without a network rule it could not come back: a listener that is not
