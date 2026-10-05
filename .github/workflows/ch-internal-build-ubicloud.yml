@@ -179,10 +179,79 @@ jobs:
       release: ${{ github.event_name == 'push' && matrix.service == 'ubicloud' }}
       make-latest: ${{ github.ref == 'refs/heads/clickhouse' }}
 
-  # The dependency on a successful tagVersion is spelled out on purpose.
-  commentHotfixVersion:
-    if: ${{ !cancelled() && needs.tagVersion.result == 'success' && github.event_name == 'push' && startsWith(github.ref, 'refs/heads/release/') }}
-    needs: [ generateVersion, tagVersion ]
+  # Where the line runs, from the hotfix-<env> labels /hotfix put on the merged PR. Runs after
+  # tagVersion, minutes after the merge, so GitHub has indexed the merge commit for the PR
+  # lookup. A push that updates the branch is a merge, so finding no PR then is a lookup
+  # failure and fails the job rather than reporting "no label"; re-running it re-runs the
+  # release jobs behind it. The push that creates a branch by hand at a sha other than the
+  # base tag (HOTFIXING.md) builds too and has no PR; it passes with nothing to release.
+  hotfixEnvironments:
+    if: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/heads/release/') }}
+    needs: [ tagVersion ]
+    runs-on: k8s-nano
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      environments: ${{ steps.labels.outputs.environments }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - name: Read the merged PR's environment labels
+        id: labels
+        uses: actions/github-script@v9
+        with:
+          script: |
+            const { mergedPrFor, environmentsOf } = require('./.github/scripts/hotfix-merge.js')
+            const pr = await mergedPrFor({ github, context }, { sha: context.sha, branch: context.ref.replace('refs/heads/', '') })
+            if (!pr && !context.payload.created) {
+              core.setFailed(`No merged PR for ${context.sha} on this branch, although the push updated an existing branch`)
+              return
+            }
+            const environments = pr ? environmentsOf(pr) : []
+            core.setOutput('environments', JSON.stringify(environments))
+            await core.summary.addRaw(pr ? `PR #${pr.number} is labeled for: ${environments.join(', ') || 'no environment'}.` : 'Branch created by hand; no PR, nothing to release.').write()
+
+  # One unstarted ClickPlane release per environment the PR is labeled for, carrying api and
+  # workers at the built version, with the promote workflow's rollout defaults. The hotfixer
+  # reviews and starts it in ClickPlane. `contains` on the JSON text rather than fromJSON: the
+  # output is empty when hotfixEnvironments failed, and an empty string is simply not a match.
+  releaseProduction:
+    if: ${{ !cancelled() && needs.tagVersion.result == 'success' && contains(needs.hotfixEnvironments.outputs.environments, '"production"') }}
+    needs: [ generateVersion, tagVersion, hotfixEnvironments ]
+    uses: ClickHouse/clickgres-platform/.github/workflows/reusable-deploy-clickplane.yml@main
+    secrets: inherit
+    with:
+      release_environment: production
+      service: clickgres-api clickgres-workers
+      version: ${{ needs.generateVersion.outputs.VERSION_TAG }}
+      auto_start: false
+      rollout_strategy: staggered
+      max_parallel_cells: 4
+      increase_step: 1
+
+  releaseStaging:
+    if: ${{ !cancelled() && needs.tagVersion.result == 'success' && contains(needs.hotfixEnvironments.outputs.environments, '"staging"') }}
+    needs: [ generateVersion, tagVersion, hotfixEnvironments ]
+    uses: ClickHouse/clickgres-platform/.github/workflows/reusable-deploy-clickplane.yml@main
+    secrets: inherit
+    with:
+      release_environment: staging
+      service: clickgres-api clickgres-workers
+      version: ${{ needs.generateVersion.outputs.VERSION_TAG }}
+      auto_start: false
+      rollout_strategy: staggered
+      max_parallel_cells: 4
+      increase_step: 1
+
+  # Runs whether the chain succeeded or not, so the merged PR hears about a failed build too.
+  # Every job of the chain is a need so toJSON(needs) carries each one's result; hotfix-merge.js
+  # reads generateVersion, hotfixEnvironments, releaseProduction and releaseStaging by id.
+  commentHotfixOutcome:
+    if: ${{ !cancelled() && github.event_name == 'push' && startsWith(github.ref, 'refs/heads/release/') && needs.releaseBranchGuard.outputs.skip != 'true' }}
+    needs: [ releaseBranchGuard, generateVersion, build-and-push, test-render-chart, validate-setup-config, build-and-push-helm, tagVersion, hotfixEnvironments, releaseProduction, releaseStaging ]
     runs-on: k8s-nano
     permissions:
       contents: read
@@ -192,22 +261,22 @@ jobs:
         with:
           persist-credentials: false
           sparse-checkout: .github/scripts
-      - name: Comment the version on the merged PR
+      - name: Comment the outcome on the merged PR
         uses: actions/github-script@v9
         env:
-          VERSION: ${{ needs.generateVersion.outputs.VERSION_TAG }}
+          NEEDS: ${{ toJSON(needs) }}
         with:
           script: |
-            const commentHotfixVersion = require('./.github/scripts/hotfix-merge-comment.js')
+            const { commentOutcome } = require('./.github/scripts/hotfix-merge.js')
             const repoUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}`
-            const numbers = await commentHotfixVersion({ github, context }, {
+            const number = await commentOutcome({ github, context }, {
               sha: context.sha,
               branch: context.ref.replace('refs/heads/', ''),
-              version: process.env.VERSION,
               runUrl: `${repoUrl}/actions/runs/${context.runId}`,
               repoUrl,
+              needs: JSON.parse(process.env.NEEDS),
             })
-            await core.summary.addRaw(numbers.length ? `Commented \`${process.env.VERSION}\` on PR ${numbers.map(n => `#${n}`).join(', ')}.` : 'No merged PR found for this commit; nothing to comment on.').write()
+            await core.summary.addRaw(number ? `Commented the outcome on PR #${number}.` : 'No merged PR for this commit, or the same outcome is already commented; nothing to post.').write()
 
   deployClickPlane:
     if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/clickhouse' }}

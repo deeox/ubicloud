@@ -1,0 +1,87 @@
+{
+  "repoUrl": "https://github.com/ClickHouse/ubicloud",
+  "now": "2026-09-25T10:12:00Z",
+  "lastRun": {
+    "url": "https://github.com/ClickHouse/ubicloud/actions/runs/36056582808",
+    "event": "push"
+  },
+  "branches": [
+    {
+      "name": "release/clickgres-ubicloud-2.2353.1",
+      "sha": "c0ffee1d00d5eed5eed5eed5eed5eed5eed5eed5",
+      "line": "2.2353",
+      "latestVersion": "2.2353.3050",
+      "hotfixCount": 2,
+      "lastCommit": {
+        "sha": "c0ffee1d00d5eed5eed5eed5eed5eed5eed5eed5",
+        "date": "2026-09-25T09:30:00Z",
+        "author": "fay",
+        "message": "Reconcile leaked GCP tag keys (#845)",
+        "version": null,
+        "build": {
+          "state": "building",
+          "url": "https://github.com/ClickHouse/ubicloud/actions/runs/36061515636"
+        }
+      },
+      "mergedPrs": [
+        {
+          "number": 845,
+          "title": "Reconcile leaked GCP tag keys",
+          "author": "fay",
+          "sha": "c0ffee1d00d5eed5eed5eed5eed5eed5eed5eed5",
+          "mergedAt": "2026-09-25T09:30:00Z",
+          "version": null,
+          "build": {
+            "state": "building",
+            "url": "https://github.com/ClickHouse/ubicloud/actions/runs/36061515636"
+          }
+        },
+        {
+          "number": 830,
+          "title": "Fix walreceiver squatting on pgbouncer ports",
+          "author": "alice",
+          "sha": "ab12cd3ef4567890ab12cd3ef4567890ab12cd3e",
+          "mergedAt": "2026-09-24T12:00:00Z",
+          "version": "2.2353.3050",
+          "build": null
+        },
+        {
+          "number": 825,
+          "title": "Reserve the pgbouncer port range from ephemeral use",
+          "author": "bob",
+          "sha": "9f8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c",
+          "mergedAt": "2026-09-22T09:30:00Z",
+          "version": "2.2353.3041",
+          "build": null
+        }
+      ],
+      "openPrs": [
+        {
+          "number": 841,
+          "title": "Backport GcpTierMap frozen-safe cache",
+          "author": "carol",
+          "draft": true,
+          "openedAt": "2026-09-25T08:00:00Z",
+          "updatedAt": "2026-09-25T08:00:00Z"
+        }
+      ]
+    },
+    {
+      "name": "release/clickgres-ubicloud-2.2985.1",
+      "sha": "1111111111111111111111111111111111111111",
+      "line": "2.2985",
+      "latestVersion": "2.2985.1",
+      "hotfixCount": 0,
+      "lastCommit": {
+        "sha": "1111111111111111111111111111111111111111",
+        "date": "2026-09-23T18:00:00Z",
+        "author": "dave",
+        "message": "chore(automated): upgrade PostgreSQL AMI IDs (#782)",
+        "version": "2.2985.1",
+        "build": null
+      },
+      "mergedPrs": [],
+      "openPrs": []
+    }
+  ]
+}

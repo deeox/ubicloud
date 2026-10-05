@@ -610,23 +610,6 @@ class CloverAdmin < Roda
       end
     end
 
-    model MinioCluster do
-      action "recreate_server_vm", "Recreate Server VM" do
-        flash "VM recreation scheduled for MinioServer"
-        pass_request!
-        options = ->(obj) { obj.servers(eager: :cluster).map { ["#{it.hostname} (#{it.ubid})", it.ubid] } }
-        param(:minio_server, typecast: :ubid_uuid!, type: "select", add_blank: true, required: true, options:)
-        param(:minio_server_confirmation, typecast: :ubid_uuid!, type: "select", add_blank: true, required: true, options:)
-        run do |obj, minio_server_id, minio_server_confirmation_id, request:|
-          fail CloverError.new(400, "InvalidRequest", "Minio server confirmation does not match") unless minio_server_id == minio_server_confirmation_id
-          Prog::Minio::RecreateVm.assemble(obj.servers_dataset.with_pk!(minio_server_id).id)
-        rescue RuntimeError, Excon::Error => e
-          request.scope.flash["error"] = e.message
-          request.redirect("/model/MinioCluster/#{obj.ubid}")
-        end
-      end
-    end
-
     model OidcProvider do
       action "add_allowed_domain", "Add Allowed Domain" do
         flash "Added allowed domain"
@@ -712,9 +695,11 @@ class CloverAdmin < Roda
     model Project do
       action "add_credit", "Add credit" do
         flash "Added credit"
-        param :credit, typecast: :float!, type: "number", attr: {min: -10**6, max: 10**6}
-        run do |obj, credit|
-          obj.this.update(credit: Sequel[:credit] + credit)
+        param :name, typecast: :nonempty_str!, required: true
+        param :credit, typecast: :float!, type: "number", attr: {min: 0.01, max: 10**6}, required: true
+        run do |obj, name, amount|
+          now = Time.now.utc
+          obj.add_active_resource_credit(name:, amount:, active_from: Time.utc(now.year, now.month))
         end
       end
 
@@ -783,6 +768,18 @@ class CloverAdmin < Roda
         param :note, typecast: :str, label: "Note", required: nil, value: stripe_value["note"]
         run do |obj, name, email, country, state, city, postal_code, address, tax_id, company_name, note|
           BillingInfo.update_or_create_stripe_customer(obj, name:, email:, country:, state:, city:, postal_code:, address:, tax_id:, company_name:, note:)
+        end
+      end
+    end
+
+    [ResourceCredit, ResourceDiscount].each do |klass|
+      model klass do
+        action "update_name", "Update Name" do
+          flash "Updated name"
+          param :name, typecast: :nonempty_str!, value: :name.to_proc
+          run do |obj, name|
+            obj.update(name:)
+          end
         end
       end
     end
@@ -993,8 +990,15 @@ class CloverAdmin < Roda
           options: ->(obj) do
             obj.boot_images_dataset.exclude(activated_at: nil).distinct.select_order_map(:name)
           end
-        run do |obj, project_id, public_key, name, size, boot_image|
-          Prog::Vm::Nexus.assemble(public_key, project_id, name:, size:, boot_image:,
+        param :storage_size_gib,
+          typecast: :pos_int,
+          type: "number",
+          required: nil,
+          attr: {min: 1},
+          placeholder: "blank for VM size default"
+        run do |obj, project_id, public_key, name, size, boot_image, storage_size_gib|
+          storage_volumes = [{size_gib: storage_size_gib}] if storage_size_gib
+          Prog::Vm::Nexus.assemble(public_key, project_id, name:, size:, boot_image:, storage_volumes:,
             location_id: obj.location_id, arch: obj.arch, force_host_id: obj.id, enable_ip4: true)
         end
       end
@@ -1059,6 +1063,7 @@ class CloverAdmin < Roda
     ["GithubRepository", :runners] => "repository",
     ["Project", :vms] => "project",
     ["Project", :postgres_resources] => "project",
+    ["Project", :kubernetes_clusters] => "project",
     ["Project", :invoices] => "project",
     ["PostgresResource", :servers] => "resource",
     ["Strand", :children] => "parent",
@@ -1099,6 +1104,15 @@ class CloverAdmin < Roda
       "<a href=\"/model/#{obj.class}/#{obj.ubid}\">#{Erubi.h(obj.send(label))}</a>"
     end
 
+    node_storage = lambda do |obj|
+      if obj.target_node_storage_size_gib
+        obj.target_node_storage_size_gib.to_s
+      else
+        vm_size = Option::VmSizes.find { it.name == obj.target_node_size }
+        "#{vm_size.storage_size_options.first} (default)"
+      end
+    end
+
     show_html do |obj, column|
       case column
       when :name, :ubid, :invoice_number
@@ -1109,6 +1123,13 @@ class CloverAdmin < Roda
         link.call(obj.send(column), label: :ubid)
       when :subtotal, :cost
         "$%0.02f" % (obj.send(column) || 0)
+      when :target_node_storage_size_gib
+        node_storage.call(obj)
+      when :nodepools
+        lines = obj.nodepools.map do |np|
+          "#{Erubi.h(np.name)}: #{np.node_count} x #{np.target_node_size}, #{node_storage.call(np)} GiB, #{np.version}"
+        end
+        "<details><summary>#{lines.size} nodepools</summary>#{lines.join("<br>")}</details>"
       end
     end
 
@@ -1282,6 +1303,22 @@ class CloverAdmin < Roda
           ubid_uuid_grep.call(ds, Sequel[:project][:id], value)
         end
       end
+    end
+
+    model KubernetesCluster do
+      order [Sequel.desc(:created_at), Sequel.desc(:id)]
+      eager [:location, :project]
+      columns do |type_symbol, request|
+        if type_symbol == :search_form
+          [:name, :project, :location, :version]
+        else
+          [:name, :project, :location, :version, :cp_node_count, :target_node_size, :target_node_storage_size_gib, :created_at, :nodepools]
+        end
+      end
+      column_options version: {type: "select", options: Option.kubernetes_versions, add_blank: true},
+        target_node_size: {label: "Node size"},
+        target_node_storage_size_gib: {label: "Storage (GiB)"},
+        project: ubid_input.call("Project")
     end
 
     model PaymentMethod do

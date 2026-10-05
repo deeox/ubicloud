@@ -1,4 +1,5 @@
 .github/workflows/ch-internal-**
+.github/workflows/chi-internal-**
 .github/scripts/mirror.sh
 .github/scripts/mirror.include
 .github/scripts/mirror.exclude
@@ -9,6 +10,9 @@
 .github/scripts/*.js
 .github/scripts/generate-version.sh
 .github/scripts/generate-version.test.sh
+.github/scripts/package.json
+.github/scripts/package-lock.json
+.github/scripts/release-branches-issue.*
 
 ch-internal/**
 

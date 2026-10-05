@@ -82,8 +82,15 @@ RUN install -m 0755 -d /etc/apt/keyrings \
     && apt-get install -y --no-install-recommends docker-ce-cli docker-buildx-plugin \
     && rm -rf /var/lib/apt/lists/*
 
-# Create non-root vscode user
-RUN useradd -m -s /bin/bash vscode \
+# Create non-root vscode user. USER_UID is empty by default (useradd picks the
+# uid); set it to the host uid when the container runtime does not remap
+# bind-mount ownership (podman machine on macOS), otherwise the workspace is
+# read-only for vscode. An existing user holding that uid is removed first.
+ARG USER_UID=
+RUN if [ -n "${USER_UID}" ] && getent passwd "${USER_UID}" > /dev/null; then \
+      userdel -r "$(getent passwd "${USER_UID}" | cut -d: -f1)"; \
+    fi \
+    && useradd -m -s /bin/bash ${USER_UID:+-u "${USER_UID}"} vscode \
     && echo "vscode ALL=(ALL) NOPASSWD:ALL" >> /etc/sudoers \
     && usermod -aG root vscode
 

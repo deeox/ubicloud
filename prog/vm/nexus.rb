@@ -9,7 +9,7 @@ class Prog::Vm::Nexus < Prog::Base
     unix_user: "ubi", location_id: Location::HETZNER_FSN1_ID, boot_image: Config.default_boot_image_name,
     private_subnet_id: nil, nic_id: nil, storage_volumes: nil, boot_disk_index: 0,
     enable_ip4: false, pool_id: nil, arch: "x64", swap_size_bytes: nil,
-    distinct_storage_devices: false, force_host_id: nil, keep_ip4: false, exclude_host_ids: [], gpu_count: 0, gpu_device: nil,
+    distinct_storage_devices: false, force_host_id: nil, exclude_host_ids: [], gpu_count: 0, gpu_device: nil,
     hugepages: true, hypervisor: nil, ch_version: nil, firmware_version: nil, new_private_subnet_name: nil,
     exclude_availability_zones: [], availability_zone: nil, availability_zone_required: false, alternative_families: [],
     allow_private_subnet_in_other_project: false, init_script: nil, exclude_data_centers: [],
@@ -82,6 +82,7 @@ class Prog::Vm::Nexus < Prog::Base
 
     Validation.validate_name(name)
     Validation.validate_os_user_name(unix_user)
+    create_network_interface = use_eip
 
     DB.transaction do
       subnet = nil
@@ -112,7 +113,7 @@ class Prog::Vm::Nexus < Prog::Base
           subnet = project.default_private_subnet(location)
         end
         availability_zone = Prog::Vnet::NicNexus.select_aws_subnet(subnet, availability_zone, exclude_availability_zones, availability_zone_required:).az_suffix if use_separate_management_nic
-        nic = Prog::Vnet::NicNexus.assemble(subnet.id, name: "#{name}-nic", exclude_availability_zones:, availability_zone:, availability_zone_required:, use_eip:, create_network_interface: use_eip).subject
+        nic = Prog::Vnet::NicNexus.assemble(subnet.id, name: "#{name}-nic", exclude_availability_zones:, availability_zone:, availability_zone_required:, use_eip:, create_network_interface:).subject
       end
 
       vm = Vm.create(
@@ -154,13 +155,7 @@ class Prog::Vm::Nexus < Prog::Base
         # PostgresServer::Aws#aws_storage_device_paths), so record count doesn't
         # drive disk count.
         storage_volumes.each_with_index do |volume, disk_index|
-          VmStorageVolume.create(
-            vm_id: vm.id,
-            size_gib: volume[:size_gib],
-            boot: volume[:boot],
-            use_bdev_ubi: false,
-            disk_index:,
-          )
+          create_storage_volume(vm, volume, disk_index)
         end
         "Vm::Aws::Nexus"
       elsif location.gcp?
@@ -170,13 +165,7 @@ class Prog::Vm::Nexus < Prog::Base
         storage_volumes.each do |volume|
           next unless volume[:boot] || volume[:size_gib] > 0
 
-          VmStorageVolume.create(
-            vm_id: vm.id,
-            size_gib: volume[:size_gib],
-            boot: volume[:boot],
-            use_bdev_ubi: false,
-            disk_index:,
-          )
+          create_storage_volume(vm, volume, disk_index)
           disk_index += 1
         end
         "Vm::Gcp::Nexus"
@@ -193,7 +182,6 @@ class Prog::Vm::Nexus < Prog::Base
           "swap_size_bytes" => swap_size_bytes,
           "distinct_storage_devices" => distinct_storage_devices,
           "force_host_id" => force_host_id,
-          "keep_ip4" => keep_ip4,
           "exclude_host_ids" => exclude_host_ids,
           "exclude_data_centers" => exclude_data_centers,
           "gpu_count" => gpu_count,
@@ -207,6 +195,8 @@ class Prog::Vm::Nexus < Prog::Base
           "waiting_strand_id" => waiting_strand_id,
           "allocated_waiting_strand_id" => allocated_waiting_strand_id,
           "use_separate_management_nic" => use_separate_management_nic,
+          "use_eip" => use_eip,
+          "create_network_interface" => create_network_interface,
           # AZs permanently excluded: seeded from multi-AZ policy (use_different_az),
           # grows with Unsupported errors at runtime. Never cleared during retries.
           "unsupported_azs" => exclude_availability_zones,
@@ -217,6 +207,16 @@ class Prog::Vm::Nexus < Prog::Base
         }],
       ) { it.id = vm.id }
     end
+  end
+
+  def self.create_storage_volume(vm, volume, disk_index)
+    VmStorageVolume.create(
+      vm_id: vm.id,
+      size_gib: volume[:size_gib],
+      boot: volume[:boot],
+      use_bdev_ubi: false,
+      disk_index:,
+    )
   end
 
   def self.assemble_with_sshable(*, sshable_unix_user: "rhizome", **kwargs)

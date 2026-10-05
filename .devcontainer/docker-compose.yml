@@ -5,6 +5,11 @@ services:
       dockerfile: .devcontainer/Dockerfile
       args:
         WORKSPACE_FOLDER_NAME: ${WORKSPACE_FOLDER_NAME:-ubicloud}
+        # uid of the in-container vscode user (empty: useradd default). Set
+        # USER_UID to your host uid (`id -u`) when the runtime does not remap
+        # bind-mount ownership, e.g. podman machine on macOS, otherwise the
+        # container cannot write to the workspace.
+        USER_UID: ${USER_UID:-}
     volumes:
       - ../..:/workspaces:cached
       - postgres-run:/var/run/postgresql

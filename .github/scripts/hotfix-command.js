@@ -1,5 +1,5 @@
 const createReleaseBranch = require("./create-release-branch.js");
-const { lineOf, releaseBranch } = require("./release-lines.js");
+const { lineOf, releaseBranch, compareLines } = require("./release-lines.js");
 
 const COMMAND = /^\/hotfix(?: +(.*))?$/;
 const LABEL = "release-hotfix";
@@ -22,12 +22,12 @@ function parseCommand(body) {
 // Values that are not versions (an undeployed component reports "", a PR build carries
 // -pr-N) are skipped.
 function linesFor(versions) {
-  const lines = new Map();
+  const lines = new Set();
   for (const v of versions) {
     const line = lineOf(v);
-    if (line) lines.set(line, line.split(".").map(Number));
+    if (line) lines.add(line);
   }
-  return [...lines.entries()].sort(([, a], [, b]) => a[0] - b[0] || a[1] - b[1]).map(([line]) => line);
+  return [...lines].sort(compareLines);
 }
 
 function ineligible(pr, { unmerged }) {

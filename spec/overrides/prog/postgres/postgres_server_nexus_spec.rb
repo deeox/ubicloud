@@ -604,12 +604,12 @@ RSpec.describe Prog::Postgres::PostgresServerNexus::PrependMethods do # rubocop:
       allow(sshable).to receive(:_cmd)
 
       # `pg_replica` is from override/config/postgres_exporter_queries.yml;
-      # `pg_stat_activity` is from config/postgres_exporter_queries.yml. Both being
+      # `pg_stat_database` is from config/postgres_exporter_queries.yml. Both being
       # present in the tee'd content proves the override file was read and merged
       # on top of the base before write_file ran.
       expect(sshable).to receive(:_cmd).with(
         "sudo tee /usr/local/share/postgresql/postgres_exporter_queries.yaml > /dev/null",
-        stdin: a_string_including("pg_replica", "pg_stat_activity"),
+        stdin: a_string_including("pg_replica", "pg_stat_database"),
       )
 
       expect { nx.configure_metrics }.to hop("configure_logs")
