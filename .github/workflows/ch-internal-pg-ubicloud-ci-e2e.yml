@@ -54,7 +54,7 @@ jobs:
           role-to-assume: arn:aws:iam::176778311874:role/GitHubOpenIdConnect
           role-session-name: pg-ubicloud-ci
           aws-region: ${{ env.AWS_REGION }}
-          role-duration-seconds: 14400
+          role-duration-seconds: 3600
 
       - name: Verify AWS Identity
         run: aws sts get-caller-identity
