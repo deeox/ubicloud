@@ -76,6 +76,14 @@ module Option
     config[:gce_suffix] ? 0 : config[:shapes].fetch(vcpu_count)
   end
 
+  # Whole GiB, since vm.memory_gib is an integer column: c4 ratios are
+  # fractional (3.75 and 7.75), and a few shapes do not follow their family's
+  # ratio at all and are listed in memory_gib_overrides.
+  def self.gcp_memory_gib(family, vcpu_count)
+    config = GCP_FAMILY_VM_CONFIG.fetch(family)
+    config.dig(:memory_gib_overrides, vcpu_count) || (vcpu_count * config[:mem_ratio]).floor
+  end
+
   def self.vring_workers(vcpus)
     [1, vcpus / 2].max
   end
@@ -83,8 +91,8 @@ module Option
   generic_local_storage_vcpus = [2, 4, 8, 16, 32, 48, 64]
   rgd_families_local_storage_vcpus = [1, *generic_local_storage_vcpus]
   ebs_families_vcpus = [2, 4, 8, 16, 32, 64]
-  i_families_local_storage_vcpus = [2, 4, 8, 16, 32, 48, 64, 96]
-  ie_families_local_storage_vcpus = [2, 4, 8, 12, 24, 48, 72, 96]
+  i_families_local_storage_vcpus = [2, 4, 8, 16, 32, 48, 64, 96, 192]
+  ie_families_local_storage_vcpus = [2, 4, 8, 12, 24, 48, 72, 96, 192]
 
   AWS_FAMILY_VM_CONFIG = {
     # Compute optimized: vcpu * 2 memory
@@ -145,10 +153,10 @@ module Option
   GCP_FAMILY_VM_CONFIG = {
     "c4a-standard" => {gce_prefix: "c4a-standard", gce_suffix: "lssd", arch: "arm64", mem_ratio: 4, ssd_gib: 375, shapes: c4a_shapes},
     "c4a-highmem" => {gce_prefix: "c4a-highmem", gce_suffix: "lssd", arch: "arm64", mem_ratio: 8, ssd_gib: 375, shapes: c4a_shapes},
-    "c4-standard" => {gce_prefix: "c4-standard", gce_suffix: "lssd", arch: "x64", mem_ratio: 4, ssd_gib: 375, shapes: c4_shapes},
-    "c4-highmem" => {gce_prefix: "c4-highmem", gce_suffix: "lssd", arch: "x64", mem_ratio: 8, ssd_gib: 375, shapes: c4_shapes},
-    "c4d-standard" => {gce_prefix: "c4d-standard", gce_suffix: "lssd", arch: "x64", mem_ratio: 4, ssd_gib: 375, shapes: c4d_shapes},
-    "c4d-highmem" => {gce_prefix: "c4d-highmem", gce_suffix: "lssd", arch: "x64", mem_ratio: 8, ssd_gib: 375, shapes: c4d_shapes},
+    "c4-standard" => {gce_prefix: "c4-standard", gce_suffix: "lssd", arch: "x64", mem_ratio: 3.75, ssd_gib: 375, shapes: c4_shapes},
+    "c4-highmem" => {gce_prefix: "c4-highmem", gce_suffix: "lssd", arch: "x64", mem_ratio: 7.75, ssd_gib: 375, shapes: c4_shapes},
+    "c4d-standard" => {gce_prefix: "c4d-standard", gce_suffix: "lssd", arch: "x64", mem_ratio: 3.875, ssd_gib: 375, shapes: c4d_shapes},
+    "c4d-highmem" => {gce_prefix: "c4d-highmem", gce_suffix: "lssd", arch: "x64", mem_ratio: 7.875, ssd_gib: 375, shapes: c4d_shapes},
     # c3 has no highmem variant.
     "c3-standard" => {gce_prefix: "c3-standard", gce_suffix: "lssd", arch: "x64", mem_ratio: 4, ssd_gib: 375,
                       shapes: {4 => 1, 8 => 2, 22 => 4, 44 => 8, 88 => 16, 176 => 32}},
@@ -156,7 +164,9 @@ module Option
     "c3d-highmem" => {gce_prefix: "c3d-highmem", gce_suffix: "lssd", arch: "x64", mem_ratio: 8, ssd_gib: 375, shapes: c3d_shapes},
     # z3 is highmem only; the suffix selects local SSD per vcpu, not memory.
     "z3-standardlssd" => {gce_prefix: "z3-highmem", gce_suffix: "standardlssd", arch: "x64", mem_ratio: 8, ssd_gib: 3000,
-                          shapes: {14 => 1, 22 => 2, 44 => 3, 88 => 6, 176 => 12}},
+                          shapes: {14 => 1, 22 => 2, 44 => 3, 88 => 6, 176 => 12},
+                          # z3-highmem-176-standardlssd ships 1406 GiB, not the 1408 the 8x ratio gives.
+                          memory_gib_overrides: {176 => 1406}},
     "z3-highlssd" => {gce_prefix: "z3-highmem", gce_suffix: "highlssd", arch: "x64", mem_ratio: 8, ssd_gib: 3000,
                       shapes: {8 => 1, 16 => 2, 22 => 3, 32 => 4, 44 => 6, 88 => 12}},
     "n2-standard-1xssd" => {gce_prefix: "n2-standard", gce_suffix: nil, arch: "x64", mem_ratio: 4, ssd_gib: 375, shapes: n2_1xssd_shapes},
@@ -199,10 +209,10 @@ module Option
     "m8i" => non_storage_optimized_vm_storage_size_options,
     "m8id" => non_storage_optimized_vm_storage_size_options,
     "m9g" => non_storage_optimized_vm_storage_size_options,
-    "i8g" => {2 => [468], 4 => [937], 8 => [1875], 16 => [3750], 32 => [7500], 48 => [11250], 64 => [15000], 96 => [22500]},
-    "i8ge" => {2 => [1250], 4 => [2500], 8 => [5000], 12 => [7500], 24 => [15000], 48 => [30000], 72 => [45000], 96 => [60000]},
-    "i7i" => {2 => [468], 4 => [937], 8 => [1875], 16 => [3750], 32 => [7500], 48 => [11250], 64 => [15000], 96 => [22500]},
-    "i7ie" => {2 => [1250], 4 => [2500], 8 => [5000], 12 => [7500], 24 => [15000], 48 => [30000], 72 => [45000], 96 => [60000]},
+    "i8g" => {2 => [468], 4 => [937], 8 => [1875], 16 => [3750], 32 => [7500], 48 => [11250], 64 => [15000], 96 => [22500], 192 => [45000]},
+    "i8ge" => {2 => [1250], 4 => [2500], 8 => [5000], 12 => [7500], 24 => [15000], 48 => [30000], 72 => [45000], 96 => [60000], 192 => [120000]},
+    "i7i" => {2 => [468], 4 => [937], 8 => [1875], 16 => [3750], 32 => [7500], 48 => [11250], 64 => [15000], 96 => [22500], 192 => [45000]},
+    "i7ie" => {2 => [1250], 4 => [2500], 8 => [5000], 12 => [7500], 24 => [15000], 48 => [30000], 72 => [45000], 96 => [60000], 192 => [120000]},
     "r6gd" => non_storage_optimized_vm_storage_size_options,
     "r6id" => non_storage_optimized_vm_storage_size_options,
     "r7gd" => non_storage_optimized_vm_storage_size_options,
@@ -269,7 +279,7 @@ module Option
   }).concat(GCP_FAMILY_VM_CONFIG.flat_map { |family, config|
     config[:shapes].keys.map { |vcpu|
       VmSize.new("#{family}-#{vcpu}", family, vcpu, vcpu * 100, 0,
-        vcpu * config[:mem_ratio], GCP_STORAGE_SIZE_OPTIONS[family][vcpu], NO_IO_LIMITS, nil, false, config[:arch])
+        gcp_memory_gib(family, vcpu), GCP_STORAGE_SIZE_OPTIONS[family][vcpu], NO_IO_LIMITS, nil, false, config[:arch])
     }
   }).freeze
 
@@ -409,6 +419,7 @@ module Option
     ["i8g", 48, 384],
     ["i8g", 64, 512],
     ["i8g", 96, 768],
+    ["i8g", 192, 1536],
     ["i8ge", 2, 16],
     ["i8ge", 4, 32],
     ["i8ge", 8, 64],
@@ -417,6 +428,7 @@ module Option
     ["i8ge", 48, 384],
     ["i8ge", 72, 576],
     ["i8ge", 96, 768],
+    ["i8ge", 192, 1536],
     ["i7i", 2, 16],
     ["i7i", 4, 32],
     ["i7i", 8, 64],
@@ -425,6 +437,7 @@ module Option
     ["i7i", 48, 384],
     ["i7i", 64, 512],
     ["i7i", 96, 768],
+    ["i7i", 192, 1536],
     ["i7ie", 2, 16],
     ["i7ie", 4, 32],
     ["i7ie", 8, 64],
@@ -433,6 +446,7 @@ module Option
     ["i7ie", 48, 384],
     ["i7ie", 72, 576],
     ["i7ie", 96, 768],
+    ["i7ie", 192, 1536],
     ["r6gd", 1, 8],
     ["r6gd", 2, 16],
     ["r6gd", 4, 32],
@@ -472,7 +486,7 @@ module Option
     ["r8id", 48, 384],
     ["r8id", 64, 512],
   ].concat(GCP_FAMILY_VM_CONFIG.flat_map { |family, config|
-    config[:shapes].keys.map { |vcpu| [family, vcpu, vcpu * config[:mem_ratio]] }
+    config[:shapes].keys.map { |vcpu| [family, vcpu, gcp_memory_gib(family, vcpu)] }
   }).to_h do |args|
     name = if AWS_FAMILY_OPTIONS.include?(args[0])
       aws_instance_type_name(args[0], args[1])

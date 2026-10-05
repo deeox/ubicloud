@@ -83,6 +83,32 @@ RSpec.describe Option do
       end
     end
 
+    it "derives whole-GiB memory for GCP sizes even when the family ratio is fractional" do
+      Option::GCP_FAMILY_OPTIONS.each do |family|
+        Option::GCP_STORAGE_SIZE_OPTIONS[family].each_key do |vcpu|
+          expect(Option::POSTGRES_SIZE_OPTIONS["#{family}-#{vcpu}"].memory_gib).to be_an(Integer)
+        end
+      end
+      Option::VmSizes.select { Option::GCP_FAMILY_OPTIONS.include?(it.family) }.each do |size|
+        expect(size.memory_gib).to be_an(Integer), "#{size.name} memory_gib is #{size.memory_gib.inspect}"
+      end
+
+      expect(Option::POSTGRES_SIZE_OPTIONS["c4-standard-4"].memory_gib).to eq(15)
+      expect(Option::POSTGRES_SIZE_OPTIONS["c4-standard-8"].memory_gib).to eq(30)
+      expect(Option::POSTGRES_SIZE_OPTIONS["c4-highmem-4"].memory_gib).to eq(31)
+      expect(Option::VmSizes.find { it.name == "c4-highmem-8" }.memory_gib).to eq(62)
+      expect(Option::POSTGRES_SIZE_OPTIONS["c4d-standard-8"].memory_gib).to eq(31)
+      expect(Option::POSTGRES_SIZE_OPTIONS["c4d-highmem-8"].memory_gib).to eq(63)
+    end
+
+    it "uses the family's memory_gib_overrides for shapes that do not follow the ratio" do
+      expect(described_class.gcp_memory_gib("z3-standardlssd", 176)).to eq(1406)
+      expect(described_class.gcp_memory_gib("z3-standardlssd", 88)).to eq(704)
+      expect(described_class.gcp_memory_gib("c4-standard", 4)).to eq(15)
+      expect(Option::POSTGRES_SIZE_OPTIONS["z3-standardlssd-176"].memory_gib).to eq(1406)
+      expect(Option::VmSizes.find { it.name == "z3-standardlssd-176" }.memory_gib).to eq(1406)
+    end
+
     it "builds the GCE machine type from the family's prefix, vcpu count and suffix" do
       expect(described_class.gcp_instance_type_name("c4a-standard", 16)).to eq("c4a-standard-16-lssd")
       expect(described_class.gcp_instance_type_name("c4d-highmem", 96)).to eq("c4d-highmem-96-lssd")
@@ -144,6 +170,26 @@ RSpec.describe Option do
       expect(Option::POSTGRES_SIZE_OPTIONS["c4a-standard-8"].memory_gib).to eq(32)
       # highmem: 8 GiB/vCPU
       expect(Option::POSTGRES_SIZE_OPTIONS["c4a-highmem-8"].memory_gib).to eq(64)
+    end
+  end
+
+  describe "AWS storage-optimized Postgres options" do
+    it "offers the 192 vCPU size for every i family" do
+      %w[i8g i8ge i7i i7ie].each do |family|
+        size = Option::POSTGRES_SIZE_OPTIONS["#{family}.48xlarge"]
+        expect(size).not_to be_nil, "Missing POSTGRES_SIZE_OPTIONS entry for #{family}.48xlarge"
+        expect(size.family).to eq(family)
+        expect(size.vcpu_count).to eq(192)
+        expect(size.memory_gib).to eq(1536)
+      end
+    end
+
+    it "pins the 192 vCPU storage size to the instance availability data" do
+      %w[i8g i8ge i7i i7ie].each do |family|
+        available = OptionTreeFilter.filter(provider: "aws", location: "us-east-1", size: "#{family}.48xlarge").first
+        expect(available).not_to be_nil, "#{family}.48xlarge missing from instance_availability.yml"
+        expect(Option::AWS_STORAGE_SIZE_OPTIONS[family][192]).to eq(available["storage_size_options"])
+      end
     end
   end
 

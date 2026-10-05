@@ -8,6 +8,8 @@ class GithubInstallation < Sequel::Model
   one_to_many :repositories, key: :installation_id, class: :GithubRepository, read_only: true, is_used: true
   one_to_many :custom_labels, class: :GithubCustomLabel, key: :installation_id, read_only: true
   many_to_many :cache_entries, join_table: :github_repository, right_key: :id, right_primary_key: :repository_id, left_key: :installation_id, class: :GithubCacheEntry, read_only: true
+  many_to_many :private_subnets, join_table: :github_installation_private_subnet, remover: nil, clearer: nil,
+    adder: proc { |private_subnet| DB[:github_installation_private_subnet].insert(github_installation_id: id, private_subnet_id: private_subnet.id, location_id: private_subnet.location_id) }
 
   plugin :association_dependencies, custom_labels: :destroy
 
@@ -44,6 +46,13 @@ class GithubInstallation < Sequel::Model
     Github.installation_client(installation_id, **)
   end
 
+  def destroy_private_subnets
+    private_subnets.each do |subnet|
+      subnet.firewalls_dataset.destroy
+    end
+    PrivateSubnet.incr_destroy(private_subnets_dataset.select(:id))
+  end
+
   def cache_storage_gib
     [project.effective_quota_value("GithubRunnerCacheStorage"), premium_runner_enabled? ? 100 : 0].max
   end
@@ -67,6 +76,7 @@ end
 # Foreign key constraints:
 #  github_installation_project_id_fkey | (project_id) REFERENCES project(id)
 # Referenced By:
-#  github_custom_label | github_custom_label_installation_id_fkey | (installation_id) REFERENCES github_installation(id)
-#  github_repository   | github_repository_installation_id_fkey   | (installation_id) REFERENCES github_installation(id)
-#  github_runner       | github_runner_installation_id_fkey       | (installation_id) REFERENCES github_installation(id)
+#  github_custom_label                | github_custom_label_installation_id_fkey                       | (installation_id) REFERENCES github_installation(id)
+#  github_installation_private_subnet | github_installation_private_subnet_github_installation_id_fkey | (github_installation_id) REFERENCES github_installation(id)
+#  github_repository                  | github_repository_installation_id_fkey                         | (installation_id) REFERENCES github_installation(id)
+#  github_runner                      | github_runner_installation_id_fkey                             | (installation_id) REFERENCES github_installation(id)
