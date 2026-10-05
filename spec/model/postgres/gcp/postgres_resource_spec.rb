@@ -68,12 +68,12 @@ RSpec.describe PostgresResource do
       described_class::Gcp.available_families_and_sizes(location, project).map(&:first).to_set
     end
 
-    it "offers only sizes listed for the location in instance_availability.yml" do
-      available = OptionTreeFilter.filter(provider: "gcp", location: "gcp-us-east4").map { |e| [e[:family], e[:size]] }.to_set
-      result = described_class::Gcp.available_families_and_sizes(available_location, project)
-      expect(result).not_to be_empty
-      expect(result).to be_subset(available)
-      expect(result.map(&:last)).to all(match(/\Ac4a-(standard|highmem)-\d+\z/))
+    it "offers the default-enabled family sizes listed for the location in instance_availability.yml" do
+      expected = OptionTreeFilter.filter(provider: "gcp", location: "gcp-us-east4")
+        .filter_map { |e| [e[:family], e[:size]] if ["c4a-standard", "c4a-highmem"].include?(e[:family]) }
+        .to_set
+      expect(expected).not_to be_empty
+      expect(described_class::Gcp.available_families_and_sizes(available_location, project)).to eq(expected)
     end
 
     it "enables c4a by default and the other families only when the project opts in" do
