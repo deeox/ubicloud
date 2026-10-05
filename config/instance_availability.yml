@@ -14964,104 +14964,104 @@ providers:
             sizes:
             - name: c4-highmem-4
               vcpus: 4
-              memory_gib: 32
+              memory_gib: 31
               storage_size_options:
               - 375
             - name: c4-highmem-8
               vcpus: 8
-              memory_gib: 64
+              memory_gib: 62
               storage_size_options:
               - 375
             - name: c4-highmem-16
               vcpus: 16
-              memory_gib: 128
+              memory_gib: 124
               storage_size_options:
               - 750
             - name: c4-highmem-24
               vcpus: 24
-              memory_gib: 192
+              memory_gib: 186
               storage_size_options:
               - 1500
             - name: c4-highmem-32
               vcpus: 32
-              memory_gib: 256
+              memory_gib: 248
               storage_size_options:
               - 1875
             - name: c4-highmem-48
               vcpus: 48
-              memory_gib: 384
+              memory_gib: 372
               storage_size_options:
               - 3000
             - name: c4-highmem-96
               vcpus: 96
-              memory_gib: 768
+              memory_gib: 744
               storage_size_options:
               - 6000
             - name: c4-highmem-144
               vcpus: 144
-              memory_gib: 1152
+              memory_gib: 1116
               storage_size_options:
               - 9000
             - name: c4-highmem-192
               vcpus: 192
-              memory_gib: 1536
+              memory_gib: 1488
               storage_size_options:
               - 12000
             - name: c4-highmem-288
               vcpus: 288
-              memory_gib: 2304
+              memory_gib: 2232
               storage_size_options:
               - 18000
           c4-standard:
             sizes:
             - name: c4-standard-4
               vcpus: 4
-              memory_gib: 16
+              memory_gib: 15
               storage_size_options:
               - 375
             - name: c4-standard-8
               vcpus: 8
-              memory_gib: 32
+              memory_gib: 30
               storage_size_options:
               - 375
             - name: c4-standard-16
               vcpus: 16
-              memory_gib: 64
+              memory_gib: 60
               storage_size_options:
               - 750
             - name: c4-standard-24
               vcpus: 24
-              memory_gib: 96
+              memory_gib: 90
               storage_size_options:
               - 1500
             - name: c4-standard-32
               vcpus: 32
-              memory_gib: 128
+              memory_gib: 120
               storage_size_options:
               - 1875
             - name: c4-standard-48
               vcpus: 48
-              memory_gib: 192
+              memory_gib: 180
               storage_size_options:
               - 3000
             - name: c4-standard-96
               vcpus: 96
-              memory_gib: 384
+              memory_gib: 360
               storage_size_options:
               - 6000
             - name: c4-standard-144
               vcpus: 144
-              memory_gib: 576
+              memory_gib: 540
               storage_size_options:
               - 9000
             - name: c4-standard-192
               vcpus: 192
-              memory_gib: 768
+              memory_gib: 720
               storage_size_options:
               - 12000
             - name: c4-standard-288
               vcpus: 288
-              memory_gib: 1152
+              memory_gib: 1080
               storage_size_options:
               - 18000
           n2-highmem-1xssd:
@@ -15262,104 +15262,104 @@ providers:
             sizes:
             - name: c4-highmem-4
               vcpus: 4
-              memory_gib: 32
+              memory_gib: 31
               storage_size_options:
               - 375
             - name: c4-highmem-8
               vcpus: 8
-              memory_gib: 64
+              memory_gib: 62
               storage_size_options:
               - 375
             - name: c4-highmem-16
               vcpus: 16
-              memory_gib: 128
+              memory_gib: 124
               storage_size_options:
               - 750
             - name: c4-highmem-24
               vcpus: 24
-              memory_gib: 192
+              memory_gib: 186
               storage_size_options:
               - 1500
             - name: c4-highmem-32
               vcpus: 32
-              memory_gib: 256
+              memory_gib: 248
               storage_size_options:
               - 1875
             - name: c4-highmem-48
               vcpus: 48
-              memory_gib: 384
+              memory_gib: 372
               storage_size_options:
               - 3000
             - name: c4-highmem-96
               vcpus: 96
-              memory_gib: 768
+              memory_gib: 744
               storage_size_options:
               - 6000
             - name: c4-highmem-144
               vcpus: 144
-              memory_gib: 1152
+              memory_gib: 1116
               storage_size_options:
               - 9000
             - name: c4-highmem-192
               vcpus: 192
-              memory_gib: 1536
+              memory_gib: 1488
               storage_size_options:
               - 12000
             - name: c4-highmem-288
               vcpus: 288
-              memory_gib: 2304
+              memory_gib: 2232
               storage_size_options:
               - 18000
           c4-standard:
             sizes:
             - name: c4-standard-4
               vcpus: 4
-              memory_gib: 16
+              memory_gib: 15
               storage_size_options:
               - 375
             - name: c4-standard-8
               vcpus: 8
-              memory_gib: 32
+              memory_gib: 30
               storage_size_options:
               - 375
             - name: c4-standard-16
               vcpus: 16
-              memory_gib: 64
+              memory_gib: 60
               storage_size_options:
               - 750
             - name: c4-standard-24
               vcpus: 24
-              memory_gib: 96
+              memory_gib: 90
               storage_size_options:
               - 1500
             - name: c4-standard-32
               vcpus: 32
-              memory_gib: 128
+              memory_gib: 120
               storage_size_options:
               - 1875
             - name: c4-standard-48
               vcpus: 48
-              memory_gib: 192
+              memory_gib: 180
               storage_size_options:
               - 3000
             - name: c4-standard-96
               vcpus: 96
-              memory_gib: 384
+              memory_gib: 360
               storage_size_options:
               - 6000
             - name: c4-standard-144
               vcpus: 144
-              memory_gib: 576
+              memory_gib: 540
               storage_size_options:
               - 9000
             - name: c4-standard-192
               vcpus: 192
-              memory_gib: 768
+              memory_gib: 720
               storage_size_options:
               - 12000
             - name: c4-standard-288
               vcpus: 288
-              memory_gib: 1152
+              memory_gib: 1080
               storage_size_options:
               - 18000
           c4a-highmem:
@@ -15681,104 +15681,104 @@ providers:
             sizes:
             - name: c4-highmem-4
               vcpus: 4
-              memory_gib: 32
+              memory_gib: 31
               storage_size_options:
               - 375
             - name: c4-highmem-8
               vcpus: 8
-              memory_gib: 64
+              memory_gib: 62
               storage_size_options:
               - 375
             - name: c4-highmem-16
               vcpus: 16
-              memory_gib: 128
+              memory_gib: 124
               storage_size_options:
               - 750
             - name: c4-highmem-24
               vcpus: 24
-              memory_gib: 192
+              memory_gib: 186
               storage_size_options:
               - 1500
             - name: c4-highmem-32
               vcpus: 32
-              memory_gib: 256
+              memory_gib: 248
               storage_size_options:
               - 1875
             - name: c4-highmem-48
               vcpus: 48
-              memory_gib: 384
+              memory_gib: 372
               storage_size_options:
               - 3000
             - name: c4-highmem-96
               vcpus: 96
-              memory_gib: 768
+              memory_gib: 744
               storage_size_options:
               - 6000
             - name: c4-highmem-144
               vcpus: 144
-              memory_gib: 1152
+              memory_gib: 1116
               storage_size_options:
               - 9000
             - name: c4-highmem-192
               vcpus: 192
-              memory_gib: 1536
+              memory_gib: 1488
               storage_size_options:
               - 12000
             - name: c4-highmem-288
               vcpus: 288
-              memory_gib: 2304
+              memory_gib: 2232
               storage_size_options:
               - 18000
           c4-standard:
             sizes:
             - name: c4-standard-4
               vcpus: 4
-              memory_gib: 16
+              memory_gib: 15
               storage_size_options:
               - 375
             - name: c4-standard-8
               vcpus: 8
-              memory_gib: 32
+              memory_gib: 30
               storage_size_options:
               - 375
             - name: c4-standard-16
               vcpus: 16
-              memory_gib: 64
+              memory_gib: 60
               storage_size_options:
               - 750
             - name: c4-standard-24
               vcpus: 24
-              memory_gib: 96
+              memory_gib: 90
               storage_size_options:
               - 1500
             - name: c4-standard-32
               vcpus: 32
-              memory_gib: 128
+              memory_gib: 120
               storage_size_options:
               - 1875
             - name: c4-standard-48
               vcpus: 48
-              memory_gib: 192
+              memory_gib: 180
               storage_size_options:
               - 3000
             - name: c4-standard-96
               vcpus: 96
-              memory_gib: 384
+              memory_gib: 360
               storage_size_options:
               - 6000
             - name: c4-standard-144
               vcpus: 144
-              memory_gib: 576
+              memory_gib: 540
               storage_size_options:
               - 9000
             - name: c4-standard-192
               vcpus: 192
-              memory_gib: 768
+              memory_gib: 720
               storage_size_options:
               - 12000
             - name: c4-standard-288
               vcpus: 288
-              memory_gib: 1152
+              memory_gib: 1080
               storage_size_options:
               - 18000
           n2-highmem-1xssd:
@@ -15974,104 +15974,104 @@ providers:
             sizes:
             - name: c4-highmem-4
               vcpus: 4
-              memory_gib: 32
+              memory_gib: 31
               storage_size_options:
               - 375
             - name: c4-highmem-8
               vcpus: 8
-              memory_gib: 64
+              memory_gib: 62
               storage_size_options:
               - 375
             - name: c4-highmem-16
               vcpus: 16
-              memory_gib: 128
+              memory_gib: 124
               storage_size_options:
               - 750
             - name: c4-highmem-24
               vcpus: 24
-              memory_gib: 192
+              memory_gib: 186
               storage_size_options:
               - 1500
             - name: c4-highmem-32
               vcpus: 32
-              memory_gib: 256
+              memory_gib: 248
               storage_size_options:
               - 1875
             - name: c4-highmem-48
               vcpus: 48
-              memory_gib: 384
+              memory_gib: 372
               storage_size_options:
               - 3000
             - name: c4-highmem-96
               vcpus: 96
-              memory_gib: 768
+              memory_gib: 744
               storage_size_options:
               - 6000
             - name: c4-highmem-144
               vcpus: 144
-              memory_gib: 1152
+              memory_gib: 1116
               storage_size_options:
               - 9000
             - name: c4-highmem-192
               vcpus: 192
-              memory_gib: 1536
+              memory_gib: 1488
               storage_size_options:
               - 12000
             - name: c4-highmem-288
               vcpus: 288
-              memory_gib: 2304
+              memory_gib: 2232
               storage_size_options:
               - 18000
           c4-standard:
             sizes:
             - name: c4-standard-4
               vcpus: 4
-              memory_gib: 16
+              memory_gib: 15
               storage_size_options:
               - 375
             - name: c4-standard-8
               vcpus: 8
-              memory_gib: 32
+              memory_gib: 30
               storage_size_options:
               - 375
             - name: c4-standard-16
               vcpus: 16
-              memory_gib: 64
+              memory_gib: 60
               storage_size_options:
               - 750
             - name: c4-standard-24
               vcpus: 24
-              memory_gib: 96
+              memory_gib: 90
               storage_size_options:
               - 1500
             - name: c4-standard-32
               vcpus: 32
-              memory_gib: 128
+              memory_gib: 120
               storage_size_options:
               - 1875
             - name: c4-standard-48
               vcpus: 48
-              memory_gib: 192
+              memory_gib: 180
               storage_size_options:
               - 3000
             - name: c4-standard-96
               vcpus: 96
-              memory_gib: 384
+              memory_gib: 360
               storage_size_options:
               - 6000
             - name: c4-standard-144
               vcpus: 144
-              memory_gib: 576
+              memory_gib: 540
               storage_size_options:
               - 9000
             - name: c4-standard-192
               vcpus: 192
-              memory_gib: 768
+              memory_gib: 720
               storage_size_options:
               - 12000
             - name: c4-standard-288
               vcpus: 288
-              memory_gib: 1152
+              memory_gib: 1080
               storage_size_options:
               - 18000
           c4a-highmem:
@@ -16641,104 +16641,104 @@ providers:
             sizes:
             - name: c4-highmem-4
               vcpus: 4
-              memory_gib: 32
+              memory_gib: 31
               storage_size_options:
               - 375
             - name: c4-highmem-8
               vcpus: 8
-              memory_gib: 64
+              memory_gib: 62
               storage_size_options:
               - 375
             - name: c4-highmem-16
               vcpus: 16
-              memory_gib: 128
+              memory_gib: 124
               storage_size_options:
               - 750
             - name: c4-highmem-24
               vcpus: 24
-              memory_gib: 192
+              memory_gib: 186
               storage_size_options:
               - 1500
             - name: c4-highmem-32
               vcpus: 32
-              memory_gib: 256
+              memory_gib: 248
               storage_size_options:
               - 1875
             - name: c4-highmem-48
               vcpus: 48
-              memory_gib: 384
+              memory_gib: 372
               storage_size_options:
               - 3000
             - name: c4-highmem-96
               vcpus: 96
-              memory_gib: 768
+              memory_gib: 744
               storage_size_options:
               - 6000
             - name: c4-highmem-144
               vcpus: 144
-              memory_gib: 1152
+              memory_gib: 1116
               storage_size_options:
               - 9000
             - name: c4-highmem-192
               vcpus: 192
-              memory_gib: 1536
+              memory_gib: 1488
               storage_size_options:
               - 12000
             - name: c4-highmem-288
               vcpus: 288
-              memory_gib: 2304
+              memory_gib: 2232
               storage_size_options:
               - 18000
           c4-standard:
             sizes:
             - name: c4-standard-4
               vcpus: 4
-              memory_gib: 16
+              memory_gib: 15
               storage_size_options:
               - 375
             - name: c4-standard-8
               vcpus: 8
-              memory_gib: 32
+              memory_gib: 30
               storage_size_options:
               - 375
             - name: c4-standard-16
               vcpus: 16
-              memory_gib: 64
+              memory_gib: 60
               storage_size_options:
               - 750
             - name: c4-standard-24
               vcpus: 24
-              memory_gib: 96
+              memory_gib: 90
               storage_size_options:
               - 1500
             - name: c4-standard-32
               vcpus: 32
-              memory_gib: 128
+              memory_gib: 120
               storage_size_options:
               - 1875
             - name: c4-standard-48
               vcpus: 48
-              memory_gib: 192
+              memory_gib: 180
               storage_size_options:
               - 3000
             - name: c4-standard-96
               vcpus: 96
-              memory_gib: 384
+              memory_gib: 360
               storage_size_options:
               - 6000
             - name: c4-standard-144
               vcpus: 144
-              memory_gib: 576
+              memory_gib: 540
               storage_size_options:
               - 9000
             - name: c4-standard-192
               vcpus: 192
-              memory_gib: 768
+              memory_gib: 720
               storage_size_options:
               - 12000
             - name: c4-standard-288
               vcpus: 288
-              memory_gib: 1152
+              memory_gib: 1080
               storage_size_options:
               - 18000
           n2-highmem-1xssd:
@@ -16971,104 +16971,104 @@ providers:
             sizes:
             - name: c4-highmem-4
               vcpus: 4
-              memory_gib: 32
+              memory_gib: 31
               storage_size_options:
               - 375
             - name: c4-highmem-8
               vcpus: 8
-              memory_gib: 64
+              memory_gib: 62
               storage_size_options:
               - 375
             - name: c4-highmem-16
               vcpus: 16
-              memory_gib: 128
+              memory_gib: 124
               storage_size_options:
               - 750
             - name: c4-highmem-24
               vcpus: 24
-              memory_gib: 192
+              memory_gib: 186
               storage_size_options:
               - 1500
             - name: c4-highmem-32
               vcpus: 32
-              memory_gib: 256
+              memory_gib: 248
               storage_size_options:
               - 1875
             - name: c4-highmem-48
               vcpus: 48
-              memory_gib: 384
+              memory_gib: 372
               storage_size_options:
               - 3000
             - name: c4-highmem-96
               vcpus: 96
-              memory_gib: 768
+              memory_gib: 744
               storage_size_options:
               - 6000
             - name: c4-highmem-144
               vcpus: 144
-              memory_gib: 1152
+              memory_gib: 1116
               storage_size_options:
               - 9000
             - name: c4-highmem-192
               vcpus: 192
-              memory_gib: 1536
+              memory_gib: 1488
               storage_size_options:
               - 12000
             - name: c4-highmem-288
               vcpus: 288
-              memory_gib: 2304
+              memory_gib: 2232
               storage_size_options:
               - 18000
           c4-standard:
             sizes:
             - name: c4-standard-4
               vcpus: 4
-              memory_gib: 16
+              memory_gib: 15
               storage_size_options:
               - 375
             - name: c4-standard-8
               vcpus: 8
-              memory_gib: 32
+              memory_gib: 30
               storage_size_options:
               - 375
             - name: c4-standard-16
               vcpus: 16
-              memory_gib: 64
+              memory_gib: 60
               storage_size_options:
               - 750
             - name: c4-standard-24
               vcpus: 24
-              memory_gib: 96
+              memory_gib: 90
               storage_size_options:
               - 1500
             - name: c4-standard-32
               vcpus: 32
-              memory_gib: 128
+              memory_gib: 120
               storage_size_options:
               - 1875
             - name: c4-standard-48
               vcpus: 48
-              memory_gib: 192
+              memory_gib: 180
               storage_size_options:
               - 3000
             - name: c4-standard-96
               vcpus: 96
-              memory_gib: 384
+              memory_gib: 360
               storage_size_options:
               - 6000
             - name: c4-standard-144
               vcpus: 144
-              memory_gib: 576
+              memory_gib: 540
               storage_size_options:
               - 9000
             - name: c4-standard-192
               vcpus: 192
-              memory_gib: 768
+              memory_gib: 720
               storage_size_options:
               - 12000
             - name: c4-standard-288
               vcpus: 288
-              memory_gib: 1152
+              memory_gib: 1080
               storage_size_options:
               - 18000
           c4a-highmem:
@@ -17365,104 +17365,104 @@ providers:
             sizes:
             - name: c4-highmem-4
               vcpus: 4
-              memory_gib: 32
+              memory_gib: 31
               storage_size_options:
               - 375
             - name: c4-highmem-8
               vcpus: 8
-              memory_gib: 64
+              memory_gib: 62
               storage_size_options:
               - 375
             - name: c4-highmem-16
               vcpus: 16
-              memory_gib: 128
+              memory_gib: 124
               storage_size_options:
               - 750
             - name: c4-highmem-24
               vcpus: 24
-              memory_gib: 192
+              memory_gib: 186
               storage_size_options:
               - 1500
             - name: c4-highmem-32
               vcpus: 32
-              memory_gib: 256
+              memory_gib: 248
               storage_size_options:
               - 1875
             - name: c4-highmem-48
               vcpus: 48
-              memory_gib: 384
+              memory_gib: 372
               storage_size_options:
               - 3000
             - name: c4-highmem-96
               vcpus: 96
-              memory_gib: 768
+              memory_gib: 744
               storage_size_options:
               - 6000
             - name: c4-highmem-144
               vcpus: 144
-              memory_gib: 1152
+              memory_gib: 1116
               storage_size_options:
               - 9000
             - name: c4-highmem-192
               vcpus: 192
-              memory_gib: 1536
+              memory_gib: 1488
               storage_size_options:
               - 12000
             - name: c4-highmem-288
               vcpus: 288
-              memory_gib: 2304
+              memory_gib: 2232
               storage_size_options:
               - 18000
           c4-standard:
             sizes:
             - name: c4-standard-4
               vcpus: 4
-              memory_gib: 16
+              memory_gib: 15
               storage_size_options:
               - 375
             - name: c4-standard-8
               vcpus: 8
-              memory_gib: 32
+              memory_gib: 30
               storage_size_options:
               - 375
             - name: c4-standard-16
               vcpus: 16
-              memory_gib: 64
+              memory_gib: 60
               storage_size_options:
               - 750
             - name: c4-standard-24
               vcpus: 24
-              memory_gib: 96
+              memory_gib: 90
               storage_size_options:
               - 1500
             - name: c4-standard-32
               vcpus: 32
-              memory_gib: 128
+              memory_gib: 120
               storage_size_options:
               - 1875
             - name: c4-standard-48
               vcpus: 48
-              memory_gib: 192
+              memory_gib: 180
               storage_size_options:
               - 3000
             - name: c4-standard-96
               vcpus: 96
-              memory_gib: 384
+              memory_gib: 360
               storage_size_options:
               - 6000
             - name: c4-standard-144
               vcpus: 144
-              memory_gib: 576
+              memory_gib: 540
               storage_size_options:
               - 9000
             - name: c4-standard-192
               vcpus: 192
-              memory_gib: 768
+              memory_gib: 720
               storage_size_options:
               - 12000
             - name: c4-standard-288
               vcpus: 288
-              memory_gib: 1152
+              memory_gib: 1080
               storage_size_options:
               - 18000
           n2-highmem-1xssd:
@@ -17732,104 +17732,104 @@ providers:
             sizes:
             - name: c4-highmem-4
               vcpus: 4
-              memory_gib: 32
+              memory_gib: 31
               storage_size_options:
               - 375
             - name: c4-highmem-8
               vcpus: 8
-              memory_gib: 64
+              memory_gib: 62
               storage_size_options:
               - 375
             - name: c4-highmem-16
               vcpus: 16
-              memory_gib: 128
+              memory_gib: 124
               storage_size_options:
               - 750
             - name: c4-highmem-24
               vcpus: 24
-              memory_gib: 192
+              memory_gib: 186
               storage_size_options:
               - 1500
             - name: c4-highmem-32
               vcpus: 32
-              memory_gib: 256
+              memory_gib: 248
               storage_size_options:
               - 1875
             - name: c4-highmem-48
               vcpus: 48
-              memory_gib: 384
+              memory_gib: 372
               storage_size_options:
               - 3000
             - name: c4-highmem-96
               vcpus: 96
-              memory_gib: 768
+              memory_gib: 744
               storage_size_options:
               - 6000
             - name: c4-highmem-144
               vcpus: 144
-              memory_gib: 1152
+              memory_gib: 1116
               storage_size_options:
               - 9000
             - name: c4-highmem-192
               vcpus: 192
-              memory_gib: 1536
+              memory_gib: 1488
               storage_size_options:
               - 12000
             - name: c4-highmem-288
               vcpus: 288
-              memory_gib: 2304
+              memory_gib: 2232
               storage_size_options:
               - 18000
           c4-standard:
             sizes:
             - name: c4-standard-4
               vcpus: 4
-              memory_gib: 16
+              memory_gib: 15
               storage_size_options:
               - 375
             - name: c4-standard-8
               vcpus: 8
-              memory_gib: 32
+              memory_gib: 30
               storage_size_options:
               - 375
             - name: c4-standard-16
               vcpus: 16
-              memory_gib: 64
+              memory_gib: 60
               storage_size_options:
               - 750
             - name: c4-standard-24
               vcpus: 24
-              memory_gib: 96
+              memory_gib: 90
               storage_size_options:
               - 1500
             - name: c4-standard-32
               vcpus: 32
-              memory_gib: 128
+              memory_gib: 120
               storage_size_options:
               - 1875
             - name: c4-standard-48
               vcpus: 48
-              memory_gib: 192
+              memory_gib: 180
               storage_size_options:
               - 3000
             - name: c4-standard-96
               vcpus: 96
-              memory_gib: 384
+              memory_gib: 360
               storage_size_options:
               - 6000
             - name: c4-standard-144
               vcpus: 144
-              memory_gib: 576
+              memory_gib: 540
               storage_size_options:
               - 9000
             - name: c4-standard-192
               vcpus: 192
-              memory_gib: 768
+              memory_gib: 720
               storage_size_options:
               - 12000
             - name: c4-standard-288
               vcpus: 288
-              memory_gib: 1152
+              memory_gib: 1080
               storage_size_options:
               - 18000
           c4a-highmem:
@@ -18210,104 +18210,104 @@ providers:
             sizes:
             - name: c4-highmem-4
               vcpus: 4
-              memory_gib: 32
+              memory_gib: 31
               storage_size_options:
               - 375
             - name: c4-highmem-8
               vcpus: 8
-              memory_gib: 64
+              memory_gib: 62
               storage_size_options:
               - 375
             - name: c4-highmem-16
               vcpus: 16
-              memory_gib: 128
+              memory_gib: 124
               storage_size_options:
               - 750
             - name: c4-highmem-24
               vcpus: 24
-              memory_gib: 192
+              memory_gib: 186
               storage_size_options:
               - 1500
             - name: c4-highmem-32
               vcpus: 32
-              memory_gib: 256
+              memory_gib: 248
               storage_size_options:
               - 1875
             - name: c4-highmem-48
               vcpus: 48
-              memory_gib: 384
+              memory_gib: 372
               storage_size_options:
               - 3000
             - name: c4-highmem-96
               vcpus: 96
-              memory_gib: 768
+              memory_gib: 744
               storage_size_options:
               - 6000
             - name: c4-highmem-144
               vcpus: 144
-              memory_gib: 1152
+              memory_gib: 1116
               storage_size_options:
               - 9000
             - name: c4-highmem-192
               vcpus: 192
-              memory_gib: 1536
+              memory_gib: 1488
               storage_size_options:
               - 12000
             - name: c4-highmem-288
               vcpus: 288
-              memory_gib: 2304
+              memory_gib: 2232
               storage_size_options:
               - 18000
           c4-standard:
             sizes:
             - name: c4-standard-4
               vcpus: 4
-              memory_gib: 16
+              memory_gib: 15
               storage_size_options:
               - 375
             - name: c4-standard-8
               vcpus: 8
-              memory_gib: 32
+              memory_gib: 30
               storage_size_options:
               - 375
             - name: c4-standard-16
               vcpus: 16
-              memory_gib: 64
+              memory_gib: 60
               storage_size_options:
               - 750
             - name: c4-standard-24
               vcpus: 24
-              memory_gib: 96
+              memory_gib: 90
               storage_size_options:
               - 1500
             - name: c4-standard-32
               vcpus: 32
-              memory_gib: 128
+              memory_gib: 120
               storage_size_options:
               - 1875
             - name: c4-standard-48
               vcpus: 48
-              memory_gib: 192
+              memory_gib: 180
               storage_size_options:
               - 3000
             - name: c4-standard-96
               vcpus: 96
-              memory_gib: 384
+              memory_gib: 360
               storage_size_options:
               - 6000
             - name: c4-standard-144
               vcpus: 144
-              memory_gib: 576
+              memory_gib: 540
               storage_size_options:
               - 9000
             - name: c4-standard-192
               vcpus: 192
-              memory_gib: 768
+              memory_gib: 720
               storage_size_options:
               - 12000
             - name: c4-standard-288
               vcpus: 288
-              memory_gib: 1152
+              memory_gib: 1080
               storage_size_options:
               - 18000
           c4a-highmem:
@@ -18582,104 +18582,104 @@ providers:
             sizes:
             - name: c4-highmem-4
               vcpus: 4
-              memory_gib: 32
+              memory_gib: 31
               storage_size_options:
               - 375
             - name: c4-highmem-8
               vcpus: 8
-              memory_gib: 64
+              memory_gib: 62
               storage_size_options:
               - 375
             - name: c4-highmem-16
               vcpus: 16
-              memory_gib: 128
+              memory_gib: 124
               storage_size_options:
               - 750
             - name: c4-highmem-24
               vcpus: 24
-              memory_gib: 192
+              memory_gib: 186
               storage_size_options:
               - 1500
             - name: c4-highmem-32
               vcpus: 32
-              memory_gib: 256
+              memory_gib: 248
               storage_size_options:
               - 1875
             - name: c4-highmem-48
               vcpus: 48
-              memory_gib: 384
+              memory_gib: 372
               storage_size_options:
               - 3000
             - name: c4-highmem-96
               vcpus: 96
-              memory_gib: 768
+              memory_gib: 744
               storage_size_options:
               - 6000
             - name: c4-highmem-144
               vcpus: 144
-              memory_gib: 1152
+              memory_gib: 1116
               storage_size_options:
               - 9000
             - name: c4-highmem-192
               vcpus: 192
-              memory_gib: 1536
+              memory_gib: 1488
               storage_size_options:
               - 12000
             - name: c4-highmem-288
               vcpus: 288
-              memory_gib: 2304
+              memory_gib: 2232
               storage_size_options:
               - 18000
           c4-standard:
             sizes:
             - name: c4-standard-4
               vcpus: 4
-              memory_gib: 16
+              memory_gib: 15
               storage_size_options:
               - 375
             - name: c4-standard-8
               vcpus: 8
-              memory_gib: 32
+              memory_gib: 30
               storage_size_options:
               - 375
             - name: c4-standard-16
               vcpus: 16
-              memory_gib: 64
+              memory_gib: 60
               storage_size_options:
               - 750
             - name: c4-standard-24
               vcpus: 24
-              memory_gib: 96
+              memory_gib: 90
               storage_size_options:
               - 1500
             - name: c4-standard-32
               vcpus: 32
-              memory_gib: 128
+              memory_gib: 120
               storage_size_options:
               - 1875
             - name: c4-standard-48
               vcpus: 48
-              memory_gib: 192
+              memory_gib: 180
               storage_size_options:
               - 3000
             - name: c4-standard-96
               vcpus: 96
-              memory_gib: 384
+              memory_gib: 360
               storage_size_options:
               - 6000
             - name: c4-standard-144
               vcpus: 144
-              memory_gib: 576
+              memory_gib: 540
               storage_size_options:
               - 9000
             - name: c4-standard-192
               vcpus: 192
-              memory_gib: 768
+              memory_gib: 720
               storage_size_options:
               - 12000
             - name: c4-standard-288
               vcpus: 288
-              memory_gib: 1152
+              memory_gib: 1080
               storage_size_options:
               - 18000
       gcp-australia-southeast1:
@@ -18720,104 +18720,104 @@ providers:
             sizes:
             - name: c4-highmem-4
               vcpus: 4
-              memory_gib: 32
+              memory_gib: 31
               storage_size_options:
               - 375
             - name: c4-highmem-8
               vcpus: 8
-              memory_gib: 64
+              memory_gib: 62
               storage_size_options:
               - 375
             - name: c4-highmem-16
               vcpus: 16
-              memory_gib: 128
+              memory_gib: 124
               storage_size_options:
               - 750
             - name: c4-highmem-24
               vcpus: 24
-              memory_gib: 192
+              memory_gib: 186
               storage_size_options:
               - 1500
             - name: c4-highmem-32
               vcpus: 32
-              memory_gib: 256
+              memory_gib: 248
               storage_size_options:
               - 1875
             - name: c4-highmem-48
               vcpus: 48
-              memory_gib: 384
+              memory_gib: 372
               storage_size_options:
               - 3000
             - name: c4-highmem-96
               vcpus: 96
-              memory_gib: 768
+              memory_gib: 744
               storage_size_options:
               - 6000
             - name: c4-highmem-144
               vcpus: 144
-              memory_gib: 1152
+              memory_gib: 1116
               storage_size_options:
               - 9000
             - name: c4-highmem-192
               vcpus: 192
-              memory_gib: 1536
+              memory_gib: 1488
               storage_size_options:
               - 12000
             - name: c4-highmem-288
               vcpus: 288
-              memory_gib: 2304
+              memory_gib: 2232
               storage_size_options:
               - 18000
           c4-standard:
             sizes:
             - name: c4-standard-4
               vcpus: 4
-              memory_gib: 16
+              memory_gib: 15
               storage_size_options:
               - 375
             - name: c4-standard-8
               vcpus: 8
-              memory_gib: 32
+              memory_gib: 30
               storage_size_options:
               - 375
             - name: c4-standard-16
               vcpus: 16
-              memory_gib: 64
+              memory_gib: 60
               storage_size_options:
               - 750
             - name: c4-standard-24
               vcpus: 24
-              memory_gib: 96
+              memory_gib: 90
               storage_size_options:
               - 1500
             - name: c4-standard-32
               vcpus: 32
-              memory_gib: 128
+              memory_gib: 120
               storage_size_options:
               - 1875
             - name: c4-standard-48
               vcpus: 48
-              memory_gib: 192
+              memory_gib: 180
               storage_size_options:
               - 3000
             - name: c4-standard-96
               vcpus: 96
-              memory_gib: 384
+              memory_gib: 360
               storage_size_options:
               - 6000
             - name: c4-standard-144
               vcpus: 144
-              memory_gib: 576
+              memory_gib: 540
               storage_size_options:
               - 9000
             - name: c4-standard-192
               vcpus: 192
-              memory_gib: 768
+              memory_gib: 720
               storage_size_options:
               - 12000
             - name: c4-standard-288
               vcpus: 288
-              memory_gib: 1152
+              memory_gib: 1080
               storage_size_options:
               - 18000
           c4a-highmem:
@@ -19114,104 +19114,104 @@ providers:
             sizes:
             - name: c4-highmem-4
               vcpus: 4
-              memory_gib: 32
+              memory_gib: 31
               storage_size_options:
               - 375
             - name: c4-highmem-8
               vcpus: 8
-              memory_gib: 64
+              memory_gib: 62
               storage_size_options:
               - 375
             - name: c4-highmem-16
               vcpus: 16
-              memory_gib: 128
+              memory_gib: 124
               storage_size_options:
               - 750
             - name: c4-highmem-24
               vcpus: 24
-              memory_gib: 192
+              memory_gib: 186
               storage_size_options:
               - 1500
             - name: c4-highmem-32
               vcpus: 32
-              memory_gib: 256
+              memory_gib: 248
               storage_size_options:
               - 1875
             - name: c4-highmem-48
               vcpus: 48
-              memory_gib: 384
+              memory_gib: 372
               storage_size_options:
               - 3000
             - name: c4-highmem-96
               vcpus: 96
-              memory_gib: 768
+              memory_gib: 744
               storage_size_options:
               - 6000
             - name: c4-highmem-144
               vcpus: 144
-              memory_gib: 1152
+              memory_gib: 1116
               storage_size_options:
               - 9000
             - name: c4-highmem-192
               vcpus: 192
-              memory_gib: 1536
+              memory_gib: 1488
               storage_size_options:
               - 12000
             - name: c4-highmem-288
               vcpus: 288
-              memory_gib: 2304
+              memory_gib: 2232
               storage_size_options:
               - 18000
           c4-standard:
             sizes:
             - name: c4-standard-4
               vcpus: 4
-              memory_gib: 16
+              memory_gib: 15
               storage_size_options:
               - 375
             - name: c4-standard-8
               vcpus: 8
-              memory_gib: 32
+              memory_gib: 30
               storage_size_options:
               - 375
             - name: c4-standard-16
               vcpus: 16
-              memory_gib: 64
+              memory_gib: 60
               storage_size_options:
               - 750
             - name: c4-standard-24
               vcpus: 24
-              memory_gib: 96
+              memory_gib: 90
               storage_size_options:
               - 1500
             - name: c4-standard-32
               vcpus: 32
-              memory_gib: 128
+              memory_gib: 120
               storage_size_options:
               - 1875
             - name: c4-standard-48
               vcpus: 48
-              memory_gib: 192
+              memory_gib: 180
               storage_size_options:
               - 3000
             - name: c4-standard-96
               vcpus: 96
-              memory_gib: 384
+              memory_gib: 360
               storage_size_options:
               - 6000
             - name: c4-standard-144
               vcpus: 144
-              memory_gib: 576
+              memory_gib: 540
               storage_size_options:
               - 9000
             - name: c4-standard-192
               vcpus: 192
-              memory_gib: 768
+              memory_gib: 720
               storage_size_options:
               - 12000
             - name: c4-standard-288
               vcpus: 288
-              memory_gib: 1152
+              memory_gib: 1080
               storage_size_options:
               - 18000
           c4a-highmem:
@@ -20069,104 +20069,104 @@ providers:
             sizes:
             - name: c4-highmem-4
               vcpus: 4
-              memory_gib: 32
+              memory_gib: 31
               storage_size_options:
               - 375
             - name: c4-highmem-8
               vcpus: 8
-              memory_gib: 64
+              memory_gib: 62
               storage_size_options:
               - 375
             - name: c4-highmem-16
               vcpus: 16
-              memory_gib: 128
+              memory_gib: 124
               storage_size_options:
               - 750
             - name: c4-highmem-24
               vcpus: 24
-              memory_gib: 192
+              memory_gib: 186
               storage_size_options:
               - 1500
             - name: c4-highmem-32
               vcpus: 32
-              memory_gib: 256
+              memory_gib: 248
               storage_size_options:
               - 1875
             - name: c4-highmem-48
               vcpus: 48
-              memory_gib: 384
+              memory_gib: 372
               storage_size_options:
               - 3000
             - name: c4-highmem-96
               vcpus: 96
-              memory_gib: 768
+              memory_gib: 744
               storage_size_options:
               - 6000
             - name: c4-highmem-144
               vcpus: 144
-              memory_gib: 1152
+              memory_gib: 1116
               storage_size_options:
               - 9000
             - name: c4-highmem-192
               vcpus: 192
-              memory_gib: 1536
+              memory_gib: 1488
               storage_size_options:
               - 12000
             - name: c4-highmem-288
               vcpus: 288
-              memory_gib: 2304
+              memory_gib: 2232
               storage_size_options:
               - 18000
           c4-standard:
             sizes:
             - name: c4-standard-4
               vcpus: 4
-              memory_gib: 16
+              memory_gib: 15
               storage_size_options:
               - 375
             - name: c4-standard-8
               vcpus: 8
-              memory_gib: 32
+              memory_gib: 30
               storage_size_options:
               - 375
             - name: c4-standard-16
               vcpus: 16
-              memory_gib: 64
+              memory_gib: 60
               storage_size_options:
               - 750
             - name: c4-standard-24
               vcpus: 24
-              memory_gib: 96
+              memory_gib: 90
               storage_size_options:
               - 1500
             - name: c4-standard-32
               vcpus: 32
-              memory_gib: 128
+              memory_gib: 120
               storage_size_options:
               - 1875
             - name: c4-standard-48
               vcpus: 48
-              memory_gib: 192
+              memory_gib: 180
               storage_size_options:
               - 3000
             - name: c4-standard-96
               vcpus: 96
-              memory_gib: 384
+              memory_gib: 360
               storage_size_options:
               - 6000
             - name: c4-standard-144
               vcpus: 144
-              memory_gib: 576
+              memory_gib: 540
               storage_size_options:
               - 9000
             - name: c4-standard-192
               vcpus: 192
-              memory_gib: 768
+              memory_gib: 720
               storage_size_options:
               - 12000
             - name: c4-standard-288
               vcpus: 288
-              memory_gib: 1152
+              memory_gib: 1080
               storage_size_options:
               - 18000
           c4a-highmem:
@@ -20308,104 +20308,104 @@ providers:
             sizes:
             - name: c4-highmem-4
               vcpus: 4
-              memory_gib: 32
+              memory_gib: 31
               storage_size_options:
               - 375
             - name: c4-highmem-8
               vcpus: 8
-              memory_gib: 64
+              memory_gib: 62
               storage_size_options:
               - 375
             - name: c4-highmem-16
               vcpus: 16
-              memory_gib: 128
+              memory_gib: 124
               storage_size_options:
               - 750
             - name: c4-highmem-24
               vcpus: 24
-              memory_gib: 192
+              memory_gib: 186
               storage_size_options:
               - 1500
             - name: c4-highmem-32
               vcpus: 32
-              memory_gib: 256
+              memory_gib: 248
               storage_size_options:
               - 1875
             - name: c4-highmem-48
               vcpus: 48
-              memory_gib: 384
+              memory_gib: 372
               storage_size_options:
               - 3000
             - name: c4-highmem-96
               vcpus: 96
-              memory_gib: 768
+              memory_gib: 744
               storage_size_options:
               - 6000
             - name: c4-highmem-144
               vcpus: 144
-              memory_gib: 1152
+              memory_gib: 1116
               storage_size_options:
               - 9000
             - name: c4-highmem-192
               vcpus: 192
-              memory_gib: 1536
+              memory_gib: 1488
               storage_size_options:
               - 12000
             - name: c4-highmem-288
               vcpus: 288
-              memory_gib: 2304
+              memory_gib: 2232
               storage_size_options:
               - 18000
           c4-standard:
             sizes:
             - name: c4-standard-4
               vcpus: 4
-              memory_gib: 16
+              memory_gib: 15
               storage_size_options:
               - 375
             - name: c4-standard-8
               vcpus: 8
-              memory_gib: 32
+              memory_gib: 30
               storage_size_options:
               - 375
             - name: c4-standard-16
               vcpus: 16
-              memory_gib: 64
+              memory_gib: 60
               storage_size_options:
               - 750
             - name: c4-standard-24
               vcpus: 24
-              memory_gib: 96
+              memory_gib: 90
               storage_size_options:
               - 1500
             - name: c4-standard-32
               vcpus: 32
-              memory_gib: 128
+              memory_gib: 120
               storage_size_options:
               - 1875
             - name: c4-standard-48
               vcpus: 48
-              memory_gib: 192
+              memory_gib: 180
               storage_size_options:
               - 3000
             - name: c4-standard-96
               vcpus: 96
-              memory_gib: 384
+              memory_gib: 360
               storage_size_options:
               - 6000
             - name: c4-standard-144
               vcpus: 144
-              memory_gib: 576
+              memory_gib: 540
               storage_size_options:
               - 9000
             - name: c4-standard-192
               vcpus: 192
-              memory_gib: 768
+              memory_gib: 720
               storage_size_options:
               - 12000
             - name: c4-standard-288
               vcpus: 288
-              memory_gib: 1152
+              memory_gib: 1080
               storage_size_options:
               - 18000
           c4a-highmem:
@@ -20796,104 +20796,104 @@ providers:
             sizes:
             - name: c4-highmem-4
               vcpus: 4
-              memory_gib: 32
+              memory_gib: 31
               storage_size_options:
               - 375
             - name: c4-highmem-8
               vcpus: 8
-              memory_gib: 64
+              memory_gib: 62
               storage_size_options:
               - 375
             - name: c4-highmem-16
               vcpus: 16
-              memory_gib: 128
+              memory_gib: 124
               storage_size_options:
               - 750
             - name: c4-highmem-24
               vcpus: 24
-              memory_gib: 192
+              memory_gib: 186
               storage_size_options:
               - 1500
             - name: c4-highmem-32
               vcpus: 32
-              memory_gib: 256
+              memory_gib: 248
               storage_size_options:
               - 1875
             - name: c4-highmem-48
               vcpus: 48
-              memory_gib: 384
+              memory_gib: 372
               storage_size_options:
               - 3000
             - name: c4-highmem-96
               vcpus: 96
-              memory_gib: 768
+              memory_gib: 744
               storage_size_options:
               - 6000
             - name: c4-highmem-144
               vcpus: 144
-              memory_gib: 1152
+              memory_gib: 1116
               storage_size_options:
               - 9000
             - name: c4-highmem-192
               vcpus: 192
-              memory_gib: 1536
+              memory_gib: 1488
               storage_size_options:
               - 12000
             - name: c4-highmem-288
               vcpus: 288
-              memory_gib: 2304
+              memory_gib: 2232
               storage_size_options:
               - 18000
           c4-standard:
             sizes:
             - name: c4-standard-4
               vcpus: 4
-              memory_gib: 16
+              memory_gib: 15
               storage_size_options:
               - 375
             - name: c4-standard-8
               vcpus: 8
-              memory_gib: 32
+              memory_gib: 30
               storage_size_options:
               - 375
             - name: c4-standard-16
               vcpus: 16
-              memory_gib: 64
+              memory_gib: 60
               storage_size_options:
               - 750
             - name: c4-standard-24
               vcpus: 24
-              memory_gib: 96
+              memory_gib: 90
               storage_size_options:
               - 1500
             - name: c4-standard-32
               vcpus: 32
-              memory_gib: 128
+              memory_gib: 120
               storage_size_options:
               - 1875
             - name: c4-standard-48
               vcpus: 48
-              memory_gib: 192
+              memory_gib: 180
               storage_size_options:
               - 3000
             - name: c4-standard-96
               vcpus: 96
-              memory_gib: 384
+              memory_gib: 360
               storage_size_options:
               - 6000
             - name: c4-standard-144
               vcpus: 144
-              memory_gib: 576
+              memory_gib: 540
               storage_size_options:
               - 9000
             - name: c4-standard-192
               vcpus: 192
-              memory_gib: 768
+              memory_gib: 720
               storage_size_options:
               - 12000
             - name: c4-standard-288
               vcpus: 288
-              memory_gib: 1152
+              memory_gib: 1080
               storage_size_options:
               - 18000
           c4a-highmem:
@@ -21763,104 +21763,104 @@ providers:
             sizes:
             - name: c4-highmem-4
               vcpus: 4
-              memory_gib: 32
+              memory_gib: 31
               storage_size_options:
               - 375
             - name: c4-highmem-8
               vcpus: 8
-              memory_gib: 64
+              memory_gib: 62
               storage_size_options:
               - 375
             - name: c4-highmem-16
               vcpus: 16
-              memory_gib: 128
+              memory_gib: 124
               storage_size_options:
               - 750
             - name: c4-highmem-24
               vcpus: 24
-              memory_gib: 192
+              memory_gib: 186
               storage_size_options:
               - 1500
             - name: c4-highmem-32
               vcpus: 32
-              memory_gib: 256
+              memory_gib: 248
               storage_size_options:
               - 1875
             - name: c4-highmem-48
               vcpus: 48
-              memory_gib: 384
+              memory_gib: 372
               storage_size_options:
               - 3000
             - name: c4-highmem-96
               vcpus: 96
-              memory_gib: 768
+              memory_gib: 744
               storage_size_options:
               - 6000
             - name: c4-highmem-144
               vcpus: 144
-              memory_gib: 1152
+              memory_gib: 1116
               storage_size_options:
               - 9000
             - name: c4-highmem-192
               vcpus: 192
-              memory_gib: 1536
+              memory_gib: 1488
               storage_size_options:
               - 12000
             - name: c4-highmem-288
               vcpus: 288
-              memory_gib: 2304
+              memory_gib: 2232
               storage_size_options:
               - 18000
           c4-standard:
             sizes:
             - name: c4-standard-4
               vcpus: 4
-              memory_gib: 16
+              memory_gib: 15
               storage_size_options:
               - 375
             - name: c4-standard-8
               vcpus: 8
-              memory_gib: 32
+              memory_gib: 30
               storage_size_options:
               - 375
             - name: c4-standard-16
               vcpus: 16
-              memory_gib: 64
+              memory_gib: 60
               storage_size_options:
               - 750
             - name: c4-standard-24
               vcpus: 24
-              memory_gib: 96
+              memory_gib: 90
               storage_size_options:
               - 1500
             - name: c4-standard-32
               vcpus: 32
-              memory_gib: 128
+              memory_gib: 120
               storage_size_options:
               - 1875
             - name: c4-standard-48
               vcpus: 48
-              memory_gib: 192
+              memory_gib: 180
               storage_size_options:
               - 3000
             - name: c4-standard-96
               vcpus: 96
-              memory_gib: 384
+              memory_gib: 360
               storage_size_options:
               - 6000
             - name: c4-standard-144
               vcpus: 144
-              memory_gib: 576
+              memory_gib: 540
               storage_size_options:
               - 9000
             - name: c4-standard-192
               vcpus: 192
-              memory_gib: 768
+              memory_gib: 720
               storage_size_options:
               - 12000
             - name: c4-standard-288
               vcpus: 288
-              memory_gib: 1152
+              memory_gib: 1080
               storage_size_options:
               - 18000
           c4a-highmem:
@@ -22310,104 +22310,104 @@ providers:
             sizes:
             - name: c4-highmem-4
               vcpus: 4
-              memory_gib: 32
+              memory_gib: 31
               storage_size_options:
               - 375
             - name: c4-highmem-8
               vcpus: 8
-              memory_gib: 64
+              memory_gib: 62
               storage_size_options:
               - 375
             - name: c4-highmem-16
               vcpus: 16
-              memory_gib: 128
+              memory_gib: 124
               storage_size_options:
               - 750
             - name: c4-highmem-24
               vcpus: 24
-              memory_gib: 192
+              memory_gib: 186
               storage_size_options:
               - 1500
             - name: c4-highmem-32
               vcpus: 32
-              memory_gib: 256
+              memory_gib: 248
               storage_size_options:
               - 1875
             - name: c4-highmem-48
               vcpus: 48
-              memory_gib: 384
+              memory_gib: 372
               storage_size_options:
               - 3000
             - name: c4-highmem-96
               vcpus: 96
-              memory_gib: 768
+              memory_gib: 744
               storage_size_options:
               - 6000
             - name: c4-highmem-144
               vcpus: 144
-              memory_gib: 1152
+              memory_gib: 1116
               storage_size_options:
               - 9000
             - name: c4-highmem-192
               vcpus: 192
-              memory_gib: 1536
+              memory_gib: 1488
               storage_size_options:
               - 12000
             - name: c4-highmem-288
               vcpus: 288
-              memory_gib: 2304
+              memory_gib: 2232
               storage_size_options:
               - 18000
           c4-standard:
             sizes:
             - name: c4-standard-4
               vcpus: 4
-              memory_gib: 16
+              memory_gib: 15
               storage_size_options:
               - 375
             - name: c4-standard-8
               vcpus: 8
-              memory_gib: 32
+              memory_gib: 30
               storage_size_options:
               - 375
             - name: c4-standard-16
               vcpus: 16
-              memory_gib: 64
+              memory_gib: 60
               storage_size_options:
               - 750
             - name: c4-standard-24
               vcpus: 24
-              memory_gib: 96
+              memory_gib: 90
               storage_size_options:
               - 1500
             - name: c4-standard-32
               vcpus: 32
-              memory_gib: 128
+              memory_gib: 120
               storage_size_options:
               - 1875
             - name: c4-standard-48
               vcpus: 48
-              memory_gib: 192
+              memory_gib: 180
               storage_size_options:
               - 3000
             - name: c4-standard-96
               vcpus: 96
-              memory_gib: 384
+              memory_gib: 360
               storage_size_options:
               - 6000
             - name: c4-standard-144
               vcpus: 144
-              memory_gib: 576
+              memory_gib: 540
               storage_size_options:
               - 9000
             - name: c4-standard-192
               vcpus: 192
-              memory_gib: 768
+              memory_gib: 720
               storage_size_options:
               - 12000
             - name: c4-standard-288
               vcpus: 288
-              memory_gib: 1152
+              memory_gib: 1080
               storage_size_options:
               - 18000
           c4a-highmem:
@@ -22773,104 +22773,104 @@ providers:
             sizes:
             - name: c4-highmem-4
               vcpus: 4
-              memory_gib: 32
+              memory_gib: 31
               storage_size_options:
               - 375
             - name: c4-highmem-8
               vcpus: 8
-              memory_gib: 64
+              memory_gib: 62
               storage_size_options:
               - 375
             - name: c4-highmem-16
               vcpus: 16
-              memory_gib: 128
+              memory_gib: 124
               storage_size_options:
               - 750
             - name: c4-highmem-24
               vcpus: 24
-              memory_gib: 192
+              memory_gib: 186
               storage_size_options:
               - 1500
             - name: c4-highmem-32
               vcpus: 32
-              memory_gib: 256
+              memory_gib: 248
               storage_size_options:
               - 1875
             - name: c4-highmem-48
               vcpus: 48
-              memory_gib: 384
+              memory_gib: 372
               storage_size_options:
               - 3000
             - name: c4-highmem-96
               vcpus: 96
-              memory_gib: 768
+              memory_gib: 744
               storage_size_options:
               - 6000
             - name: c4-highmem-144
               vcpus: 144
-              memory_gib: 1152
+              memory_gib: 1116
               storage_size_options:
               - 9000
             - name: c4-highmem-192
               vcpus: 192
-              memory_gib: 1536
+              memory_gib: 1488
               storage_size_options:
               - 12000
             - name: c4-highmem-288
               vcpus: 288
-              memory_gib: 2304
+              memory_gib: 2232
               storage_size_options:
               - 18000
           c4-standard:
             sizes:
             - name: c4-standard-4
               vcpus: 4
-              memory_gib: 16
+              memory_gib: 15
               storage_size_options:
               - 375
             - name: c4-standard-8
               vcpus: 8
-              memory_gib: 32
+              memory_gib: 30
               storage_size_options:
               - 375
             - name: c4-standard-16
               vcpus: 16
-              memory_gib: 64
+              memory_gib: 60
               storage_size_options:
               - 750
             - name: c4-standard-24
               vcpus: 24
-              memory_gib: 96
+              memory_gib: 90
               storage_size_options:
               - 1500
             - name: c4-standard-32
               vcpus: 32
-              memory_gib: 128
+              memory_gib: 120
               storage_size_options:
               - 1875
             - name: c4-standard-48
               vcpus: 48
-              memory_gib: 192
+              memory_gib: 180
               storage_size_options:
               - 3000
             - name: c4-standard-96
               vcpus: 96
-              memory_gib: 384
+              memory_gib: 360
               storage_size_options:
               - 6000
             - name: c4-standard-144
               vcpus: 144
-              memory_gib: 576
+              memory_gib: 540
               storage_size_options:
               - 9000
             - name: c4-standard-192
               vcpus: 192
-              memory_gib: 768
+              memory_gib: 720
               storage_size_options:
               - 12000
             - name: c4-standard-288
               vcpus: 288
-              memory_gib: 1152
+              memory_gib: 1080
               storage_size_options:
               - 18000
           c4a-highmem:
@@ -23251,104 +23251,104 @@ providers:
             sizes:
             - name: c4-highmem-4
               vcpus: 4
-              memory_gib: 32
+              memory_gib: 31
               storage_size_options:
               - 375
             - name: c4-highmem-8
               vcpus: 8
-              memory_gib: 64
+              memory_gib: 62
               storage_size_options:
               - 375
             - name: c4-highmem-16
               vcpus: 16
-              memory_gib: 128
+              memory_gib: 124
               storage_size_options:
               - 750
             - name: c4-highmem-24
               vcpus: 24
-              memory_gib: 192
+              memory_gib: 186
               storage_size_options:
               - 1500
             - name: c4-highmem-32
               vcpus: 32
-              memory_gib: 256
+              memory_gib: 248
               storage_size_options:
               - 1875
             - name: c4-highmem-48
               vcpus: 48
-              memory_gib: 384
+              memory_gib: 372
               storage_size_options:
               - 3000
             - name: c4-highmem-96
               vcpus: 96
-              memory_gib: 768
+              memory_gib: 744
               storage_size_options:
               - 6000
             - name: c4-highmem-144
               vcpus: 144
-              memory_gib: 1152
+              memory_gib: 1116
               storage_size_options:
               - 9000
             - name: c4-highmem-192
               vcpus: 192
-              memory_gib: 1536
+              memory_gib: 1488
               storage_size_options:
               - 12000
             - name: c4-highmem-288
               vcpus: 288
-              memory_gib: 2304
+              memory_gib: 2232
               storage_size_options:
               - 18000
           c4-standard:
             sizes:
             - name: c4-standard-4
               vcpus: 4
-              memory_gib: 16
+              memory_gib: 15
               storage_size_options:
               - 375
             - name: c4-standard-8
               vcpus: 8
-              memory_gib: 32
+              memory_gib: 30
               storage_size_options:
               - 375
             - name: c4-standard-16
               vcpus: 16
-              memory_gib: 64
+              memory_gib: 60
               storage_size_options:
               - 750
             - name: c4-standard-24
               vcpus: 24
-              memory_gib: 96
+              memory_gib: 90
               storage_size_options:
               - 1500
             - name: c4-standard-32
               vcpus: 32
-              memory_gib: 128
+              memory_gib: 120
               storage_size_options:
               - 1875
             - name: c4-standard-48
               vcpus: 48
-              memory_gib: 192
+              memory_gib: 180
               storage_size_options:
               - 3000
             - name: c4-standard-96
               vcpus: 96
-              memory_gib: 384
+              memory_gib: 360
               storage_size_options:
               - 6000
             - name: c4-standard-144
               vcpus: 144
-              memory_gib: 576
+              memory_gib: 540
               storage_size_options:
               - 9000
             - name: c4-standard-192
               vcpus: 192
-              memory_gib: 768
+              memory_gib: 720
               storage_size_options:
               - 12000
             - name: c4-standard-288
               vcpus: 288
-              memory_gib: 1152
+              memory_gib: 1080
               storage_size_options:
               - 18000
           c4a-highmem:
@@ -23645,104 +23645,104 @@ providers:
             sizes:
             - name: c4-highmem-4
               vcpus: 4
-              memory_gib: 32
+              memory_gib: 31
               storage_size_options:
               - 375
             - name: c4-highmem-8
               vcpus: 8
-              memory_gib: 64
+              memory_gib: 62
               storage_size_options:
               - 375
             - name: c4-highmem-16
               vcpus: 16
-              memory_gib: 128
+              memory_gib: 124
               storage_size_options:
               - 750
             - name: c4-highmem-24
               vcpus: 24
-              memory_gib: 192
+              memory_gib: 186
               storage_size_options:
               - 1500
             - name: c4-highmem-32
               vcpus: 32
-              memory_gib: 256
+              memory_gib: 248
               storage_size_options:
               - 1875
             - name: c4-highmem-48
               vcpus: 48
-              memory_gib: 384
+              memory_gib: 372
               storage_size_options:
               - 3000
             - name: c4-highmem-96
               vcpus: 96
-              memory_gib: 768
+              memory_gib: 744
               storage_size_options:
               - 6000
             - name: c4-highmem-144
               vcpus: 144
-              memory_gib: 1152
+              memory_gib: 1116
               storage_size_options:
               - 9000
             - name: c4-highmem-192
               vcpus: 192
-              memory_gib: 1536
+              memory_gib: 1488
               storage_size_options:
               - 12000
             - name: c4-highmem-288
               vcpus: 288
-              memory_gib: 2304
+              memory_gib: 2232
               storage_size_options:
               - 18000
           c4-standard:
             sizes:
             - name: c4-standard-4
               vcpus: 4
-              memory_gib: 16
+              memory_gib: 15
               storage_size_options:
               - 375
             - name: c4-standard-8
               vcpus: 8
-              memory_gib: 32
+              memory_gib: 30
               storage_size_options:
               - 375
             - name: c4-standard-16
               vcpus: 16
-              memory_gib: 64
+              memory_gib: 60
               storage_size_options:
               - 750
             - name: c4-standard-24
               vcpus: 24
-              memory_gib: 96
+              memory_gib: 90
               storage_size_options:
               - 1500
             - name: c4-standard-32
               vcpus: 32
-              memory_gib: 128
+              memory_gib: 120
               storage_size_options:
               - 1875
             - name: c4-standard-48
               vcpus: 48
-              memory_gib: 192
+              memory_gib: 180
               storage_size_options:
               - 3000
             - name: c4-standard-96
               vcpus: 96
-              memory_gib: 384
+              memory_gib: 360
               storage_size_options:
               - 6000
             - name: c4-standard-144
               vcpus: 144
-              memory_gib: 576
+              memory_gib: 540
               storage_size_options:
               - 9000
             - name: c4-standard-192
               vcpus: 192
-              memory_gib: 768
+              memory_gib: 720
               storage_size_options:
               - 12000
             - name: c4-standard-288
               vcpus: 288
-              memory_gib: 1152
+              memory_gib: 1080
               storage_size_options:
               - 18000
           n2-highmem-1xssd:
@@ -23906,104 +23906,104 @@ providers:
             sizes:
             - name: c4-highmem-4
               vcpus: 4
-              memory_gib: 32
+              memory_gib: 31
               storage_size_options:
               - 375
             - name: c4-highmem-8
               vcpus: 8
-              memory_gib: 64
+              memory_gib: 62
               storage_size_options:
               - 375
             - name: c4-highmem-16
               vcpus: 16
-              memory_gib: 128
+              memory_gib: 124
               storage_size_options:
               - 750
             - name: c4-highmem-24
               vcpus: 24
-              memory_gib: 192
+              memory_gib: 186
               storage_size_options:
               - 1500
             - name: c4-highmem-32
               vcpus: 32
-              memory_gib: 256
+              memory_gib: 248
               storage_size_options:
               - 1875
             - name: c4-highmem-48
               vcpus: 48
-              memory_gib: 384
+              memory_gib: 372
               storage_size_options:
               - 3000
             - name: c4-highmem-96
               vcpus: 96
-              memory_gib: 768
+              memory_gib: 744
               storage_size_options:
               - 6000
             - name: c4-highmem-144
               vcpus: 144
-              memory_gib: 1152
+              memory_gib: 1116
               storage_size_options:
               - 9000
             - name: c4-highmem-192
               vcpus: 192
-              memory_gib: 1536
+              memory_gib: 1488
               storage_size_options:
               - 12000
             - name: c4-highmem-288
               vcpus: 288
-              memory_gib: 2304
+              memory_gib: 2232
               storage_size_options:
               - 18000
           c4-standard:
             sizes:
             - name: c4-standard-4
               vcpus: 4
-              memory_gib: 16
+              memory_gib: 15
               storage_size_options:
               - 375
             - name: c4-standard-8
               vcpus: 8
-              memory_gib: 32
+              memory_gib: 30
               storage_size_options:
               - 375
             - name: c4-standard-16
               vcpus: 16
-              memory_gib: 64
+              memory_gib: 60
               storage_size_options:
               - 750
             - name: c4-standard-24
               vcpus: 24
-              memory_gib: 96
+              memory_gib: 90
               storage_size_options:
               - 1500
             - name: c4-standard-32
               vcpus: 32
-              memory_gib: 128
+              memory_gib: 120
               storage_size_options:
               - 1875
             - name: c4-standard-48
               vcpus: 48
-              memory_gib: 192
+              memory_gib: 180
               storage_size_options:
               - 3000
             - name: c4-standard-96
               vcpus: 96
-              memory_gib: 384
+              memory_gib: 360
               storage_size_options:
               - 6000
             - name: c4-standard-144
               vcpus: 144
-              memory_gib: 576
+              memory_gib: 540
               storage_size_options:
               - 9000
             - name: c4-standard-192
               vcpus: 192
-              memory_gib: 768
+              memory_gib: 720
               storage_size_options:
               - 12000
             - name: c4-standard-288
               vcpus: 288
-              memory_gib: 1152
+              memory_gib: 1080
               storage_size_options:
               - 18000
           n2-highmem-1xssd:
@@ -24919,104 +24919,104 @@ providers:
             sizes:
             - name: c4-highmem-4
               vcpus: 4
-              memory_gib: 32
+              memory_gib: 31
               storage_size_options:
               - 375
             - name: c4-highmem-8
               vcpus: 8
-              memory_gib: 64
+              memory_gib: 62
               storage_size_options:
               - 375
             - name: c4-highmem-16
               vcpus: 16
-              memory_gib: 128
+              memory_gib: 124
               storage_size_options:
               - 750
             - name: c4-highmem-24
               vcpus: 24
-              memory_gib: 192
+              memory_gib: 186
               storage_size_options:
               - 1500
             - name: c4-highmem-32
               vcpus: 32
-              memory_gib: 256
+              memory_gib: 248
               storage_size_options:
               - 1875
             - name: c4-highmem-48
               vcpus: 48
-              memory_gib: 384
+              memory_gib: 372
               storage_size_options:
               - 3000
             - name: c4-highmem-96
               vcpus: 96
-              memory_gib: 768
+              memory_gib: 744
               storage_size_options:
               - 6000
             - name: c4-highmem-144
               vcpus: 144
-              memory_gib: 1152
+              memory_gib: 1116
               storage_size_options:
               - 9000
             - name: c4-highmem-192
               vcpus: 192
-              memory_gib: 1536
+              memory_gib: 1488
               storage_size_options:
               - 12000
             - name: c4-highmem-288
               vcpus: 288
-              memory_gib: 2304
+              memory_gib: 2232
               storage_size_options:
               - 18000
           c4-standard:
             sizes:
             - name: c4-standard-4
               vcpus: 4
-              memory_gib: 16
+              memory_gib: 15
               storage_size_options:
               - 375
             - name: c4-standard-8
               vcpus: 8
-              memory_gib: 32
+              memory_gib: 30
               storage_size_options:
               - 375
             - name: c4-standard-16
               vcpus: 16
-              memory_gib: 64
+              memory_gib: 60
               storage_size_options:
               - 750
             - name: c4-standard-24
               vcpus: 24
-              memory_gib: 96
+              memory_gib: 90
               storage_size_options:
               - 1500
             - name: c4-standard-32
               vcpus: 32
-              memory_gib: 128
+              memory_gib: 120
               storage_size_options:
               - 1875
             - name: c4-standard-48
               vcpus: 48
-              memory_gib: 192
+              memory_gib: 180
               storage_size_options:
               - 3000
             - name: c4-standard-96
               vcpus: 96
-              memory_gib: 384
+              memory_gib: 360
               storage_size_options:
               - 6000
             - name: c4-standard-144
               vcpus: 144
-              memory_gib: 576
+              memory_gib: 540
               storage_size_options:
               - 9000
             - name: c4-standard-192
               vcpus: 192
-              memory_gib: 768
+              memory_gib: 720
               storage_size_options:
               - 12000
             - name: c4-standard-288
               vcpus: 288
-              memory_gib: 1152
+              memory_gib: 1080
               storage_size_options:
               - 18000
           c4a-highmem:
@@ -25254,104 +25254,104 @@ providers:
             sizes:
             - name: c4-highmem-4
               vcpus: 4
-              memory_gib: 32
+              memory_gib: 31
               storage_size_options:
               - 375
             - name: c4-highmem-8
               vcpus: 8
-              memory_gib: 64
+              memory_gib: 62
               storage_size_options:
               - 375
             - name: c4-highmem-16
               vcpus: 16
-              memory_gib: 128
+              memory_gib: 124
               storage_size_options:
               - 750
             - name: c4-highmem-24
               vcpus: 24
-              memory_gib: 192
+              memory_gib: 186
               storage_size_options:
               - 1500
             - name: c4-highmem-32
               vcpus: 32
-              memory_gib: 256
+              memory_gib: 248
               storage_size_options:
               - 1875
             - name: c4-highmem-48
               vcpus: 48
-              memory_gib: 384
+              memory_gib: 372
               storage_size_options:
               - 3000
             - name: c4-highmem-96
               vcpus: 96
-              memory_gib: 768
+              memory_gib: 744
               storage_size_options:
               - 6000
             - name: c4-highmem-144
               vcpus: 144
-              memory_gib: 1152
+              memory_gib: 1116
               storage_size_options:
               - 9000
             - name: c4-highmem-192
               vcpus: 192
-              memory_gib: 1536
+              memory_gib: 1488
               storage_size_options:
               - 12000
             - name: c4-highmem-288
               vcpus: 288
-              memory_gib: 2304
+              memory_gib: 2232
               storage_size_options:
               - 18000
           c4-standard:
             sizes:
             - name: c4-standard-4
               vcpus: 4
-              memory_gib: 16
+              memory_gib: 15
               storage_size_options:
               - 375
             - name: c4-standard-8
               vcpus: 8
-              memory_gib: 32
+              memory_gib: 30
               storage_size_options:
               - 375
             - name: c4-standard-16
               vcpus: 16
-              memory_gib: 64
+              memory_gib: 60
               storage_size_options:
               - 750
             - name: c4-standard-24
               vcpus: 24
-              memory_gib: 96
+              memory_gib: 90
               storage_size_options:
               - 1500
             - name: c4-standard-32
               vcpus: 32
-              memory_gib: 128
+              memory_gib: 120
               storage_size_options:
               - 1875
             - name: c4-standard-48
               vcpus: 48
-              memory_gib: 192
+              memory_gib: 180
               storage_size_options:
               - 3000
             - name: c4-standard-96
               vcpus: 96
-              memory_gib: 384
+              memory_gib: 360
               storage_size_options:
               - 6000
             - name: c4-standard-144
               vcpus: 144
-              memory_gib: 576
+              memory_gib: 540
               storage_size_options:
               - 9000
             - name: c4-standard-192
               vcpus: 192
-              memory_gib: 768
+              memory_gib: 720
               storage_size_options:
               - 12000
             - name: c4-standard-288
               vcpus: 288
-              memory_gib: 1152
+              memory_gib: 1080
               storage_size_options:
               - 18000
           c4a-highmem:
@@ -25663,104 +25663,104 @@ providers:
             sizes:
             - name: c4-highmem-4
               vcpus: 4
-              memory_gib: 32
+              memory_gib: 31
               storage_size_options:
               - 375
             - name: c4-highmem-8
               vcpus: 8
-              memory_gib: 64
+              memory_gib: 62
               storage_size_options:
               - 375
             - name: c4-highmem-16
               vcpus: 16
-              memory_gib: 128
+              memory_gib: 124
               storage_size_options:
               - 750
             - name: c4-highmem-24
               vcpus: 24
-              memory_gib: 192
+              memory_gib: 186
               storage_size_options:
               - 1500
             - name: c4-highmem-32
               vcpus: 32
-              memory_gib: 256
+              memory_gib: 248
               storage_size_options:
               - 1875
             - name: c4-highmem-48
               vcpus: 48
-              memory_gib: 384
+              memory_gib: 372
               storage_size_options:
               - 3000
             - name: c4-highmem-96
               vcpus: 96
-              memory_gib: 768
+              memory_gib: 744
               storage_size_options:
               - 6000
             - name: c4-highmem-144
               vcpus: 144
-              memory_gib: 1152
+              memory_gib: 1116
               storage_size_options:
               - 9000
             - name: c4-highmem-192
               vcpus: 192
-              memory_gib: 1536
+              memory_gib: 1488
               storage_size_options:
               - 12000
             - name: c4-highmem-288
               vcpus: 288
-              memory_gib: 2304
+              memory_gib: 2232
               storage_size_options:
               - 18000
           c4-standard:
             sizes:
             - name: c4-standard-4
               vcpus: 4
-              memory_gib: 16
+              memory_gib: 15
               storage_size_options:
               - 375
             - name: c4-standard-8
               vcpus: 8
-              memory_gib: 32
+              memory_gib: 30
               storage_size_options:
               - 375
             - name: c4-standard-16
               vcpus: 16
-              memory_gib: 64
+              memory_gib: 60
               storage_size_options:
               - 750
             - name: c4-standard-24
               vcpus: 24
-              memory_gib: 96
+              memory_gib: 90
               storage_size_options:
               - 1500
             - name: c4-standard-32
               vcpus: 32
-              memory_gib: 128
+              memory_gib: 120
               storage_size_options:
               - 1875
             - name: c4-standard-48
               vcpus: 48
-              memory_gib: 192
+              memory_gib: 180
               storage_size_options:
               - 3000
             - name: c4-standard-96
               vcpus: 96
-              memory_gib: 384
+              memory_gib: 360
               storage_size_options:
               - 6000
             - name: c4-standard-144
               vcpus: 144
-              memory_gib: 576
+              memory_gib: 540
               storage_size_options:
               - 9000
             - name: c4-standard-192
               vcpus: 192
-              memory_gib: 768
+              memory_gib: 720
               storage_size_options:
               - 12000
             - name: c4-standard-288
               vcpus: 288
-              memory_gib: 1152
+              memory_gib: 1080
               storage_size_options:
               - 18000
           c4a-highmem:
@@ -25934,104 +25934,104 @@ providers:
             sizes:
             - name: c4-highmem-4
               vcpus: 4
-              memory_gib: 32
+              memory_gib: 31
               storage_size_options:
               - 375
             - name: c4-highmem-8
               vcpus: 8
-              memory_gib: 64
+              memory_gib: 62
               storage_size_options:
               - 375
             - name: c4-highmem-16
               vcpus: 16
-              memory_gib: 128
+              memory_gib: 124
               storage_size_options:
               - 750
             - name: c4-highmem-24
               vcpus: 24
-              memory_gib: 192
+              memory_gib: 186
               storage_size_options:
               - 1500
             - name: c4-highmem-32
               vcpus: 32
-              memory_gib: 256
+              memory_gib: 248
               storage_size_options:
               - 1875
             - name: c4-highmem-48
               vcpus: 48
-              memory_gib: 384
+              memory_gib: 372
               storage_size_options:
               - 3000
             - name: c4-highmem-96
               vcpus: 96
-              memory_gib: 768
+              memory_gib: 744
               storage_size_options:
               - 6000
             - name: c4-highmem-144
               vcpus: 144
-              memory_gib: 1152
+              memory_gib: 1116
               storage_size_options:
               - 9000
             - name: c4-highmem-192
               vcpus: 192
-              memory_gib: 1536
+              memory_gib: 1488
               storage_size_options:
               - 12000
             - name: c4-highmem-288
               vcpus: 288
-              memory_gib: 2304
+              memory_gib: 2232
               storage_size_options:
               - 18000
           c4-standard:
             sizes:
             - name: c4-standard-4
               vcpus: 4
-              memory_gib: 16
+              memory_gib: 15
               storage_size_options:
               - 375
             - name: c4-standard-8
               vcpus: 8
-              memory_gib: 32
+              memory_gib: 30
               storage_size_options:
               - 375
             - name: c4-standard-16
               vcpus: 16
-              memory_gib: 64
+              memory_gib: 60
               storage_size_options:
               - 750
             - name: c4-standard-24
               vcpus: 24
-              memory_gib: 96
+              memory_gib: 90
               storage_size_options:
               - 1500
             - name: c4-standard-32
               vcpus: 32
-              memory_gib: 128
+              memory_gib: 120
               storage_size_options:
               - 1875
             - name: c4-standard-48
               vcpus: 48
-              memory_gib: 192
+              memory_gib: 180
               storage_size_options:
               - 3000
             - name: c4-standard-96
               vcpus: 96
-              memory_gib: 384
+              memory_gib: 360
               storage_size_options:
               - 6000
             - name: c4-standard-144
               vcpus: 144
-              memory_gib: 576
+              memory_gib: 540
               storage_size_options:
               - 9000
             - name: c4-standard-192
               vcpus: 192
-              memory_gib: 768
+              memory_gib: 720
               storage_size_options:
               - 12000
             - name: c4-standard-288
               vcpus: 288
-              memory_gib: 1152
+              memory_gib: 1080
               storage_size_options:
               - 18000
           c4a-highmem:
@@ -26269,104 +26269,104 @@ providers:
             sizes:
             - name: c4-highmem-4
               vcpus: 4
-              memory_gib: 32
+              memory_gib: 31
               storage_size_options:
               - 375
             - name: c4-highmem-8
               vcpus: 8
-              memory_gib: 64
+              memory_gib: 62
               storage_size_options:
               - 375
             - name: c4-highmem-16
               vcpus: 16
-              memory_gib: 128
+              memory_gib: 124
               storage_size_options:
               - 750
             - name: c4-highmem-24
               vcpus: 24
-              memory_gib: 192
+              memory_gib: 186
               storage_size_options:
               - 1500
             - name: c4-highmem-32
               vcpus: 32
-              memory_gib: 256
+              memory_gib: 248
               storage_size_options:
               - 1875
             - name: c4-highmem-48
               vcpus: 48
-              memory_gib: 384
+              memory_gib: 372
               storage_size_options:
               - 3000
             - name: c4-highmem-96
               vcpus: 96
-              memory_gib: 768
+              memory_gib: 744
               storage_size_options:
               - 6000
             - name: c4-highmem-144
               vcpus: 144
-              memory_gib: 1152
+              memory_gib: 1116
               storage_size_options:
               - 9000
             - name: c4-highmem-192
               vcpus: 192
-              memory_gib: 1536
+              memory_gib: 1488
               storage_size_options:
               - 12000
             - name: c4-highmem-288
               vcpus: 288
-              memory_gib: 2304
+              memory_gib: 2232
               storage_size_options:
               - 18000
           c4-standard:
             sizes:
             - name: c4-standard-4
               vcpus: 4
-              memory_gib: 16
+              memory_gib: 15
               storage_size_options:
               - 375
             - name: c4-standard-8
               vcpus: 8
-              memory_gib: 32
+              memory_gib: 30
               storage_size_options:
               - 375
             - name: c4-standard-16
               vcpus: 16
-              memory_gib: 64
+              memory_gib: 60
               storage_size_options:
               - 750
             - name: c4-standard-24
               vcpus: 24
-              memory_gib: 96
+              memory_gib: 90
               storage_size_options:
               - 1500
             - name: c4-standard-32
               vcpus: 32
-              memory_gib: 128
+              memory_gib: 120
               storage_size_options:
               - 1875
             - name: c4-standard-48
               vcpus: 48
-              memory_gib: 192
+              memory_gib: 180
               storage_size_options:
               - 3000
             - name: c4-standard-96
               vcpus: 96
-              memory_gib: 384
+              memory_gib: 360
               storage_size_options:
               - 6000
             - name: c4-standard-144
               vcpus: 144
-              memory_gib: 576
+              memory_gib: 540
               storage_size_options:
               - 9000
             - name: c4-standard-192
               vcpus: 192
-              memory_gib: 768
+              memory_gib: 720
               storage_size_options:
               - 12000
             - name: c4-standard-288
               vcpus: 288
-              memory_gib: 1152
+              memory_gib: 1080
               storage_size_options:
               - 18000
           c4a-highmem:
@@ -26710,104 +26710,104 @@ providers:
             sizes:
             - name: c4-highmem-4
               vcpus: 4
-              memory_gib: 32
+              memory_gib: 31
               storage_size_options:
               - 375
             - name: c4-highmem-8
               vcpus: 8
-              memory_gib: 64
+              memory_gib: 62
               storage_size_options:
               - 375
             - name: c4-highmem-16
               vcpus: 16
-              memory_gib: 128
+              memory_gib: 124
               storage_size_options:
               - 750
             - name: c4-highmem-24
               vcpus: 24
-              memory_gib: 192
+              memory_gib: 186
               storage_size_options:
               - 1500
             - name: c4-highmem-32
               vcpus: 32
-              memory_gib: 256
+              memory_gib: 248
               storage_size_options:
               - 1875
             - name: c4-highmem-48
               vcpus: 48
-              memory_gib: 384
+              memory_gib: 372
               storage_size_options:
               - 3000
             - name: c4-highmem-96
               vcpus: 96
-              memory_gib: 768
+              memory_gib: 744
               storage_size_options:
               - 6000
             - name: c4-highmem-144
               vcpus: 144
-              memory_gib: 1152
+              memory_gib: 1116
               storage_size_options:
               - 9000
             - name: c4-highmem-192
               vcpus: 192
-              memory_gib: 1536
+              memory_gib: 1488
               storage_size_options:
               - 12000
             - name: c4-highmem-288
               vcpus: 288
-              memory_gib: 2304
+              memory_gib: 2232
               storage_size_options:
               - 18000
           c4-standard:
             sizes:
             - name: c4-standard-4
               vcpus: 4
-              memory_gib: 16
+              memory_gib: 15
               storage_size_options:
               - 375
             - name: c4-standard-8
               vcpus: 8
-              memory_gib: 32
+              memory_gib: 30
               storage_size_options:
               - 375
             - name: c4-standard-16
               vcpus: 16
-              memory_gib: 64
+              memory_gib: 60
               storage_size_options:
               - 750
             - name: c4-standard-24
               vcpus: 24
-              memory_gib: 96
+              memory_gib: 90
               storage_size_options:
               - 1500
             - name: c4-standard-32
               vcpus: 32
-              memory_gib: 128
+              memory_gib: 120
               storage_size_options:
               - 1875
             - name: c4-standard-48
               vcpus: 48
-              memory_gib: 192
+              memory_gib: 180
               storage_size_options:
               - 3000
             - name: c4-standard-96
               vcpus: 96
-              memory_gib: 384
+              memory_gib: 360
               storage_size_options:
               - 6000
             - name: c4-standard-144
               vcpus: 144
-              memory_gib: 576
+              memory_gib: 540
               storage_size_options:
               - 9000
             - name: c4-standard-192
               vcpus: 192
-              memory_gib: 768
+              memory_gib: 720
               storage_size_options:
               - 12000
             - name: c4-standard-288
               vcpus: 288
-              memory_gib: 1152
+              memory_gib: 1080
               storage_size_options:
               - 18000
           c4a-highmem:
@@ -27294,104 +27294,104 @@ providers:
             sizes:
             - name: c4-highmem-4
               vcpus: 4
-              memory_gib: 32
+              memory_gib: 31
               storage_size_options:
               - 375
             - name: c4-highmem-8
               vcpus: 8
-              memory_gib: 64
+              memory_gib: 62
               storage_size_options:
               - 375
             - name: c4-highmem-16
               vcpus: 16
-              memory_gib: 128
+              memory_gib: 124
               storage_size_options:
               - 750
             - name: c4-highmem-24
               vcpus: 24
-              memory_gib: 192
+              memory_gib: 186
               storage_size_options:
               - 1500
             - name: c4-highmem-32
               vcpus: 32
-              memory_gib: 256
+              memory_gib: 248
               storage_size_options:
               - 1875
             - name: c4-highmem-48
               vcpus: 48
-              memory_gib: 384
+              memory_gib: 372
               storage_size_options:
               - 3000
             - name: c4-highmem-96
               vcpus: 96
-              memory_gib: 768
+              memory_gib: 744
               storage_size_options:
               - 6000
             - name: c4-highmem-144
               vcpus: 144
-              memory_gib: 1152
+              memory_gib: 1116
               storage_size_options:
               - 9000
             - name: c4-highmem-192
               vcpus: 192
-              memory_gib: 1536
+              memory_gib: 1488
               storage_size_options:
               - 12000
             - name: c4-highmem-288
               vcpus: 288
-              memory_gib: 2304
+              memory_gib: 2232
               storage_size_options:
               - 18000
           c4-standard:
             sizes:
             - name: c4-standard-4
               vcpus: 4
-              memory_gib: 16
+              memory_gib: 15
               storage_size_options:
               - 375
             - name: c4-standard-8
               vcpus: 8
-              memory_gib: 32
+              memory_gib: 30
               storage_size_options:
               - 375
             - name: c4-standard-16
               vcpus: 16
-              memory_gib: 64
+              memory_gib: 60
               storage_size_options:
               - 750
             - name: c4-standard-24
               vcpus: 24
-              memory_gib: 96
+              memory_gib: 90
               storage_size_options:
               - 1500
             - name: c4-standard-32
               vcpus: 32
-              memory_gib: 128
+              memory_gib: 120
               storage_size_options:
               - 1875
             - name: c4-standard-48
               vcpus: 48
-              memory_gib: 192
+              memory_gib: 180
               storage_size_options:
               - 3000
             - name: c4-standard-96
               vcpus: 96
-              memory_gib: 384
+              memory_gib: 360
               storage_size_options:
               - 6000
             - name: c4-standard-144
               vcpus: 144
-              memory_gib: 576
+              memory_gib: 540
               storage_size_options:
               - 9000
             - name: c4-standard-192
               vcpus: 192
-              memory_gib: 768
+              memory_gib: 720
               storage_size_options:
               - 12000
             - name: c4-standard-288
               vcpus: 288
-              memory_gib: 1152
+              memory_gib: 1080
               storage_size_options:
               - 18000
           c4a-highmem:
@@ -27841,104 +27841,104 @@ providers:
             sizes:
             - name: c4-highmem-4
               vcpus: 4
-              memory_gib: 32
+              memory_gib: 31
               storage_size_options:
               - 375
             - name: c4-highmem-8
               vcpus: 8
-              memory_gib: 64
+              memory_gib: 62
               storage_size_options:
               - 375
             - name: c4-highmem-16
               vcpus: 16
-              memory_gib: 128
+              memory_gib: 124
               storage_size_options:
               - 750
             - name: c4-highmem-24
               vcpus: 24
-              memory_gib: 192
+              memory_gib: 186
               storage_size_options:
               - 1500
             - name: c4-highmem-32
               vcpus: 32
-              memory_gib: 256
+              memory_gib: 248
               storage_size_options:
               - 1875
             - name: c4-highmem-48
               vcpus: 48
-              memory_gib: 384
+              memory_gib: 372
               storage_size_options:
               - 3000
             - name: c4-highmem-96
               vcpus: 96
-              memory_gib: 768
+              memory_gib: 744
               storage_size_options:
               - 6000
             - name: c4-highmem-144
               vcpus: 144
-              memory_gib: 1152
+              memory_gib: 1116
               storage_size_options:
               - 9000
             - name: c4-highmem-192
               vcpus: 192
-              memory_gib: 1536
+              memory_gib: 1488
               storage_size_options:
               - 12000
             - name: c4-highmem-288
               vcpus: 288
-              memory_gib: 2304
+              memory_gib: 2232
               storage_size_options:
               - 18000
           c4-standard:
             sizes:
             - name: c4-standard-4
               vcpus: 4
-              memory_gib: 16
+              memory_gib: 15
               storage_size_options:
               - 375
             - name: c4-standard-8
               vcpus: 8
-              memory_gib: 32
+              memory_gib: 30
               storage_size_options:
               - 375
             - name: c4-standard-16
               vcpus: 16
-              memory_gib: 64
+              memory_gib: 60
               storage_size_options:
               - 750
             - name: c4-standard-24
               vcpus: 24
-              memory_gib: 96
+              memory_gib: 90
               storage_size_options:
               - 1500
             - name: c4-standard-32
               vcpus: 32
-              memory_gib: 128
+              memory_gib: 120
               storage_size_options:
               - 1875
             - name: c4-standard-48
               vcpus: 48
-              memory_gib: 192
+              memory_gib: 180
               storage_size_options:
               - 3000
             - name: c4-standard-96
               vcpus: 96
-              memory_gib: 384
+              memory_gib: 360
               storage_size_options:
               - 6000
             - name: c4-standard-144
               vcpus: 144
-              memory_gib: 576
+              memory_gib: 540
               storage_size_options:
               - 9000
             - name: c4-standard-192
               vcpus: 192
-              memory_gib: 768
+              memory_gib: 720
               storage_size_options:
               - 12000
             - name: c4-standard-288
               vcpus: 288
-              memory_gib: 1152
+              memory_gib: 1080
               storage_size_options:
               - 18000
           c4a-highmem:
@@ -28351,104 +28351,104 @@ providers:
             sizes:
             - name: c4-highmem-4
               vcpus: 4
-              memory_gib: 32
+              memory_gib: 31
               storage_size_options:
               - 375
             - name: c4-highmem-8
               vcpus: 8
-              memory_gib: 64
+              memory_gib: 62
               storage_size_options:
               - 375
             - name: c4-highmem-16
               vcpus: 16
-              memory_gib: 128
+              memory_gib: 124
               storage_size_options:
               - 750
             - name: c4-highmem-24
               vcpus: 24
-              memory_gib: 192
+              memory_gib: 186
               storage_size_options:
               - 1500
             - name: c4-highmem-32
               vcpus: 32
-              memory_gib: 256
+              memory_gib: 248
               storage_size_options:
               - 1875
             - name: c4-highmem-48
               vcpus: 48
-              memory_gib: 384
+              memory_gib: 372
               storage_size_options:
               - 3000
             - name: c4-highmem-96
               vcpus: 96
-              memory_gib: 768
+              memory_gib: 744
               storage_size_options:
               - 6000
             - name: c4-highmem-144
               vcpus: 144
-              memory_gib: 1152
+              memory_gib: 1116
               storage_size_options:
               - 9000
             - name: c4-highmem-192
               vcpus: 192
-              memory_gib: 1536
+              memory_gib: 1488
               storage_size_options:
               - 12000
             - name: c4-highmem-288
               vcpus: 288
-              memory_gib: 2304
+              memory_gib: 2232
               storage_size_options:
               - 18000
           c4-standard:
             sizes:
             - name: c4-standard-4
               vcpus: 4
-              memory_gib: 16
+              memory_gib: 15
               storage_size_options:
               - 375
             - name: c4-standard-8
               vcpus: 8
-              memory_gib: 32
+              memory_gib: 30
               storage_size_options:
               - 375
             - name: c4-standard-16
               vcpus: 16
-              memory_gib: 64
+              memory_gib: 60
               storage_size_options:
               - 750
             - name: c4-standard-24
               vcpus: 24
-              memory_gib: 96
+              memory_gib: 90
               storage_size_options:
               - 1500
             - name: c4-standard-32
               vcpus: 32
-              memory_gib: 128
+              memory_gib: 120
               storage_size_options:
               - 1875
             - name: c4-standard-48
               vcpus: 48
-              memory_gib: 192
+              memory_gib: 180
               storage_size_options:
               - 3000
             - name: c4-standard-96
               vcpus: 96
-              memory_gib: 384
+              memory_gib: 360
               storage_size_options:
               - 6000
             - name: c4-standard-144
               vcpus: 144
-              memory_gib: 576
+              memory_gib: 540
               storage_size_options:
               - 9000
             - name: c4-standard-192
               vcpus: 192
-              memory_gib: 768
+              memory_gib: 720
               storage_size_options:
               - 12000
             - name: c4-standard-288
               vcpus: 288
-              memory_gib: 1152
+              memory_gib: 1080
               storage_size_options:
               - 18000
           c4a-highmem:
@@ -28861,104 +28861,104 @@ providers:
             sizes:
             - name: c4-highmem-4
               vcpus: 4
-              memory_gib: 32
+              memory_gib: 31
               storage_size_options:
               - 375
             - name: c4-highmem-8
               vcpus: 8
-              memory_gib: 64
+              memory_gib: 62
               storage_size_options:
               - 375
             - name: c4-highmem-16
               vcpus: 16
-              memory_gib: 128
+              memory_gib: 124
               storage_size_options:
               - 750
             - name: c4-highmem-24
               vcpus: 24
-              memory_gib: 192
+              memory_gib: 186
               storage_size_options:
               - 1500
             - name: c4-highmem-32
               vcpus: 32
-              memory_gib: 256
+              memory_gib: 248
               storage_size_options:
               - 1875
             - name: c4-highmem-48
               vcpus: 48
-              memory_gib: 384
+              memory_gib: 372
               storage_size_options:
               - 3000
             - name: c4-highmem-96
               vcpus: 96
-              memory_gib: 768
+              memory_gib: 744
               storage_size_options:
               - 6000
             - name: c4-highmem-144
               vcpus: 144
-              memory_gib: 1152
+              memory_gib: 1116
               storage_size_options:
               - 9000
             - name: c4-highmem-192
               vcpus: 192
-              memory_gib: 1536
+              memory_gib: 1488
               storage_size_options:
               - 12000
             - name: c4-highmem-288
               vcpus: 288
-              memory_gib: 2304
+              memory_gib: 2232
               storage_size_options:
               - 18000
           c4-standard:
             sizes:
             - name: c4-standard-4
               vcpus: 4
-              memory_gib: 16
+              memory_gib: 15
               storage_size_options:
               - 375
             - name: c4-standard-8
               vcpus: 8
-              memory_gib: 32
+              memory_gib: 30
               storage_size_options:
               - 375
             - name: c4-standard-16
               vcpus: 16
-              memory_gib: 64
+              memory_gib: 60
               storage_size_options:
               - 750
             - name: c4-standard-24
               vcpus: 24
-              memory_gib: 96
+              memory_gib: 90
               storage_size_options:
               - 1500
             - name: c4-standard-32
               vcpus: 32
-              memory_gib: 128
+              memory_gib: 120
               storage_size_options:
               - 1875
             - name: c4-standard-48
               vcpus: 48
-              memory_gib: 192
+              memory_gib: 180
               storage_size_options:
               - 3000
             - name: c4-standard-96
               vcpus: 96
-              memory_gib: 384
+              memory_gib: 360
               storage_size_options:
               - 6000
             - name: c4-standard-144
               vcpus: 144
-              memory_gib: 576
+              memory_gib: 540
               storage_size_options:
               - 9000
             - name: c4-standard-192
               vcpus: 192
-              memory_gib: 768
+              memory_gib: 720
               storage_size_options:
               - 12000
             - name: c4-standard-288
               vcpus: 288
-              memory_gib: 1152
+              memory_gib: 1080
               storage_size_options:
               - 18000
           c4a-highmem:
@@ -29287,104 +29287,104 @@ providers:
             sizes:
             - name: c4-highmem-4
               vcpus: 4
-              memory_gib: 32
+              memory_gib: 31
               storage_size_options:
               - 375
             - name: c4-highmem-8
               vcpus: 8
-              memory_gib: 64
+              memory_gib: 62
               storage_size_options:
               - 375
             - name: c4-highmem-16
               vcpus: 16
-              memory_gib: 128
+              memory_gib: 124
               storage_size_options:
               - 750
             - name: c4-highmem-24
               vcpus: 24
-              memory_gib: 192
+              memory_gib: 186
               storage_size_options:
               - 1500
             - name: c4-highmem-32
               vcpus: 32
-              memory_gib: 256
+              memory_gib: 248
               storage_size_options:
               - 1875
             - name: c4-highmem-48
               vcpus: 48
-              memory_gib: 384
+              memory_gib: 372
               storage_size_options:
               - 3000
             - name: c4-highmem-96
               vcpus: 96
-              memory_gib: 768
+              memory_gib: 744
               storage_size_options:
               - 6000
             - name: c4-highmem-144
               vcpus: 144
-              memory_gib: 1152
+              memory_gib: 1116
               storage_size_options:
               - 9000
             - name: c4-highmem-192
               vcpus: 192
-              memory_gib: 1536
+              memory_gib: 1488
               storage_size_options:
               - 12000
             - name: c4-highmem-288
               vcpus: 288
-              memory_gib: 2304
+              memory_gib: 2232
               storage_size_options:
               - 18000
           c4-standard:
             sizes:
             - name: c4-standard-4
               vcpus: 4
-              memory_gib: 16
+              memory_gib: 15
               storage_size_options:
               - 375
             - name: c4-standard-8
               vcpus: 8
-              memory_gib: 32
+              memory_gib: 30
               storage_size_options:
               - 375
             - name: c4-standard-16
               vcpus: 16
-              memory_gib: 64
+              memory_gib: 60
               storage_size_options:
               - 750
             - name: c4-standard-24
               vcpus: 24
-              memory_gib: 96
+              memory_gib: 90
               storage_size_options:
               - 1500
             - name: c4-standard-32
               vcpus: 32
-              memory_gib: 128
+              memory_gib: 120
               storage_size_options:
               - 1875
             - name: c4-standard-48
               vcpus: 48
-              memory_gib: 192
+              memory_gib: 180
               storage_size_options:
               - 3000
             - name: c4-standard-96
               vcpus: 96
-              memory_gib: 384
+              memory_gib: 360
               storage_size_options:
               - 6000
             - name: c4-standard-144
               vcpus: 144
-              memory_gib: 576
+              memory_gib: 540
               storage_size_options:
               - 9000
             - name: c4-standard-192
               vcpus: 192
-              memory_gib: 768
+              memory_gib: 720
               storage_size_options:
               - 12000
             - name: c4-standard-288
               vcpus: 288
-              memory_gib: 1152
+              memory_gib: 1080
               storage_size_options:
               - 18000
           c4a-highmem:
@@ -29681,104 +29681,104 @@ providers:
             sizes:
             - name: c4-highmem-4
               vcpus: 4
-              memory_gib: 32
+              memory_gib: 31
               storage_size_options:
               - 375
             - name: c4-highmem-8
               vcpus: 8
-              memory_gib: 64
+              memory_gib: 62
               storage_size_options:
               - 375
             - name: c4-highmem-16
               vcpus: 16
-              memory_gib: 128
+              memory_gib: 124
               storage_size_options:
               - 750
             - name: c4-highmem-24
               vcpus: 24
-              memory_gib: 192
+              memory_gib: 186
               storage_size_options:
               - 1500
             - name: c4-highmem-32
               vcpus: 32
-              memory_gib: 256
+              memory_gib: 248
               storage_size_options:
               - 1875
             - name: c4-highmem-48
               vcpus: 48
-              memory_gib: 384
+              memory_gib: 372
               storage_size_options:
               - 3000
             - name: c4-highmem-96
               vcpus: 96
-              memory_gib: 768
+              memory_gib: 744
               storage_size_options:
               - 6000
             - name: c4-highmem-144
               vcpus: 144
-              memory_gib: 1152
+              memory_gib: 1116
               storage_size_options:
               - 9000
             - name: c4-highmem-192
               vcpus: 192
-              memory_gib: 1536
+              memory_gib: 1488
               storage_size_options:
               - 12000
             - name: c4-highmem-288
               vcpus: 288
-              memory_gib: 2304
+              memory_gib: 2232
               storage_size_options:
               - 18000
           c4-standard:
             sizes:
             - name: c4-standard-4
               vcpus: 4
-              memory_gib: 16
+              memory_gib: 15
               storage_size_options:
               - 375
             - name: c4-standard-8
               vcpus: 8
-              memory_gib: 32
+              memory_gib: 30
               storage_size_options:
               - 375
             - name: c4-standard-16
               vcpus: 16
-              memory_gib: 64
+              memory_gib: 60
               storage_size_options:
               - 750
             - name: c4-standard-24
               vcpus: 24
-              memory_gib: 96
+              memory_gib: 90
               storage_size_options:
               - 1500
             - name: c4-standard-32
               vcpus: 32
-              memory_gib: 128
+              memory_gib: 120
               storage_size_options:
               - 1875
             - name: c4-standard-48
               vcpus: 48
-              memory_gib: 192
+              memory_gib: 180
               storage_size_options:
               - 3000
             - name: c4-standard-96
               vcpus: 96
-              memory_gib: 384
+              memory_gib: 360
               storage_size_options:
               - 6000
             - name: c4-standard-144
               vcpus: 144
-              memory_gib: 576
+              memory_gib: 540
               storage_size_options:
               - 9000
             - name: c4-standard-192
               vcpus: 192
-              memory_gib: 768
+              memory_gib: 720
               storage_size_options:
               - 12000
             - name: c4-standard-288
               vcpus: 288
-              memory_gib: 1152
+              memory_gib: 1080
               storage_size_options:
               - 18000
           c4a-highmem:
@@ -30016,104 +30016,104 @@ providers:
             sizes:
             - name: c4-highmem-4
               vcpus: 4
-              memory_gib: 32
+              memory_gib: 31
               storage_size_options:
               - 375
             - name: c4-highmem-8
               vcpus: 8
-              memory_gib: 64
+              memory_gib: 62
               storage_size_options:
               - 375
             - name: c4-highmem-16
               vcpus: 16
-              memory_gib: 128
+              memory_gib: 124
               storage_size_options:
               - 750
             - name: c4-highmem-24
               vcpus: 24
-              memory_gib: 192
+              memory_gib: 186
               storage_size_options:
               - 1500
             - name: c4-highmem-32
               vcpus: 32
-              memory_gib: 256
+              memory_gib: 248
               storage_size_options:
               - 1875
             - name: c4-highmem-48
               vcpus: 48
-              memory_gib: 384
+              memory_gib: 372
               storage_size_options:
               - 3000
             - name: c4-highmem-96
               vcpus: 96
-              memory_gib: 768
+              memory_gib: 744
               storage_size_options:
               - 6000
             - name: c4-highmem-144
               vcpus: 144
-              memory_gib: 1152
+              memory_gib: 1116
               storage_size_options:
               - 9000
             - name: c4-highmem-192
               vcpus: 192
-              memory_gib: 1536
+              memory_gib: 1488
               storage_size_options:
               - 12000
             - name: c4-highmem-288
               vcpus: 288
-              memory_gib: 2304
+              memory_gib: 2232
               storage_size_options:
               - 18000
           c4-standard:
             sizes:
             - name: c4-standard-4
               vcpus: 4
-              memory_gib: 16
+              memory_gib: 15
               storage_size_options:
               - 375
             - name: c4-standard-8
               vcpus: 8
-              memory_gib: 32
+              memory_gib: 30
               storage_size_options:
               - 375
             - name: c4-standard-16
               vcpus: 16
-              memory_gib: 64
+              memory_gib: 60
               storage_size_options:
               - 750
             - name: c4-standard-24
               vcpus: 24
-              memory_gib: 96
+              memory_gib: 90
               storage_size_options:
               - 1500
             - name: c4-standard-32
               vcpus: 32
-              memory_gib: 128
+              memory_gib: 120
               storage_size_options:
               - 1875
             - name: c4-standard-48
               vcpus: 48
-              memory_gib: 192
+              memory_gib: 180
               storage_size_options:
               - 3000
             - name: c4-standard-96
               vcpus: 96
-              memory_gib: 384
+              memory_gib: 360
               storage_size_options:
               - 6000
             - name: c4-standard-144
               vcpus: 144
-              memory_gib: 576
+              memory_gib: 540
               storage_size_options:
               - 9000
             - name: c4-standard-192
               vcpus: 192
-              memory_gib: 768
+              memory_gib: 720
               storage_size_options:
               - 12000
             - name: c4-standard-288
               vcpus: 288
-              memory_gib: 1152
+              memory_gib: 1080
               storage_size_options:
               - 18000
           c4d-highmem:
@@ -30430,104 +30430,104 @@ providers:
             sizes:
             - name: c4-highmem-4
               vcpus: 4
-              memory_gib: 32
+              memory_gib: 31
               storage_size_options:
               - 375
             - name: c4-highmem-8
               vcpus: 8
-              memory_gib: 64
+              memory_gib: 62
               storage_size_options:
               - 375
             - name: c4-highmem-16
               vcpus: 16
-              memory_gib: 128
+              memory_gib: 124
               storage_size_options:
               - 750
             - name: c4-highmem-24
               vcpus: 24
-              memory_gib: 192
+              memory_gib: 186
               storage_size_options:
               - 1500
             - name: c4-highmem-32
               vcpus: 32
-              memory_gib: 256
+              memory_gib: 248
               storage_size_options:
               - 1875
             - name: c4-highmem-48
               vcpus: 48
-              memory_gib: 384
+              memory_gib: 372
               storage_size_options:
               - 3000
             - name: c4-highmem-96
               vcpus: 96
-              memory_gib: 768
+              memory_gib: 744
               storage_size_options:
               - 6000
             - name: c4-highmem-144
               vcpus: 144
-              memory_gib: 1152
+              memory_gib: 1116
               storage_size_options:
               - 9000
             - name: c4-highmem-192
               vcpus: 192
-              memory_gib: 1536
+              memory_gib: 1488
               storage_size_options:
               - 12000
             - name: c4-highmem-288
               vcpus: 288
-              memory_gib: 2304
+              memory_gib: 2232
               storage_size_options:
               - 18000
           c4-standard:
             sizes:
             - name: c4-standard-4
               vcpus: 4
-              memory_gib: 16
+              memory_gib: 15
               storage_size_options:
               - 375
             - name: c4-standard-8
               vcpus: 8
-              memory_gib: 32
+              memory_gib: 30
               storage_size_options:
               - 375
             - name: c4-standard-16
               vcpus: 16
-              memory_gib: 64
+              memory_gib: 60
               storage_size_options:
               - 750
             - name: c4-standard-24
               vcpus: 24
-              memory_gib: 96
+              memory_gib: 90
               storage_size_options:
               - 1500
             - name: c4-standard-32
               vcpus: 32
-              memory_gib: 128
+              memory_gib: 120
               storage_size_options:
               - 1875
             - name: c4-standard-48
               vcpus: 48
-              memory_gib: 192
+              memory_gib: 180
               storage_size_options:
               - 3000
             - name: c4-standard-96
               vcpus: 96
-              memory_gib: 384
+              memory_gib: 360
               storage_size_options:
               - 6000
             - name: c4-standard-144
               vcpus: 144
-              memory_gib: 576
+              memory_gib: 540
               storage_size_options:
               - 9000
             - name: c4-standard-192
               vcpus: 192
-              memory_gib: 768
+              memory_gib: 720
               storage_size_options:
               - 12000
             - name: c4-standard-288
               vcpus: 288
-              memory_gib: 1152
+              memory_gib: 1080
               storage_size_options:
               - 18000
           c4a-highmem:

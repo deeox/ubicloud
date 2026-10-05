@@ -83,6 +83,37 @@ RSpec.describe Clover, "postgres-location" do
       expect(result.first.location.name).to eq("ap-fake-1")
     end
 
+    it "with gcp vm sizes" do
+      Location.create(name: "gcp-us-east4", provider: "gcp", ui_name: "gcp-us-east4-cell-0", display_name: "GCP us-east4", visible: true)
+      get "/project/#{project.ubid}/postgres-location"
+      expect(last_response.status).to eq(200)
+      response = JSON.parse(last_response.body)["items"]
+      gcp = response.find { |loc| loc["name"] == "gcp-us-east4" }
+      expect(gcp).to match hash_including("provider" => "gcp", "display_name" => "GCP us-east4")
+
+      families = gcp["available_vm_families"]
+      family_names = families.map { |f| f["name"] }
+      expect(family_names).to include("c4a-standard", "c4a-highmem")
+      # Flag-gated families stay hidden until the project opts in.
+      expect(family_names).not_to include("c4-standard", "c4d-standard")
+
+      available = OptionTreeFilter.filter(provider: "gcp", location: "gcp-us-east4").map { |e| [e[:family], e[:size]] }.to_set
+      families.each do |family|
+        expect(family["sizes"]).not_to be_empty
+        family["sizes"].each do |size|
+          expect(available).to include([family["name"], size["name"]])
+        end
+      end
+    end
+
+    it "skips GCP locations with no availability data" do
+      Location.create(name: "gcp-fake-1", provider: "gcp", ui_name: "GCP", display_name: "Fake GCP", visible: true)
+      get "/project/#{project.ubid}/postgres-location"
+      expect(last_response.status).to eq(200)
+      response = JSON.parse(last_response.body)["items"]
+      expect(response.map { |l| l["name"] }).not_to include("gcp-fake-1")
+    end
+
     it "filters out families with no available sizes" do
       Location.create(name: "us-east-2", provider: "aws", ui_name: "AWS", display_name: "display-aws-region-1", visible: true)
 
