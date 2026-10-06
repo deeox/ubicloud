@@ -78,6 +78,8 @@ class Prog::Postgres::PostgresWalListenerNexus < Prog::Base
     end
 
     reserve_listener_slot_if_null
+    # Updated the primary's pg_hba/pg_ident to admit the listener.
+    resource.representative_server.incr_configure
     hop_write_secret
   end
 

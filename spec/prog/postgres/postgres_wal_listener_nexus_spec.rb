@@ -144,6 +144,14 @@ RSpec.describe Prog::Postgres::PostgresWalListenerNexus do
       expect(srv).to receive(:_run_query).once.and_return("0/E000060")
       expect { nx.create_slot }.to hop("write_secret")
     end
+
+    it "reconfigures the primary so its pg_hba admits the listener" do
+      srv = create_postgres_server(resource: postgres_resource)
+      allow(nx.resource).to receive(:representative_server).and_return(srv)
+      allow(srv).to receive(:_run_query).and_return("0/E000060")
+      expect { nx.create_slot }.to hop("write_secret")
+      expect(Semaphore.where(strand_id: srv.id, name: "configure").count).to eq(1)
+    end
   end
 
   describe "provisioning advance labels" do
