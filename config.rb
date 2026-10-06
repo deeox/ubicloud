@@ -338,6 +338,7 @@ module Config
 
   # DNS
   optional :dns_service_project_id, uuid
+  override :dns_otel_otlp_export_enabled, false, bool
 
   # Kubernetes
   optional :kubernetes_service_project_id, uuid

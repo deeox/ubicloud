@@ -8,7 +8,7 @@ module OtelTokenMethods
     "/home/otelcol/otlp-export.token"
   end
 
-  def write_otel_token(subject)
+  def write_otel_token(subject, timeout: nil)
     return unless Config.postgres_otel_otlp_export_jwt_oidc_provider_id
 
     oidc_provider = OidcProvider[Config.postgres_otel_otlp_export_jwt_oidc_provider_id]
@@ -24,6 +24,7 @@ module OtelTokenMethods
     access_token = oidc_provider.client_credentials_token(
       audience: subject.otel_token_audience,
       additional_body_params:,
+      timeout:,
     )
 
     vm.sshable.write_file(otel_token_path, access_token, user: "otelcol")
