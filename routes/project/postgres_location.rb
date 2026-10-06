@@ -12,13 +12,10 @@ class Clover
     postgres_locations.filter_map do |pg_location|
       location = pg_location.location
 
-      # Only apply AWS availability filtering to AWS locations
-      unless location.provider == "aws"
-        next pg_location
-      end
+      next pg_location if location.metal?
 
       # Get available families for this location from the instance availability data
-      available_data = OptionTreeFilter.filter(provider: "aws", location: location.name)
+      available_data = OptionTreeFilter.filter(provider: location.provider, location: location.name)
 
       # Handle missing provider availability
       if available_data.empty?
