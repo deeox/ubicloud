@@ -488,6 +488,11 @@ RSpec.describe Prog::Postgres::PostgresWalListenerNexus do
   end
 
   describe "#cr_spec" do
+    # cr_spec is only rendered once the operator is configured.
+    let(:cluster) { PostgresWalListenerCluster.create(cluster_name: "cell-cluster") { it.id = location_id } }
+
+    before { cluster }
+
     it "renders the WalListener spec with public IPs and identifiers" do
       primary_vm = instance_double(Vm, ip4_string: "1.1.1.1")
       primary = instance_double(PostgresServer, vm: primary_vm, timeline: nil)
@@ -510,6 +515,8 @@ RSpec.describe Prog::Postgres::PostgresWalListenerNexus do
       expect(spec[:control][:port]).to eq(WalListener::ControlClient::DEFAULT_CONTROL_PORT)
       expect(spec[:control][:clientCN]).to eq("cp-cn")
       expect(spec[:credentialsSecretRef]).to eq("wal-listener-#{postgres_resource.ubid}-secrets")
+      # The operator's --listener-service-account names the pods' ServiceAccount.
+      expect(spec).not_to have_key(:serviceAccountName)
     end
 
     it "carries no standby target (the upload target is supplied at push-time)" do
@@ -522,7 +529,7 @@ RSpec.describe Prog::Postgres::PostgresWalListenerNexus do
     end
 
     it "includes the objectStore dr-tail destination when the primary timeline has blob storage" do
-      tl = instance_double(PostgresTimeline, blob_storage: Object.new, ubid: "tl123", location: instance_double(Location, name: "us-west-2"), blob_storage_endpoint: "https://s3.example.com")
+      tl = instance_double(PostgresTimeline, blob_storage: Object.new, ubid: "tl123", location: instance_double(Location, name: "us-west-2", gcp?: false), blob_storage_endpoint: "https://s3.example.com")
       primary = instance_double(PostgresServer, vm: instance_double(Vm, ip4_string: "1.1.1.1"), timeline: tl)
       allow(nx).to receive_messages(postgres_wal_listener: listener, resource: postgres_resource)
       allow(postgres_resource).to receive(:representative_server).and_return(primary)
@@ -536,6 +543,17 @@ RSpec.describe Prog::Postgres::PostgresWalListenerNexus do
       expect(os[:endpoint]).to eq("https://s3.example.com")
       expect(os[:forcePathStyle]).to be(true)
       expect(nx.cr_spec).not_to have_key(:s3)
+    end
+
+    it "points a GCP timeline's dr-tail at GCS, with no endpoint" do
+      tl = instance_double(PostgresTimeline, blob_storage: Object.new, ubid: "tl123", location: instance_double(Location, gcp?: true))
+      primary = instance_double(PostgresServer, vm: instance_double(Vm, ip4_string: "1.1.1.1"), timeline: tl)
+      allow(nx).to receive_messages(postgres_wal_listener: listener, resource: postgres_resource)
+      allow(postgres_resource).to receive(:representative_server).and_return(primary)
+
+      # Any endpoint would put the listener's GCS client in unauthenticated
+      # emulator mode.
+      expect(nx.cr_spec[:objectStore]).to eq({provider: "gcs", prefix: "tl123"})
     end
 
     it "raises for an unrecognised target_vm_size rather than guessing an envelope" do
@@ -585,9 +603,38 @@ RSpec.describe Prog::Postgres::PostgresWalListenerNexus do
       instance_double(PostgresResource, ubid: "pgrrrrrrrrrrrrrrrrrrrrrrrr", location:, representative_server:, servers: standbys, ongoing_failover?: ongoing_failover, wal_listener_cluster: instance_double(PostgresWalListenerCluster, zones:))
     end
 
-    it "returns [] for non-AWS locations" do
-      allow(nx).to receive(:resource).and_return(instance_double(PostgresResource, location: instance_double(Location, aws?: false)))
+    it "returns [] for metal locations" do
+      allow(nx).to receive(:resource).and_return(instance_double(PostgresResource, location: instance_double(Location, metal?: true)))
       expect(nx.listener_zone_deny_list).to eq([])
+    end
+
+    context "when gcp" do
+      let(:gcp_location) {
+        Location.create(name: "gcp-us-east1", provider: "gcp", project_id: project.id, display_name: "gcp-us-east1", ui_name: "gcp-us-east1", visible: true)
+      }
+
+      def gcp_server(az)
+        instance_double(PostgresServer, ubid: "pgxxxxxxxxxxxxxxxxxxxxxxxx", display_state: "running", standby?: true, synchronization_status: "ready", created_at: Time.now,
+          vm: instance_double(Vm, vm_gcp_resource: instance_double(VmGcpResource, location_az: instance_double(LocationAz, az:))))
+      end
+
+      it "denies the primary's and standby's zones by the names GKE labels nodes with" do
+        allow(nx).to receive(:resource).and_return(resource_double(location: gcp_location, standbys: [gcp_server("c")], representative_server: gcp_server("b"), zones: "us-east1-b,us-east1-c,us-east1-d"))
+        expect(nx.listener_zone_deny_list).to eq(["us-east1-b", "us-east1-c"])
+      end
+
+      it "ignores a server whose VM has no GCP resource yet" do
+        pending_vm = instance_double(PostgresServer, display_state: "running", standby?: true, synchronization_status: "ready", created_at: Time.now, vm: instance_double(Vm, vm_gcp_resource: nil))
+        allow(nx).to receive(:resource).and_return(resource_double(location: gcp_location, standbys: [pending_vm], representative_server: gcp_server("b"), zones: "us-east1-b,us-east1-c,us-east1-d"))
+        expect(nx.listener_zone_deny_list).to eq(["us-east1-b"])
+      end
+
+      it "naps rather than writing an empty deny list when the GKE lookup fails" do
+        res = resource_double(location: gcp_location, representative_server: nil, zones: "us-east1-b")
+        allow(res).to receive(:representative_server).and_raise(Google::Apis::ServerError.new("boom"))
+        allow(nx).to receive(:resource).and_return(res)
+        expect { nx.listener_zone_deny_list }.to nap(5)
+      end
     end
 
     it "denies the primary's and standby's AZs as physical zone IDs, not logical names" do

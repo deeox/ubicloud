@@ -307,15 +307,7 @@ class Prog::Postgres::PostgresWalListenerNexus < Prog::Base
         port: WalListener::ControlClient::DEFAULT_CONTROL_PORT,
         clientCN: postgres_wal_listener.control_client_common_name,
       },
-      # Object store DR-tail destination. `prefix` carries NO scheme -- the
-      # operator prepends s3://
-      objectStore: ((tl = primary.timeline)&.blob_storage ? {
-        provider: "s3",
-        prefix: tl.ubid.to_s,
-        region: tl.location.name,
-        endpoint: tl.blob_storage_endpoint,
-        forcePathStyle: true,
-      } : {}),
+      objectStore: object_store_spec(primary.timeline),
       # The operator derives the resource envelope from the primary's writer vCPU
       # count (it replaced the old primaryTier string).
       size: {
@@ -329,10 +321,31 @@ class Prog::Postgres::PostgresWalListenerNexus < Prog::Base
     }
   end
 
-  # Physical Ids of the Azs of Primary and current active standby.
-  # Operator would use this to place the listener to a node in different AZ.
+  # Object store DR-tail destination. `prefix` carries NO scheme -- the
+  # operator prepends s3:// or gs://.
+  def object_store_spec(timeline)
+    return {} unless timeline&.blob_storage
+
+    if timeline.location.gcp?
+      # No endpoint: a set one puts the listener's GCS client in emulator
+      # mode, which skips authentication.
+      {provider: "gcs", prefix: timeline.ubid.to_s}
+    else
+      {
+        provider: "s3",
+        prefix: timeline.ubid.to_s,
+        region: timeline.location.name,
+        endpoint: timeline.blob_storage_endpoint,
+        forcePathStyle: true,
+      }
+    end
+  end
+
+  # Zones of the primary and current active standby, as the cluster's node
+  # labels carry them: physical AZ IDs on EKS, zone names on GKE. Operator
+  # would use this to place the listener to a node in different zone.
   def listener_zone_deny_list
-    return [] unless resource.location.aws?
+    return [] if resource.location.metal?
 
     primary = resource.representative_server
 
@@ -362,7 +375,7 @@ class Prog::Postgres::PostgresWalListenerNexus < Prog::Base
       })
     end
     pinned
-  rescue Kubeclient::HttpError, Aws::Errors::ServiceError => e
+  rescue Kubeclient::HttpError, Aws::Errors::ServiceError, Google::Apis::Error, Google::Auth::Error => e
     # Retry until deny-list placement is valid.
     Clog.emit("wal-listener zone_deny_list computation failed, retrying", {ubid: postgres_wal_listener.ubid, resource_ubid: resource.ubid, error: e.message})
     nap 5
@@ -412,10 +425,17 @@ class Prog::Postgres::PostgresWalListenerNexus < Prog::Base
     (deny | [standby_zone].compact).uniq.sort
   end
 
-  # Physical AZ ID of a server's VM, resolved from the subnet AZ letter
+  # Zone of a server's VM in the form the cluster's node labels use.
   def server_zone_id(server)
     return nil unless server.vm
 
+    location = resource.location
+    if location.gcp?
+      return nil unless (gcp_resource = server.vm.vm_gcp_resource)
+      return "#{location.name.delete_prefix("gcp-")}-#{gcp_resource.location_az.az}"
+    end
+
+    # Physical AZ ID on AWS, resolved from the subnet AZ letter.
     az = server.vm.nics.first&.nic_aws_resource&.subnet_az
     return nil unless az
 
@@ -462,7 +482,7 @@ class Prog::Postgres::PostgresWalListenerNexus < Prog::Base
   def nap_unless_operator_configured
     return if operator_configured?
 
-    Clog.emit("wal-g operator EKS not configured; napping", {ubid: postgres_wal_listener.ubid})
+    Clog.emit("wal-g operator cluster not configured; napping", {ubid: postgres_wal_listener.ubid})
     nap 60
   end
 

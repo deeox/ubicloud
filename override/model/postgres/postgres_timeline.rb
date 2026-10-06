@@ -36,10 +36,28 @@ class PostgresTimeline
       blob_storage_client.put_bucket_policy(bucket: ubid, policy: policy.to_json)
     end
 
-    # GCS has no bucket-policy equivalent to grant a cross-account principal the
-    # way S3 does, and no wal-listener cluster runs on GCP yet. A no-op rather
-    # than a raise: the listener provisioning path calls this unconditionally.
+    def gcp_create_bucket
+      super
+      grant_listener_s3_bucket_access
+    end
+
+    LISTENER_GCS_ROLE = "roles/storage.objectUser"
+
     def gcp_grant_listener_s3_bucket_access
+      member = location.wal_listener_cluster&.gcp&.gcs_principal
+      return if member.to_s.empty?
+      # Not created yet: gcp_create_bucket grants once it is.
+      return unless (bucket = blob_storage_client.bucket(ubid))
+
+      policy = bucket.policy requested_policy_version: 3
+
+      if (role_binding = policy.bindings.find { it.role == LISTENER_GCS_ROLE && it.condition.nil? })
+        return if role_binding.members.include?(member)
+        role_binding.members << member
+      else
+        policy.bindings.insert(role: LISTENER_GCS_ROLE, members: [member])
+      end
+      bucket.policy = policy
     end
 
     # Metal timelines are backed by MinIO, whose credentials are already

@@ -47,6 +47,12 @@ RSpec.describe PostgresListenerDrTail do
       expect(listener).to receive(:_run_command).with("sudo -u postgres tee /etc/postgresql/wal-g-dr-tail.env > /dev/null", stdin: "WALG_S3_PREFIX=s3://bkt/dr-tail\nAWS_REGION=us-west-2\n")
       listener.write_dr_tail_walg_config
     end
+
+    it "roots WALG_GS_PREFIX at <prefix>/dr-tail on GCP" do
+      expect(listener).to receive(:_run_command).with("sudo cat /etc/postgresql/wal-g.env").and_return("WALG_GS_PREFIX=gs://bkt\nGOOGLE_APPLICATION_CREDENTIALS=/etc/postgresql/gcs-sa-key.json\n")
+      expect(listener).to receive(:_run_command).with("sudo -u postgres tee /etc/postgresql/wal-g-dr-tail.env > /dev/null", stdin: "WALG_GS_PREFIX=gs://bkt/dr-tail\nGOOGLE_APPLICATION_CREDENTIALS=/etc/postgresql/gcs-sa-key.json\n")
+      listener.write_dr_tail_walg_config
+    end
   end
 
   describe "#enable_dr_tail_restore" do

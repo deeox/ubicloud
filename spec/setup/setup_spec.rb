@@ -475,12 +475,32 @@ RSpec.describe "UbicloudSetup" do
       expect(PostgresWalListenerClusterAws[location.id]).to have_attributes(cluster_role_arn: "new-role", s3_principal_arn: "new-arn")
     end
 
-    it "creates no AWS side row for a non-AWS location" do
+    it "creates a GCP side row, and no AWS one, for a GCP location" do
       location = Location.create(name: "region", ui_name: "account_name", display_name: "test-location", provider: "gcp", visible: true, project_id: nil)
-      cfg = UbicloudSetup::WalListenerClusterConfig.new(cluster_name: "c", cluster_role_arn: "arn", egress_cidr: "0.0.0.0/0", zones: "usw2-az1", s3_principal_arn: "arn")
+      cfg = UbicloudSetup::WalListenerClusterConfig.new(cluster_name: "c", cluster_role_arn: "arn", egress_cidr: "0.0.0.0/0", zones: "us-east1-b", s3_principal_arn: "arn", gcs_principal: "serviceAccount:wl@p.iam.gserviceaccount.com")
       UbicloudSetup.add_location(UbicloudSetup::LocationConfig.new(account_name: "account_name", name: "test-location", region: "region", role: "role", dns_suffix: "dns_suffix", wal_listener_cluster: cfg))
       expect(PostgresWalListenerCluster[location.id]).to have_attributes(cluster_name: "c")
       expect(PostgresWalListenerClusterAws[location.id]).to be_nil
+      expect(PostgresWalListenerClusterGcp[location.id]).to have_attributes(gcs_principal: "serviceAccount:wl@p.iam.gserviceaccount.com")
+    end
+
+    it "updates an existing GCP side row in place rather than creating a second one" do
+      location = Location.create(name: "region", ui_name: "account_name", display_name: "test-location", provider: "gcp", visible: true, project_id: nil)
+      PostgresWalListenerCluster.create(cluster_name: "old") { it.id = location.id }
+      PostgresWalListenerClusterGcp.create(gcs_principal: "serviceAccount:old@p.iam.gserviceaccount.com") { it.id = location.id }
+      cfg = UbicloudSetup::WalListenerClusterConfig.new(cluster_name: "new", cluster_project_id: "cell-project", gcs_principal: "serviceAccount:new@p.iam.gserviceaccount.com")
+      UbicloudSetup.add_location(UbicloudSetup::LocationConfig.new(account_name: "account_name", name: "test-location", region: "region", role: "role", dns_suffix: "dns_suffix", wal_listener_cluster: cfg))
+      expect(PostgresWalListenerClusterGcp.count).to eq 1
+      expect(PostgresWalListenerClusterGcp[location.id]).to have_attributes(cluster_project_id: "cell-project", gcs_principal: "serviceAccount:new@p.iam.gserviceaccount.com")
+    end
+
+    it "creates no provider side row for a metal location" do
+      location = Location.create(name: "region", ui_name: "account_name", display_name: "test-location", provider: "hetzner", visible: true, project_id: nil)
+      cfg = UbicloudSetup::WalListenerClusterConfig.new(cluster_name: "c", s3_principal_arn: "arn", gcs_principal: "serviceAccount:wl@p.iam.gserviceaccount.com")
+      UbicloudSetup.add_location(UbicloudSetup::LocationConfig.new(account_name: "account_name", name: "test-location", region: "region", role: "role", dns_suffix: "dns_suffix", wal_listener_cluster: cfg))
+      expect(PostgresWalListenerCluster[location.id]).to have_attributes(cluster_name: "c")
+      expect(PostgresWalListenerClusterAws[location.id]).to be_nil
+      expect(PostgresWalListenerClusterGcp[location.id]).to be_nil
     end
 
     it "normalizes an empty dns_suffix to nil" do

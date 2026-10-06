@@ -67,12 +67,11 @@ class PostgresListenerDrTail
     @logger.info("listener_dr_tail: enabled dr-tail restore_command")
   end
 
-  # Derive /etc/postgresql/wal-g-dr-tail.env from wal-g.env by rooting WALG_S3_PREFIX
-  # at <prefix>/dr-tail (same creds, dr-tail lane). Written on the data plane only at
-  # recovery time so steady-state standbys never carry it.
+  # Derive /etc/postgresql/wal-g-dr-tail.env from wal-g.env by adding /dr-tail
+  # to the storage prefix (WALG_S3_PREFIX, or WALG_GS_PREFIX on GCP).
   def write_dr_tail_walg_config
     walg_env = r("sudo cat /etc/postgresql/wal-g.env")
-    dr_tail_env = walg_env.gsub(/^(WALG_S3_PREFIX=.*)$/) { "#{$1}/dr-tail" }
+    dr_tail_env = walg_env.gsub(/^((?:WALG_S3_PREFIX|WALG_GS_PREFIX)=.*)$/) { "#{$1}/dr-tail" }
     r "sudo -u postgres tee /etc/postgresql/wal-g-dr-tail.env > /dev/null", stdin: dr_tail_env
   end
 
