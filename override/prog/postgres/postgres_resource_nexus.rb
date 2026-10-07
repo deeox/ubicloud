@@ -8,6 +8,24 @@ class Prog::Postgres::PostgresResourceNexus
 
   frame_accessor :billing_deactivate_kicked_off_at
 
+  module PrependClassMethods
+    # Unarchive rebuilds from fixed archived fields that omit the storage
+    # configuration. Refuse network-backed resources to avoid silently
+    # rebuilding them on local disks.
+    def unarchive(postgres_resource_id)
+      id = postgres_resource_id
+      id = UBID.to_uuid(id) if id.is_a?(String) && id.bytesize == 26
+      days = PostgresTimeline::BACKUP_BUCKET_EXPIRATION_DAYS
+      archived = DeletedRecord.find_by_id(id, model_name: "PostgresResource", days:) ||
+        ArchivedRecord.find_by_id(id, model_name: "PostgresResource", days:)
+      if archived&.dig(:model_values, "target_storage_configuration")
+        fail "Cannot unarchive network-backed resource #{postgres_resource_id}"
+      end
+
+      super
+    end
+  end
+
   module PrependMethods
     def create_billing_record(billing_rate_id:, amount:, slot:)
       location = postgres_resource.location

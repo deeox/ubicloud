@@ -16,7 +16,8 @@ class Prog::Postgres::PostgresResourceNexus < Prog::Base
 
   def self.assemble(project_id:, location_id:, name:, target_vm_size:, target_storage_size_gib:,
     target_version: nil, flavor: PostgresResource::Flavor::STANDARD,
-    ha_type: PostgresResource::HaType::NONE, parent_id: nil, tags: [], restore_target: nil, with_firewall_rules: true,
+    ha_type: PostgresResource::HaType::NONE, target_storage_configuration: nil,
+    parent_id: nil, tags: [], restore_target: nil, with_firewall_rules: true,
     user_config: {}, pgbouncer_user_config: {}, private_subnet_name: nil, init_script: nil,
     hostname_version: Config.postgres_hostname_version_default, restore_from_timeline_id: nil,
     target_image_family: Config.postgres_default_image_family,
@@ -110,7 +111,7 @@ class Prog::Postgres::PostgresResourceNexus < Prog::Base
       postgres_resource = PostgresResource.create_with_id(postgres_resource_id,
         project_id:, location_id: location.id, name:, target_vm_size:,
         target_storage_size_gib:, server_cert:, server_cert_key:, superuser_password:,
-        ha_type:, target_version:, flavor:, parent_id:, tags:, restore_target:,
+        ha_type:, target_storage_configuration:, target_version:, flavor:, parent_id:, tags:, restore_target:,
         hostname_version:, user_config:, pgbouncer_user_config:, target_image_family:,
         preferred_availability_zone_id:, required_availability_zone_id:)
 

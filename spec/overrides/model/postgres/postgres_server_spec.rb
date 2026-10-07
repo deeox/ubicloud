@@ -38,6 +38,121 @@ RSpec.describe PostgresServer::PrependMethods do # rubocop:disable RSpec/SpecFil
     )
   end
 
+  describe "network-backed storage" do
+    let(:gp3) { PostgresResource.build_storage_configuration("gp3", 4096, nil, nil) }
+
+    def network_backed!(frame = {})
+      resource.update(target_storage_configuration: gp3)
+      postgres_server.resource.refresh
+      Strand.create_with_id(postgres_server, prog: "Postgres::PostgresServerNexus", label: "wait", stack: [frame])
+      postgres_server.associations.delete(:strand)
+    end
+
+    def wal_filesystem_of(size_gib)
+      network_backed!("wal_mount_size_gib" => size_gib)
+    end
+
+    describe "#data_volumes" do
+      it "lists the non-boot volumes in guest order" do
+        expect(postgres_server.data_volumes.map(&:boot)).to all(be false)
+      end
+    end
+
+    describe "#wal_mount_size_gib" do
+      it "is nil when nothing fronts the data volume" do
+        expect(postgres_server.wal_mount_size_gib).to be_nil
+      end
+
+      it "prefers the size the strand frame recorded" do
+        wal_filesystem_of(64)
+        expect(postgres_server.wal_mount_size_gib).to eq(64)
+      end
+
+      it "measures the guest when the frame has no size" do
+        network_backed!
+        expect(postgres_server.vm.sshable).to receive(:_cmd).with("findmnt -bno SIZE /wal").and_return("68719476736\n")
+        expect(postgres_server.wal_mount_size_gib).to eq(64)
+      end
+
+      it "reports nothing when the guest cannot be measured" do
+        network_backed!
+        expect(postgres_server.vm.sshable).to receive(:_cmd).and_raise(Sshable::SshError.new("boom", "", "", nil, nil))
+        expect(Clog).to receive(:emit).with("Failed to measure WAL partition size", anything)
+        expect(postgres_server.wal_mount_size_gib).to be_nil
+      end
+
+      it "reports nothing when the guest answers with something unparseable" do
+        network_backed!
+        expect(postgres_server.vm.sshable).to receive(:_cmd).and_return("not a size")
+        expect(Clog).to receive(:emit).with("Failed to measure WAL partition size", anything)
+        expect(postgres_server.wal_mount_size_gib).to be_nil
+      end
+    end
+
+    describe "#max_wal_size_gib" do
+      it "is a share of the data volume for local storage" do
+        expect(postgres_server.max_wal_size_gib).to eq((postgres_server.storage_size_gib * 4 / 100).clamp(5, 256))
+      end
+
+      it "keeps the checkpoint trigger under the WAL filesystem's capacity" do
+        wal_filesystem_of(16)
+        expect(postgres_server.max_wal_size_gib).to eq(2)
+      end
+
+      it "assumes a small WAL filesystem when the size is unknown" do
+        network_backed!
+        expect(postgres_server.vm.sshable).to receive(:_cmd).with("findmnt -bno SIZE /wal")
+          .and_raise(Sshable::SshError.new("findmnt", "", "not mounted", 1, nil))
+        expect(Clog).to receive(:emit).with("Failed to measure WAL partition size", anything).and_call_original
+        expect(postgres_server.max_wal_size_gib).to eq(2)
+      end
+
+      it "never exceeds what the data volume alone would allow" do
+        wal_filesystem_of(100_000)
+        expect(postgres_server.max_wal_size_gib).to eq((postgres_server.storage_size_gib * 4 / 100).clamp(5, 256))
+      end
+    end
+
+    describe "#archival_backlog_threshold" do
+      it "sizes the backlog from the data volume for local storage" do
+        expect(postgres_server.archival_backlog_threshold)
+          .to eq([(postgres_server.storage_size_gib * 1024 / (16 * 100)) * 5, 1000].min)
+      end
+
+      it "sizes the backlog from the WAL filesystem when there is one" do
+        wal_filesystem_of(64)
+        expect(postgres_server.archival_backlog_threshold).to eq((64 * 1024 / 1600) * 5)
+      end
+    end
+
+    describe "#billed_storage_size_gib" do
+      it "bills the data volume for local storage" do
+        expect(postgres_server.billed_storage_size_gib).to eq(postgres_server.storage_size_gib)
+      end
+
+      it "bills the local cache when a network volume holds the data" do
+        network_backed!
+        expect(postgres_server.billed_storage_size_gib).to eq(resource.target_storage_size_gib)
+      end
+    end
+
+    describe "#instance_store_device_glob" do
+      it "names the EC2 instance store" do
+        postgres_server.vm.update(location_id: Location.create(name: "isdg-aws", provider: "aws", project_id: project.id, display_name: "isdg-aws", ui_name: "isdg-aws", visible: true).id)
+        expect(postgres_server.instance_store_device_glob).to include("Amazon_EC2_NVMe_Instance_Storage")
+      end
+
+      it "names the GCE local SSDs" do
+        postgres_server.vm.update(location_id: Location[name: "gcp-us-central1"].id)
+        expect(postgres_server.instance_store_device_glob).to include("google-local-nvme-ssd")
+      end
+
+      it "refuses on a provider with no instance store" do
+        expect { postgres_server.instance_store_device_glob }.to raise_error(/no instance-store devices/)
+      end
+    end
+  end
+
   describe "#pg_stat_ch_extra_attributes" do
     it "renders instance_ubid, server_ubid, server_role, region, host_id" do
       value = postgres_server.pg_stat_ch_extra_attributes

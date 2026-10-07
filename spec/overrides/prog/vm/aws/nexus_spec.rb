@@ -293,4 +293,33 @@ RSpec.describe Prog::Vm::Aws::Nexus::PrependMethods do # rubocop:disable RSpec/S
       expect(nx.custom_build_s3_policy_name).to eq("testvm-custom-build-s3-access")
     end
   end
+
+  describe "network volumes" do
+    let(:storage_volumes) {
+      [{encrypted: true, size_gib: 30},
+        {encrypted: true, size_gib: 256, network_volume_type: "gp3"},
+        {encrypted: true, size_gib: 32, network_volume_type: "gp3"}]
+    }
+
+    let(:aws_instance) { AwsInstance.create_with_id(vm, instance_id: "i-0123456789abcdefg") }
+    let(:data_volume) { vm.vm_storage_volumes_dataset.first(disk_index: 1).network_volume }
+    let(:extra_volume) { vm.vm_storage_volumes_dataset.first(disk_index: 2).network_volume }
+
+    before do
+      aws_instance
+      NicAwsResource.create_with_id(vm.user_nic, network_interface_id: "eni-0123456789abcdefg", subnet_id: "subnet-12345678", subnet_az: "a")
+    end
+
+    describe "#wait_sshable" do
+      it "waits while any volume is still attaching" do
+        expect { nx.wait_sshable }.to nap(2)
+      end
+
+      it "runs upstream once every volume is attached" do
+        [data_volume, extra_volume].each { it.strand.update(label: "wait") }
+        vm.incr_update_firewall_rules
+        expect { nx.wait_sshable }.to hop("create_billing_record")
+      end
+    end
+  end
 end

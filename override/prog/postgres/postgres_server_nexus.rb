@@ -4,11 +4,27 @@ require "yaml"
 
 class Prog::Postgres::PostgresServerNexus
   label :setup_otel_collector
+  label :setup_bcache
 
-  frame_accessor :otel_token_jwt, :wal_shadow_switchover, :wal_shadow_deadline
+  frame_accessor :otel_token_jwt, :wal_shadow_switchover, :wal_shadow_deadline, :wal_mount_size_gib
 
   # old primary is already fenced, so a stuck walshadow must not hold the database down
   WAL_SHADOW_PROMOTION_GATE_TIMEOUT = 2 * 60
+
+  module PrependClassMethods
+    # The VM nexus uses the data volume's request to provision network storage.
+    def storage_volumes(postgres_resource)
+      volumes = super
+      return volumes unless postgres_resource.network_backed?
+
+      volumes.last.merge!(
+        network_volume_type: postgres_resource.storage_type,
+        provisioned_iops: postgres_resource.network_volume_iops,
+        provisioned_throughput_mibps: postgres_resource.network_volume_throughput_mibps,
+      )
+      volumes
+    end
+  end
 
   module PrependMethods
     include OtelTokenMethods
@@ -166,6 +182,35 @@ class Prog::Postgres::PostgresServerNexus
       when "restart" then resource.postgres_wal_shadow&.incr_restart
       end
       delete_from_stack("wal_shadow_switchover", "wal_shadow_deadline")
+    end
+
+    def mount_data_disk
+      hop_setup_bcache if resource.network_backed?
+      super
+    end
+
+    # nofail lets boot reach the unit that assembles the bcache device.
+    def data_mount_options
+      resource.network_backed? ? "#{super},nofail" : super
+    end
+
+    def setup_bcache
+      case vm.sshable.d_check("setup_bcache")
+      when "Succeeded"
+        case vm.sshable.d_check("format_disk")
+        when "Succeeded"
+          mount_data_device("/dev/bcache0")
+          self.wal_mount_size_gib = postgres_server.measure_wal_mount_size_gib
+          hop_run_init_script
+        when "Failed", "NotStarted"
+          vm.sshable.d_run("format_disk", "sudo", "mkfs", "--type", "ext4", "/dev/bcache0")
+        end
+      when "Failed", "NotStarted"
+        data_device = postgres_server.data_volumes.find(&:network_volume_id).device_path
+        vm.sshable.d_run("setup_bcache", "sudo", "postgres/bin/setup-bcache", data_device, postgres_server.instance_store_device_glob)
+      end
+
+      nap 5
     end
 
     def run_post_installation_script

@@ -20,6 +20,30 @@ RSpec.describe Prog::Postgres::PostgresResourceNexus::PrependMethods do # ruboco
     project.set_ff_chc_postgres_deactivate_lockout(true)
   end
 
+  describe ".unarchive" do
+    it "refuses a network-backed resource, whose storage configuration the archive cannot restore" do
+      postgres_resource.update(target_storage_configuration: PostgresResource.build_storage_configuration("gp3", 4096, nil, nil))
+      id = postgres_resource.id
+      postgres_resource.destroy
+
+      expect { Prog::Postgres::PostgresResourceNexus.unarchive(id) }
+        .to raise_error(RuntimeError, "Cannot unarchive network-backed resource #{id}")
+    end
+
+    it "lets a local resource through to upstream" do
+      id = postgres_resource.id
+      postgres_resource.destroy
+
+      expect { Prog::Postgres::PostgresResourceNexus.unarchive(id) }
+        .to raise_error(RuntimeError, "No archived representative PostgresServer for id #{id}")
+    end
+
+    it "lets a malformed ubid through to upstream" do
+      expect { Prog::Postgres::PostgresResourceNexus.unarchive("u" * 26) }
+        .to raise_error(RuntimeError, /Invalid UBID/)
+    end
+  end
+
   describe "#create_billing_record" do
     it "populates billing record tags from resource tags and properties" do
       postgres_server
