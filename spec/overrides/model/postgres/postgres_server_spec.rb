@@ -337,7 +337,7 @@ RSpec.describe PostgresServer::PrependMethods do # rubocop:disable RSpec/SpecFil
 
     it "returns the pulse and logs when the metric write fails" do
       POSTGRES_MONITOR_DB.rename_table(:postgres_int_metric_monitor, :postgres_int_metric_monitor_gone)
-      expect(Clog).to receive(:emit).with("postgres cp metric write failed", hash_including(ubid: postgres_server.ubid)).and_call_original
+      expect(Clog).to receive(:emit).with("postgres cp metric write failed", hash_including(ubids: [postgres_server.ubid])).and_call_original
       expect(postgres_server.check_pulse(session:, previous_pulse: {})[:reading]).to eq("up")
     ensure
       POSTGRES_MONITOR_DB.rename_table(:postgres_int_metric_monitor_gone, :postgres_int_metric_monitor)
@@ -377,6 +377,160 @@ RSpec.describe PostgresServer::PrependMethods do # rubocop:disable RSpec/SpecFil
       expect(postgres_server.vm.sshable).to receive(:start_fresh_session).and_return(ssh_session)
       expect(postgres_server.init_health_monitor_session[:ssh_session]).to eq(ssh_session)
       expect(pulse_row).to be_nil
+    end
+  end
+
+  # Both directions, because a single-provider test passes under either constant.
+  describe "#billed_storage_bytes" do
+    before do
+      VmStorageVolume.create(vm_id: vm.id, size_gib: 118, boot: false, disk_index: 1)
+    end
+
+    it "reads the disk figure as binary GiB off aws" do
+      expect(postgres_server.billed_storage_bytes).to eq(126_701_535_232)
+    end
+
+    it "reads the disk figure as decimal GB on aws" do
+      postgres_server.resource.location.update(provider: "aws")
+      expect(postgres_server.billed_storage_bytes).to eq(118_000_000_000)
+    end
+  end
+
+  describe "#record_cp_metrics" do
+    after { POSTGRES_MONITOR_DB[:postgres_int_metric_monitor].delete }
+
+    def recorded
+      POSTGRES_MONITOR_DB[:postgres_int_metric_monitor]
+        .where(postgres_server_id: postgres_server.id)
+        .to_h { [it[:metric_name], it[:value]] }
+    end
+
+    context "with the export switch on" do
+      before { allow(Config).to receive(:postgres_cp_metrics_export_enabled).and_return(true) }
+
+      it "writes an arbitrary metric name and upserts on repeat" do
+        postgres_server.record_cp_metrics({"pg_cp_backup_bucket_size_bytes" => 3_000_000_000})
+        postgres_server.record_cp_metrics({"pg_cp_backup_bucket_size_bytes" => 4_000_000_000})
+
+        expect(recorded).to eq("pg_cp_backup_bucket_size_bytes" => 4_000_000_000)
+      end
+
+      it "writes several metrics together" do
+        postgres_server.record_cp_metrics({"pg_cp_backup_bucket_size_bytes" => 9, "pg_cp_billable_backup_storage_bytes" => 4})
+
+        expect(recorded).to eq("pg_cp_backup_bucket_size_bytes" => 9, "pg_cp_billable_backup_storage_bytes" => 4)
+      end
+    end
+
+    it "writes nothing while the export kill switch is off" do
+      postgres_server.record_cp_metrics({"pg_cp_backup_bucket_size_bytes" => 1})
+      expect(recorded).to be_empty
+    end
+  end
+
+  describe ".bulk_record_cp_metrics" do
+    after { POSTGRES_MONITOR_DB[:postgres_int_metric_monitor].delete }
+
+    let(:other) {
+      PostgresServer.create(timeline:, resource:, vm_id: vm.id, version: "16",
+        synchronization_status: "ready", timeline_access: "fetch")
+    }
+
+    def recorded_for(*servers)
+      POSTGRES_MONITOR_DB[:postgres_int_metric_monitor]
+        .where(postgres_server_id: servers.map(&:id))
+        .to_h { [[it[:postgres_server_id], it[:metric_name]], it[:value]] }
+    end
+
+    context "with the export switch on" do
+      before { allow(Config).to receive(:postgres_cp_metrics_export_enabled).and_return(true) }
+
+      it "writes every server's metrics in one statement and upserts on repeat" do
+        PostgresServer.bulk_record_cp_metrics({
+          postgres_server.id => {"pg_cp_backup_bucket_size_bytes" => 1, "pg_cp_billable_backup_storage_bytes" => 2},
+          other.id => {"pg_cp_backup_bucket_size_bytes" => 3},
+        })
+        PostgresServer.bulk_record_cp_metrics({other.id => {"pg_cp_backup_bucket_size_bytes" => 9}})
+
+        expect(recorded_for(postgres_server, other)).to eq(
+          [postgres_server.id, "pg_cp_backup_bucket_size_bytes"] => 1,
+          [postgres_server.id, "pg_cp_billable_backup_storage_bytes"] => 2,
+          [other.id, "pg_cp_backup_bucket_size_bytes"] => 9,
+        )
+      end
+
+      it "writes nothing for a batch with no metrics in it" do
+        PostgresServer.bulk_record_cp_metrics({postgres_server.id => {}})
+        expect(recorded_for(postgres_server)).to be_empty
+      end
+
+      # A failed write only costs the metric; the next wake measures again.
+      it "reports a write failure rather than raising" do
+        POSTGRES_MONITOR_DB.rename_table(:postgres_int_metric_monitor, :postgres_int_metric_monitor_gone)
+        expect(Clog).to receive(:emit).with("postgres cp metric write failed",
+          hash_including(servers: 1, ubids: [postgres_server.ubid])).and_call_original
+
+        expect { PostgresServer.bulk_record_cp_metrics({postgres_server.id => {"pg_cp_up" => 1}}) }.not_to raise_error
+      ensure
+        POSTGRES_MONITOR_DB.rename_table(:postgres_int_metric_monitor_gone, :postgres_int_metric_monitor)
+      end
+    end
+
+    it "writes nothing while the export kill switch is off" do
+      PostgresServer.bulk_record_cp_metrics({postgres_server.id => {"pg_cp_up" => 1}})
+      expect(recorded_for(postgres_server)).to be_empty
+    end
+  end
+
+  describe "#switch_to_new_timeline" do
+    after { POSTGRES_MONITOR_DB[:postgres_int_metric_monitor].delete }
+
+    # Dropped before the switch, so this holds even when the switch fails.
+    it "drops the backup metrics but leaves the pulse alone" do
+      [PostgresServer::BACKUP_BUCKET_SIZE_METRIC, PostgresServer::BACKUP_BILLABLE_METRIC, "pg_cp_up"].each do |name|
+        POSTGRES_MONITOR_DB[:postgres_int_metric_monitor].insert(
+          postgres_server_id: postgres_server.id, metric_name: name, value: 1, observed_at: Time.now,
+        )
+      end
+      # No blob storage skips the wal-g stop, and a missing parent fails the
+      # switch, so neither needs stubbing.
+      postgres_server.timeline.update(location_id: Location::HETZNER_HEL1_ID)
+      expect { postgres_server.switch_to_new_timeline(parent_id: PostgresTimeline.generate_uuid) }
+        .to raise_error(/No existing parent/)
+
+      expect(POSTGRES_MONITOR_DB[:postgres_int_metric_monitor]
+        .where(postgres_server_id: postgres_server.id).select_map(:metric_name)).to eq(["pg_cp_up"])
+    end
+
+    # A metering wake can land between the first delete and the new timeline_id.
+    it "drops a reading written while the switch was in flight" do
+      postgres_server.resource.update(location_id: Location::HETZNER_HEL1_ID)
+      postgres_server.timeline.update(location_id: Location::HETZNER_HEL1_ID)
+      expect(postgres_server).to receive(:detach_s3_policy) do
+        POSTGRES_MONITOR_DB[:postgres_int_metric_monitor].insert(
+          postgres_server_id: postgres_server.id, value: 5, observed_at: Time.now,
+          metric_name: PostgresServer::BACKUP_BUCKET_SIZE_METRIC,
+        )
+      end
+
+      postgres_server.switch_to_new_timeline
+
+      expect(POSTGRES_MONITOR_DB[:postgres_int_metric_monitor]
+        .where(postgres_server_id: postgres_server.id).select_map(:metric_name)).to be_empty
+    end
+
+    # The switch fails on its own error, not on the metric delete.
+    it "does not turn a monitor database failure into the switch's failure" do
+      postgres_server.timeline.update(location_id: Location::HETZNER_HEL1_ID)
+      POSTGRES_MONITOR_DB.rename_table(:postgres_int_metric_monitor, :postgres_int_metric_monitor_gone)
+      expect(Clog).to receive(:emit)
+        .with("postgres cp metric delete failed", hash_including(ubid: postgres_server.ubid))
+        .and_call_original
+
+      expect { postgres_server.switch_to_new_timeline(parent_id: PostgresTimeline.generate_uuid) }
+        .to raise_error(/No existing parent/)
+    ensure
+      POSTGRES_MONITOR_DB.rename_table(:postgres_int_metric_monitor_gone, :postgres_int_metric_monitor)
     end
   end
 

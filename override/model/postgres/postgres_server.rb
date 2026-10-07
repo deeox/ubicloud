@@ -1,6 +1,30 @@
 # frozen_string_literal: true
 
 class PostgresServer
+  BACKUP_BUCKET_SIZE_METRIC = "pg_cp_backup_bucket_size_bytes"
+  BACKUP_BILLABLE_METRIC = "pg_cp_billable_backup_storage_bytes"
+
+  module PrependClassMethods
+    # One statement for any number of servers, and never raises: a failed write
+    # must not replace the SSH error the monitor classifies.
+    def bulk_record_cp_metrics(values_by_server_id)
+      return unless Config.postgres_cp_metrics_export_enabled
+
+      observed_at = Sequel.function(:now)
+      rows = values_by_server_id.flat_map do |postgres_server_id, values|
+        values.map { |metric_name, value| {postgres_server_id:, metric_name:, value:, observed_at:} }
+      end
+      return if rows.empty?
+
+      POSTGRES_MONITOR_DB[:postgres_int_metric_monitor]
+        .insert_conflict(target: [:postgres_server_id, :metric_name], update: {value: Sequel[:excluded][:value], observed_at: Sequel[:excluded][:observed_at]})
+        .multi_insert(rows)
+    rescue Sequel::Error => ex
+      Clog.emit("postgres cp metric write failed", Util.exception_to_hash(ex, into:
+        {servers: values_by_server_id.length, ubids: values_by_server_id.keys.first(3).map { UBID.to_ubid(it) }}))
+    end
+  end
+
   module PrependMethods
     # Provider modules require uniform methods before this override loads,
     # so dispatch by provider here.
@@ -88,6 +112,13 @@ class PostgresServer
     def before_destroy
       super
       cp_metric_monitor_ds.delete
+    end
+
+    # Drops the old bucket's measurement. Twice, because super stops wal-g over
+    # ssh and a metering wake can land in that window, causing wrong billing.
+    def switch_to_new_timeline(...)
+      drop_backup_metrics
+      super.tap { drop_backup_metrics }
     end
 
     def configure_hash
@@ -178,18 +209,29 @@ class PostgresServer
       end
     end
 
+    def record_cp_metrics(values)
+      self.class.bulk_record_cp_metrics({id => values})
+    end
+
+    # The disk size the backup allowance is measured against. Decimal GB on AWS,
+    # whose instance-store sizes are option-tree spec figures, binary GiB
+    # elsewhere. Network-backed resources are not metered, so only instance
+    # store reaches this.
+    def billed_storage_bytes
+      billed_storage_size_gib * (resource.location.aws? ? 1_000_000_000 : 1024**3)
+    end
+
     private
 
-    # The metric write must never break the pulse check it rides on, nor
-    # replace the SSH error the monitor classifies; a failed write only
-    # costs the metric, and the next reading retries anyway.
-    def record_cp_pulse(value)
-      return unless Config.postgres_cp_metrics_export_enabled
-      POSTGRES_MONITOR_DB[:postgres_int_metric_monitor]
-        .insert_conflict(target: [:postgres_server_id, :metric_name], update: {value: Sequel[:excluded][:value], observed_at: Sequel[:excluded][:observed_at]})
-        .insert(postgres_server_id: id, metric_name: "pg_cp_up", value:, observed_at: Sequel.function(:now))
+    # Best-effort: a monitor database outage must not fail a failover or restore.
+    def drop_backup_metrics
+      cp_metric_monitor_ds.where(metric_name: [BACKUP_BUCKET_SIZE_METRIC, BACKUP_BILLABLE_METRIC]).delete
     rescue Sequel::Error => ex
-      Clog.emit("postgres cp metric write failed", Util.exception_to_hash(ex, into: {ubid:}))
+      Clog.emit("postgres cp metric delete failed", Util.exception_to_hash(ex, into: {ubid:}))
+    end
+
+    def record_cp_pulse(value)
+      record_cp_metrics({"pg_cp_up" => value})
     end
   end
 end

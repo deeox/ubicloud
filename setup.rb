@@ -240,6 +240,16 @@ module UbicloudSetup
     Clog.emit "Postgres::CheckBillingInvariants strand was created concurrently"
   end
 
+  # Singleton strand; no subject resource, so the id is fixed rather than derived.
+  def self.ensure_backup_metering_strand
+    id = Prog::Postgres::MeterBackupStorage::STRAND_ID
+    return if Strand[id]
+    Clog.emit "Creating Postgres::MeterBackupStorage strand"
+    Strand.create_with_id(id, prog: "Postgres::MeterBackupStorage", label: "wait")
+  rescue Sequel::UniqueConstraintViolation
+    Clog.emit "Postgres::MeterBackupStorage strand was created concurrently"
+  end
+
   # Create-or-update the capacity-reservation strand when enabled, or pause it (keeping
   # its ODCRs in place) when disabled. A location removed from the config is not visited.
   def self.setup_capacity_reservation(location)
@@ -570,6 +580,7 @@ module UbicloudSetup
     end
 
     ensure_billing_invariants_strand(project_id)
+    ensure_backup_metering_strand
 
     setup_config.locations.each do |location|
       add_location(location)

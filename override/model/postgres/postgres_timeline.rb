@@ -1,6 +1,126 @@
 # frozen_string_literal: true
 
 class PostgresTimeline
+  BUCKET_SIZE_PERIOD_SECONDS = 60 * 60 * 24
+
+  # Buckets publish on a ~48h lag, and an empty reply reads as an empty bucket.
+  BUCKET_SIZE_LOOKBACK_SECONDS = BUCKET_SIZE_PERIOD_SECONDS * 7
+
+  # CloudWatch takes at most 500 metric queries per GetMetricData call.
+  BUCKET_SIZE_QUERIES_PER_CALL = 500
+
+  module Aws
+    def self.bucket_size_bytes(location, timelines, deadline:)
+      client = location.location_credential_aws.cloudwatch_client
+      now = Time.now
+      sizes = {}
+      pending = timelines
+
+      until pending.empty?
+        batch = pending.take(BUCKET_SIZE_QUERIES_PER_CALL)
+        queries = batch.each_with_index.map do |timeline, i|
+          {
+            id: "m#{i}",
+            metric_stat: {
+              metric: {
+                namespace: "AWS/S3",
+                metric_name: "BucketSizeBytes",
+                dimensions: [
+                  {name: "BucketName", value: timeline.bucket_name},
+                  {name: "StorageType", value: "StandardStorage"},
+                ],
+              },
+              period: BUCKET_SIZE_PERIOD_SECONDS,
+              stat: "Maximum",
+            },
+          }
+        end
+
+        next_token = nil
+        loop do
+          response = client.get_metric_data(
+            metric_data_queries: queries,
+            start_time: now - BUCKET_SIZE_LOOKBACK_SECONDS,
+            end_time: now,
+            scan_by: "TimestampDescending",
+            next_token:,
+          )
+
+          response.metric_data_results.each do |result|
+            value = result.values.first
+            next unless value
+            # Newest first, so keep the first value seen for a bucket.
+            sizes[batch[result.id.delete_prefix("m").to_i].bucket_name] ||= value.round
+          end
+
+          next_token = response.next_token
+          break if next_token.to_s.empty? || Time.now > deadline
+        end
+
+        return [sizes, true] unless next_token.to_s.empty?
+
+        pending = pending.drop(BUCKET_SIZE_QUERIES_PER_CALL)
+        return [sizes, true] if !pending.empty? && Time.now > deadline
+      end
+
+      [sizes, false]
+    end
+  end
+
+  module Gcp
+    def self.bucket_size_bytes(location, timelines, deadline:)
+      credential = location.location_credential_gcp
+      now = Time.now
+      sizes = {}
+      newest = {}
+      page_token = nil
+
+      loop do
+        response = credential.monitoring_client.list_project_time_series(
+          "projects/#{credential.project_id}",
+          filter: "metric.type=\"storage.googleapis.com/storage/total_bytes\" AND " \
+                  "resource.labels.bucket_name=starts_with(\"#{UBID::TYPE_POSTGRES_TIMELINE}\")",
+          interval_start_time: (now - BUCKET_SIZE_LOOKBACK_SECONDS).utc.iso8601,
+          interval_end_time: now.utc.iso8601,
+          aggregation_alignment_period: "#{BUCKET_SIZE_PERIOD_SECONDS}s",
+          aggregation_per_series_aligner: "ALIGN_MAX",
+          aggregation_cross_series_reducer: "REDUCE_SUM",
+          aggregation_group_by_fields: ["resource.labels.bucket_name"],
+          view: "FULL",
+          page_token:,
+        )
+
+        response.time_series&.each do |series|
+          # end_time is a String, and RFC3339 does not sort across mixed precision.
+          point = series.points&.max_by { Time.iso8601(it.interval.end_time) }
+          next unless point
+
+          # pageSize caps points, not series, so one series can span pages.
+          at = Time.iso8601(point.interval.end_time)
+          name = series.resource.labels["bucket_name"]
+          next if newest[name] && newest[name] >= at
+
+          newest[name] = at
+          sizes[name] = point.value.double_value.round
+        end
+
+        # A truncated walk restarts here next wake and misses the same tail, so
+        # those buckets never bill. One page holds ~14k series at this
+        # alignment and truncating needs ~15 of them; the largest cell has 472.
+        page_token = response.next_page_token
+        break if page_token.to_s.empty? || Time.now > deadline
+      end
+
+      [sizes, !page_token.to_s.empty?]
+    end
+  end
+
+  module Metal
+    def self.bucket_size_bytes(*, **)
+      fail "backup bucket size is not measurable on metal"
+    end
+  end
+
   module PrependMethods
     # Grant the wal-listener's EKS principal cross-account access so it can
     # deliver the failover tail to S3.
