@@ -61,34 +61,31 @@ class PostgresTimeline
     LISTENER_GCS_ROLE = "roles/storage.objectUser"
 
     def gcp_grant_listener_s3_bucket_access
+      update_listener_gcs_binding do |policy, role_binding, member|
+        next false if role_binding&.members&.include?(member)
+        role_binding ? role_binding.members << member : policy.bindings.insert(role: LISTENER_GCS_ROLE, members: [member])
+      end
+    end
+
+    def gcp_revoke_listener_s3_bucket_access
+      update_listener_gcs_binding do |policy, role_binding, member|
+        next false unless role_binding&.members&.delete(member)
+        policy.bindings.remove(role_binding) if role_binding.members.empty?
+        true
+      end
+    end
+
+    # Read-modify-write of the listener's unconditional binding on the bucket;
+    # the block returns whether it changed the policy.
+    def update_listener_gcs_binding
       member = location.wal_listener_cluster&.gcp&.gcs_principal
       return if member.to_s.empty?
       # Not created yet: gcp_create_bucket grants once it is.
       return unless (bucket = blob_storage_client.bucket(ubid))
 
       policy = bucket.policy requested_policy_version: 3
-
-      if (role_binding = policy.bindings.find { it.role == LISTENER_GCS_ROLE && it.condition.nil? })
-        return if role_binding.members.include?(member)
-        role_binding.members << member
-      else
-        policy.bindings.insert(role: LISTENER_GCS_ROLE, members: [member])
-      end
-      bucket.policy = policy
-    end
-
-    def gcp_revoke_listener_s3_bucket_access
-      member = location.wal_listener_cluster&.gcp&.gcs_principal
-      return if member.to_s.empty?
-      return unless (bucket = blob_storage_client.bucket(ubid))
-
-      policy = bucket.policy requested_policy_version: 3
       role_binding = policy.bindings.find { it.role == LISTENER_GCS_ROLE && it.condition.nil? }
-      return unless role_binding&.members&.include?(member)
-
-      role_binding.members.delete(member)
-      policy.bindings.remove(role_binding) if role_binding.members.empty?
-      bucket.policy = policy
+      bucket.policy = policy if yield(policy, role_binding, member)
     end
 
     # Metal timelines are backed by MinIO, whose credentials are already

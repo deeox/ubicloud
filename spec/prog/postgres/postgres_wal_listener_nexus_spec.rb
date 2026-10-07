@@ -668,6 +668,13 @@ RSpec.describe Prog::Postgres::PostgresWalListenerNexus do
         allow(nx).to receive(:resource).and_return(res)
         expect { nx.listener_zone_deny_list }.to nap(5)
       end
+
+      it "naps when minting the GKE token fails, e.g. on an expired impersonation grant" do
+        res = resource_double(location: gcp_location, representative_server: nil, zones: "us-east1-b")
+        allow(res).to receive(:representative_server).and_raise(Google::Auth::AuthorizationError.new("invalid_grant: reauth related error"))
+        allow(nx).to receive(:resource).and_return(res)
+        expect { nx.listener_zone_deny_list }.to nap(5)
+      end
     end
 
     it "denies the primary's and standby's AZs as physical zone IDs, not logical names" do

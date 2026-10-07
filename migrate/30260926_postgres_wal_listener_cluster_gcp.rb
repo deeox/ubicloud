@@ -6,7 +6,7 @@ Sequel.migration do
       foreign_key :id, :postgres_wal_listener_cluster, type: :uuid, primary_key: true, on_delete: :cascade
 
       column :cluster_project_id, :text, collate: '"C"'
-      # Granted objectUser on timeline buckets for the dr-tail;
+      # Granted objectUser on timeline buckets for the dr-tail
       column :gcs_principal, :text, collate: '"C"'
     end
   end

@@ -239,8 +239,8 @@ RSpec.describe PostgresWalListenerCluster do
       expect(container).to receive(:get_project_location_cluster)
         .with("projects/clickgres-dev-us-east1-cell0/locations/us-east1/clusters/dev-us-east1-cell0-datagres")
         .once.and_return(gke_cluster(endpoint: "34.9.9.9"))
-      allow(impersonated_creds).to receive(:apply!)
-      allow(impersonated_creds).to receive(:access_token).and_return("ya29.token")
+      expect(impersonated_creds).to receive(:apply!).with({}).once
+      expect(impersonated_creds).to receive(:access_token).once.and_return("ya29.token")
 
       gcp_cluster.client
       expect(described_class::DESCRIPTION_CACHE[gcp_cluster.id][:endpoint]).to eq("https://34.9.9.9")
@@ -268,8 +268,8 @@ RSpec.describe PostgresWalListenerCluster do
         impersonation_url: "https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/clickgres-cell-management@clickgres-dev-us-east1-cell0.iam.gserviceaccount.com:generateAccessToken",
         scope: ["https://www.googleapis.com/auth/cloud-platform", "https://www.googleapis.com/auth/userinfo.email"],
       ).and_return(impersonated_creds)
-      allow(impersonated_creds).to receive(:apply!)
-      allow(impersonated_creds).to receive(:access_token).and_return("ya29.token")
+      expect(impersonated_creds).to receive(:apply!).with({}).once
+      expect(impersonated_creds).to receive(:access_token).once.and_return("ya29.token")
 
       expect(gcp_cluster.cluster_client_token).to eq("ya29.token")
     end
