@@ -19,7 +19,24 @@ class PostgresTimeline
       send(:"#{provider_dispatcher_group_name}_grant_listener_s3_bucket_access")
     end
 
+    # Undo grant_listener_s3_bucket_access, once the resource no longer has a listener.
+    def revoke_listener_s3_bucket_access
+      return unless location
+
+      send(:"#{provider_dispatcher_group_name}_revoke_listener_s3_bucket_access")
+    end
+
     def aws_grant_listener_s3_bucket_access
+      put_listener_bucket_policy("Allow")
+    end
+
+    # The listener statement is the bucket's only policy. Overwrite it with a
+    # Deny: the location role may put bucket policies but not delete them.
+    def aws_revoke_listener_s3_bucket_access
+      put_listener_bucket_policy("Deny")
+    end
+
+    def put_listener_bucket_policy(effect)
       principal = location.wal_listener_cluster&.aws&.s3_principal_arn
       return if principal.to_s.empty?
 
@@ -27,7 +44,7 @@ class PostgresTimeline
         Version: "2012-10-17",
         Statement: [{
           Sid: "WalListenerDRTail",
-          Effect: "Allow",
+          Effect: effect,
           Principal: {AWS: principal},
           Action: ["s3:GetObject", "s3:PutObject", "s3:ListBucket", "s3:GetBucketLocation"],
           Resource: ["arn:aws:s3:::#{ubid}", "arn:aws:s3:::#{ubid}/*"],
@@ -60,9 +77,26 @@ class PostgresTimeline
       bucket.policy = policy
     end
 
+    def gcp_revoke_listener_s3_bucket_access
+      member = location.wal_listener_cluster&.gcp&.gcs_principal
+      return if member.to_s.empty?
+      return unless (bucket = blob_storage_client.bucket(ubid))
+
+      policy = bucket.policy requested_policy_version: 3
+      role_binding = policy.bindings.find { it.role == LISTENER_GCS_ROLE && it.condition.nil? }
+      return unless role_binding&.members&.include?(member)
+
+      role_binding.members.delete(member)
+      policy.bindings.remove(role_binding) if role_binding.members.empty?
+      bucket.policy = policy
+    end
+
     # Metal timelines are backed by MinIO, whose credentials are already
     # per-timeline; there is no separate cluster principal to grant.
     def metal_grant_listener_s3_bucket_access
+    end
+
+    def metal_revoke_listener_s3_bucket_access
     end
   end
 end

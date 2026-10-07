@@ -222,6 +222,9 @@ class Prog::Postgres::PostgresWalListenerNexus < Prog::Base
       cluster_client.delete_secret(secret_name)
     end
 
+    timeline = resource.timeline
+    timeline.revoke_listener_s3_bucket_access if !resource.destroying_set? && timeline&.blob_storage
+
     hop_wait_pod_deleted
   end
 

@@ -418,6 +418,31 @@ RSpec.describe Prog::Postgres::PostgresWalListenerNexus do
       listener.incr_destroy
       expect { nx.destroy }.to hop("wait_pod_deleted")
     end
+
+    it "revokes the listener's bucket access when the resource stays, e.g. dropped to non-HA" do
+      timeline = instance_double(PostgresTimeline, blob_storage: true)
+      allow(nx).to receive_messages(operator_configured?: false, resource: postgres_resource)
+      allow(postgres_resource).to receive(:timeline).and_return(timeline)
+      expect(timeline).to receive(:revoke_listener_s3_bucket_access)
+      expect { nx.destroy }.to hop("wait_pod_deleted")
+    end
+
+    it "skips the revoke while the whole resource is being destroyed" do
+      timeline = instance_double(PostgresTimeline, blob_storage: true)
+      allow(nx).to receive_messages(operator_configured?: false, resource: postgres_resource)
+      allow(postgres_resource).to receive(:timeline).and_return(timeline)
+      postgres_resource.incr_destroying
+      expect(timeline).not_to receive(:revoke_listener_s3_bucket_access)
+      expect { nx.destroy }.to hop("wait_pod_deleted")
+    end
+
+    it "skips the revoke when the timeline has no blob storage" do
+      timeline = instance_double(PostgresTimeline, blob_storage: nil)
+      allow(nx).to receive_messages(operator_configured?: false, resource: postgres_resource)
+      allow(postgres_resource).to receive(:timeline).and_return(timeline)
+      expect(timeline).not_to receive(:revoke_listener_s3_bucket_access)
+      expect { nx.destroy }.to hop("wait_pod_deleted")
+    end
   end
 
   describe "#wait_pod_deleted" do
