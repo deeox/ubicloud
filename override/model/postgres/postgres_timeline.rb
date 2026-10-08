@@ -27,16 +27,6 @@ class PostgresTimeline
     end
 
     def aws_grant_listener_s3_bucket_access
-      put_listener_bucket_policy("Allow")
-    end
-
-    # The listener statement is the bucket's only policy. Overwrite it with a
-    # Deny: the location role may put bucket policies but not delete them.
-    def aws_revoke_listener_s3_bucket_access
-      put_listener_bucket_policy("Deny")
-    end
-
-    def put_listener_bucket_policy(effect)
       principal = location.wal_listener_cluster&.aws&.s3_principal_arn
       return if principal.to_s.empty?
 
@@ -44,13 +34,20 @@ class PostgresTimeline
         Version: "2012-10-17",
         Statement: [{
           Sid: "WalListenerDRTail",
-          Effect: effect,
+          Effect: "Allow",
           Principal: {AWS: principal},
           Action: ["s3:GetObject", "s3:PutObject", "s3:ListBucket", "s3:GetBucketLocation"],
           Resource: ["arn:aws:s3:::#{ubid}", "arn:aws:s3:::#{ubid}/*"],
         }],
       }
       blob_storage_client.put_bucket_policy(bucket: ubid, policy: policy.to_json)
+    end
+
+    # The listener statement is the bucket's only policy.
+    def aws_revoke_listener_s3_bucket_access
+      return if location.wal_listener_cluster&.aws&.s3_principal_arn.to_s.empty?
+
+      blob_storage_client.delete_bucket_policy(bucket: ubid)
     end
 
     def gcp_create_bucket

@@ -435,20 +435,9 @@ PGDATA=/dat/17/data
       postgres_timeline.create_bucket
     end
 
-    it "revokes the wal-listener principal by overwriting its statement with a Deny (override)" do
+    it "revokes the wal-listener principal by deleting the bucket policy (override)" do
       expect(postgres_timeline).to receive(:location).and_return(instance_double(Location, provider_dispatcher_group_name: "aws", name: "us-east-2", location_credential_aws: instance_double(LocationCredentialAws, credentials: nil), wal_listener_cluster: instance_double(PostgresWalListenerCluster, aws: instance_double(PostgresWalListenerClusterAws, s3_principal_arn: "arn:aws:iam::794075227955:root")))).at_least(:once)
-      expected_policy = {
-        Version: "2012-10-17",
-        Statement: [{
-          Sid: "WalListenerDRTail",
-          Effect: "Deny",
-          Principal: {AWS: "arn:aws:iam::794075227955:root"},
-          Action: ["s3:GetObject", "s3:PutObject", "s3:ListBucket", "s3:GetBucketLocation"],
-          Resource: ["arn:aws:s3:::#{postgres_timeline.ubid}", "arn:aws:s3:::#{postgres_timeline.ubid}/*"],
-        }],
-      }.to_json
-      expect(s3_client).to receive(:put_bucket_policy).with({bucket: postgres_timeline.ubid, policy: expected_policy})
-      expect(s3_client).not_to receive(:delete_bucket_policy)
+      expect(s3_client).to receive(:delete_bucket_policy).with({bucket: postgres_timeline.ubid})
       postgres_timeline.revoke_listener_s3_bucket_access
     end
 
