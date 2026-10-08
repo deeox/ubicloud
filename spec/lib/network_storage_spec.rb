@@ -18,6 +18,41 @@ RSpec.describe NetworkStorage do
     end
   end
 
+  describe "SIZE_PROFILES" do
+    it "only lists AWS PostgreSQL sizes" do
+      sizes = described_class::SIZE_PROFILES.values.flat_map(&:keys)
+
+      expect(sizes.map { Option::POSTGRES_SIZE_OPTIONS.fetch(it).family }).to all(satisfy { Option::AWS_FAMILY_OPTIONS.include?(it) })
+    end
+
+    it "keeps every profile valid at both ends of its size range" do
+      described_class::SIZE_PROFILES.each do |volume_type, by_size|
+        by_size.each_value do |profile|
+          expect(profile.min_size_gib).to be >= Config.postgres_network_volume_min_size_gib
+          [profile.min_size_gib, profile.max_size_gib].each do |size_gib|
+            expect { described_class.validate_volume_config(volume_type, size_gib, profile.iops, profile.throughput_mibps) }.not_to raise_error
+          end
+        end
+      end
+    end
+  end
+
+  describe ".size_metadata" do
+    it "is empty without the network storage flag" do
+      expect(described_class.size_metadata(project, "m8gd.large")).to eq({})
+    end
+
+    it "is empty for sizes without a profile" do
+      project.set_ff_postgres_network_backed_storage(true)
+      expect(described_class.size_metadata(project, "standard-2")).to eq({})
+    end
+
+    it "lists the profile per volume type with the flag" do
+      project.set_ff_postgres_network_backed_storage(true)
+      expect(described_class.size_metadata(project, "m8gd.large")).to eq(network_storage: {"gp3" => {iops: 3000, throughput_mibps: 125, min_size_gib: 32, max_size_gib: 1024}})
+    end
+  end
+
   describe ".validate_volume_config" do
     it "succeeds when no configuration is requested" do
       expect { described_class.validate_volume_config("gp3", 256, nil, nil) }.not_to raise_error

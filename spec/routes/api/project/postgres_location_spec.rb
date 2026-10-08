@@ -126,5 +126,34 @@ RSpec.describe Clover, "postgres-location" do
         expect(family["sizes"]).not_to be_empty
       end
     end
+
+    describe "network storage" do
+      let(:m8gd_sizes) {
+        get "/project/#{project.ubid}/postgres-location"
+        expect(last_response.status).to eq(200)
+        aws = JSON.parse(last_response.body)["items"].find { |loc| loc["name"] == "us-east-2" }
+        aws["available_vm_families"].find { |f| f["name"] == "m8gd" }["sizes"].to_h { [it["name"], it] }
+      }
+
+      before do
+        Location.create(name: "us-east-2", provider: "aws", ui_name: "AWS", display_name: "display-aws-region-1", visible: true)
+      end
+
+      it "omits network storage from sizes without the flag" do
+        expect(m8gd_sizes["m8gd.large"]).to eq("name" => "m8gd.large", "vcpu" => 2, "memory_gib" => 8, "storage_size_gib" => 118)
+      end
+
+      it "includes the network storage profile in sizes with the flag" do
+        project.set_ff_postgres_network_backed_storage(true)
+
+        expect(m8gd_sizes["m8gd.large"]).to eq(
+          "name" => "m8gd.large",
+          "vcpu" => 2,
+          "memory_gib" => 8,
+          "storage_size_gib" => 118,
+          "network_storage" => {"gp3" => {"iops" => 3000, "throughput_mibps" => 125, "min_size_gib" => 32, "max_size_gib" => 1024}},
+        )
+      end
+    end
   end
 end

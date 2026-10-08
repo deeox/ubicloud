@@ -11,6 +11,30 @@ module NetworkStorage
   # Request fields named for the API, keyed by the names the limits use.
   API_KEYS = {provisioned_iops: :network_volume_iops, provisioned_throughput_mibps: :network_volume_throughput_mibps}.freeze
 
+  # Network data volumes offered per PostgreSQL size. The size fixes IOPS and
+  # throughput; the volume size is chosen within min_size_gib..max_size_gib.
+  SizeProfile = Data.define(:iops, :throughput_mibps, :min_size_gib, :max_size_gib)
+  SIZE_PROFILES = {
+    NetworkVolume::VolumeType::GP3 => [
+      ["m8gd.large", 3_000, 125, 32, 1_024],
+      ["m8gd.xlarge", 6_000, 250, 64, 2_048],
+      ["m8gd.2xlarge", 12_000, 500, 128, 4_096],
+      ["m8gd.4xlarge", 16_000, 750, 256, 8_192],
+      ["m8gd.8xlarge", 24_000, 1_000, 512, 16_384],
+      ["m8gd.12xlarge", 32_000, 1_500, 768, 32_768],
+      ["m8gd.16xlarge", 40_000, 2_000, 1_024, 65_536],
+    ].to_h { |size, *args| [size, SizeProfile.new(*args)] }.freeze,
+  }.freeze
+
+  # The network_storage entry for a PostgreSQL size, merged into its size
+  # metadata, or an empty hash when the project or size has none.
+  def self.size_metadata(project, size)
+    return {}.freeze unless project.get_ff_postgres_network_backed_storage
+
+    profiles = SIZE_PROFILES.filter_map { |volume_type, by_size| [volume_type, by_size[size].to_h] if by_size.key?(size) }
+    profiles.empty? ? {}.freeze : {network_storage: profiles.to_h}
+  end
+
   # The target_storage_configuration a PostgreSQL create request asks for, or
   # nil for local storage.
   def self.storage_configuration(params, location:, project:, flavor:)
