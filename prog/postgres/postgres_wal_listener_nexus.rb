@@ -394,11 +394,10 @@ class Prog::Postgres::PostgresWalListenerNexus < Prog::Base
     [primary, standby].none? { |server| server.display_state == "unavailable" }
   end
 
-  # The deny list currently on the CR. nil means "could not read", which the caller
-  # treats differently from an absent CR: no CR means no pod to disturb, so [].
+  # nil when there is no CR yet or it can't be read; the caller then uses the computed list.
   def applied_zone_deny_list
     wr = cluster_client.get_wal_listener(postgres_wal_listener.name)
-    return [] if wr.nil?
+    return nil if wr.nil?
 
     list = wr.to_h.dig(:spec, :placement, :zoneDenyList)
     list.nil? ? [] : list.map(&:to_s)
