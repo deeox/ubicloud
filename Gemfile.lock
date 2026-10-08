@@ -167,6 +167,8 @@ GEM
       google-apis-core (>= 0.15.0, < 2.a)
     google-apis-cloudresourcemanager_v3 (0.62.0)
       google-apis-core (>= 0.15.0, < 2.a)
+    google-apis-container_v1 (0.120.0)
+      google-apis-core (>= 0.15.0, < 2.a)
     google-apis-core (1.2.5)
       addressable (~> 2.9)
       faraday (~> 2.13)
@@ -636,6 +638,7 @@ DEPENDENCIES
   forme
   google-apis-cloudkms_v1
   google-apis-cloudresourcemanager_v3
+  google-apis-container_v1
   google-apis-iam_v1
   google-apis-iamcredentials_v1
   google-cloud-compute-v1 (~> 3.4)

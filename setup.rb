@@ -148,12 +148,20 @@ module UbicloudSetup
           PostgresWalListenerCluster.create(**attrs) { it.id = created_location.id }
         end
 
-        if created_location.provider == "aws"
+        case created_location.provider
+        when "aws"
           aws_attrs = {cluster_role_arn: wlc.cluster_role_arn, s3_principal_arn: wlc.s3_principal_arn}
           if (existing_aws = PostgresWalListenerClusterAws[created_location.id])
             existing_aws.update(**aws_attrs)
           else
             PostgresWalListenerClusterAws.create(**aws_attrs) { it.id = created_location.id }
+          end
+        when "gcp"
+          gcp_attrs = {cluster_project_id: wlc.cluster_project_id, gcs_principal: wlc.gcs_principal}
+          if (existing_gcp = PostgresWalListenerClusterGcp[created_location.id])
+            existing_gcp.update(**gcp_attrs)
+          else
+            PostgresWalListenerClusterGcp.create(**gcp_attrs) { it.id = created_location.id }
           end
         end
       end
@@ -426,10 +434,10 @@ module UbicloudSetup
   # a gcp location in the project's visible_postgres_locations ff (the gcp UI gate).
   LocationConfig = Struct.new(:account_name, :name, :region, :role, :dns_suffix, :otel_otlp_destination, :wal_listener_cluster, :capacity_reservation, :provider, :gcp_project_id, :service_account_email, :project_visible)
   OtelOtlpDestinationConfig = Struct.new(:otlp_data_endpoint, :otlp_arrow_endpoint, :logs_endpoint, :metrics_endpoint, :auth_audience)
-  # Per-location wal-listener EKS cluster (regional). Mirrors OtelOtlpDestinationConfig.
-  # `zones` is the CSV of AZs the wal-listener NVMe node pool has capacity in, as
-  # PHYSICAL zone IDs ("usw2-az1,usw2-az2,...").
-  WalListenerClusterConfig = Struct.new(:cluster_name, :cluster_role_arn, :egress_cidr, :zones, :s3_principal_arn)
+  # Per-location wal-listener cluster (EKS or GKE, regional). Mirrors OtelOtlpDestinationConfig.
+  # `zones` is the CSV of zones the wal-listener node pool spans: zone IDs on EKS
+  # ("usw2-az1"), zone names on GKE ("us-east1-b").
+  WalListenerClusterConfig = Struct.new(:cluster_name, :cluster_role_arn, :egress_cidr, :zones, :s3_principal_arn, :cluster_project_id, :gcs_principal)
   # Standing AWS capacity reservation (ODCR) config for a location. `enabled` defaults to
   # false, so a location only gets a Prog::CapacityReservation strand when opted in.
   CapacityReservationConfig = Struct.new(:enabled, :instance_families, :additional_capacity, :enable_all_families, :allowed_capacity_decrease, :reconcile_interval, :remove_orphaned_reservations, :min_available_az_insufficient_action)

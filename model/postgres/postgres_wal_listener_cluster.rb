@@ -10,7 +10,8 @@ class PostgresWalListenerCluster < Sequel::Model
   plugin ProviderDispatcher, __FILE__
   many_to_one :location, key: :id
   one_to_one :aws, class: :PostgresWalListenerClusterAws, key: :id, read_only: true
-  plugin :association_dependencies, aws: :destroy
+  one_to_one :gcp, class: :PostgresWalListenerClusterGcp, key: :id, read_only: true
+  plugin :association_dependencies, aws: :destroy, gcp: :destroy
 
   # The namespace the wal-listener operator owns.
   OPERATOR_NAMESPACE = "wal-listeners"
@@ -57,3 +58,4 @@ end
 #  postgres_wal_listener_cluster_id_fkey | (id) REFERENCES location(id) ON DELETE CASCADE
 # Referenced By:
 #  postgres_wal_listener_cluster_aws | postgres_wal_listener_cluster_aws_id_fkey | (id) REFERENCES postgres_wal_listener_cluster(id) ON DELETE CASCADE
+#  postgres_wal_listener_cluster_gcp | postgres_wal_listener_cluster_gcp_id_fkey | (id) REFERENCES postgres_wal_listener_cluster(id) ON DELETE CASCADE

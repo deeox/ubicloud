@@ -3,11 +3,13 @@
 # row for a dev datagres cell.
 #
 # Usage: register-wal-listener-cluster.sh REGION [options]
-#   REGION      AWS region, which is also the Ubicloud location name (us-west-2)
+#   REGION      Ubicloud location name: an AWS region (us-west-2) or a GCP
+#               location (gcp-us-east1)
 #
 # Options:
-#   --context <ctx>   kube context to read zones from (default: per-region below)
-#   --zones <csv>     skip discovery, use these physical zone IDs
+#   --context <ctx>   kube context to read zones from (default: per-region below; AWS only)
+#   --zones <csv>     skip discovery, use these zones (physical zone IDs on AWS,
+#                     zone names on GCP)
 #   --egress <csv>    override the cell's egress CIDRs
 #   --dry-run         print what would be seeded, touch nothing
 #
@@ -76,6 +78,52 @@ while [ $# -gt 0 ]; do
     *) echo "unknown option: $1" >&2; exit 1 ;;
   esac
 done
+
+# GCP cells.
+gcp_cell_for() {
+  case "$1" in
+    gcp-us-east1)
+      CLUSTER="dev-us-east1-cell0-datagres"
+      GCP_PROJECT="clickgres-dev-us-east1-cell0"
+      GCP_PROJECT_NUMBER="453540005615"
+      # Cloud NAT addresses.
+      EGRESS_DEFAULT="34.139.32.6/32,104.196.53.138/32,34.74.119.58/32,34.24.34.101/32,34.73.34.66/32"
+      ;;
+    *)
+      return 1
+      ;;
+  esac
+}
+
+if [[ "$REGION" == gcp-* ]]; then
+  if ! gcp_cell_for "$REGION"; then
+    echo "no dev datagres cell known for location '$REGION' (have: gcp-us-east1); add it to gcp_cell_for()" >&2
+    exit 1
+  fi
+  [ -n "$EGRESS" ] || EGRESS="$EGRESS_DEFAULT"
+  # Workload Identity principal of the listener KSA (chart: listener.sharedServiceAccount.name).
+  GCS_PRINCIPAL="principal://iam.googleapis.com/projects/${GCP_PROJECT_NUMBER}/locations/global/workloadIdentityPools/${GCP_PROJECT}.svc.id.goog/subject/ns/wal-listeners/sa/wal-listener"
+
+  if [ -z "$ZONES" ]; then
+    ZONES="$(gcloud container node-pools describe wal-listener --project "$GCP_PROJECT" \
+      --cluster "$CLUSTER" --region "${REGION#gcp-}" --format 'value(locations)' | tr ';' ',')"
+    [ -n "$ZONES" ] || { echo "FATAL: no zones for the wal-listener node pool of $CLUSTER; pass --zones" >&2; exit 1; }
+  fi
+
+  echo ">>> location=$REGION cluster=$CLUSTER cluster_project_id=$GCP_PROJECT zones=$ZONES"
+  echo ">>> gcs_principal=$GCS_PRINCIPAL"
+  [ -n "$EGRESS" ] && echo ">>> egress=$EGRESS" || echo ">>> egress=<none recorded: firewall open will be skipped>"
+
+  if [ "$DRY_RUN" = 1 ]; then
+    echo ">>> --dry-run: no DB row touched."
+    exit 0
+  fi
+
+  cd "$ROOT"
+  exec bundle exec ruby .devcontainer/scripts/wal-listener/seed-wal-listener-cluster.rb \
+    "$REGION" "$CLUSTER" "zones=$ZONES" "egress_cidr=$EGRESS" \
+    "cluster_project_id=$GCP_PROJECT" "gcs_principal=$GCS_PRINCIPAL"
+fi
 
 if ! cell_for "$REGION"; then
   echo "no dev datagres cell known for region '$REGION' (have: us-west-2, us-east-1)" >&2
@@ -163,4 +211,5 @@ fi
 
 cd "$ROOT"
 bundle exec ruby .devcontainer/scripts/wal-listener/seed-wal-listener-cluster.rb \
-  "$REGION" "$CLUSTER" "$CLUSTER_ROLE_ARN" "$ZONES" "$EGRESS" "$S3_PRINCIPAL_ARN"
+  "$REGION" "$CLUSTER" "zones=$ZONES" "egress_cidr=$EGRESS" \
+  "cluster_role_arn=$CLUSTER_ROLE_ARN" "s3_principal_arn=$S3_PRINCIPAL_ARN"

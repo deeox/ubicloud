@@ -10,7 +10,7 @@ class WalListener::ClusterClient
   API_VERSION = "v1"
   DEFAULT_NAMESPACE = "wal-listeners"
 
-  # endpoint: https URL of the EKS API server
+  # endpoint: https URL of the EKS/GKE API server
   # ca_pem:   cluster CA certificate (PEM string)
   # token:    short-lived bearer token, minted per call by the caller
   def initialize(endpoint:, ca_pem:, token:, namespace: DEFAULT_NAMESPACE)

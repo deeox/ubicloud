@@ -435,6 +435,12 @@ PGDATA=/dat/17/data
       postgres_timeline.create_bucket
     end
 
+    it "revokes the wal-listener principal by deleting the bucket policy (override)" do
+      expect(postgres_timeline).to receive(:location).and_return(instance_double(Location, provider_dispatcher_group_name: "aws", name: "us-east-2", location_credential_aws: instance_double(LocationCredentialAws, credentials: nil), wal_listener_cluster: instance_double(PostgresWalListenerCluster, aws: instance_double(PostgresWalListenerClusterAws, s3_principal_arn: "arn:aws:iam::794075227955:root")))).at_least(:once)
+      expect(s3_client).to receive(:delete_bucket_policy).with({bucket: postgres_timeline.ubid})
+      postgres_timeline.revoke_listener_s3_bucket_access
+    end
+
     describe "#set_lifecycle_policy" do
       def expected_lifecycle_config(days)
         {bucket: postgres_timeline.ubid, lifecycle_configuration: {rules: [{id: "DeleteOldBackups", status: "Enabled", expiration: {days:}, filter: {}}]}}
@@ -816,6 +822,219 @@ PGDATA=/dat/17/data
       expect(postgres_timeline).not_to receive(:blob_storage_client)
 
       expect(postgres_timeline.grant_listener_s3_bucket_access).to be_nil
+    end
+
+    context "when gcp" do
+      let(:location) {
+        loc = create_gcp_location
+        LocationCredentialGcp.create_with_id(loc, project_id: "cell-project", service_account_email: "cell@cell-project.iam.gserviceaccount.com", credentials_json: "{}")
+        loc
+      }
+      let(:member) { "serviceAccount:wal-listener@cell-project.iam.gserviceaccount.com" }
+      let(:storage_client) { instance_double(Google::Cloud::Storage::Project) }
+      let(:bucket) { instance_double(Google::Cloud::Storage::Bucket) }
+      let(:policy) { instance_double(Google::Cloud::Storage::PolicyV3) }
+      let(:bindings) { Google::Cloud::Storage::Policy::Bindings.new }
+
+      def listener_cluster(gcs_principal:)
+        PostgresWalListenerCluster.create(cluster_name: "dev-us-central1-cell0-datagres") { it.id = location.id }
+        PostgresWalListenerClusterGcp.create(gcs_principal:) { it.id = location.id }
+      end
+
+      def unconditional_object_users
+        bindings.find { it.role == "roles/storage.objectUser" && it.condition.nil? }&.members
+      end
+
+      before do
+        postgres_timeline.update(location_id: location.id)
+        allow(Google::Auth::ServiceAccountCredentials).to receive(:make_creds).and_return(instance_double(Google::Auth::ServiceAccountCredentials))
+        allow(Google::Cloud::Storage).to receive(:new).and_return(storage_client)
+        allow(bucket).to receive(:policy).with(requested_policy_version: 3).and_return(policy)
+        allow(policy).to receive(:bindings).and_return(bindings)
+      end
+
+      it "is a no-op when the location has no wal-listener GCS principal" do
+        expect(Google::Cloud::Storage).not_to receive(:new)
+        expect(postgres_timeline.grant_listener_s3_bucket_access).to be_nil
+
+        listener_cluster(gcs_principal: nil)
+        expect(postgres_timeline.reload.grant_listener_s3_bucket_access).to be_nil
+      end
+
+      it "defers to bucket creation when the bucket does not exist yet" do
+        listener_cluster(gcs_principal: member)
+        expect(storage_client).to receive(:bucket).with(postgres_timeline.ubid).and_return(nil)
+
+        expect(postgres_timeline.grant_listener_s3_bucket_access).to be_nil
+      end
+
+      it "adds an unconditional objectUser binding, leaving condition-scoped ones alone" do
+        listener_cluster(gcs_principal: member)
+        bindings.insert(role: "roles/storage.objectUser", members: ["serviceAccount:scoped@x.iam.gserviceaccount.com"], condition: {title: "dr", expression: "true"})
+        expect(storage_client).to receive(:bucket).with(postgres_timeline.ubid).and_return(bucket)
+        expect(bucket).to receive(:policy=).with(policy)
+
+        postgres_timeline.grant_listener_s3_bucket_access
+
+        expect(unconditional_object_users).to eq([member])
+        expect(bindings.count).to eq(2)
+      end
+
+      it "appends to an existing objectUser binding" do
+        listener_cluster(gcs_principal: member)
+        bindings.insert(role: "roles/storage.objectUser", members: ["serviceAccount:other@cell-project.iam.gserviceaccount.com"])
+        expect(storage_client).to receive(:bucket).with(postgres_timeline.ubid).and_return(bucket)
+        expect(bucket).to receive(:policy=).with(policy)
+
+        postgres_timeline.grant_listener_s3_bucket_access
+
+        expect(unconditional_object_users).to contain_exactly("serviceAccount:other@cell-project.iam.gserviceaccount.com", member)
+      end
+
+      it "binds objectUser beside the VM's objectAdmin binding instead of joining it" do
+        listener_cluster(gcs_principal: member)
+        vm = "serviceAccount:vm@cell-project.iam.gserviceaccount.com"
+        bindings.insert(role: "roles/storage.objectAdmin", members: [vm])
+        expect(storage_client).to receive(:bucket).with(postgres_timeline.ubid).and_return(bucket)
+        expect(bucket).to receive(:policy=).with(policy)
+
+        postgres_timeline.grant_listener_s3_bucket_access
+
+        expect(unconditional_object_users).to eq([member])
+        expect(bindings.find { it.role == "roles/storage.objectAdmin" }.members).to eq([vm])
+      end
+
+      it "leaves the policy untouched when the member is already bound" do
+        listener_cluster(gcs_principal: member)
+        bindings.insert(role: "roles/storage.objectUser", members: [member])
+        expect(storage_client).to receive(:bucket).with(postgres_timeline.ubid).and_return(bucket)
+        expect(bucket).not_to receive(:policy=)
+
+        expect(postgres_timeline.grant_listener_s3_bucket_access).to be_nil
+      end
+
+      it "grants right after creating the bucket" do
+        listener_cluster(gcs_principal: member)
+        expect(storage_client).to receive(:create_bucket).with(postgres_timeline.ubid, location: "us-central1").ordered
+        expect(storage_client).to receive(:bucket).with(postgres_timeline.ubid).and_return(bucket).ordered
+        expect(bucket).to receive(:policy=).with(policy).ordered
+
+        postgres_timeline.create_bucket
+
+        expect(unconditional_object_users).to eq([member])
+      end
+    end
+  end
+
+  describe "#revoke_listener_s3_bucket_access (override)" do
+    it "is a no-op when the timeline has no location" do
+      postgres_timeline.update(location_id: nil)
+      expect(postgres_timeline).not_to receive(:blob_storage_client)
+
+      expect(postgres_timeline.revoke_listener_s3_bucket_access).to be_nil
+    end
+
+    it "is a no-op on aws when no wal-listener principal is configured" do
+      allow(postgres_timeline).to receive(:location).and_return(instance_double(Location, provider_dispatcher_group_name: "aws", wal_listener_cluster: nil))
+      expect(postgres_timeline).not_to receive(:blob_storage_client)
+
+      expect(postgres_timeline.revoke_listener_s3_bucket_access).to be_nil
+    end
+
+    it "is a no-op on metal" do
+      allow(postgres_timeline).to receive(:location).and_return(instance_double(Location, provider_dispatcher_group_name: "metal"))
+      expect(postgres_timeline).not_to receive(:blob_storage_client)
+
+      expect(postgres_timeline.revoke_listener_s3_bucket_access).to be_nil
+    end
+
+    context "when gcp" do
+      let(:location) {
+        loc = create_gcp_location
+        LocationCredentialGcp.create_with_id(loc, project_id: "cell-project", service_account_email: "cell@cell-project.iam.gserviceaccount.com", credentials_json: "{}")
+        loc
+      }
+      let(:member) { "serviceAccount:wal-listener@cell-project.iam.gserviceaccount.com" }
+      let(:other) { "serviceAccount:other@cell-project.iam.gserviceaccount.com" }
+      let(:storage_client) { instance_double(Google::Cloud::Storage::Project) }
+      let(:bucket) { instance_double(Google::Cloud::Storage::Bucket) }
+      let(:policy) { instance_double(Google::Cloud::Storage::PolicyV3) }
+      let(:bindings) { Google::Cloud::Storage::Policy::Bindings.new }
+
+      def listener_cluster(gcs_principal:)
+        PostgresWalListenerCluster.create(cluster_name: "dev-us-central1-cell0-datagres") { it.id = location.id }
+        PostgresWalListenerClusterGcp.create(gcs_principal:) { it.id = location.id }
+      end
+
+      def object_users
+        bindings.find { it.role == "roles/storage.objectUser" && it.condition.nil? }&.members
+      end
+
+      before do
+        postgres_timeline.update(location_id: location.id)
+        allow(Google::Auth::ServiceAccountCredentials).to receive(:make_creds).and_return(instance_double(Google::Auth::ServiceAccountCredentials))
+        allow(Google::Cloud::Storage).to receive(:new).and_return(storage_client)
+        allow(bucket).to receive(:policy).with(requested_policy_version: 3).and_return(policy)
+        allow(policy).to receive(:bindings).and_return(bindings)
+      end
+
+      it "is a no-op when the location has no wal-listener GCS principal" do
+        expect(Google::Cloud::Storage).not_to receive(:new)
+        expect(postgres_timeline.revoke_listener_s3_bucket_access).to be_nil
+
+        listener_cluster(gcs_principal: nil)
+        expect(postgres_timeline.reload.revoke_listener_s3_bucket_access).to be_nil
+      end
+
+      it "is a no-op when the bucket is gone" do
+        listener_cluster(gcs_principal: member)
+        expect(storage_client).to receive(:bucket).with(postgres_timeline.ubid).and_return(nil)
+
+        expect(postgres_timeline.revoke_listener_s3_bucket_access).to be_nil
+      end
+
+      it "removes the member from the unconditional objectUser binding, keeping other members" do
+        listener_cluster(gcs_principal: member)
+        bindings.insert(role: "roles/storage.objectUser", members: [other, member])
+        expect(storage_client).to receive(:bucket).with(postgres_timeline.ubid).and_return(bucket)
+        expect(bucket).to receive(:policy=).with(policy)
+
+        postgres_timeline.revoke_listener_s3_bucket_access
+
+        expect(object_users).to eq([other])
+      end
+
+      it "drops the objectUser binding when the member was its last one, leaving others alone" do
+        listener_cluster(gcs_principal: member)
+        vm = "serviceAccount:vm@cell-project.iam.gserviceaccount.com"
+        bindings.insert(role: "roles/storage.objectAdmin", members: [vm])
+        bindings.insert(role: "roles/storage.objectUser", members: [member])
+        expect(storage_client).to receive(:bucket).with(postgres_timeline.ubid).and_return(bucket)
+        expect(bucket).to receive(:policy=).with(policy)
+
+        postgres_timeline.revoke_listener_s3_bucket_access
+
+        expect(object_users).to be_nil
+        expect(bindings.find { it.role == "roles/storage.objectAdmin" }.members).to eq([vm])
+      end
+
+      it "leaves the policy untouched when the member is not bound" do
+        listener_cluster(gcs_principal: member)
+        bindings.insert(role: "roles/storage.objectUser", members: [other])
+        expect(storage_client).to receive(:bucket).with(postgres_timeline.ubid).and_return(bucket)
+        expect(bucket).not_to receive(:policy=)
+
+        expect(postgres_timeline.revoke_listener_s3_bucket_access).to be_nil
+        expect(object_users).to eq([other])
+      end
+
+      it "leaves the policy untouched when there is no objectUser binding" do
+        listener_cluster(gcs_principal: member)
+        expect(storage_client).to receive(:bucket).with(postgres_timeline.ubid).and_return(bucket)
+        expect(bucket).not_to receive(:policy=)
+
+        expect(postgres_timeline.revoke_listener_s3_bucket_access).to be_nil
+      end
     end
   end
 end

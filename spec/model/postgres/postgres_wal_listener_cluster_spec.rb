@@ -53,6 +53,7 @@ RSpec.describe PostgresWalListenerCluster do
     # Process-lifetime caches: clear so examples cannot see each other's lookups.
     described_class::DESCRIPTION_CACHE.clear
     PostgresWalListenerCluster::Aws::CREDENTIALS_CACHE.clear
+    PostgresWalListenerCluster::Gcp::CREDENTIALS_CACHE.clear
   end
 
   describe "cluster credentials" do
@@ -190,20 +191,96 @@ RSpec.describe PostgresWalListenerCluster do
     end
   end
 
-  # ProviderDispatcher requires every provider to implement the same set, so these
-  # exist and raise rather than being omitted. Asserting on them keeps that honest:
-  # implementing GKE replaces a raise, it does not add a method.
-  describe "non-AWS providers" do
+  describe "GKE" do
+    let(:gcp_location) {
+      Location.create(name: "gcp-us-east1", provider: "gcp", display_name: "gcp-us-east1", ui_name: "gcp-us-east1", visible: true)
+    }
+    let(:gcp_cluster) { described_class.create(cluster_name: "dev-us-east1-cell0-datagres") { it.id = gcp_location.id } }
+    let(:impersonated_creds) { instance_double(Google::Auth::ImpersonatedServiceAccountCredentials) }
+    let(:container) { instance_double(Google::Apis::ContainerV1::ContainerService) }
+
+    def gcp_credential(location = gcp_location)
+      LocationCredentialGcp.create_with_id(location,
+        project_id: "clickgres-dev-us-east1-cell0",
+        service_account_email: "clickgres-cell-management@clickgres-dev-us-east1-cell0.iam.gserviceaccount.com")
+    end
+
+    def gke_cluster(endpoint: "34.1.2.3", ca_pem: real_ca)
+      Google::Apis::ContainerV1::Cluster.new(
+        endpoint:,
+        master_auth: Google::Apis::ContainerV1::MasterAuth.new(cluster_ca_certificate: Base64.strict_encode64(ca_pem)),
+      )
+    end
+
+    before do
+      allow(Google::Auth).to receive(:get_application_default).and_return(instance_double(Google::Auth::ServiceAccountCredentials))
+      allow(Google::Auth::ImpersonatedServiceAccountCredentials).to receive(:make_creds).and_return(impersonated_creds)
+      allow(Google::Apis::ContainerV1::ContainerService).to receive(:new).and_return(container)
+      allow(container).to receive(:authorization=).with(impersonated_creds)
+    end
+
+    it "discovers the endpoint and CA through the Kubernetes Engine API" do
+      gcp_credential
+      expect(container).to receive(:get_project_location_cluster)
+        .with("projects/clickgres-dev-us-east1-cell0/locations/us-east1/clusters/dev-us-east1-cell0-datagres")
+        .once.and_return(gke_cluster)
+      expect(impersonated_creds).to receive(:apply!).with({})
+      expect(impersonated_creds).to receive(:access_token).and_return("ya29.token")
+
+      expect(gcp_cluster.client).to be_a(WalListener::ClusterClient)
+      expect(described_class::DESCRIPTION_CACHE[gcp_cluster.id]).to eq({endpoint: "https://34.1.2.3", ca: real_ca})
+    end
+
+    it "looks the cluster up in cluster_project_id with the location's account" do
+      LocationCredentialGcp.create_with_id(gcp_location,
+        project_id: "ch-pg-test",
+        service_account_email: "clickgres-cell-management@ch-pg-test.iam.gserviceaccount.com")
+      PostgresWalListenerClusterGcp.create(cluster_project_id: "clickgres-dev-us-east1-cell0") { it.id = gcp_cluster.id }
+      expect(container).to receive(:get_project_location_cluster)
+        .with("projects/clickgres-dev-us-east1-cell0/locations/us-east1/clusters/dev-us-east1-cell0-datagres")
+        .once.and_return(gke_cluster(endpoint: "34.9.9.9"))
+      expect(impersonated_creds).to receive(:apply!).with({}).once
+      expect(impersonated_creds).to receive(:access_token).once.and_return("ya29.token")
+
+      gcp_cluster.client
+      expect(described_class::DESCRIPTION_CACHE[gcp_cluster.id][:endpoint]).to eq("https://34.9.9.9")
+      expect(PostgresWalListenerCluster::Gcp::CREDENTIALS_CACHE.keys).to eq(["clickgres-cell-management@ch-pg-test.iam.gserviceaccount.com"])
+    end
+
+    it "mints the token from the impersonated cell-management account" do
+      gcp_credential
+      expect(impersonated_creds).to receive(:apply!).with({}).twice
+      expect(impersonated_creds).to receive(:access_token).twice.and_return("ya29.token")
+
+      expect(gcp_cluster.cluster_client_token).to eq("ya29.token")
+      # A fresh model instance reuses the cached credential rather than
+      # impersonating again.
+      expect(described_class[gcp_location.id].cluster_client_token).to eq("ya29.token")
+      expect(Google::Auth::ImpersonatedServiceAccountCredentials).to have_received(:make_creds).once
+      expect(PostgresWalListenerCluster::Gcp::CREDENTIALS_CACHE.keys)
+        .to contain_exactly("clickgres-cell-management@clickgres-dev-us-east1-cell0.iam.gserviceaccount.com")
+    end
+
+    it "impersonates with the email scope, so GKE names the account by email" do
+      gcp_credential
+      expect(Google::Auth::ImpersonatedServiceAccountCredentials).to receive(:make_creds).with(
+        source_credentials: anything,
+        impersonation_url: "https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/clickgres-cell-management@clickgres-dev-us-east1-cell0.iam.gserviceaccount.com:generateAccessToken",
+        scope: ["https://www.googleapis.com/auth/cloud-platform", "https://www.googleapis.com/auth/userinfo.email"],
+      ).and_return(impersonated_creds)
+      expect(impersonated_creds).to receive(:apply!).with({}).once
+      expect(impersonated_creds).to receive(:access_token).once.and_return("ya29.token")
+
+      expect(gcp_cluster.cluster_client_token).to eq("ya29.token")
+    end
+  end
+
+  # ProviderDispatcher requires every provider to implement the same set, so
+  # metal exists and raises rather than being omitted.
+  describe "metal provider" do
     def cluster_in(provider, name)
       loc = Location.create(name:, provider:, display_name: name, ui_name: name, visible: true)
       described_class.create(cluster_name: "some-cluster") { it.id = loc.id }
-    end
-
-    it "raises for GCP, where GKE is not supported yet" do
-      row = cluster_in("gcp", "wlc-gcp-region")
-      # #client resolves the endpoint first, so it surfaces the discovery raise.
-      expect { row.client }.to raise_error(/GKE is not supported yet/)
-      expect { row.cluster_client_token }.to raise_error(/GKE is not supported yet/)
     end
 
     it "raises for metal, which has no managed Kubernetes to host listeners" do

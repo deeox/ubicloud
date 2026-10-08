@@ -19,6 +19,13 @@ class PostgresTimeline
       send(:"#{provider_dispatcher_group_name}_grant_listener_s3_bucket_access")
     end
 
+    # Undo grant_listener_s3_bucket_access, once the resource no longer has a listener.
+    def revoke_listener_s3_bucket_access
+      return unless location
+
+      send(:"#{provider_dispatcher_group_name}_revoke_listener_s3_bucket_access")
+    end
+
     def aws_grant_listener_s3_bucket_access
       principal = location.wal_listener_cluster&.aws&.s3_principal_arn
       return if principal.to_s.empty?
@@ -36,15 +43,54 @@ class PostgresTimeline
       blob_storage_client.put_bucket_policy(bucket: ubid, policy: policy.to_json)
     end
 
-    # GCS has no bucket-policy equivalent to grant a cross-account principal the
-    # way S3 does, and no wal-listener cluster runs on GCP yet. A no-op rather
-    # than a raise: the listener provisioning path calls this unconditionally.
+    # The listener statement is the bucket's only policy.
+    def aws_revoke_listener_s3_bucket_access
+      return if location.wal_listener_cluster&.aws&.s3_principal_arn.to_s.empty?
+
+      blob_storage_client.delete_bucket_policy(bucket: ubid)
+    end
+
+    def gcp_create_bucket
+      super
+      grant_listener_s3_bucket_access
+    end
+
+    LISTENER_GCS_ROLE = "roles/storage.objectUser"
+
     def gcp_grant_listener_s3_bucket_access
+      update_listener_gcs_binding do |policy, role_binding, member|
+        next false if role_binding&.members&.include?(member)
+        role_binding ? role_binding.members << member : policy.bindings.insert(role: LISTENER_GCS_ROLE, members: [member])
+      end
+    end
+
+    def gcp_revoke_listener_s3_bucket_access
+      update_listener_gcs_binding do |policy, role_binding, member|
+        next false unless role_binding&.members&.delete(member)
+        policy.bindings.remove(role_binding) if role_binding.members.empty?
+        true
+      end
+    end
+
+    # Read-modify-write of the listener's unconditional binding on the bucket;
+    # the block returns whether it changed the policy.
+    def update_listener_gcs_binding
+      member = location.wal_listener_cluster&.gcp&.gcs_principal
+      return if member.to_s.empty?
+      # Not created yet: gcp_create_bucket grants once it is.
+      return unless (bucket = blob_storage_client.bucket(ubid))
+
+      policy = bucket.policy requested_policy_version: 3
+      role_binding = policy.bindings.find { it.role == LISTENER_GCS_ROLE && it.condition.nil? }
+      bucket.policy = policy if yield(policy, role_binding, member)
     end
 
     # Metal timelines are backed by MinIO, whose credentials are already
     # per-timeline; there is no separate cluster principal to grant.
     def metal_grant_listener_s3_bucket_access
+    end
+
+    def metal_revoke_listener_s3_bucket_access
     end
   end
 end
