@@ -831,11 +831,10 @@ RSpec.describe Prog::Postgres::PostgresWalListenerNexus do
         expect(nx.listener_zone_deny_list).to eq(["usw2-az1", "usw2-az3"])
       end
 
-      # No CR yet means no pod to disturb, so an empty list is safe here.
-      it "returns [] when the CR does not exist yet" do
+      it "denies the primary's AZ when the CR does not exist yet" do
         allow(nx).to receive_messages(resource: resource_double(standbys: [], representative_server: aws_server("a"), zones: "usw2-az1,usw2-az2,usw2-az3"), cluster_client: eks)
-        allow(eks).to receive(:get_wal_listener).and_return(nil)
-        expect(nx.listener_zone_deny_list).to eq([])
+        expect(eks).to receive(:get_wal_listener).with(listener.name).once.and_return(nil)
+        expect(nx.listener_zone_deny_list).to eq(["usw2-az2"])
       end
 
       it "treats a CR with no placement key as an empty list" do
