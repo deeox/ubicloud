@@ -318,6 +318,53 @@ paths:
           $ref: './openapi.yml#/components/responses/Error'
       tags:
         - Clickgres Testing
+  /project/{project_id}/clickgres-testing/{pg_name_or_id}/inject-standby-failure:
+    parameters:
+      - $ref: './openapi.yml#/components/parameters/project_id'
+      - name: pg_name_or_id
+        in: path
+        required: true
+        schema:
+          type: string
+        description: Name or UBID of the Postgres resource
+    post:
+      operationId: postClickgresTestingInjectStandbyFailure
+      summary: Kill Postgres on a standby of a running Postgres resource for testing
+      description: >
+        SIGKILLs Postgres on a standby. async and sync_wal_listener resources have a
+        single standby; for sync one standby is picked at random. When recover_time
+        is given, a timer on the standby VM starts Postgres again after that many
+        seconds.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                recover_time:
+                  type: integer
+                  minimum: 1
+                  description: Seconds after which Postgres is started again on the standby. Omit to leave it down.
+      responses:
+        '200':
+          description: Failure injected. Resource state will reflect the failure asynchronously.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                  - server
+                properties:
+                  server:
+                    type: string
+                    description: UBID of the standby server Postgres was killed on
+        default:
+          $ref: './openapi.yml#/components/responses/Error'
+      tags:
+        - Clickgres Testing
   /project/{project_id}/clickgres-testing/{pg_name_or_id}/convergence:
     parameters:
       - $ref: './openapi.yml#/components/parameters/project_id'

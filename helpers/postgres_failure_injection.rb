@@ -8,6 +8,7 @@ class Clover
     inject_failure_os_shutdown
     inject_failure_pg_restart
     inject_failure_pg_service_stop
+    inject_failure_standby_pg_kill
   ].freeze
 
   def postgres_inject_failure(pg, failure_type)
@@ -35,6 +36,22 @@ class Clover
     end
 
     204
+  end
+
+  def postgres_inject_standby_failure(pg, recover_time)
+    server = pg.servers.select(&:standby?).sample
+    raise CloverError.new(400, "InvalidRequest", "No standby server found for this database") unless server
+
+    sshable = server.vm.sshable
+    write_failure_injection_audit_log(pg, "standby_pg_kill")
+    no_audit_log
+    # Scheduled before the kill so a dropped connection can't strand the standby down.
+    if recover_time
+      sshable.cmd("sudo systemd-run --collect --on-active=:recover_time --timer-property=AccuracySec=1s pg_ctlcluster :version main start", recover_time:, version: server.version)
+    end
+    sshable.cmd("sudo systemctl kill --signal=SIGKILL postgresql@:version-main", version: server.version)
+
+    {server: server.ubid}
   end
 
   private
