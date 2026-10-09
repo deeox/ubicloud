@@ -169,6 +169,78 @@ RSpec.describe Clover, "clickgres-testing" do
     end
   end
 
+  describe "POST /project/:project_id/clickgres-testing/:pg_name_or_id/inject-standby-failure" do
+    def inject_standby_failure_path(pg)
+      "/project/#{project.ubid}/clickgres-testing/#{pg.name}/inject-standby-failure"
+    end
+
+    it "returns 403 when failure injection is disabled" do
+      ENV.delete("ENABLE_FAILURE_INJECTION")
+      pg = create_pg("test-pg-sb-disabled")
+      post inject_standby_failure_path(pg), {}.to_json
+      expect(last_response.status).to eq(403)
+    end
+
+    it "rejects a non-positive recover_time at schema validation" do
+      pg = create_pg("test-pg-sb-bad-time")
+      expect {
+        post inject_standby_failure_path(pg), {recover_time: 0}.to_json
+      }.to raise_error(Committee::InvalidRequest, /recover_time/)
+    end
+
+    it "returns 400 when the resource has no standby" do
+      pg = create_pg("test-pg-sb-none")
+      post inject_standby_failure_path(pg), {}.to_json
+      expect(last_response.status).to eq(400)
+      expect(JSON.parse(last_response.body).dig("error", "message")).to eq("No standby server found for this database")
+    end
+
+    it "kills postgres on the standby without scheduling a recovery" do
+      pg = create_pg("test-pg-sb-kill")
+      standby = create_postgres_server(resource: pg, is_representative: false)
+      with_stub_sshable do |cmds|
+        post inject_standby_failure_path(pg), {}.to_json
+        expect(last_response.status).to eq(200)
+        expect(JSON.parse(last_response.body)).to eq("server" => standby.ubid)
+        expect(cmds).to eq(["sudo systemctl kill --signal=SIGKILL postgresql@#{standby.version}-main"])
+      end
+    end
+
+    it "schedules the recovery before killing postgres when recover_time is given" do
+      pg = create_pg("test-pg-sb-recover")
+      standby = create_postgres_server(resource: pg, is_representative: false)
+      with_stub_sshable do |cmds|
+        post inject_standby_failure_path(pg), {recover_time: 30}.to_json
+        expect(last_response.status).to eq(200)
+        expect(cmds).to eq([
+          "sudo systemd-run --collect --on-active=30 --timer-property=AccuracySec=1s pg_ctlcluster #{standby.version} main start",
+          "sudo systemctl kill --signal=SIGKILL postgresql@#{standby.version}-main",
+        ])
+      end
+    end
+
+    it "picks one of the standbys when there are several" do
+      pg = create_pg("test-pg-sb-sync")
+      standbys = Array.new(2) { create_postgres_server(resource: pg, is_representative: false) }
+      with_stub_sshable do |cmds|
+        post inject_standby_failure_path(pg), {}.to_json
+        expect(last_response.status).to eq(200)
+        expect(standbys.map(&:ubid)).to include(JSON.parse(last_response.body)["server"])
+        expect(cmds.length).to eq(1)
+      end
+    end
+
+    it "writes an audit_log row tagged inject_failure_standby_pg_kill" do
+      pg = create_pg("test-pg-sb-audit")
+      create_postgres_server(resource: pg, is_representative: false)
+      with_stub_sshable do
+        expect {
+          post inject_standby_failure_path(pg), {}.to_json
+        }.to change { DB[:audit_log].where(action: "inject_failure_standby_pg_kill").count }.by(1)
+      end
+    end
+  end
+
   describe "POST /project/:project_id/clickgres-testing/:pg_name_or_id/upgrade-rhizome" do
     it "returns 404 for nonexistent postgres resource" do
       post upgrade_path("nonexistent", "rhizome"), {}.to_json
