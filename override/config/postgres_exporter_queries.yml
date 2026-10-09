@@ -8,10 +8,11 @@
 ## Covered topics:
 ##   - active sessions by wait event          (pg_stat_activity_wait -> pg_stat_activity_wait_count)
 ##   - lock wait time per blocked session     (pg_lock_wait -> pg_lock_wait_seconds)
-##   - replica-side lag                       (pg_replica   → pg_replica_*)
-##   - slot retention + sender lag (joined)   (pg_replication → pg_replication_*)
-##   - installed extension inventory          (pg_extension → pg_extension_info)
-##   - pg_stat_ch export pipeline stats       (pg_stat_ch   → pg_stat_ch_*)
+##   - replica-side lag                       (pg_replica   -> pg_replica_*)
+##   - physical slots + sender lag (joined)   (pg_replication -> pg_replication_*)
+##   - logical slots                          (pg_logical_slot -> pg_logical_slot_*)
+##   - installed extension inventory          (pg_extension -> pg_extension_info)
+##   - pg_stat_ch export pipeline stats       (pg_stat_ch   -> pg_stat_ch_*)
 ##
 
 # ubi_monitoring sessions are this exporter and control-plane monitoring, not load.
@@ -78,9 +79,10 @@ pg_replica:
         usage: "GAUGE"
         description: "1 if this server is in recovery (replica), 0 if primary"
 
-# Replication state: replication slots on the primary joined with the
-# primary's WAL sender view, in one block so dashboards can correlate
-# slot retention with sender lag for the same (slot_name, replica_server_ubid).
+# Replication state: physical replication slots on the primary joined with
+# the primary's WAL sender view, in one block so dashboards can correlate
+# slot retention with sender lag for the same slot_name.
+# Logical slots and their walsenders are excluded; see pg_logical_slot.
 # FULL OUTER JOIN keeps:
 #   - rows with a slot but no active sender (consumer disconnected; the
 #     load-bearing alert case for retained_bytes growing unbounded)
@@ -89,11 +91,6 @@ pg_replica:
 #   - rows where both sides match (the typical case)
 # Sender-side metric columns are NULL on rows without a sender (and
 # vice versa for slot-side); postgres_exporter skips NULL gauges.
-#
-# `failover` is PG17+, so it is read via to_jsonb(rs) ->> 'failover' rather
-# than as a direct column reference: on PG16 that yields NULL (metric simply
-# absent) instead of failing the whole query and taking slot_retained_bytes
-# down with it.
 pg_replication:
   query: |
     SELECT
@@ -104,10 +101,8 @@ pg_replication:
       COALESCE(sr.client_addr::text, '') AS client_addr,
       COALESCE(sr.state, '') AS state,
       COALESCE(sr.sync_state, '') AS sync_state,
-      COALESCE(rs.active::int, 0) AS slot_active,
-      (to_jsonb(rs)->>'failover')::boolean::int AS slot_failover,
+      rs.active::int AS slot_active,
       pg_wal_lsn_diff(c.current_lsn, rs.restart_lsn)         AS slot_retained_bytes,
-      pg_wal_lsn_diff(c.current_lsn, rs.confirmed_flush_lsn) AS slot_flush_lag_bytes,
       pg_wal_lsn_diff(sr.sent_lsn, sr.write_lsn)  AS write_lag_bytes,
       pg_wal_lsn_diff(sr.sent_lsn, sr.flush_lsn)  AS flush_lag_bytes,
       pg_wal_lsn_diff(sr.sent_lsn, sr.replay_lsn) AS replay_lag_bytes,
@@ -122,17 +117,18 @@ pg_replication:
                   ELSE pg_current_wal_lsn()
              END AS current_lsn
     ) c
+    WHERE rs.slot_type IS DISTINCT FROM 'logical'
   master: true
   metrics:
     - slot_name:
         usage: "LABEL"
-        description: "Name of the replication slot (empty for sender rows without a slot)"
+        description: "Physical replication slot name (empty for sender-only rows)"
     - slot_type:
         usage: "LABEL"
-        description: "Type of replication slot (physical or logical; empty if no slot)"
+        description: "Physical, or empty for sender-only rows"
     - replica_server_ubid:
         usage: "LABEL"
-        description: "UBID of the replica server owning this slot (same as slot_name for physical slots, empty for logical slots and sender-only rows)"
+        description: "UBID of the replica server owning this slot (same as slot_name for physical slots, empty for sender-only rows)"
     - application_name:
         usage: "LABEL"
         description: "Application name of the connected standby (empty if slot has no active sender)"
@@ -147,16 +143,10 @@ pg_replication:
         description: "Synchronous state (async, sync, potential, quorum; empty if slot has no active sender)"
     - slot_active:
         usage: "GAUGE"
-        description: "1 if the slot has an active consumer, 0 if defined but not consumed"
-    - slot_failover:
-        usage: "GAUGE"
-        description: "1 if this logical slot is failover-enabled and therefore synced to standbys, 0 if it will be dropped on promote; 0 for physical slots, absent on PG16"
+        description: "1 if the physical slot has an active consumer, 0 if defined but not consumed (absent for sender-only rows)"
     - slot_retained_bytes:
         usage: "GAUGE"
-        description: "Bytes of WAL the primary must retain for this slot (current_lsn - restart_lsn); grows unbounded when the consumer is offline — the load-bearing slot-health alert"
-    - slot_flush_lag_bytes:
-        usage: "GAUGE"
-        description: "Bytes not yet flushed by the slot's consumer (current_lsn - confirmed_flush_lsn, logical slots only)"
+        description: "Bytes of WAL the primary must retain for this physical slot (current_lsn - restart_lsn); grows unbounded when the consumer is offline"
     - write_lag_bytes:
         usage: "GAUGE"
         description: "Bytes between sent_lsn and write_lsn for this sender (absent if slot has no active sender)"
@@ -175,6 +165,43 @@ pg_replication:
     - replay_lag_seconds:
         usage: "GAUGE"
         description: "Time lag for standby to replay received WAL (absent if standby has not yet reported feedback)"
+
+# `failover` is PG17+, so it is read via to_jsonb(rs) ->> 'failover' rather
+# than as a direct column reference: on PG16 that yields NULL (metric simply
+# absent) instead of failing the whole query.
+pg_logical_slot:
+  query: |
+    SELECT
+      rs.slot_name,
+      rs.active::int AS active,
+      (to_jsonb(rs)->>'failover')::boolean::int AS failover,
+      pg_wal_lsn_diff(c.current_lsn, rs.restart_lsn) AS retained_bytes,
+      pg_wal_lsn_diff(c.current_lsn, rs.confirmed_flush_lsn) AS flush_lag_bytes
+    FROM pg_replication_slots rs
+    CROSS JOIN LATERAL (
+      SELECT CASE WHEN pg_is_in_recovery()
+                  THEN pg_last_wal_receive_lsn()
+                  ELSE pg_current_wal_lsn()
+             END AS current_lsn
+    ) c
+    WHERE rs.slot_type = 'logical'
+  master: true
+  metrics:
+    - slot_name:
+        usage: "LABEL"
+        description: "Name of the logical replication slot"
+    - active:
+        usage: "GAUGE"
+        description: "1 while a backend holds the slot (a walsender stream or an in-progress SQL decoding call), 0 otherwise"
+    - failover:
+        usage: "GAUGE"
+        description: "1 if the logical slot is enabled for failover synchronization, 0 otherwise; absent on PG16"
+    - retained_bytes:
+        usage: "GAUGE"
+        description: "WAL bytes retained for the logical slot (current_lsn - restart_lsn)"
+    - flush_lag_bytes:
+        usage: "GAUGE"
+        description: "Bytes not yet confirmed flushed by the logical consumer (current_lsn - confirmed_flush_lsn)"
 
 pg_extension:
   query: |
