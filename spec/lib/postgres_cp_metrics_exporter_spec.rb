@@ -135,6 +135,15 @@ RSpec.describe PostgresCpMetricsExporter do
       expect(WebMock).not_to have_requested(:post, "https://otel.example.com/v1/metrics")
     end
 
+    it "carries a value above the int4 ceiling" do
+      insert_pulse(primary, 3_000_000_000, Time.now, metric_name: "pg_cp_backup_bucket_size_bytes")
+      stub_otlp
+      described_class.export
+
+      metric = JSON.parse(@otlp_requests.last.body)["resourceMetrics"][0]["scopeMetrics"][0]["metrics"][0]
+      expect(metric["gauge"]["dataPoints"][0]["asInt"]).to eq("3000000000")
+    end
+
     it "keeps serving other locations when one destination fails" do
       other_server = create_postgres_server(resource: create_postgres_resource(project:, location_id: Location::HETZNER_HEL1_ID))
       create_destination(location_id: Location::HETZNER_HEL1_ID, metrics_endpoint: "https://otel-other.example.com")

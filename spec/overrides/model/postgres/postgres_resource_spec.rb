@@ -103,6 +103,86 @@ RSpec.describe PostgresResource::PrependMethods do # rubocop:disable RSpec/SpecF
     end
   end
 
+  # A wrong accept over-bills a customer, a wrong reject stops their billing.
+  describe "billing eligibility" do
+    def eligible?(res)
+      PostgresResource.billing_eligible.where(id: res.id).count == 1
+    end
+
+    before { resource.strand.update(label: "wait") }
+
+    it "accepts a running resource" do
+      expect(eligible?(resource)).to be(true)
+    end
+
+    it "rejects a resource outside a running label" do
+      resource.strand.update(label: "destroy")
+      expect(eligible?(resource)).to be(false)
+    end
+
+    it "rejects a resource with no strand" do
+      resource.strand.destroy
+      expect(eligible?(resource)).to be(false)
+    end
+
+    it "rejects a resource still provisioning" do
+      resource.incr_initial_provisioning
+      expect(eligible?(resource)).to be(false)
+    end
+
+    it "rejects a deactivated resource" do
+      resource.update(tags: Sequel.pg_jsonb([{"key" => "chc_state", "value" => "deactivated"}]))
+      expect(eligible?(resource)).to be(false)
+    end
+
+    it "rejects a deactivated resource whose tag carries extra keys" do
+      resource.update(tags: Sequel.pg_jsonb([{"key" => "chc_state", "value" => "deactivated", "note" => "x"}]))
+      expect(eligible?(resource)).to be(false)
+    end
+
+    it "accepts a resource whose chc_state tag has no value" do
+      resource.update(tags: Sequel.pg_jsonb([{"key" => "chc_state"}]))
+      expect(eligible?(resource)).to be(true)
+    end
+
+    it "ignores unrelated tags" do
+      resource.update(tags: Sequel.pg_jsonb([{"key" => "chc_org_id", "value" => "org"}]))
+      expect(eligible?(resource)).to be(true)
+    end
+
+    it "rejects a resource being destroyed" do
+      resource.incr_destroy
+      expect(eligible?(resource)).to be(false)
+    end
+
+    it "rejects a resource already destroying" do
+      resource.incr_destroying
+      expect(eligible?(resource)).to be(false)
+    end
+  end
+
+  describe "network_backed" do
+    def network_backed?(res)
+      by_dataset = PostgresResource.network_backed.where(id: res.id).count == 1
+      expect(by_dataset).to eq(res.reload.network_backed?)
+      by_dataset
+    end
+
+    it "rejects a resource with no storage configuration" do
+      expect(network_backed?(resource)).to be(false)
+    end
+
+    it "accepts a resource with a volume type" do
+      resource.update(target_storage_configuration: PostgresResource.build_storage_configuration("gp3", 4096, nil, nil))
+      expect(network_backed?(resource)).to be(true)
+    end
+
+    it "rejects a configuration carrying no volume type" do
+      resource.update(target_storage_configuration: Sequel.pg_jsonb({"blueprint_id" => "x"}))
+      expect(network_backed?(resource)).to be(false)
+    end
+  end
+
   describe "#read_replica_type" do
     it "is none for a non-replica resource" do
       expect(resource.read_replica_type).to eq(PostgresResource::ReadReplicaType::NONE)

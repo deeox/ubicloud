@@ -236,6 +236,7 @@ module Config
   override :postgres_cp_metrics_export_enabled, false, bool
   optional :postgres_cp_metrics_oidc_provider_id, uuid
   override :postgres_cp_metrics_export_nap_seconds, 30, int
+  override :postgres_backup_metering_enabled, false, bool
   override :postgres_walg_optimized_config, false, bool
   override :postgres_walg_direct_io_enabled, false, bool
   override :aws_postgres_blob_storage_iam_sweep, true, bool

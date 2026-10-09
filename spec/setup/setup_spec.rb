@@ -667,6 +667,31 @@ RSpec.describe "UbicloudSetup" do
     end
   end
 
+  describe ".ensure_backup_metering_strand" do
+    def metering_strand_count = Strand.where(prog: "Postgres::MeterBackupStorage").count
+
+    it "creates the singleton strand when absent" do
+      expect { UbicloudSetup.ensure_backup_metering_strand }.to change { metering_strand_count }.from(0).to(1)
+      expect(Strand[Prog::Postgres::MeterBackupStorage::STRAND_ID].label).to eq "wait"
+    end
+
+    it "is idempotent when the strand already exists" do
+      UbicloudSetup.ensure_backup_metering_strand
+      expect { UbicloudSetup.ensure_backup_metering_strand }.not_to change { metering_strand_count }
+    end
+
+    it "swallows the unique-constraint violation when another replica wins the race" do
+      id = Prog::Postgres::MeterBackupStorage::STRAND_ID
+      expect(Clog).to receive(:emit).with(/Creating Postgres::MeterBackupStorage strand/).ordered.and_wrap_original do |original, *args|
+        original.call(*args)
+        Strand.create_with_id(id, prog: "Postgres::MeterBackupStorage", label: "wait")
+      end
+      expect(Clog).to receive(:emit).with(/was created concurrently/).ordered.and_call_original
+      UbicloudSetup.ensure_backup_metering_strand
+      expect(metering_strand_count).to eq 1
+    end
+  end
+
   describe "with project and location" do
     let(:project_id) { UBID.generate UBID::TYPE_PROJECT }
     let(:postgres_service_hostname) { "pg.clickhouse-tests.com" }

@@ -14,6 +14,19 @@ class PostgresResource
     BLUEPRINT_ID = "blueprint_id"
   end
 
+  dataset_module do
+    def billing_eligible
+      where(id: Strand.where(label: RUNNING_STRAND_LABELS).select(:id))
+        .exclude(id: Semaphore.where(name: %w[initial_provisioning destroy destroying]).select(:strand_id))
+        .exclude(Sequel.pg_jsonb_op(:tags).contains(Sequel.pg_jsonb([{"key" => "chc_state", "value" => "deactivated"}])))
+    end
+
+    # Mirrors #network_backed?.
+    def network_backed
+      exclude(Sequel.pg_jsonb_op(:target_storage_configuration).get_text(StorageConfiguration::VOLUME_TYPE) => nil)
+    end
+  end
+
   module ReadReplicaType
     NONE = "none"
     REGIONAL = "regional"
