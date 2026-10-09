@@ -24,13 +24,22 @@ class PostgresSetup
       end
     end
 
-    # wal-g restores pg_wal under the data directory even with separate WAL.
-    # PostgreSQL needs a symlink there after relocation.
+    # A restore brings pg_wal as a directory from a single-filesystem backup,
+    # and none from one whose WAL lived on /wal. With /wal mounted, PostgreSQL
+    # needs a symlink to it there.
     def after_backup_fetch
       super
-      return unless wal_mounted?
-
       pg_wal = "/dat/#{@version}/data/pg_wal"
+      unless wal_mounted?
+        # Without /wal, PostgreSQL needs pg_wal in the data directory.
+        if !File.exist?(pg_wal) && !File.symlink?(pg_wal)
+          r "sudo", "-u", "postgres", "install", "-d", "-m", "0700", pg_wal
+        elsif !File.directory?(pg_wal)
+          fail "#{pg_wal} is not a directory"
+        end
+        return
+      end
+
       if File.directory?(pg_wal) && !File.symlink?(pg_wal)
         r "sudo", "-u", "postgres", "mv", pg_wal, "/wal/#{@version}/pg_wal"
       else

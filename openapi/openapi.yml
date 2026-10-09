@@ -1403,21 +1403,16 @@ paths:
                   type: integer
                 storage_type:
                   description: PostgreSQL data storage. Provider volumes use local NVMe as cache
-                  type: string
-                  enum:
-                    - local-nvme
-                    - gp3
-                    - io2
-                    - hyperdisk-balanced
+                  allOf:
+                    - $ref: '#/components/schemas/PostgresStorageType'
                 network_volume_size_gib:
                   description: Network data volume size in GiB. Required unless storage_type is local-nvme
-                  type: integer
+                  allOf:
+                    - $ref: '#/components/schemas/PostgresNetworkVolumeSizeGib'
                 network_volume_iops:
-                  description: Network data volume IOPS. Defaults to the volume type baseline
-                  type: integer
+                  $ref: '#/components/schemas/PostgresNetworkVolumeIops'
                 network_volume_throughput_mibps:
-                  description: Network data volume throughput in MiB/s. io2 derives throughput from IOPS
-                  type: integer
+                  $ref: '#/components/schemas/PostgresNetworkVolumeThroughputMibps'
                 version:
                   description: PostgreSQL version
                   type: string
@@ -1478,6 +1473,18 @@ paths:
                 storage_size:
                   description: Requested storage size in GiB
                   type: integer
+                storage_type:
+                  description: PostgreSQL data storage. Changing it replaces each server with one on the new storage
+                  allOf:
+                    - $ref: '#/components/schemas/PostgresStorageType'
+                network_volume_size_gib:
+                  description: Network data volume size in GiB. Omitted, the current size is kept
+                  allOf:
+                    - $ref: '#/components/schemas/PostgresNetworkVolumeSizeGib'
+                network_volume_iops:
+                  $ref: '#/components/schemas/PostgresNetworkVolumeIops'
+                network_volume_throughput_mibps:
+                  $ref: '#/components/schemas/PostgresNetworkVolumeThroughputMibps'
                 tags:
                   description: Tags for the Postgres Database
                   type: array
@@ -3624,6 +3631,22 @@ components:
       additionalProperties: false
       required:
         - items
+    PostgresStorageType:
+      type: string
+      enum:
+        - local-nvme
+        - gp3
+        - io2
+        - hyperdisk-balanced
+    PostgresNetworkVolumeSizeGib:
+      description: Network data volume size in GiB
+      type: integer
+    PostgresNetworkVolumeIops:
+      description: Network data volume IOPS. Defaults to the volume type baseline
+      type: integer
+    PostgresNetworkVolumeThroughputMibps:
+      description: Network data volume throughput in MiB/s. io2 derives throughput from IOPS
+      type: integer
     PostgresTag:
       type: object
       properties:
@@ -4069,12 +4092,8 @@ components:
           type: integer
         storage_type:
           description: PostgreSQL data storage
-          type: string
-          enum:
-            - local-nvme
-            - gp3
-            - io2
-            - hyperdisk-balanced
+          allOf:
+            - $ref: '#/components/schemas/PostgresStorageType'
         network_volume_size_gib:
           description: Network data volume size in GiB
           type: integer

@@ -24,6 +24,13 @@ RSpec.describe Prog::Postgres::PostgresServerNexus::PrependMethods do # rubocop:
   describe "network-backed storage" do
     let(:gp3) { PostgresResource.build_storage_configuration("gp3", 4096, 16_000, 500, vm_size: "m8gd.large") }
 
+    # Mounting follows the server's own volumes rather than the resource's target.
+    def attach_network_volume
+      nv = NetworkVolume.create(location_id: server.vm.location_id, size_gib: 4096)
+      server.vm.vm_storage_volumes_dataset.exclude(boot: true).update(network_volume_id: nv.id)
+      server.vm.associations.delete(:vm_storage_volumes)
+    end
+
     describe ".storage_volumes" do
       it "leaves a local request alone" do
         volumes = Prog::Postgres::PostgresServerNexus.storage_volumes(postgres_resource)
@@ -48,7 +55,7 @@ RSpec.describe Prog::Postgres::PostgresServerNexus::PrependMethods do # rubocop:
 
     describe "#data_mount_options" do
       it "adds nofail so fstab does not block boot on an unassembled cache" do
-        postgres_resource.update(target_storage_configuration: gp3)
+        attach_network_volume
         expect(nx.data_mount_options).to eq("defaults,noatime,nofail")
       end
 
@@ -59,7 +66,7 @@ RSpec.describe Prog::Postgres::PostgresServerNexus::PrependMethods do # rubocop:
 
     describe "#mount_data_disk" do
       it "diverts to bcache assembly when a network volume holds the data" do
-        postgres_resource.update(target_storage_configuration: gp3)
+        attach_network_volume
         expect { nx.mount_data_disk }.to hop("setup_bcache")
       end
 
@@ -67,6 +74,14 @@ RSpec.describe Prog::Postgres::PostgresServerNexus::PrependMethods do # rubocop:
         expect(sshable).to receive(:d_check).with("format_disk").and_return("NotStarted")
         expect(server).to receive(:storage_device_paths).and_return(["/dev/nvme1n1"]).at_least(:once)
         expect(sshable).to receive(:d_run).with("format_disk", "sudo", "mkfs", "--type", "ext4", "/dev/nvme1n1")
+        expect { nx.mount_data_disk }.to nap(5)
+      end
+
+      it "runs upstream for a local server while the resource moves to a network volume" do
+        postgres_resource.update(target_storage_configuration: gp3)
+        expect(sshable).to receive(:d_check).with("format_disk").and_return("NotStarted")
+        data_device = server.vm.vm_storage_volumes.find { !it.boot }.device_path
+        expect(sshable).to receive(:d_run).with("format_disk", "sudo", "mkfs", "--type", "ext4", data_device)
         expect { nx.mount_data_disk }.to nap(5)
       end
     end

@@ -66,12 +66,14 @@ RSpec.describe PostgresStorageConfiguration do
     end
 
     it "names each generation uniquely and stamps the time it was written" do
+      other = bcache(2, 950)
       at = Time.utc(2026, 9, 25, 12, 0, 0)
       expect(Time).to receive(:now).and_return(at).twice
       first, second = bcache(1, 950), bcache(1, 950)
       expect(first["id"]).not_to eq(second["id"])
       expect(first["created_at"]).to eq("2026-09-25T12:00:00.000000Z")
       expect(described_class.same_devices?(first, second)).to be true
+      expect(described_class.same_devices?(first, other)).to be false
       expect(described_class.same_devices?(nil, nil)).to be true
       expect(described_class.same_devices?(first, nil)).to be false
     end

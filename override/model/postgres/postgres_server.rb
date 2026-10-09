@@ -41,13 +41,31 @@ class PostgresServer
       vm.vm_storage_volumes.reject(&:boot).sort_by(&:disk_index)
     end
 
+    def network_volume = data_volumes.find(&:network_volume_id)&.network_volume
+
+    # Decided by the server's own volumes: during a storage switch, the
+    # resource's target describes the replacement servers.
+    def network_backed? = data_volumes.any?(&:network_volume_id)
+
+    def needs_recycling?
+      super || storage_layout_mismatch?
+    end
+
+    # A configuration's ID changes only when its devices do.
+    def storage_layout_mismatch?
+      return resource.network_backed? unless (volume = network_volume)
+      return true unless resource.network_backed?
+
+      volume.storage_configuration_id != resource.storage_configuration_id
+    end
+
     # The smallest WAL filesystem the guest's assembler reserves (WAL_MIN_BYTES).
     MIN_WAL_MOUNT_SIZE_GIB = 16
 
     # Keep the WAL filesystem size in the strand frame because the guest
     # may be unreachable when it is needed.
     def wal_mount_size_gib
-      return unless resource.network_backed?
+      return unless network_backed?
 
       strand.stack.first["wal_mount_size_gib"] || measure_wal_mount_size_gib
     end
@@ -64,7 +82,7 @@ class PostgresServer
     # slow checkpoints enough to fill /wal, so keep the trigger well below that
     # filesystem's capacity rather than a share of the data volume.
     def max_wal_size_gib
-      return super unless resource.network_backed?
+      return super unless network_backed?
 
       ((wal_mount_size_gib || MIN_WAL_MOUNT_SIZE_GIB) / 8).clamp(1, super)
     end
@@ -77,7 +95,7 @@ class PostgresServer
     end
 
     def billed_storage_size_gib
-      resource.network_backed? ? resource.target_storage_size_gib : super
+      network_backed? ? resource.target_storage_size_gib : super
     end
 
     # The pulse result never leaves the monitor process otherwise; persist the

@@ -41,8 +41,20 @@ RSpec.describe PostgresServer::PrependMethods do # rubocop:disable RSpec/SpecFil
   describe "network-backed storage" do
     let(:gp3) { PostgresResource.build_storage_configuration("gp3", 4096, nil, nil, vm_size: "m8gd.large") }
 
+    let(:aws_location) {
+      Location.create(name: "us-east-1", project:, display_name: "aws-us-east-1", ui_name: "aws-us-east-1", provider: "aws", visible: true)
+    }
+
+    def attach_volume(volume_type, size_gib, configuration_id: nil)
+      nv = NetworkVolume.create(location_id: aws_location.id, size_gib:, storage_configuration_id: configuration_id, storage_configuration_volume: configuration_id && "data-0")
+      AwsVolume.create_with_id(nv, volume_type:)
+      VmStorageVolume.create(vm_id: vm.id, boot: false, size_gib:, disk_index: 1, network_volume_id: nv.id)
+      vm.associations.delete(:vm_storage_volumes)
+    end
+
     def network_backed!(frame = {})
       resource.update(target_storage_configuration: gp3)
+      attach_volume("gp3", 4096, configuration_id: gp3["id"])
       postgres_server.resource.refresh
       Strand.create_with_id(postgres_server, prog: "Postgres::PostgresServerNexus", label: "wait", stack: [frame])
       postgres_server.associations.delete(:strand)
@@ -50,6 +62,57 @@ RSpec.describe PostgresServer::PrependMethods do # rubocop:disable RSpec/SpecFil
 
     def wal_filesystem_of(size_gib)
       network_backed!("wal_mount_size_gib" => size_gib)
+    end
+
+    describe "#network_backed?" do
+      it "follows the server's own volumes rather than the resource's target" do
+        attach_volume("gp3", 4096)
+        expect(postgres_server.network_backed?).to be true
+        expect(postgres_server.resource.network_backed?).to be false
+      end
+    end
+
+    describe "#needs_recycling?" do
+      it "recycles a server whose only mismatch is a newer storage configuration" do
+        network_backed!
+        postgres_server.update(version: resource.target_version, image_family: resource.target_image_family)
+        resource.update(target_vm_size: vm.display_size)
+        postgres_server.resource.refresh
+        expect(postgres_server.needs_recycling?).to be false
+
+        resource.update(target_storage_configuration: PostgresResource.build_storage_configuration("io2", 4096, 16_000, nil, vm_size: "m8gd.large"))
+        postgres_server.resource.refresh
+        expect(postgres_server.needs_recycling?).to be true
+      end
+    end
+
+    describe "#storage_layout_mismatch?" do
+      it "keeps a local server on local storage" do
+        expect(postgres_server.storage_layout_mismatch?).to be false
+      end
+
+      it "replaces a local server once the resource asks for a network volume" do
+        resource.update(target_storage_configuration: gp3)
+        postgres_server.resource.refresh
+        expect(postgres_server.storage_layout_mismatch?).to be true
+        expect(postgres_server.needs_recycling?).to be true
+      end
+
+      it "replaces a network-backed server once the resource asks for local storage" do
+        attach_volume("gp3", 4096)
+        expect(postgres_server.storage_layout_mismatch?).to be true
+      end
+
+      it "keeps a server whose volume matches the request" do
+        network_backed!
+        expect(postgres_server.storage_layout_mismatch?).to be false
+      end
+
+      it "replaces a server once the resource moves to a newer configuration" do
+        network_backed!
+        postgres_server.resource.update(target_storage_configuration: PostgresResource.build_storage_configuration("io2", 4096, 16_000, nil, vm_size: "m8gd.large"))
+        expect(postgres_server.storage_layout_mismatch?).to be true
+      end
     end
 
     describe "#data_volumes" do
