@@ -105,12 +105,26 @@ RSpec.describe PostgresCpMetricsExporter do
         "ubi.postgres_resource_ubid" => resource.ubid,
         "ubi.postgres_server_ubid" => primary.ubid,
         "ubi.postgres_server_role" => "primary",
-        "ubi.postgres_ha_type" => "sync",
+        "ubi.postgres_resource_ha_type" => "sync",
+        "ubi.postgres_resource_read_replica_type" => "none",
       )
       expect(by_ubid[standby.ubid][:attributes]["ubi.postgres_server_role"]).to eq("standby")
       expect(by_ubid[primary.ubid][:metric]["name"]).to eq("pg_cp_up")
       expect(by_ubid[primary.ubid][:metric]["gauge"]["dataPoints"][0]["asInt"]).to eq("1")
       expect(by_ubid[standby.ubid][:metric]["gauge"]["dataPoints"][0]["asInt"]).to eq("0")
+    end
+
+    it "labels a read replica's servers with the replica type" do
+      replica = create_postgres_server(resource: create_postgres_resource(project:, location_id: location).update(parent_id: resource.id))
+      insert_pulse(replica, 1, Time.now)
+      stub_otlp
+      described_class.export
+
+      attributes = JSON.parse(@otlp_requests.last.body)["resourceMetrics"][0]["resource"]["attributes"].to_h { [it["key"], it["value"]["stringValue"]] }
+      expect(attributes).to include(
+        "ubi.postgres_server_ubid" => replica.ubid,
+        "ubi.postgres_resource_read_replica_type" => "regional",
+      )
     end
 
     it "sends all of a server's metrics in one resource entry" do
