@@ -84,6 +84,7 @@ RSpec.describe PostgresCpMetricsExporter do
     end
 
     it "builds one resource entry per server with the attributes the reporter keys on" do
+      resource.update(ha_type: PostgresResource::HaType::SYNC)
       observed_at = Time.now.round(6)
       insert_pulse(primary, 1, observed_at)
       insert_pulse(standby, 0, observed_at)
@@ -104,6 +105,7 @@ RSpec.describe PostgresCpMetricsExporter do
         "ubi.postgres_resource_ubid" => resource.ubid,
         "ubi.postgres_server_ubid" => primary.ubid,
         "ubi.postgres_server_role" => "primary",
+        "ubi.postgres_ha_type" => "sync",
       )
       expect(by_ubid[standby.ubid][:attributes]["ubi.postgres_server_role"]).to eq("standby")
       expect(by_ubid[primary.ubid][:metric]["name"]).to eq("pg_cp_up")

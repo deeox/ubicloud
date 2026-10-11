@@ -76,6 +76,7 @@ class PostgresCpMetricsExporter
       "ubi.postgres_resource_ubid" => server.resource.ubid,
       "ubi.postgres_server_ubid" => server.ubid,
       "ubi.postgres_server_role" => server.is_representative ? "primary" : "standby",
+      "ubi.postgres_ha_type" => server.resource.ha_type,
     }
     {
       resource: {attributes: attributes.map { |key, value| {key:, value: {stringValue: value}} }},
