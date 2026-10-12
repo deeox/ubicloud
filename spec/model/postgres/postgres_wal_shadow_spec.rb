@@ -161,6 +161,11 @@ RSpec.describe PostgresWalShadow do
       end
     end
 
+    it "stays running while a switchover rewrites the otel config" do
+      ws.strand.update(label: "configure_otel")
+      expect(ws.reload.display_state).to eq "running"
+    end
+
     it "still reports unavailable when the daemon is down mid-upgrade" do
       ws.strand.update(label: "wait_daemon_healthy")
       ws.update(status: {"error" => "boom", "error_count" => PostgresWalShadow::STATUS_FAILURE_THRESHOLD})

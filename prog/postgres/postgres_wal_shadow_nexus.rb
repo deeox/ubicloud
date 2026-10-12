@@ -160,6 +160,7 @@ class Prog::Postgres::PostgresWalShadowNexus < Prog::Base
   end
 
   label def configure_otel
+    decr_configure_otel
     hop_wait unless Config.postgres_otel_otlp_export_enabled && postgres_wal_shadow.otel_otlp_destination
 
     vm.sshable.write_file("/home/otelcol/otel-config-override.yaml", WalshadowOtelConfig.new(**otel_config_params).to_config, user: "otelcol")
@@ -196,7 +197,7 @@ class Prog::Postgres::PostgresWalShadowNexus < Prog::Base
     end
 
     when_configure_otel_set? do
-      decr_configure_otel
+      register_deadline("wait", 15 * 60)
       hop_configure_otel
     end
 

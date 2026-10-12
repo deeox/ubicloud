@@ -131,7 +131,7 @@ class PostgresWalShadow < Sequel::Model
     status_error_count >= STATUS_FAILURE_THRESHOLD
   end
 
-  LIVE_LABELS = %w[wait upgrade upgrade_rhizome wait_upgrade_rhizome install_release restart_daemon wait_daemon_healthy revert_release].freeze
+  LIVE_LABELS = %w[wait configure_otel upgrade upgrade_rhizome wait_upgrade_rhizome install_release restart_daemon wait_daemon_healthy revert_release].freeze
 
   def display_state
     return "deleting" if destroy_set? || destroying_set? || strand.nil?

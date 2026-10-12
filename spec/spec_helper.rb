@@ -49,7 +49,7 @@ RSpec::Matchers.define_negated_matcher :not_change, :change
 BILLING_RATE_ACTIVE_AT = Time.utc(2026, 6, 1)
 
 def Object.method_added(method)
-  if self == Object && method != :Nokogiri && method != :CSV
+  if self == Object && method != :Nokogiri && method != :CSV && method != :DomainName
     raise "unexpected Object##{method} defined\n#{caller(1, 3).join("\n")}"
   end
 end

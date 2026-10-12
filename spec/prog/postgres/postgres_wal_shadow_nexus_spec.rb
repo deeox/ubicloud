@@ -357,6 +357,13 @@ RSpec.describe Prog::Postgres::PostgresWalShadowNexus do
       expect { nx.configure_otel }.to hop("wait")
     end
 
+    it "consumes a pending request, so a restart's own pass needs no second one" do
+      allow(Config).to receive(:postgres_otel_otlp_export_enabled).and_return(false)
+      nx.incr_configure_otel
+      expect { nx.configure_otel }.to hop("wait")
+      expect(Semaphore.where(strand_id: ws.id, name: "configure_otel")).to be_empty
+    end
+
     it "skips straight to wait when the location has no otel destination" do
       allow(Config).to receive(:postgres_otel_otlp_export_enabled).and_return(true)
       expect { nx.configure_otel }.to hop("wait")
@@ -749,10 +756,17 @@ RSpec.describe Prog::Postgres::PostgresWalShadowNexus do
       expect(ws.reload.status).to eq({"paused" => false})
     end
 
-    it "hops to configure_otel when a switchover requested it, consuming the request" do
+    it "hops to configure_otel when a switchover requested it, leaving the label to consume it" do
       nx.incr_configure_otel
       expect { nx.wait }.to hop("configure_otel")
-      expect(Semaphore.where(strand_id: ws.id, name: "configure_otel")).to be_empty
+      expect(Semaphore.where(strand_id: ws.id, name: "configure_otel").count).to eq(1)
+    end
+
+    it "arms a deadline before configure_otel, so an unreachable VM pages" do
+      nx.incr_configure_otel
+      expect { nx.wait }.to hop("configure_otel")
+      expect(nx.strand.stack.first["deadline_target"]).to eq "wait"
+      expect(nx.strand.stack.first["deadline_at"]).not_to be_nil
     end
 
     it "hops to upgrade once a requested version can be installed, consuming the request" do
