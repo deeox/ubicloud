@@ -176,11 +176,13 @@ class Prog::Postgres::PostgresServerNexus
       Clog.emit("walshadow pause failed, rebuilding after promotion", Util.exception_to_hash(e, into: {server_ubid: postgres_server.ubid}))
     end
 
+    # the otel config pins the representative's ubid, which this promotion just changed
     def finish_wal_shadow_switchover
       case wal_shadow_switchover
       when "repointed", "gate_open" then resource.postgres_wal_shadow&.incr_resume
       when "restart" then resource.postgres_wal_shadow&.incr_restart
       end
+      resource.postgres_wal_shadow&.incr_configure_otel
       delete_from_stack("wal_shadow_switchover", "wal_shadow_deadline")
     end
 

@@ -195,6 +195,11 @@ class Prog::Postgres::PostgresWalShadowNexus < Prog::Base
       Clog.emit("walshadow switchover resume failed", Util.exception_to_hash(e, into: {postgres_wal_shadow: postgres_wal_shadow.ubid}))
     end
 
+    when_configure_otel_set? do
+      decr_configure_otel
+      hop_configure_otel
+    end
+
     write_otel_token(postgres_wal_shadow) if Config.postgres_otel_otlp_export_enabled && postgres_wal_shadow.otel_otlp_destination && otel_token_needs_refresh?
 
     refresh_status

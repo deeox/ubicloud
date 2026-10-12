@@ -749,6 +749,12 @@ RSpec.describe Prog::Postgres::PostgresWalShadowNexus do
       expect(ws.reload.status).to eq({"paused" => false})
     end
 
+    it "hops to configure_otel when a switchover requested it, consuming the request" do
+      nx.incr_configure_otel
+      expect { nx.wait }.to hop("configure_otel")
+      expect(Semaphore.where(strand_id: ws.id, name: "configure_otel")).to be_empty
+    end
+
     it "hops to upgrade once a requested version can be installed, consuming the request" do
       ws.update(target_walshadow_version: "v1.2.3")
       nx.incr_upgrade

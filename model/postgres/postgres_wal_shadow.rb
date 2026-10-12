@@ -10,7 +10,7 @@ class PostgresWalShadow < Sequel::Model
   one_to_one :strand, key: :id, read_only: true
 
   plugin ResourceMethods, encrypted_columns: %i[base_ch_config api_ch_config]
-  plugin SemaphoreMethods, :update_config, :resume, :restart, :upgrade, :refresh_certificates, :destroy
+  plugin SemaphoreMethods, :update_config, :resume, :restart, :upgrade, :refresh_certificates, :configure_otel, :destroy
 
   DEFAULT_STORAGE_SIZE_GIB = 40
   # consecutive failed status polls (every 30s in wait) before the walshadow

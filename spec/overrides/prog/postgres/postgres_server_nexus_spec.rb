@@ -1014,6 +1014,16 @@ RSpec.describe Prog::Postgres::PostgresServerNexus::PrependMethods do # rubocop:
         expect(standby_nx.strand.stack.first.keys).not_to include("wal_shadow_switchover", "wal_shadow_deadline")
       end
 
+      it "refreshes the walshadow otel config, which pins the ubid of the server just replaced" do
+        add_wal_shadow
+        ws = standby_nx.postgres_server.resource.postgres_wal_shadow
+        refresh_frame(standby_nx, new_values: {"take_over_mode" => "planned", "wal_shadow_switchover" => "gate_open", "wal_shadow_deadline" => Time.now.to_i})
+
+        expect { standby_nx.taking_over }.to hop("backfill_wal_archive")
+
+        expect(Semaphore.where(strand_id: ws.id, name: "configure_otel").count).to eq(1)
+      end
+
       it "resumes a switchover that was mid-gate across a deploy" do
         add_wal_shadow
         ws = standby_nx.postgres_server.resource.postgres_wal_shadow
@@ -1033,6 +1043,7 @@ RSpec.describe Prog::Postgres::PostgresServerNexus::PrependMethods do # rubocop:
 
         expect(Semaphore.where(strand_id: ws.id, name: "restart").count).to eq(1)
         expect(Semaphore.where(strand_id: ws.id, name: "resume").count).to eq(0)
+        expect(Semaphore.where(strand_id: ws.id, name: "configure_otel").count).to eq(1)
       end
 
       it "finishes promotion when walshadow went away mid switchover" do
