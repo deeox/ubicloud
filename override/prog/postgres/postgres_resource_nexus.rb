@@ -169,12 +169,15 @@ class Prog::Postgres::PostgresResourceNexus
     def destroy
       # Tear down wal-listener
       postgres_resource.wal_listener&.incr_destroy
+      # Tear down VPC endpoints
+      PostgresVpcEndpoint.incr_destroy(postgres_resource.vpc_endpoints_dataset.select(:id))
       super
     end
 
-    # The listener FK references this resource; hold here until it has torn down.
+    # The listener and the endpoints reference this resource; hold here until
+    # they have torn down.
     def wait_children_destroyed
-      nap 5 if postgres_resource.wal_listener
+      nap 5 if postgres_resource.wal_listener || !postgres_resource.vpc_endpoints_dataset.empty?
       super
     end
   end

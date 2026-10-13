@@ -1,0 +1,32 @@
+# frozen_string_literal: true
+
+require_relative "../../../prog/postgres/spec_helper"
+require_relative "../../../common/postgres_vpc_endpoint"
+
+# The VPC endpoint teardown hooks of the override; kept apart from
+# postgres_resource_nexus_spec.rb to leave that file to its other concerns.
+RSpec.describe Prog::Postgres::PostgresResourceNexus::PrependMethods do # rubocop:disable RSpec/SpecFilePathFormat
+  subject(:nx) { Prog::Postgres::PostgresResourceNexus.new(st) }
+
+  let(:project) { Project.create(name: "test-project") }
+  let(:postgres_resource) { create_aws_postgres_resource(project:) }
+  let(:st) { postgres_resource.strand }
+  let(:ve) { Prog::Postgres::PostgresVpcEndpointNexus.assemble(postgres_resource.id, service_name: "com.amazonaws.vpce.us-west-2.vpce-svc-0123456789abcdef0").subject }
+
+  before do
+    allow(Config).to receive(:postgres_service_project_id).and_return(Project.create(name: "postgres-service-project").id)
+  end
+
+  it "asks every endpoint to destroy itself on destroy" do
+    ve
+    st.update(label: "destroy")
+    expect { nx.destroy }.to hop("wait_children_destroyed")
+    expect(Semaphore.where(strand_id: ve.id, name: "destroy").count).to eq 1
+  end
+
+  it "holds in wait_children_destroyed while an endpoint still exists" do
+    ve
+    st.update(label: "wait_children_destroyed")
+    expect { nx.wait_children_destroyed }.to nap(5)
+  end
+end

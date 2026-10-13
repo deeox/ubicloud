@@ -67,6 +67,9 @@ GEM
     aws-sdk-rds (1.320.0)
       aws-sdk-core (~> 3, >= 3.254.0)
       aws-sigv4 (~> 1.5)
+    aws-sdk-route53 (1.139.0)
+      aws-sdk-core (~> 3, >= 3.256.0)
+      aws-sigv4 (~> 1.5)
     aws-sdk-s3 (1.229.0)
       aws-sdk-core (~> 3, >= 3.254.1)
       aws-sdk-kms (~> 1)
@@ -634,6 +637,7 @@ DEPENDENCIES
   aws-sdk-elasticloadbalancingv2
   aws-sdk-iam
   aws-sdk-kms
+  aws-sdk-route53
   aws-sdk-s3
   aws-sdk-sqs
   bcrypt_pbkdf

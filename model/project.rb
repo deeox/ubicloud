@@ -366,6 +366,7 @@ class Project < Sequel::Model
     :chc_postgres_sync_wal_listener,
     :private_link_service_aws,
     :private_link_service_gcp,
+    :postgres_vpc_endpoint,
   )
 end
 
