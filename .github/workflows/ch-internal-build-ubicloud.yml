@@ -278,16 +278,14 @@ jobs:
             })
             await core.summary.addRaw(number ? `Commented the outcome on PR #${number}.` : 'No merged PR for this commit, or the same outcome is already commented; nothing to post.').write()
 
+  # One started release carrying api and workers, like the hotfix releases above and the
+  # promote workflow's staging and production releases.
   deployClickPlane:
     if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/clickhouse' }}
     needs: [ generateVersion, tagVersion ]
-    strategy:
-      max-parallel: 1
-      matrix:
-        service: [ clickgres-api, clickgres-workers ]
     uses: ClickHouse/clickgres-platform/.github/workflows/reusable-deploy-clickplane.yml@main
     secrets: inherit
     with:
       release_environment: development
-      service: ${{ matrix.service }}
+      service: clickgres-api clickgres-workers
       version: ${{ needs.generateVersion.outputs.VERSION_TAG }}

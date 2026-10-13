@@ -42,7 +42,7 @@ RSpec.describe "DML blocker" do
   end
 
   it "uses REPLICA IDENTITY FULL on publication tables without primary keys" do
-    tables = %w[archived_record dns_servers_dns_zones dns_servers_vms seen_dns_records_by_dns_servers]
+    tables = %w[dns_servers_dns_zones dns_servers_vms seen_dns_records_by_dns_servers]
     relreplident = DB[:pg_class].where(relname: tables).select_hash(:relname, :relreplident)
     expect(relreplident).to eq(tables.to_h { [it, "f"] })
   end

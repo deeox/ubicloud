@@ -45,15 +45,10 @@ class PostgresWalListener < Sequel::Model
   def connect(host:, port: nil)
     client = control_client or raise WalListener::ControlClient::Error, "no listener control endpoint"
     client.connect(host:, port:)
-  rescue WalListener::ControlClient::Error => e
-    Clog.emit("wal-listener connect failed; relying on CR-roll re-target", {ubid:, error: e.message})
+  # Cloud errors too: this runs inside the promote step and must not undo it.
+  rescue WalListener::ControlClient::Error, Aws::Errors::ServiceError, Seahorse::Client::NetworkingError, Google::Apis::Error, Google::Auth::Error => e
+    Clog.emit("wal-listener connect failed; relying on CR-roll re-target", {ubid:, host:, error: e.message})
     nil
-  end
-
-  # Re-point the listener at a newly-promoted primary
-  def retarget_to_new_primary(new_primary_host)
-    connect(host: new_primary_host)
-    incr_update_primary
   end
 
   # Decide how a promotion candidate should recover relative to this listener's

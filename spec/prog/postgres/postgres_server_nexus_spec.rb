@@ -97,16 +97,6 @@ RSpec.describe Prog::Postgres::PostgresServerNexus do
       expect(pv.vm.vm_firewalls).to eq [pg.internal_firewall]
     end
 
-    it "picks correct base image for Lantern" do
-      lantern_resource = create_postgres_resource(project: user_project, location_id:)
-      lantern_resource.update(target_version: "16", flavor: PostgresResource::Flavor::LANTERN)
-      Firewall.create(name: "#{lantern_resource.ubid}-internal-firewall", location_id: Location::HETZNER_FSN1_ID, project: service_project)
-      postgres_timeline = create_postgres_timeline(location_id:)
-
-      st = described_class.assemble(resource_id: lantern_resource.id, timeline_id: postgres_timeline.id, timeline_access: "push", is_representative: true)
-      expect(st.subject.vm.boot_image).to eq("postgres16-lantern-ubuntu-2204")
-    end
-
     it "picks correct base image for AWS-pg16" do
       ami = PgAwsAmi[aws_location_name: "us-west-2", pg_version: "16", arch: "x64", family: "ubuntu-2204"]
 
@@ -2140,7 +2130,7 @@ RSpec.describe Prog::Postgres::PostgresServerNexus do
       expect(Semaphore.where(strand_id: postgres_server.id, name: "destroy").count).to eq(1)
     end
 
-    it "re-points the wal-g listener at the new primary and hops to configure in finalize_taking_over" do
+    it "asks the listener to update for the new primary and hops to configure in finalize_taking_over" do
       listener = Prog::Postgres::PostgresWalListenerNexus.assemble(postgres_resource_id: postgres_resource.id).subject
       postgres_server
       standby = create_postgres_server(resource: postgres_resource, timeline: postgres_timeline, is_representative: false)
@@ -2151,7 +2141,18 @@ RSpec.describe Prog::Postgres::PostgresServerNexus do
       expect(listener.reload.update_primary_set?).to be true
     end
 
-    it "finalize_taking_over is a no-op re-target and hops to configure when there is no listener" do
+    it "asks the listener to update in the same step that switches the timeline" do
+      listener = Prog::Postgres::PostgresWalListenerNexus.assemble(postgres_resource_id: postgres_resource.id).subject
+      promoted = create_postgres_server(resource: postgres_resource, timeline: postgres_timeline, is_representative: true)
+      promoted.incr_switch_timeline_on_promote
+
+      expect { described_class.new(promoted.strand).finalize_taking_over }.to hop("configure")
+
+      expect(listener.reload.update_primary_set?).to be true
+      expect(postgres_resource.reload.representative_server.timeline_id).not_to eq(postgres_timeline.id)
+    end
+
+    it "hops to configure in finalize_taking_over when there is no listener" do
       postgres_server
       standby = create_postgres_server(resource: postgres_resource, timeline: postgres_timeline, is_representative: false)
       standby_nx = described_class.new(standby.strand)

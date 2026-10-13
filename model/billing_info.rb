@@ -34,36 +34,44 @@ class BillingInfo < Sequel::Model
     if tax_id_changed
       DB.transaction do
         billing_info.update(valid_vat: nil)
-        if !tax_id.empty? && ISO3166::Country.new(country).in_eu_vat?
-          Strand.create(prog: "ValidateVat", label: "start", stack: [{subject_id: billing_info.id}])
-        end
+        billing_info.start_validate_vat_strand_if_needed(tax_id:, country: ISO3166::Country.new(country))
       end
     end
 
     billing_info
   end
 
+  def start_validate_vat_strand_if_needed(tax_id: stripe_data["tax_id"], country: self.country)
+    if !tax_id.empty? && country.in_eu_vat?
+      Strand.create(prog: "ValidateVat", label: "start", stack: [{subject_id: id}])
+    end
+  end
+
   def stripe_data
     if Config.stripe_secret_key
-      @stripe_data ||= begin
-        data = StripeClient.customers.retrieve(stripe_id)
-        return nil unless data
-
-        address = data["address"] || {}
-        metadata = data["metadata"] || {}
-        {
-          "name" => data["name"],
-          "email" => data["email"],
-          "address" => [address["line1"], address["line2"]].compact.join(" "),
-          "country" => address["country"],
-          "city" => address["city"],
-          "state" => address["state"],
-          "postal_code" => address["postal_code"],
-          "tax_id" => metadata["tax_id"],
-          "company_name" => metadata["company_name"],
-          "note" => metadata["note"],
-        }
+      unless @stripe_data.nil?
+        return (@stripe_data == false) ? nil : @stripe_data
       end
+
+      unless (data = StripeClient.customers.retrieve(stripe_id))
+        @stripe_data = false
+        return
+      end
+
+      address = data["address"] || {}
+      metadata = data["metadata"] || {}
+      @stripe_data = {
+        "name" => data["name"],
+        "email" => data["email"],
+        "address" => [address["line1"], address["line2"]].compact.join(" "),
+        "country" => address["country"],
+        "city" => address["city"],
+        "state" => address["state"],
+        "postal_code" => address["postal_code"],
+        "tax_id" => metadata["tax_id"],
+        "company_name" => metadata["company_name"],
+        "note" => metadata["note"],
+      }
     end
   end
 

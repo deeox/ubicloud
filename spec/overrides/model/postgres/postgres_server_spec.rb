@@ -215,7 +215,7 @@ RSpec.describe PostgresServer::PrependMethods do # rubocop:disable RSpec/SpecFil
     end
 
     it "leaves shared_preload_libraries untouched for non-standard flavors" do
-      resource.update(flavor: PostgresResource::Flavor::LANTERN)
+      resource.update(flavor: "lantern")
       base_method = postgres_server.method(:configure_hash).super_method
       base_libs = base_method.call[:configs]["shared_preload_libraries"]
       expect(postgres_server.configure_hash[:configs]["shared_preload_libraries"]).to eq(base_libs)
@@ -261,6 +261,40 @@ RSpec.describe PostgresServer::PrependMethods do # rubocop:disable RSpec/SpecFil
         connection_status: "provisioning",
       )
       expect(postgres_server.configure_hash[:configs][:synchronous_standby_names]).to eq("'ANY 1 (#{standby.ubid})'")
+    end
+
+    it "gives a standby the connected listener alone as its quorum, plus its pg_hba identity" do
+      resource.update(ha_type: PostgresResource::HaType::SYNC_WAL_LISTENER)
+      # the representative primary, so the server below is a standby
+      postgres_server
+      standby = PostgresServer.create(
+        timeline:, resource_id: resource.id, vm_id: create_hosted_vm(project, private_subnet, "standby1").id,
+        synchronization_status: "ready", timeline_access: "fetch", version: "16",
+      )
+      listener = PostgresWalListener.create(
+        postgres_resource_id: resource.id, name: "#{resource.ubid}-listener",
+        connection_status: "connected",
+      )
+
+      configure_hash = standby.configure_hash
+      expect(configure_hash[:configs][:synchronous_standby_names]).to eq("'ANY 1 (#{listener.ubid})'")
+      expect(configure_hash[:wal_listener_identity]).to eq(listener.certificate_common_name)
+      expect(configure_hash[:wal_listener_user]).to eq(PostgresWalListener::REPLICATION_USER)
+    end
+
+    it "leaves a standby without a quorum while the listener is not connected" do
+      resource.update(ha_type: PostgresResource::HaType::SYNC_WAL_LISTENER)
+      # the representative primary, so the server below is a standby
+      postgres_server
+      standby = PostgresServer.create(
+        timeline:, resource_id: resource.id, vm_id: create_hosted_vm(project, private_subnet, "standby1").id,
+        synchronization_status: "ready", timeline_access: "fetch", version: "16",
+      )
+      PostgresWalListener.create(
+        postgres_resource_id: resource.id, name: "#{resource.ubid}-listener",
+        connection_status: "provisioning",
+      )
+      expect(standby.configure_hash[:configs]).not_to have_key(:synchronous_standby_names)
     end
 
     it "keeps synchronous_standby_names to the standbys when there is no listener" do

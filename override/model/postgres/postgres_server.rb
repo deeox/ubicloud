@@ -137,8 +137,10 @@ class PostgresServer
       configs = result[:configs].merge(extra_configs)
       # SYNC_WAL_LISTENER: the wal-listener listener joins the `ANY 1` synchronous quorum as a
       # second acker once it is caught up (base already lists the streaming standbys).
-      if primary? && timeline.blob_storage && resource.ha_type == PostgresResource::HaType::SYNC_WAL_LISTENER && (listener = resource.wal_listener)&.connected?
-        members = resource.servers.select { it.standby? && it.synchronization_status == "ready" }.map(&:ubid)
+      # Standbys get the listener alone, live from promote. If it can't stream from the
+      # promoted server, commits wait until update_primary drops it after the backfill.
+      if (primary? || standby?) && timeline.blob_storage && resource.ha_type == PostgresResource::HaType::SYNC_WAL_LISTENER && (listener = resource.wal_listener)&.connected?
+        members = primary? ? resource.servers.select { it.standby? && it.synchronization_status == "ready" }.map(&:ubid) : []
         # It's expected that the listener comes up before the standby and is the first
         # quorum member, as it keeps the data durability premise earlier than the
         # standby comes up.
@@ -147,8 +149,9 @@ class PostgresServer
       end
 
       # The wal-listener's cert CN and role, for the pg_hba/pg_ident entries, and
-      # its slot name.
-      if primary? && (listener = resource.wal_listener)
+      # its slot name. Standbys get them too, so the listener can connect to one
+      # as soon as it is promoted.
+      if (primary? || standby?) && (listener = resource.wal_listener)
         result = result.merge(
           wal_listener_identity: listener.certificate_common_name,
           wal_listener_user: PostgresWalListener::REPLICATION_USER,

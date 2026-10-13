@@ -11,6 +11,8 @@ class Prog::Github::GithubRunnerNexus < Prog::Base
   def_delegators :github_runner, :installation, :vm, :label_data
   def_delegators :installation, :project
 
+  frame_accessor :boot_race_checked
+
   SHOW_RUNNER_SCRIPT_SUBSTATE = "systemctl show -p SubState --value runner-script"
   RUNNER_SCRIPT_SUBSTATE_COMMAND = "sudo #{SHOW_RUNNER_SCRIPT_SUBSTATE} 2>/dev/null || #{SHOW_RUNNER_SCRIPT_SUBSTATE}".freeze
 
@@ -82,7 +84,29 @@ class Prog::Github::GithubRunnerNexus < Prog::Base
       ch_version = "53.0"
     end
 
-    ps = Prog::Vnet::SubnetNexus.assemble(
+    if location_id != Location::GITHUB_RUNNERS_ID && project.get_ff_aws_alien_runners_shared_vpc
+      unless (ps = installation_private_subnet(location_id))
+        # Only the first runner of the installation creates the subnet. FOR NO KEY UPDATE lets webhooks keep
+        # inserting runners, and the lock lasts until the label commits, so keep network requests out of it.
+        installation.lock!(:no_key_update)
+        unless (ps = installation_private_subnet(location_id))
+          ps = Prog::Vnet::SubnetNexus.assemble(
+            Config.github_runner_service_project_id,
+            location_id:,
+            allow_only_ssh: true,
+            ipv4_range: "10.#{SecureRandom.random_number(1..255)}.0.0/17",
+            ipv4_range_size: 17,
+            aws_subnet_ipv4_range_size: 20,
+          ).subject
+          installation.add_private_subnet(ps)
+        end
+      end
+
+      # The location holds one subnet of the installation, so use a dedicated one until this one is gone.
+      ps = nil if ps.destroy_set? || ps.destroying_set?
+    end
+
+    ps ||= Prog::Vnet::SubnetNexus.assemble(
       Config.github_runner_service_project_id,
       location_id:,
       allow_only_ssh: true,
@@ -110,6 +134,10 @@ class Prog::Github::GithubRunnerNexus < Prog::Base
     )
 
     vm_st.subject
+  end
+
+  def installation_private_subnet(location_id)
+    installation.private_subnets_dataset.first(Sequel[:github_installation_private_subnet][:location_id] => location_id)
   end
 
   def update_billing_record
@@ -491,7 +519,13 @@ class Prog::Github::GithubRunnerNexus < Prog::Base
     # which lets that run generate the jit config while the vm boots, and
     # again when the vm is ready, so the nap is only a fallback for signals
     # we never receive.
-    nap 10 unless vm.provisioned_at
+    unless vm.provisioned_at
+      if vm.vm_host && !boot_race_checked && Time.now > vm.allocated_at + 5 * 60
+        self.boot_race_checked = true
+        replace_runner_on_known_kernel_boot_race
+      end
+      nap 10
+    end
 
     register_deadline("wait", 10 * 60)
     hop_setup_environment
@@ -555,8 +589,28 @@ class Prog::Github::GithubRunnerNexus < Prog::Base
     end
 
     # Remove comments and empty lines before sending them to the machine
-    vm.sshable.cmd("bash", stdin: NetSsh.combine(*command, joiner: "").gsub(/^(\s*# .*)?\n/, ""), log: :on_error)
+    begin
+      vm.sshable.cmd("bash", stdin: NetSsh.combine(*command, joiner: "").gsub(/^(\s*# .*)?\n/, ""), log: :on_error)
+    rescue Errno::ECONNREFUSED, Errno::EHOSTUNREACH
+      replace_runner_on_known_kernel_boot_race
+      raise
+    end
     github_runner.encoded_jit_config ? hop_start_runner : hop_register_runner
+  end
+
+  def known_kernel_boot_race?
+    return false unless (host = vm.vm_host)
+
+    host.sshable.cmd("sudo grep -qsE :re /vm/:name/serial.log && echo match || true", re: "EXT4-fs error.*ext4_mb_generate_buddy.*block bitmap and bg descriptor inconsistent", name: vm.inhost_name).include?("match")
+  end
+
+  def replace_runner_on_known_kernel_boot_race
+    return unless known_kernel_boot_race?
+
+    Clog.emit("replacing runner vm on known kernel boot race", {known_kernel_boot_race: {github_runner_ubid: github_runner.ubid, repository_name: github_runner.repository_name, vm_ubid: vm.ubid}})
+    github_runner.provision_spare_runner
+    github_runner.incr_destroy
+    nap 0
   end
 
   # The old route, taken when the jit config was not generated at wait_vm
