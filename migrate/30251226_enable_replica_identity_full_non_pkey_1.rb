@@ -2,7 +2,9 @@
 
 Sequel.migration do
   # Tables that need REPLICA IDENTITY FULL for logical replication
-  # (tables without primary keys that are included in publications)
+  # (tables without primary keys that are included in publications).
+  # IF EXISTS: on a fresh database upstream's 20261006_drop_archived_record
+  # runs before this fork migration.
   TABLES = %w[
     archived_record
     dns_servers_dns_zones
@@ -12,13 +14,13 @@ Sequel.migration do
 
   up do
     TABLES.each do |table|
-      run "ALTER TABLE #{table} REPLICA IDENTITY FULL"
+      run "ALTER TABLE IF EXISTS #{table} REPLICA IDENTITY FULL"
     end
   end
 
   down do
     TABLES.each do |table|
-      run "ALTER TABLE #{table} REPLICA IDENTITY DEFAULT"
+      run "ALTER TABLE IF EXISTS #{table} REPLICA IDENTITY DEFAULT"
     end
   end
 end
