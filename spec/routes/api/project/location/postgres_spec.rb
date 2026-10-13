@@ -143,6 +143,7 @@ RSpec.describe Clover, "postgres" do
         expect(response_body["pg_config"]).to eq({"wal_level" => "logical"})
       end
 
+<<<<<<< HEAD
       # sync_wal_listener stays in the advertised option list either way; only the create
       # and modify paths are gated, so an un-flagged project sees it offered and
       # is refused when it asks for it.
@@ -202,8 +203,9 @@ RSpec.describe Clover, "postgres" do
         expect(last_response.status).to eq(200)
       end
 
+=======
+>>>>>>> 073d26fa5a2aca625d3bba3c41866502a592ec42
       it "fails if invalid flavor is used" do
-        project.set_ff_postgres_lantern(false)
         post "/project/#{project.ubid}/location/eu-central-h1/postgres/test-postgres-invalid", {
           size: "standard-2",
           storage_size: 64,
@@ -212,6 +214,7 @@ RSpec.describe Clover, "postgres" do
         expect(last_response.status).to eq(400)
       end
 
+<<<<<<< HEAD
       it "fails if lantern feature flag is not enabled" do
         project.set_ff_postgres_lantern(false)
         post "/project/#{project.ubid}/location/eu-central-h1/postgres/test-postgres-lantern", {
@@ -396,6 +399,8 @@ RSpec.describe Clover, "postgres" do
         expect(pg.reload.tags).to eq([{"key" => "env", "value" => "staging"}])
       end
 
+=======
+>>>>>>> 073d26fa5a2aca625d3bba3c41866502a592ec42
       it "invalid location" do
         post "/project/#{project.ubid}/location/eu-north-h1/postgres/test-postgres", {
           size: "standard-2",

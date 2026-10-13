@@ -209,6 +209,108 @@ RSpec.describe Prog::Github::GithubRunnerNexus do
       expect(picked_vm.location.aws?).to be(true)
       expect(picked_vm.boot_image).to eq(Config.github_ubuntu_2404_arm64_aws_ami_version)
     end
+
+    it "creates a private subnet for each alien vm unless the project shares a VPC between them" do
+      runner.incr_spill_over
+      location = Location.create(name: "eu-central-1", provider: "aws", project_id: vm.project_id, display_name: "aws-eu-central-1", ui_name: "AWS Frankfurt", visible: true)
+      LocationCredentialAws.create(access_key: "test-access-key", secret_key: "test-secret-key") { it.id = location.id }
+      LocationAz.create(location_id: location.id, az: "b", zone_id: "euc1-az1")
+      expect(Config).to receive(:github_runner_aws_location_id).and_return(location.id)
+
+      ps = nx.pick_vm.private_subnets.first
+      expect(installation.private_subnets_dataset.all).to eq []
+      expect(ps.net4.netmask.prefix_len).to eq(28)
+    end
+
+    it "creates a private subnet for the alien vms of the installation" do
+      project.set_ff_aws_alien_runners_shared_vpc(true)
+      runner.incr_spill_over
+      location = Location.create(name: "eu-central-1", provider: "aws", project_id: vm.project_id, display_name: "aws-eu-central-1", ui_name: "AWS Frankfurt", visible: true)
+      LocationCredentialAws.create(access_key: "test-access-key", secret_key: "test-secret-key") { it.id = location.id }
+      LocationAz.create(location_id: location.id, az: "a", zone_id: "euc1-az2")
+      LocationAz.create(location_id: location.id, az: "b", zone_id: "euc1-az3")
+      expect(Config).to receive(:github_runner_aws_location_id).and_return(location.id)
+      # Ubid and IPv6 generation also call random_number, so only the VPC range draw is stubbed.
+      allow(SecureRandom).to receive(:random_number).and_call_original
+      expect(SecureRandom).to receive(:random_number).with(1..255).and_return(42)
+      expect(installation).to receive(:lock!).with(:no_key_update).and_call_original
+
+      picked_vm = nx.pick_vm
+      ps = picked_vm.private_subnets.first
+      expect(installation.private_subnets.map(&:id)).to eq([ps.id])
+      expect(ps).to have_attributes(location_id: location.id, project_id: vm.project_id)
+      expect(ps.net4.to_s).to eq("10.42.0.0/17")
+      expect(ps.private_subnet_aws_resource.aws_subnets_dataset.order(:ipv4_cidr).map { it.ipv4_cidr.to_s }).to eq(["10.42.0.0/20", "10.42.16.0/20"])
+    end
+
+    it "places alien vms in the private subnet of the installation in the location" do
+      project.set_ff_aws_alien_runners_shared_vpc(true)
+      runner.incr_spill_over
+      location = Location.create(name: "eu-central-1", provider: "aws", project_id: vm.project_id, display_name: "aws-eu-central-1", ui_name: "AWS Frankfurt", visible: true)
+      LocationCredentialAws.create(access_key: "test-access-key", secret_key: "test-secret-key") { it.id = location.id }
+      LocationAz.create(location_id: location.id, az: "b", zone_id: "euc1-az1")
+      expect(Config).to receive(:github_runner_aws_location_id).and_return(location.id)
+      other_installation = GithubInstallation.create(installation_id: 456, project_id: project.id, name: "other", type: "Organization")
+      other_installation.add_private_subnet(Prog::Vnet::SubnetNexus.assemble(vm.project_id, location_id: location.id).subject)
+      installation.add_private_subnet(Prog::Vnet::SubnetNexus.assemble(vm.project_id).subject)
+      ps = Prog::Vnet::SubnetNexus.assemble(vm.project_id, location_id: location.id).subject
+      installation.add_private_subnet(ps)
+      expect(installation).not_to receive(:lock!)
+
+      picked_vm = nil
+      expect { picked_vm = nx.pick_vm }.not_to change(PrivateSubnet, :count)
+      expect(picked_vm.private_subnets.map(&:id)).to eq([ps.id])
+    end
+
+    it "places alien vms in the private subnet another runner of the installation created while waiting for the lock" do
+      project.set_ff_aws_alien_runners_shared_vpc(true)
+      runner.incr_spill_over
+      location = Location.create(name: "eu-central-1", provider: "aws", project_id: vm.project_id, display_name: "aws-eu-central-1", ui_name: "AWS Frankfurt", visible: true)
+      LocationCredentialAws.create(access_key: "test-access-key", secret_key: "test-secret-key") { it.id = location.id }
+      LocationAz.create(location_id: location.id, az: "b", zone_id: "euc1-az1")
+      expect(Config).to receive(:github_runner_aws_location_id).and_return(location.id)
+      ps = Prog::Vnet::SubnetNexus.assemble(vm.project_id, location_id: location.id).subject
+      expect(installation).to receive(:lock!).with(:no_key_update).and_wrap_original do |original, *args|
+        installation.add_private_subnet(ps)
+        original.call(*args)
+      end
+
+      picked_vm = nil
+      expect { picked_vm = nx.pick_vm }.not_to change(PrivateSubnet, :count)
+      expect(picked_vm.private_subnets.map(&:id)).to eq([ps.id])
+    end
+
+    describe "while the private subnet of the installation is being destroyed" do
+      let(:installation_ps) do
+        location = Location.create(name: "eu-central-1", provider: "aws", project_id: vm.project_id, display_name: "aws-eu-central-1", ui_name: "AWS Frankfurt", visible: true)
+        LocationCredentialAws.create(access_key: "test-access-key", secret_key: "test-secret-key") { it.id = location.id }
+        LocationAz.create(location_id: location.id, az: "b", zone_id: "euc1-az1")
+        Prog::Vnet::SubnetNexus.assemble(vm.project_id, location_id: location.id).subject
+      end
+
+      before do
+        project.set_ff_aws_alien_runners_shared_vpc(true)
+        runner.incr_spill_over
+        installation.add_private_subnet(installation_ps)
+        expect(Config).to receive(:github_runner_aws_location_id).and_return(installation_ps.location_id)
+      end
+
+      it "places alien vms in a dedicated private subnet when destroy is set" do
+        installation_ps.incr_destroy
+
+        ps = nx.pick_vm.private_subnets.first
+        expect(ps.net4.netmask.prefix_len).to eq(28)
+        expect(installation.private_subnets_dataset.select_map(Sequel[:private_subnet][:id])).to eq([installation_ps.id])
+      end
+
+      it "places alien vms in a dedicated private subnet when destroying is set" do
+        installation_ps.incr_destroying
+
+        ps = nx.pick_vm.private_subnets.first
+        expect(ps.net4.netmask.prefix_len).to eq(28)
+        expect(installation.private_subnets_dataset.select_map(Sequel[:private_subnet][:id])).to eq([installation_ps.id])
+      end
+    end
   end
 
   describe ".update_billing_record" do
@@ -815,6 +917,42 @@ RSpec.describe Prog::Github::GithubRunnerNexus do
       expect { nx.wait_vm }.to hop("setup_environment")
     end
 
+    context "when a metal vm is not sshable yet" do
+      before do
+        runner.update(encoded_jit_config: "AABBCC$")
+        vm.update(vm_host_id: create_vm_host.id, allocated_at: now - 6 * 60, provisioned_at: nil)
+      end
+
+      it "replaces the runner when the host serial log shows the kernel boot race" do
+        expect(vm.vm_host.sshable).to receive(:_cmd).with("sudo grep -qsE EXT4-fs\\ error.\\*ext4_mb_generate_buddy.\\*block\\ bitmap\\ and\\ bg\\ descriptor\\ inconsistent /vm/#{vm.inhost_name}/serial.log && echo match || true").and_return("match\n")
+        expect { nx.wait_vm }.to nap(0)
+        expect(nx.boot_race_checked).to be true
+        expect(runner.spare_runner_provisioned_set?(cached: false)).to be true
+        expect(runner.destroy_set?(cached: false)).to be true
+      end
+
+      it "checks the host serial log only once and keeps waiting when it is not the boot race" do
+        expect(vm.vm_host.sshable).to receive(:_cmd).with("sudo grep -qsE EXT4-fs\\ error.\\*ext4_mb_generate_buddy.\\*block\\ bitmap\\ and\\ bg\\ descriptor\\ inconsistent /vm/#{vm.inhost_name}/serial.log && echo match || true").once.and_return("")
+        expect { nx.wait_vm }.to nap(10)
+        expect(nx.boot_race_checked).to be true
+        expect(runner.destroy_set?(cached: false)).to be false
+        expect { nx.wait_vm }.to nap(10)
+      end
+
+      it "does not check the host before the vm has been unsshable for 5 minutes" do
+        vm.update(allocated_at: now - 4 * 60)
+        expect(vm.vm_host.sshable).not_to receive(:_cmd)
+        expect { nx.wait_vm }.to nap(10)
+        expect(nx.boot_race_checked).to be_nil
+      end
+
+      it "does not check the host for a vm that is not on a metal host" do
+        vm.update(vm_host_id: nil)
+        expect { nx.wait_vm }.to nap(10)
+        expect(nx.boot_race_checked).to be_nil
+      end
+    end
+
     it "deregisters the runner and naps if the generate request fails due to 'already exists with the same name' error" do
       vm.update(allocated_at: now)
       expect(client).to receive(:post)
@@ -968,6 +1106,43 @@ RSpec.describe Prog::Github::GithubRunnerNexus do
       COMMAND
 
       expect { nx.setup_environment }.to hop("register_runner")
+    end
+
+    it "provisions a spare runner and destroys the runner on a known kernel boot race" do
+      installation.update(use_docker_mirror: false, cache_enabled: false)
+      expect(vm.sshable).to receive(:_cmd).with("bash", any_args).and_raise(Errno::EHOSTUNREACH)
+      expect(vm.vm_host.sshable).to receive(:_cmd).with("sudo grep -qsE EXT4-fs\\ error.\\*ext4_mb_generate_buddy.\\*block\\ bitmap\\ and\\ bg\\ descriptor\\ inconsistent /vm/#{vm.inhost_name}/serial.log && echo match || true").and_return("match\n")
+      expect { nx.setup_environment }.to nap(0)
+      expect(runner.spare_runner_provisioned_set?(cached: false)).to be true
+      expect(runner.destroy_set?(cached: false)).to be true
+      expect(GithubRunner.exclude(id: runner.id).where(installation_id: installation.id, label: runner.label).count).to eq 1
+    end
+
+    it "reraises a connection error that is not a known kernel boot race" do
+      installation.update(use_docker_mirror: false, cache_enabled: false)
+      expect(vm.sshable).to receive(:_cmd).with("bash", any_args).and_raise(Errno::ECONNREFUSED)
+      expect(vm.vm_host.sshable).to receive(:_cmd).with("sudo grep -qsE EXT4-fs\\ error.\\*ext4_mb_generate_buddy.\\*block\\ bitmap\\ and\\ bg\\ descriptor\\ inconsistent /vm/#{vm.inhost_name}/serial.log && echo match || true").and_return("")
+      expect { nx.setup_environment }.to raise_error(Errno::ECONNREFUSED)
+      expect(runner.destroy_set?(cached: false)).to be false
+    end
+  end
+
+  describe "#known_kernel_boot_race?" do
+    before { vm.update(vm_host_id: create_vm_host.id) }
+
+    it "is false when the vm has no host" do
+      vm.update(vm_host_id: nil)
+      expect(nx.known_kernel_boot_race?).to be false
+    end
+
+    it "is true when the serial log shows the race" do
+      expect(vm.vm_host.sshable).to receive(:_cmd).with("sudo grep -qsE EXT4-fs\\ error.\\*ext4_mb_generate_buddy.\\*block\\ bitmap\\ and\\ bg\\ descriptor\\ inconsistent /vm/#{vm.inhost_name}/serial.log && echo match || true").and_return("match\n")
+      expect(nx.known_kernel_boot_race?).to be true
+    end
+
+    it "is false when the serial log does not show the race" do
+      expect(vm.vm_host.sshable).to receive(:_cmd).with("sudo grep -qsE EXT4-fs\\ error.\\*ext4_mb_generate_buddy.\\*block\\ bitmap\\ and\\ bg\\ descriptor\\ inconsistent /vm/#{vm.inhost_name}/serial.log && echo match || true").and_return("")
+      expect(nx.known_kernel_boot_race?).to be false
     end
   end
 

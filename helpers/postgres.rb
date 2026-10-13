@@ -9,7 +9,7 @@ class Clover
     size = typecast_params.nonempty_str!("size").gsub("burstable", "hobby")
     storage_size = typecast_params.pos_int("storage_size")
     ha_type = typecast_params.nonempty_str("ha_type", PostgresResource.ha_type_none)
-    version = typecast_params.nonempty_str("version", PostgresResource.default_version(flavor))
+    version = typecast_params.nonempty_str("version", PostgresResource.default_version)
     user_config = typecast_params.Hash("pg_config", {})
     pgbouncer_user_config = typecast_params.Hash("pgbouncer_config", {})
     tags = typecast_params.array(:Hash, "tags", [])
@@ -57,7 +57,6 @@ class Clover
       ).subject
       audit_log(pg, "create")
     end
-    send_notification_mail_to_partners(pg, current_account.email)
 
     if api?
       Serializers::Postgres.serialize(pg, {detailed: true})
@@ -108,6 +107,7 @@ class Clover
     end
   end
 
+<<<<<<< HEAD
   def send_notification_mail_to_partners(resource, user_email)
     if resource.requires_partner_notification_email? && (email = Config.send(:"postgres_#{resource.flavor}_notification_email"))
       flavor_name = resource.flavor.capitalize
@@ -130,6 +130,8 @@ class Clover
     PostgresResource.vm_families_for_project(@project)
   end
 
+=======
+>>>>>>> 073d26fa5a2aca625d3bba3c41866502a592ec42
   # Middle step of the resize and upgrade timelines. It names the maintenance
   # window if there is one, and offers to set one if there is not. subject is
   # what waits for the window, such as "Failover" or "The upgrade".

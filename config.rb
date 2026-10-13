@@ -221,7 +221,6 @@ module Config
   override :postgres_default_image_family, "ubuntu-2604", string
   override :postgres_monitor_database_url, Config.clover_database_url, string
   optional :postgres_monitor_database_root_certs, string
-  optional :postgres_lantern_notification_email, string
   optional :postgres_notification_email, string
   # ClickHouse fork: customer notification events to the CP NotificationEventQueue
   optional :chc_notification_queue_url, string
@@ -345,6 +344,8 @@ module Config
   # Kubernetes
   optional :kubernetes_service_project_id, uuid
   optional :kubernetes_service_hostname, string
+  override :kubernetes_service_hostname_v2, Config.kubernetes_service_hostname, string
+  override :kubernetes_hostname_version_default, 2, int
 
   # Billing
   optional :stripe_secret_key, string, clear: true

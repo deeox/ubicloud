@@ -59,13 +59,19 @@ RSpec.describe Clover, "postgres" do
     end
 
     describe "list" do
-      it "can list flavors when there is no pg databases" do
-        project.set_ff_postgres_lantern(true)
+      it "offers to create a database when there are none" do
         visit "#{project.path}/postgres"
 
         expect(page.title).to eq("Ubicloud - PostgreSQL Databases")
-        expect(page).to have_content "Create PostgreSQL Database"
-        expect(page).to have_content "Create Lantern PostgreSQL Database"
+        expect(page).to have_content "No PostgreSQL databases"
+
+        click_link "Create PostgreSQL Database"
+        expect(page.title).to eq("Ubicloud - Create PostgreSQL Database")
+      end
+
+      it "offers to create a database next to the list" do
+        pg
+        visit "#{project.path}/postgres"
 
         click_link "Create PostgreSQL Database"
         expect(page.title).to eq("Ubicloud - Create PostgreSQL Database")
@@ -99,7 +105,7 @@ RSpec.describe Clover, "postgres" do
 
     describe "create" do
       it "can create new PostgreSQL database" do
-        visit "#{project.path}/postgres/create?flavor=#{PostgresResource::Flavor::STANDARD}"
+        visit "#{project.path}/postgres/create"
 
         expect(page.title).to eq("Ubicloud - Create PostgreSQL Database")
         name = "new-pg-db"
@@ -114,6 +120,7 @@ RSpec.describe Clover, "postgres" do
         expect(page).to have_flash_notice("'#{name}' will be ready in a few minutes")
         expect(PostgresResource.count).to eq(1)
         expect(PostgresResource.first.project_id).to eq(project.id)
+        expect(PostgresResource.first.flavor).to eq(PostgresResource::Flavor::STANDARD)
       end
 
       it "can create new PostgreSQL database in a custom AWS region" do
@@ -130,7 +137,7 @@ RSpec.describe Clover, "postgres" do
         # Delete seeded aws-us-west-2 location to avoid display_name conflict
         Location.where(display_name: "aws-us-west-2", project_id: nil).destroy
 
-        visit "#{project.path}/postgres/create?flavor=#{PostgresResource::Flavor::STANDARD}"
+        visit "#{project.path}/postgres/create"
 
         expect(page.title).to eq("Ubicloud - Create PostgreSQL Database")
         name = "new-pg-db"
@@ -151,7 +158,7 @@ RSpec.describe Clover, "postgres" do
       end
 
       it "pre-selects the default version rather than the newest one offered" do
-        visit "#{project.path}/postgres/create?flavor=#{PostgresResource::Flavor::STANDARD}"
+        visit "#{project.path}/postgres/create"
 
         checked = all("input[name=version]", visible: false).select(&:checked?).map { |input| input.value }
         expect(checked).to eq([PostgresResource.default_version])
@@ -159,7 +166,7 @@ RSpec.describe Clover, "postgres" do
 
       it "can specify an init script when creating new PostgreSQL database" do
         project.set_ff_postgres_init_script(true)
-        visit "#{project.path}/postgres/create?flavor=#{PostgresResource::Flavor::STANDARD}"
+        visit "#{project.path}/postgres/create"
 
         expect(page.title).to eq("Ubicloud - Create PostgreSQL Database")
         name = "new-pg-db"
@@ -179,7 +186,7 @@ RSpec.describe Clover, "postgres" do
       end
 
       it "can create new PostgreSQL database without firewall rules" do
-        visit "#{project.path}/postgres/create?flavor=#{PostgresResource::Flavor::STANDARD}"
+        visit "#{project.path}/postgres/create"
 
         expect(page.title).to eq("Ubicloud - Create PostgreSQL Database")
         name = "new-pg-db"
@@ -200,7 +207,7 @@ RSpec.describe Clover, "postgres" do
       end
 
       it "handles errors when creating new PostgreSQL database" do
-        visit "#{project.path}/postgres/create?flavor=#{PostgresResource::Flavor::STANDARD}"
+        visit "#{project.path}/postgres/create"
 
         expect(page.title).to eq("Ubicloud - Create PostgreSQL Database")
         name = "new-pg-db"
@@ -218,7 +225,7 @@ RSpec.describe Clover, "postgres" do
       end
 
       it "cannot create new PostgreSQL database with invalid location" do
-        visit "#{project.path}/postgres/create?flavor=#{PostgresResource::Flavor::STANDARD}"
+        visit "#{project.path}/postgres/create"
         expect(page.title).to eq("Ubicloud - Create PostgreSQL Database")
         name = "new-pg-db"
         fill_in "Name", with: name
@@ -236,45 +243,6 @@ RSpec.describe Clover, "postgres" do
         click_button "Create"
         expect(page.title).to eq("Ubicloud - Create PostgreSQL Database")
         expect(page).to have_flash_error("Validation failed for following fields: location")
-      end
-
-      it "can create new Lantern PostgreSQL database when the feature flag is enabled" do
-        project.set_ff_postgres_lantern(true)
-        visit "#{project.path}/postgres/create?flavor=#{PostgresResource::Flavor::LANTERN}"
-
-        expect(page.title).to eq("Ubicloud - Create Lantern PostgreSQL Database")
-        name = "new-pg-db"
-        fill_in "Name", with: name
-        choose option: Location::HETZNER_FSN1_UBID
-        choose option: "standard-2"
-        choose option: PostgresResource::HaType::NONE
-        check "Accept Terms of Service and Privacy Policy"
-
-        click_button "Create"
-        expect(page.title).to eq("Ubicloud - #{name}")
-        expect(page).to have_flash_notice("'#{name}' will be ready in a few minutes")
-        expect(PostgresResource.count).to eq(1)
-        expect(PostgresResource.first.project_id).to eq(project.id)
-      end
-
-      it "can not create new Lantern PostgreSQL database in a customer specific location" do
-        project.set_ff_postgres_lantern(true)
-        private_location = create_private_location(project:)
-
-        visit "#{project.path}/postgres/create?flavor=#{PostgresResource::Flavor::LANTERN}"
-
-        expect(page.title).to eq("Ubicloud - Create Lantern PostgreSQL Database")
-        expect(page).to have_no_content private_location.name
-      end
-
-      it "treats invalid flavor as standard flavor when creating" do
-        default_project = Project[name: "Default"]
-        url = "#{default_project.path}/dashboard"
-        Capybara.current_session.driver.header "Referer", url
-        visit "#{project.path}/postgres/create?flavor=invalid"
-
-        expect(page.title).to eq("Ubicloud - Create PostgreSQL Database")
-        expect(find("input[name=flavor]", visible: false)[:value]).to eq "standard"
       end
 
       it "can not create PostgreSQL database with same name" do
@@ -649,6 +617,27 @@ RSpec.describe Clover, "postgres" do
 
         expect(page).to have_content "No maintenance window"
         expect(page).to have_link "Set a maintenance window", href: "#{project.path}#{pg.path}/settings"
+      end
+
+      it "shows fallback information on the resize page" do
+        pg.update(target_vm_size: "standard-4")
+        pg.representative_server.incr_ignore_instance_size_mismatch
+        visit "#{project.path}#{pg.path}/resize"
+
+        expect(page).to have_content("Fallback from standard-4")
+        expect(page).to have_no_content("Resizing to")
+      end
+
+      it "shows pending resize and high disk usage on the resize page" do
+        POSTGRES_MONITOR_DB[:postgres_disk_usage_monitor].insert(postgres_server_id: pg.representative_server.id, data_disk_usage_percent: 90, observed_at: Time.now)
+        pg.update(target_vm_size: "standard-4", target_storage_size_gib: 256)
+        visit "#{project.path}#{pg.path}/resize"
+
+        expect(page).to have_content("Resizing to standard-4")
+        expect(page).to have_content("Resizing to 256 GB")
+        expect(page).to have_css("span.text-red-600", text: "115.2 GB is used (90%)")
+      ensure
+        POSTGRES_MONITOR_DB[:postgres_disk_usage_monitor].where(postgres_server_id: pg.representative_server.id).delete
       end
 
       it "can update PostgreSQL high availability" do
@@ -1148,6 +1137,106 @@ RSpec.describe Clover, "postgres" do
 
         expect(page).to have_content("End time must be after start time")
         expect(page).to have_content("Log Destinations")
+      end
+
+      it "shows a message when no logs are found" do
+        allow(ParseableResource).to receive(:client_for_project).and_return(parseable_client)
+        expect(parseable_client).to receive(:query).and_return([])
+
+        visit "#{project.path}#{pg.path}/logs"
+
+        expect(page).to have_content("No logs found in the selected time range.")
+      end
+
+      it "shows logs with unparseable timestamps, various severity levels, and no context" do
+        allow(ParseableResource).to receive(:client_for_project).and_return(parseable_client)
+        rows = [
+          ["invalid", "WARN"],
+          ["2026-05-08T10:00:01", "DEBUG"],
+          ["2026-05-08T10:00:02", "UNSPECIFIED"],
+          ["2026-05-08T10:00:03", nil],
+          ["2026-05-08T10:00:04", "INFO"],
+        ].map.with_index { |(time, severity), i|
+          {
+            "log_id" => "0196a9f7-0000-7000-8000-#{i.to_s.rjust(12, "0")}",
+            "time_unix_nano" => time,
+            "stream" => "postgres",
+            "severity_text" => severity,
+            "body" => "msg-#{i}",
+            "server_role" => "primary",
+          }
+        }
+        expect(parseable_client).to receive(:query).and_return(rows)
+
+        visit "#{project.path}#{pg.path}/logs"
+
+        expect(page).to have_content("invalidZ")
+        expect(page).to have_css("span.text-yellow-600", text: "WARN")
+        expect(page).to have_css("span.text-gray-400", text: "DEBUG")
+        expect(page).to have_css("span.text-gray-400", text: "NONE", count: 2)
+        expect(page).to have_css("span.text-sky-600", text: "INFO")
+        expect(page).to have_no_css("details")
+      end
+
+      it "does not show log destination edit options without edit permission" do
+        AccessControlEntry.dataset.destroy
+        AccessControlEntry.create(project_id: project.id, subject_id: user.id, action_id: ActionType::NAME_MAP["Postgres:view"])
+
+        visit "#{project.path}#{pg.path}/logs"
+        expect(page).to have_content("No log destinations configured.")
+        expect(page).to have_css("td[colspan='3']")
+        expect(page).to have_no_content("Add Log Destination")
+
+        ld = PostgresLogDestination.create(postgres_resource_id: pg.id, name: "graylog", type: "syslog", url: "tcp://logs.example.com:6514")
+        visit "#{project.path}#{pg.path}/logs"
+        expect(page).to have_content("graylog")
+        expect(page).to have_no_css("#ld-delete-#{ld.ubid}")
+      end
+
+      it "redisplays otlp log destination form on validation failure" do
+        visit "#{project.path}#{pg.path}/logs"
+        _csrf = all("input[name='_csrf']", visible: false).last.value
+        page.driver.post "#{project.path}#{pg.path}/log-destination", {
+          name: "nr", type: "otlp", url: "not-a-url",
+          header_keys: ["api-key", ""],
+          header_values: ["secret", "ignored"],
+          _csrf:,
+        }
+        expect(page.status_code).to eq(400)
+        expect(page.body).to include("OTLP Endpoint URL")
+        expect(page.body).to include('value="api-key"')
+        expect(page.body).not_to include('value="ignored"')
+        expect(page.body).not_to include("No logs found")
+        expect(pg.reload.log_destinations).to be_empty
+      end
+
+      it "redisplays syslog log destination form on validation failure" do
+        visit "#{project.path}#{pg.path}/logs"
+        _csrf = all("input[name='_csrf']", visible: false).last.value
+        page.driver.post "#{project.path}#{pg.path}/log-destination", {
+          name: "mezmo", type: "syslog", url: "https://logs.example.com",
+          structured_data_ids: ["honeybadger@61642", "", "honeybadger@61642"],
+          structured_data_keys: ["api_key", "ignored", ""],
+          structured_data_values: ["secret", "ignored", "ignored"],
+          _csrf:,
+        }
+        expect(page.status_code).to eq(400)
+        expect(page.body).to include("Syslog TCP Endpoint")
+        expect(page.body).to include('data-sd-id="honeybadger@61642"')
+        expect(page.body).to include('value="secret"')
+        expect(page.body).not_to include('value="ignored"')
+
+        page.driver.post "#{project.path}#{pg.path}/log-destination", {
+          name: "mezmo", type: "syslog", url: "https://logs.example.com",
+          structured_data_ids: [""],
+          structured_data_keys: [""],
+          structured_data_values: [""],
+          _csrf:,
+        }
+        expect(page.status_code).to eq(400)
+        expect(page.body).to include("Syslog TCP Endpoint")
+        expect(page.body).not_to include('data-sd-id="honeybadger@61642"')
+        expect(pg.reload.log_destinations).to be_empty
       end
 
       it "can create an otlp log destination" do

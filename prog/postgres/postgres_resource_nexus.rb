@@ -39,28 +39,36 @@ class Prog::Postgres::PostgresResourceNexus < Prog::Base
       fail "Availability zone requests are only supported for AWS locations"
     end
 
-    target_version ||= PostgresResource.default_version(flavor) if parent_id.nil?
+    target_version ||= PostgresResource.default_version if parent_id.nil?
+
+    if restore_from_timeline_id
+      unless (timeline = PostgresTimeline[restore_from_timeline_id])
+        fail "No existing timeline"
+      end
+
+      restore_target &&= validate_restore_target(restore_target, timeline)
+
+      # Invariant: target_image_family must be the family that produced this
+      # backup, because its index bytes assume that OS. The only caller that
+      # sets restore_from_timeline_id (unarchive) passes the archived
+      # representative's family.
+      superuser_password = SecureRandom.urlsafe_base64(15)
+      timeline_id = timeline.id
+      timeline_access = "fetch"
+    elsif parent_id.nil?
+      superuser_password = SecureRandom.urlsafe_base64(15)
+      timeline_id = Prog::Postgres::PostgresTimelineNexus.assemble(location_id: location.id).id
+      timeline_access = "push"
+    else
+      unless (parent = PostgresResource[parent_id])
+        fail "No existing parent"
+      end
+
+      restore_target &&= validate_restore_target(restore_target, parent.timeline)
+    end
 
     DB.transaction do
-      superuser_password, timeline_id, timeline_access, target_version, target_image_family = if restore_from_timeline_id
-        unless (timeline = PostgresTimeline[restore_from_timeline_id])
-          fail "No existing timeline"
-        end
-
-        restore_target &&= validate_restore_target(restore_target, timeline)
-
-        # Invariant: target_image_family must be the family that produced this
-        # backup, because its index bytes assume that OS. The only caller that
-        # sets restore_from_timeline_id (unarchive) passes the archived
-        # representative's family.
-        [SecureRandom.urlsafe_base64(15), timeline.id, "fetch", target_version, target_image_family]
-      elsif parent_id.nil?
-        [SecureRandom.urlsafe_base64(15), Prog::Postgres::PostgresTimelineNexus.assemble(location_id: location.id).id, "push", target_version, target_image_family]
-      else
-        unless (parent = PostgresResource[parent_id])
-          fail "No existing parent"
-        end
-
+      if parent
         # Serializes the password copy against a concurrent reset
         parent.lock!
 
@@ -68,17 +76,28 @@ class Prog::Postgres::PostgresResourceNexus < Prog::Base
           fail Validation::ValidationFailed.new({version: "Version must be the same as the parent"})
         end
 
-        restore_target &&= validate_restore_target(restore_target, parent.timeline)
-
-        [parent.superuser_password, parent.timeline.id, "fetch", parent.version, parent.representative_server.image_family]
+        superuser_password = parent.superuser_password
+        timeline_id = parent.timeline.id
+        timeline_access = "fetch"
+        target_version = parent.version
+        target_image_family = parent.representative_server.image_family
       end
 
+<<<<<<< HEAD
       # Lantern has no image outside ubuntu-2204, so pin it here. This keeps
       # target_image_family the family every Lantern server runs, even if the
       # default family flips, which lets callers read the target directly.
       target_image_family = "ubuntu-2204" if flavor == PostgresResource::Flavor::LANTERN
 
       use_publicly_signed_certificates = PostgresCertificateMode.publicly_signed?(project:, location:, hostname_version:)
+=======
+      # Copy of conditions from PostgresResource#uses_publicly_signed_certificates?
+      use_publicly_signed_certificates = hostname_version == "v3" &&
+        Config.acme_email &&
+        location.dns_suffix.to_s.empty? &&
+        !project.get_ff_postgres_hostname_override &&
+        DnsZone[project_id: Config.postgres_service_project_id, name: Config.postgres_service_hostname_v3]
+>>>>>>> 073d26fa5a2aca625d3bba3c41866502a592ec42
 
       if use_publicly_signed_certificates
         strand_frame = {"use_publicly_signed_certificates" => true}
@@ -175,8 +194,7 @@ class Prog::Postgres::PostgresResourceNexus < Prog::Base
     end
 
     days = PostgresTimeline::BACKUP_BUCKET_EXPIRATION_DAYS
-    archived_postgres_resource = DeletedRecord.find_by_id(postgres_resource_id, model_name: "PostgresResource", days:) ||
-      ArchivedRecord.find_by_id(postgres_resource_id, model_name: "PostgresResource", days:)
+    archived_postgres_resource = DeletedRecord.find_by_id(postgres_resource_id, model_name: "PostgresResource", days:)
     fail "No archived PostgresResource for id #{postgres_resource_id}" unless archived_postgres_resource
 
     last_n_days = Sequel::CURRENT_TIMESTAMP - Sequel.cast("#{days} days", :interval)
@@ -186,8 +204,7 @@ class Prog::Postgres::PostgresResourceNexus < Prog::Base
       model_values.get_text("resource_id") => postgres_resource_id,
       model_values.get_text("is_representative") => "true",
     }
-    archived_representative_server = DB[:deleted_record].where(representative_server).where { deleted_at > last_n_days }.first ||
-      DB[:archived_record].where(representative_server).where { archived_at > last_n_days }.first
+    archived_representative_server = DB[:deleted_record].where(representative_server).where { deleted_at > last_n_days }.first
     fail "No archived representative PostgresServer for id #{postgres_resource_id}" unless archived_representative_server
 
     timeline_id = archived_representative_server[:model_values]["timeline_id"]
