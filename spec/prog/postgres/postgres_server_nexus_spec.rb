@@ -2140,7 +2140,7 @@ RSpec.describe Prog::Postgres::PostgresServerNexus do
       expect(Semaphore.where(strand_id: postgres_server.id, name: "destroy").count).to eq(1)
     end
 
-    it "re-points the wal-g listener at the new primary and hops to configure in finalize_taking_over" do
+    it "asks the listener to update for the new primary and hops to configure in finalize_taking_over" do
       listener = Prog::Postgres::PostgresWalListenerNexus.assemble(postgres_resource_id: postgres_resource.id).subject
       postgres_server
       standby = create_postgres_server(resource: postgres_resource, timeline: postgres_timeline, is_representative: false)
@@ -2151,7 +2151,18 @@ RSpec.describe Prog::Postgres::PostgresServerNexus do
       expect(listener.reload.update_primary_set?).to be true
     end
 
-    it "finalize_taking_over is a no-op re-target and hops to configure when there is no listener" do
+    it "asks the listener to update in the same step that switches the timeline" do
+      listener = Prog::Postgres::PostgresWalListenerNexus.assemble(postgres_resource_id: postgres_resource.id).subject
+      promoted = create_postgres_server(resource: postgres_resource, timeline: postgres_timeline, is_representative: true)
+      promoted.incr_switch_timeline_on_promote
+
+      expect { described_class.new(promoted.strand).finalize_taking_over }.to hop("configure")
+
+      expect(listener.reload.update_primary_set?).to be true
+      expect(postgres_resource.reload.representative_server.timeline_id).not_to eq(postgres_timeline.id)
+    end
+
+    it "hops to configure in finalize_taking_over when there is no listener" do
       postgres_server
       standby = create_postgres_server(resource: postgres_resource, timeline: postgres_timeline, is_representative: false)
       standby_nx = described_class.new(standby.strand)

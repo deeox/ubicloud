@@ -5,8 +5,9 @@ require "yaml"
 class Prog::Postgres::PostgresServerNexus
   label :setup_otel_collector
   label :setup_bcache
+  label :connect_listener
 
-  frame_accessor :otel_token_jwt, :wal_shadow_switchover, :wal_shadow_deadline, :wal_mount_size_gib
+  frame_accessor :otel_token_jwt, :wal_shadow_switchover, :wal_shadow_deadline, :wal_mount_size_gib, :listener_next_label
 
   # old primary is already fenced, so a stuck walshadow must not hold the database down
   WAL_SHADOW_PROMOTION_GATE_TIMEOUT = 2 * 60
@@ -84,9 +85,9 @@ class Prog::Postgres::PostgresServerNexus
       end
     end
 
-    # Post-promote: re-point the listener at the new primary.
+    # Set in the same step as super's timeline switch, so the listener's CR gets the new bucket.
     def finalize_taking_over
-      resource.wal_listener&.retarget_to_new_primary(postgres_server.vm.ip4_string)
+      resource.wal_listener&.incr_update_primary
       super
     end
 
@@ -150,8 +151,25 @@ class Prog::Postgres::PostgresServerNexus
     # super hops only once promote succeeds, naps otherwise
     def taking_over
       flow_control = catch(:prog_return) { super }
-      finish_wal_shadow_switchover if flow_control.is_a?(Prog::Base::Hop)
+      if flow_control.is_a?(Prog::Base::Hop)
+        finish_wal_shadow_switchover
+        # Connect in a step of its own: if it raises, only the connect is retried,
+        # and the promote bookkeeping above is already saved.
+        if resource.wal_listener
+          self.listener_next_label = flow_control.new_label
+          hop_connect_listener
+        end
+      end
       throw(:prog_return, flow_control)
+    end
+
+    # The promoted server's commits already wait for the listener, so point it here now.
+    # The listener creates its own slot when it connects. Then carry on where taking_over was going.
+    def connect_listener
+      next_label = listener_next_label
+      resource.wal_listener&.connect(host: postgres_server.vm.ip4_string)
+      delete_from_stack("listener_next_label")
+      dynamic_hop(next_label.to_sym)
     end
 
     # walshadow cannot follow a major upgrade's new system identifier, and a read

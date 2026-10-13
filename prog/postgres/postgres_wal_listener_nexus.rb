@@ -78,8 +78,8 @@ class Prog::Postgres::PostgresWalListenerNexus < Prog::Base
     end
 
     reserve_listener_slot_if_null
-    # Updated the primary's pg_hba/pg_ident to admit the listener.
-    resource.representative_server.incr_configure
+    # Update every server's pg_hba/pg_ident to admit the listener, standbys included.
+    resource.server_incr("configure")
     hop_write_secret
   end
 
@@ -140,18 +140,20 @@ class Prog::Postgres::PostgresWalListenerNexus < Prog::Base
 
   # Admit to the quorum when the listener's row is present in the primary's
   label def wait_connected
-    query = DB["SELECT state FROM pg_stat_replication WHERE application_name = :name", name: postgres_wal_listener.application_name]
-    state = resource.representative_server.run_query(query).chomp
-    unless state == "streaming"
+    unless streaming?
+      # The listener counts as connected but isn't streaming (it couldn't follow the new
+      # primary). Mark it provisioning and reconfigure every server, so they drop it from
+      # synchronous_standby_names and commits stop waiting on it.
+      if postgres_wal_listener.connected?
+        postgres_wal_listener.update(connection_status: PostgresWalListener::ListenerStatus::PROVISIONING)
+        resource.server_incr("configure")
+      end
+
       # Self-heal a NULL restart_lsn slot after a failover.
       reserve_listener_slot_if_null
 
       # Validate listener collection.
-      begin
-        postgres_wal_listener.connect(host: resource.representative_server.vm.ip4_string)
-      rescue WalListener::ControlClient::Error => e
-        Clog.emit("wait_connected: connect re-target failed, will retry", {ubid: postgres_wal_listener.ubid, error: e.message})
-      end
+      postgres_wal_listener.connect(host: resource.representative_server.vm.ip4_string)
       # Converge the operator - push the updated spec to the cluster to trigger the
       # pod re-configuration if needed.
       cluster_client.apply_wal_listener(name: postgres_wal_listener.name, spec: cr_spec)
@@ -159,8 +161,14 @@ class Prog::Postgres::PostgresWalListenerNexus < Prog::Base
     end
 
     postgres_wal_listener.update(connection_status: PostgresWalListener::ListenerStatus::CONNECTED)
-    resource.representative_server.incr_configure
+    # Standbys carry the listener's quorum too, for their next promote.
+    resource.server_incr("configure")
     hop_wait_synchronized
+  end
+
+  def streaming?
+    query = DB["SELECT state FROM pg_stat_replication WHERE application_name = :name", name: postgres_wal_listener.application_name]
+    resource.representative_server&.run_query(query) == "streaming"
   end
 
   label def wait_synchronized
@@ -206,7 +214,9 @@ class Prog::Postgres::PostgresWalListenerNexus < Prog::Base
   label def update_primary
     decr_update_primary
 
-    postgres_wal_listener.update(connection_status: PostgresWalListener::ListenerStatus::PROVISIONING)
+    # A listener already streaming from the new primary stays in the quorum. Resetting it
+    # here would drop the only sync acker until wait_connected.
+    postgres_wal_listener.update(connection_status: PostgresWalListener::ListenerStatus::PROVISIONING) unless streaming?
     # Re-create the listener's slot (WAL reserved) on the NEW primary: the
     # promoted server has no <ubid>_listener slot.
     hop_create_slot
@@ -252,8 +262,8 @@ class Prog::Postgres::PostgresWalListenerNexus < Prog::Base
     end
 
     postgres_wal_listener.destroy
-    # Drop the listener's pg_hba/pg_ident entries now that the row is gone.
-    primary&.incr_configure
+    # Drop the listener's pg_hba/pg_ident entries and quorum now that the row is gone.
+    resource.server_incr("configure") if primary
     pop "postgres wal listener is deleted"
   end
 

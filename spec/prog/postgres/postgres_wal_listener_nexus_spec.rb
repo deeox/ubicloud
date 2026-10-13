@@ -145,12 +145,13 @@ RSpec.describe Prog::Postgres::PostgresWalListenerNexus do
       expect { nx.create_slot }.to hop("write_secret")
     end
 
-    it "reconfigures the primary so its pg_hba admits the listener" do
+    it "reconfigures every server so their pg_hba admits the listener" do
       srv = create_postgres_server(resource: postgres_resource)
+      standby = create_postgres_server(resource: postgres_resource, is_representative: false)
       allow(nx.resource).to receive(:representative_server).and_return(srv)
       allow(srv).to receive(:_run_query).and_return("0/E000060")
       expect { nx.create_slot }.to hop("write_secret")
-      expect(Semaphore.where(strand_id: srv.id, name: "configure").count).to eq(1)
+      expect(Semaphore.where(strand_id: [srv.id, standby.id], name: "configure").count).to eq(2)
     end
   end
 
@@ -235,20 +236,25 @@ RSpec.describe Prog::Postgres::PostgresWalListenerNexus do
       expect { nx.wait_connected }.to nap(10)
     end
 
-    it "tolerates a control-API re-target failure (retries next tick) and still re-applies the CR + naps" do
+    it "drops a connected listener that is not streaming from the quorum" do
+      standby = create_postgres_server(resource: postgres_resource, is_representative: false)
+      listener.update(connection_status: "connected")
       allow(rep).to receive_messages(_run_query: "startup\n", vm: instance_double(Vm, ip4_string: "1.2.3.4"))
       allow(nx).to receive(:cr_spec).and_return({})
-      expect(listener).to receive(:connect).and_raise(WalListener::ControlClient::Error, "timeout")
+      expect(listener).to receive(:connect).with(host: "1.2.3.4")
       expect(nx).to receive(:cluster_client).and_return(eks)
       expect(eks).to receive(:apply_wal_listener).with(name: listener.name, spec: {})
       expect { nx.wait_connected }.to nap(10)
+      expect(listener.reload.connection_status).to eq("provisioning")
+      expect(Semaphore.where(strand_id: [rep.id, standby.id], name: "configure").count).to eq(2)
     end
 
-    it "admits, configures, hops to wait_synchronized when streaming" do
-      allow(rep).to receive(:_run_query).and_return("streaming\n")
-      expect(rep).to receive(:incr_configure)
+    it "admits, configures every server, hops to wait_synchronized when streaming" do
+      standby = create_postgres_server(resource: postgres_resource, is_representative: false)
+      allow(rep).to receive(:_run_query).and_return("streaming")
       expect { nx.wait_connected }.to hop("wait_synchronized")
       expect(listener.reload.connection_status).to eq("connected")
+      expect(Semaphore.where(strand_id: [rep.id, standby.id], name: "configure").count).to eq(2)
     end
   end
 
@@ -394,12 +400,33 @@ RSpec.describe Prog::Postgres::PostgresWalListenerNexus do
   end
 
   describe "#update_primary" do
-    it "resets to provisioning and hops to create_slot" do
+    let(:rep) { create_postgres_server(resource: postgres_resource) }
+
+    before do
+      # before nx loads the row, so it sees these
       listener.update(connection_status: "connected")
       listener.incr_update_primary
+      allow(nx.resource).to receive(:representative_server).and_return(rep)
+    end
+
+    it "resets to provisioning when not streaming from the new primary and hops to create_slot" do
+      allow(rep).to receive(:_run_query).and_return("startup\n")
       expect { nx.update_primary }.to hop("create_slot")
       expect(listener.reload.connection_status).to eq("provisioning")
       expect(listener.update_primary_set?).to be false
+    end
+
+    it "resets to provisioning when there is no representative yet" do
+      allow(nx.resource).to receive(:representative_server).and_return(nil)
+      expect { nx.update_primary }.to hop("create_slot")
+      expect(listener.reload.connection_status).to eq("provisioning")
+    end
+
+    it "stays connected when already streaming from the new primary and hops to create_slot" do
+      allow(rep).to receive(:_run_query).and_return("streaming")
+      expect { nx.update_primary }.to hop("create_slot")
+      expect(listener.reload.connection_status).to eq("connected")
+      expect(listener.reload.update_primary_set?).to be false
     end
   end
 
@@ -469,14 +496,16 @@ RSpec.describe Prog::Postgres::PostgresWalListenerNexus do
   end
 
   describe "#drop_slot" do
-    it "drops the reserved slot, clears the row and reconfigures the primary" do
+    it "drops the reserved slot, clears the row and reconfigures every server" do
       srv = create_postgres_server(resource: postgres_resource)
+      standby = create_postgres_server(resource: postgres_resource, is_representative: false)
       allow(nx.resource).to receive(:representative_server).and_return(srv)
       # drop, then the confirm probe comes back empty: the slot is really gone.
       expect(srv).to receive(:_run_query).twice.and_return("")
       expect { nx.drop_slot }.to exit({"msg" => "postgres wal listener is deleted"})
       expect(PostgresWalListener[listener.id]).to be_nil
       expect(srv.reload.configure_set?).to be true
+      expect(standby.reload.configure_set?).to be true
     end
 
     # An active slot makes the drop match no row and report success, so the confirm

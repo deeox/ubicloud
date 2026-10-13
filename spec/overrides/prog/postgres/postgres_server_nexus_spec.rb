@@ -1060,6 +1060,58 @@ RSpec.describe Prog::Postgres::PostgresServerNexus::PrependMethods do # rubocop:
         expect(standby_nx.strand.stack.first.keys).not_to include("wal_shadow_switchover")
       end
 
+      it "hops to connect_listener once promote succeeds, remembering where it was going" do
+        Prog::Postgres::PostgresWalListenerNexus.assemble(postgres_resource_id: postgres_resource.id)
+        expect(standby_nx.resource.wal_listener).not_to receive(:connect)
+
+        expect { standby_nx.taking_over }.to hop("connect_listener")
+        expect(standby_nx.listener_next_label).to eq("backfill_wal_archive")
+      end
+
+      it "does not re-point the listener while promote is still running" do
+        Prog::Postgres::PostgresWalListenerNexus.assemble(postgres_resource_id: postgres_resource.id)
+        allow(standby_nx.postgres_server.vm.sshable).to receive(:d_check).with("promote_postgres").and_return("InProgress")
+        expect(standby_nx.resource.wal_listener).not_to receive(:connect)
+
+        expect { standby_nx.taking_over }.to nap(5)
+      end
+
+      describe "#connect_listener" do
+        before { Prog::Postgres::PostgresWalListenerNexus.assemble(postgres_resource_id: postgres_resource.id) }
+
+        it "re-points the listener at the promoted server and carries on to the backfill" do
+          refresh_frame(standby_nx, new_values: {"listener_next_label" => "backfill_wal_archive"})
+          expect(standby_nx.resource.wal_listener).to receive(:connect).with(host: standby_nx.postgres_server.vm.ip4_string)
+
+          expect { standby_nx.connect_listener }.to hop("backfill_wal_archive")
+          expect(standby_nx.strand.stack.first.keys).not_to include("listener_next_label")
+        end
+
+        it "carries on to finalize_taking_over when taking_over skipped the backfill" do
+          refresh_frame(standby_nx, new_values: {"listener_next_label" => "finalize_taking_over"})
+          expect(standby_nx.resource.wal_listener).to receive(:connect)
+
+          expect { standby_nx.connect_listener }.to hop("finalize_taking_over")
+        end
+
+        it "carries on when the listener was deleted after promote" do
+          refresh_frame(standby_nx, new_values: {"listener_next_label" => "backfill_wal_archive"})
+          # Delete through a separate object, so the nexus's resource doesn't keep a cached copy.
+          PostgresWalListener.first(postgres_resource_id: postgres_resource.id).destroy
+          expect(standby_nx.resource.wal_listener).to be_nil
+
+          expect { standby_nx.connect_listener }.to hop("backfill_wal_archive")
+        end
+
+        it "raises a failed connect so only this step is retried" do
+          refresh_frame(standby_nx, new_values: {"listener_next_label" => "backfill_wal_archive"})
+          expect(standby_nx.resource.wal_listener).to receive(:connect).and_raise(Errno::ECONNREFUSED)
+
+          expect { standby_nx.connect_listener }.to raise_error(Errno::ECONNREFUSED)
+          expect(standby_nx.listener_next_label).to eq("backfill_wal_archive")
+        end
+      end
+
       it "keeps switchover state while promote is still running" do
         add_wal_shadow
         refresh_frame(standby_nx, new_values: {"take_over_mode" => "planned", "wal_shadow_switchover" => "repointed"})

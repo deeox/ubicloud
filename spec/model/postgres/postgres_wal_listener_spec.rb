@@ -153,17 +153,18 @@ RSpec.describe PostgresWalListener do
         expect(listener.connect(host: "10.0.0.1")).to be_nil
       end
 
+      it "returns nil (logged) when the cluster lookup hits a cloud error" do
+        errors = [Aws::Errors::ServiceError.new(nil, "throttled"), Seahorse::Client::NetworkingError.new(Errno::ECONNREFUSED.new), Google::Apis::Error.new("denied")]
+        expect(Clog).to receive(:emit).with("wal-listener connect failed; relying on CR-roll re-target", hash_including(ubid: listener.ubid, host: "10.0.0.1")).exactly(errors.size).times.and_call_original
+        errors.each do |error|
+          allow(listener).to receive(:control_client).and_raise(error)
+          expect(listener.connect(host: "10.0.0.1")).to be_nil
+        end
+      end
+
       it "returns nil (logged) when there is no control endpoint" do
         allow(listener).to receive(:control_client).and_return(nil)
         expect(listener.connect(host: "10.0.0.1")).to be_nil
-      end
-    end
-
-    describe "#retarget_to_new_primary" do
-      it "re-targets then (re)creates the slot on the new primary in one call" do
-        expect(listener).to receive(:connect).with(host: "10.0.0.1")
-        expect(listener).to receive(:incr_update_primary)
-        listener.retarget_to_new_primary("10.0.0.1")
       end
     end
 
