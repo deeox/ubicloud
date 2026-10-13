@@ -632,6 +632,26 @@ RSpec.describe CloverAdmin do
     expect(page.title).to eq "Ubicloud Admin - BillingInfo #{billing_info.ubid}"
   end
 
+  it "supports validating VAT for BillingInfo" do
+    expect(Config).to receive(:stripe_secret_key).and_return("secret_key").at_least(:once)
+    customers_service = instance_double(Stripe::CustomerService)
+    allow(StripeClient).to receive(:customers).and_return(customers_service)
+    stripe_customer = {"name" => "ACME Inc.", "metadata" => {"tax_id" => "NL123456789B01"}, "address" => {"line1" => "Main Street 1", "country" => "NL"}}
+    allow(customers_service).to receive(:retrieve).with("cus_vat123").and_return(stripe_customer)
+    billing_info = BillingInfo.create(stripe_id: "cus_vat123")
+    path = "/model/BillingInfo/#{billing_info.ubid}/validate-vat"
+
+    visit "/model/BillingInfo/#{billing_info.ubid}"
+    click_link "Validate VAT"
+    expect(page).to have_current_path path, ignore_query: true
+    expect { click_button "Validate VAT" }.to change { Strand.where(prog: "ValidateVat").count }.from(0).to(1)
+    expect(page).to have_flash_notice("ValidateVat prog created")
+    expect(page.title).to eq "Ubicloud Admin - BillingInfo #{billing_info.ubid}"
+    strand = Strand.first(prog: "ValidateVat")
+    expect(strand.label).to eq "start"
+    expect(strand.stack.first["subject_id"]).to eq billing_info.id
+  end
+
   it "shows stripe data for payment method as extra" do
     expect(Config).to receive(:stripe_secret_key).and_return("secret_key").at_least(:once)
     payment_methods_service = instance_double(Stripe::PaymentMethodService)
@@ -1107,7 +1127,7 @@ RSpec.describe CloverAdmin do
 
   it "handles request for invalid model or missing object" do
     %w[/model/Foo/ts1cyaqvp5ha6j5jt8ypbyagw9
-      /model/ArchivedRecord/ts1cyaqvp5ha6j5jt8ypbyagw9
+      /model/DeletedRecord/ts1cyaqvp5ha6j5jt8ypbyagw9
       /model/SubjectTag/ts1cyaqvp5ha6j5jt8ypbyagw9].freeze.each do |path|
       expect { visit path }.to raise_error(RuntimeError, "admin route not handled: #{path}")
     end
@@ -2130,6 +2150,7 @@ RSpec.describe CloverAdmin do
     expect(page.title).to eq "Ubicloud Admin - Project #{p.ubid}"
 
     click_link "Add credit"
+    expect(page.find_field("credit")["step"]).to eq "0.01"
     fill_in "name", with: "Good behavior"
     fill_in "credit", with: "50.0"
     click_button "Add credit"
@@ -2383,6 +2404,92 @@ RSpec.describe CloverAdmin do
     expect { click_button "Update Billing Info" }.not_to change { Strand.where(prog: "ValidateVat").count }
     expect(page).to have_flash_notice("Billing info updated")
     expect(billing_info.reload.valid_vat).to be_nil
+
+    visit path
+    fill_in "Billing Email", with: "invalid"
+    expect(customers_service).to receive(:update).and_raise(Stripe::InvalidRequestError.new("Invalid email address: invalid", "email"))
+    expect { click_button "Update Billing Info" }.to raise_error(CloverError, "Invalid email address: invalid")
+  end
+
+  it "supports charging the card of a Project" do
+    billing_info = BillingInfo.create(stripe_id: "cus_123")
+    p = Project.create(name: "Default", billing_info_id: billing_info.id)
+    path = "/model/Project/#{p.ubid}/charge_card"
+    PaymentMethod.create(billing_info_id: billing_info.id, stripe_id: "pm_old", created_at: Time.now - 60)
+    PaymentMethod.create(billing_info_id: billing_info.id, stripe_id: "pm_new")
+
+    # Action is unavailable when Stripe is not enabled
+    expect { visit path }.to raise_error(RuntimeError, "admin route not handled: #{path}")
+
+    expect(Config).to receive(:stripe_secret_key).and_return("secret_key").at_least(:once)
+    customers_service = instance_double(Stripe::CustomerService)
+    expect(StripeClient).to receive(:customers).and_return(customers_service).at_least(:once)
+    expect(customers_service).to receive(:retrieve).with("cus_123").and_return({"name" => "ACME Inc.", "address" => {"country" => "US"}}).at_least(:once)
+    payment_intents_service = instance_double(Stripe::PaymentIntentService)
+    expect(StripeClient).to receive(:payment_intents).and_return(payment_intents_service).at_least(:once)
+
+    # Action is unavailable when the project has no payment method
+    no_card_path = "/model/Project/#{Project.create(name: "NoCard").ubid}/charge_card"
+    expect { visit no_card_path }.to raise_error(RuntimeError, "admin route not handled: #{no_card_path}")
+
+    BillingRecord.create(
+      project_id: p.id,
+      resource_id: GithubRunner.generate_uuid,
+      resource_name: "runner",
+      span: Sequel::Postgres::PGRange.new(Time.now, Time.now + 1),
+      billing_rate_id: BillingRate.from_resource_properties("GitHubRunnerMinutes", "standard-2", "global")["id"],
+      amount: 11992,
+    )
+    intent_params = {currency: "usd", confirm: true, off_session: true, customer: "cus_123", payment_method: "pm_new"}
+
+    # Rejects an amount below the minimum charge
+    visit path
+    fill_in "amount", with: "0.49"
+    expect { click_button "Charge Card" }.to raise_error(CloverError, "Amount must be at least 0.5")
+
+    # Shows a flash error when the charge does not succeed
+    visit path
+    fill_in "amount", with: "20"
+    expect(payment_intents_service).to receive(:create).with({amount: 2000, **intent_params}).and_raise(Stripe::CardError.new("Your card was declined.", {}))
+    click_button "Charge Card"
+    expect(page).to have_flash_error("Charge failed: Your card was declined.")
+    expect(page.title).to eq "Ubicloud Admin - Project #{p.ubid}"
+
+    visit path
+    fill_in "amount", with: "30"
+    expect(payment_intents_service).to receive(:create).with({amount: 3000, **intent_params}).and_return(Stripe::PaymentIntent.construct_from(id: "pi_123", status: "processing"))
+    click_button "Charge Card"
+    expect(page).to have_flash_error("Payment intent pi_123 has status processing")
+    expect(page.title).to eq "Ubicloud Admin - Project #{p.ubid}"
+    expect(ResourceCredit.all).to eq []
+    expect(p.reload.reputation).to eq "new"
+
+    # Prefills the amount with the current usage
+    visit "/model/Project/#{p.ubid}"
+    click_link "Charge Card"
+    expect(page).to have_field("amount", with: "12.49")
+    expect(payment_intents_service).to receive(:create).with({amount: 1249, **intent_params}).and_return(Stripe::PaymentIntent.construct_from(id: "pi_456", status: "succeeded"))
+    expect(Clog).to receive(:emit).with("Project card charged", {project_card_charged: {ubid: p.ubid, amount: 12.49, intent_id: "pi_456", admin: "admin"}}).and_call_original
+    click_button "Charge Card"
+    expect(page).to have_flash_notice("Charged card and added prepaid credit")
+    expect(page.title).to eq "Ubicloud Admin - Project #{p.ubid}"
+    credit = ResourceCredit.first
+    expect(credit.project_id).to eq p.id
+    expect(credit.name).to eq "Prepaid Credit"
+    expect(credit.amount).to eq 12.49
+    t = Time.now.utc
+    expect(credit.active_from).to eq Time.utc(t.year, t.month)
+    expect(p.reload.reputation).to eq "verified"
+
+    # Charges a custom amount
+    click_link "Charge Card"
+    expect(page).to have_field("amount", with: "0.0")
+    fill_in "amount", with: "19.99"
+    expect(payment_intents_service).to receive(:create).with({amount: 1999, **intent_params}).and_return(Stripe::PaymentIntent.construct_from(id: "pi_789", status: "succeeded"))
+    expect(Clog).to receive(:emit).with("Project card charged", {project_card_charged: {ubid: p.ubid, amount: 19.99, intent_id: "pi_789", admin: "admin"}}).and_call_original
+    click_button "Charge Card"
+    expect(page).to have_flash_notice("Charged card and added prepaid credit")
+    expect(ResourceCredit.select_order_map(:amount)).to eq [12.49, 19.99]
   end
 
   it "lists multiple info pages with proper links and content in table format" do
@@ -3085,12 +3192,8 @@ RSpec.describe CloverAdmin do
       click_link "Setup VM Hosts"
     end
 
-    def stub_hetzner_api(*hosts)
-      stub_request(:get, "https://robot-ws.your-server.de/ip").to_return(status: 200, body: JSON.dump(hosts.map { |host, _| {"ip" => {"ip" => host, "server_ip" => host}} }))
-      stub_request(:get, "https://robot-ws.your-server.de/subnet").to_return(status: 200, body: JSON.dump([]))
-      stub_request(:get, "https://robot-ws.your-server.de/failover").to_return(status: 200, body: JSON.dump([]))
-      hosts.each do |_, server_identifier|
-        stub_request(:get, "https://robot-ws.your-server.de/server/#{server_identifier}").to_return(status: 200, body: JSON.generate(server: {dc: "fsn1-dc14", product: "AX102"}))
+    def stub_hetzner_rename(*server_identifiers)
+      server_identifiers.each do |server_identifier|
         stub_request(:post, "https://robot-ws.your-server.de/server/#{server_identifier}").to_return(status: 200, body: "{}")
       end
     end
@@ -3119,7 +3222,7 @@ RSpec.describe CloverAdmin do
     end
 
     it "allows setting up a vm host" do
-      stub_hetzner_api(["1.2.3.4", "12345"])
+      stub_hetzner_rename("12345")
 
       fill_in "Hosts", with: "12345,1.2.3.4"
       select "hetzner-fsn1", from: "Location"
@@ -3137,8 +3240,6 @@ RSpec.describe CloverAdmin do
       expect(vmh.family).to eq "standard"
       expect(vmh.provider_name).to eq "hetzner"
       expect(vmh.provider.server_identifier).to eq "12345"
-      expect(vmh.data_center).to eq "fsn1-dc14"
-      expect(vmh.inventory.server_model).to eq "AX102"
 
       frame = st.stack.first
       expect(frame["vhost_block_backend_version"]).to eq Config.vhost_block_backend_version
@@ -3146,12 +3247,12 @@ RSpec.describe CloverAdmin do
       expect(frame["install_os"]).to be true
 
       expect(page.all(".unprepared-vm-hosts-table td").map(&:text)).to eq [
-        vmh.ubid, "1.2.3.4", "hetzner", "12345", "start", "1.2.3.4/32", "", "0", "",
+        vmh.ubid, "1.2.3.4", "hetzner", "12345", "start", "", "", "0", "",
       ]
     end
 
     it "allows setting up a vm host without boot images or OS install" do
-      stub_hetzner_api(["1.2.3.5", "54321"])
+      stub_hetzner_rename("54321")
 
       fill_in "Hosts", with: "54321,1.2.3.5"
       select "hetzner-fsn1", from: "Location"
@@ -3171,7 +3272,7 @@ RSpec.describe CloverAdmin do
     end
 
     it "allows setting up multiple vm hosts" do
-      stub_hetzner_api(["1.2.3.4", "12345"], ["1.2.3.5", "54321"])
+      stub_hetzner_rename("12345", "54321")
 
       fill_in "Hosts", with: "12345,1.2.3.4\n\n 54321 , 1.2.3.5 \n"
       select "hetzner-fsn1", from: "Location"
@@ -3326,6 +3427,18 @@ RSpec.describe CloverAdmin do
     expect(page).to have_no_content(/commit:/)
   end
 
+  it "shows staging environment in footer" do
+    expect(Config).to receive(:staging).and_return(true).at_least(:once)
+    visit "/"
+    expect(page.find("footer")).to have_content("clover-staging")
+  end
+
+  it "shows production environment in footer" do
+    expect(Config).to receive(:production?).and_return(true).at_least(:once)
+    visit "/"
+    expect(page.find("footer span.env-production").text).to eq "clover-test"
+  end
+
   it "finds both active and archived VMs by IPv4" do
     host = create_vm_host
     project = Project.create(name: "test")
@@ -3357,26 +3470,6 @@ RSpec.describe CloverAdmin do
 
     expect(page).to have_content("No data available for Virtual Machines table")
     expect(page.find_field("days").value).to eq "5"
-  end
-
-  # Destroys write to deleted_record now, so archived_record is only reachable
-  # through the fallback until its remaining partitions age out.
-  it "still finds VMs archived before the destroy path was switched over" do
-    vm_id = Vm.generate_uuid
-    ArchivedRecord.create(model_name: "Vm", model_values: {
-      "id" => vm_id, "name" => "legacy-vm", "created_at" => Time.now.to_s,
-      "boot_image" => "ubuntu-jammy", "project_id" => Project.generate_uuid,
-    })
-    ArchivedRecord.create(model_name: "AssignedVmAddress", model_values: {
-      "ip" => "172.16.2.1/32", "dst_vm_id" => vm_id,
-    })
-
-    visit "/vm-by-ipv4"
-    fill_in "ips", with: "172.16.2.1"
-    click_button "Show Virtual Machines"
-
-    expect(page).to have_content("legacy-vm")
-    expect(page).to have_content(UBID.to_ubid(vm_id))
   end
 
   describe "theme" do
@@ -3875,6 +3968,15 @@ RSpec.describe CloverAdmin do
       click_button "Search"
       expect(audit_log_content).to be_empty
     end
+
+    it "does not show pagination link for invalid end date" do
+      insert_account_audit_log(account_id: user.id)
+
+      visit "/authentication-audit-log?end=2026-03-aa"
+      expect(audit_log_content).to be_empty
+      expect(page).to have_no_link("Older Results")
+      expect(page).to have_no_link("Next Page")
+    end
   end
 
   describe "admin authentication audit log" do
@@ -4310,6 +4412,16 @@ RSpec.describe CloverAdmin do
     visit "/accounts-by-ip"
     expect(page).to have_no_css(".accounts-by-ip-table")
     expect(page).to have_content("No data available")
+  end
+
+  it "shows approximate table row counts" do
+    click_link "Approximate Table Row Counts"
+    expect(page.title).to eq "Ubicloud Admin - Approximate Table Row Counts"
+    expect(page.all(".object-table thead th").map(&:text)).to eq(["Table", "Approximate Row Count"])
+
+    rows = page.all(".object-table tbody tr").map { it.all("td").map(&:text) }
+    expect(rows.map(&:first)).to eq DB.loose_counts("public").keys.map(&:to_s)
+    expect(rows.map(&:last)).to all(match(/\A(-1|\d+)\z/))
   end
 
   it "shows customer resources hosted on a VM host, resolving managed services to the customer" do

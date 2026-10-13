@@ -117,12 +117,10 @@ class Project < Sequel::Model
 
   def has_valid_payment_method?
     return true unless Config.stripe_secret_key
-    return true if discount == 100
     return true unless payment_methods_dataset.empty?
     return true unless active_resource_discounts_dataset
       .where(resource_id: nil, resource_type: nil, resource_family: nil, location: nil, byoc: nil, discount_percent: 100)
       .empty?
-    return true if billing_info && credit > 0
     return true if billing_info && !active_resource_credits_dataset
       .remaining
       .empty?
@@ -198,11 +196,11 @@ class Project < Sequel::Model
     visible && accounts_dataset.exclude(suspended_at: nil).empty?
   end
 
-  def current_invoice(since: nil)
+  def current_invoice(since: nil, discounts_and_credits_hashes: nil)
     end_time = Time.now.utc
     begin_time = since || invoices_dataset.where(Sequel[:end_time] < end_time).get(:end_time) || Time.utc(end_time.year, end_time.month)
 
-    if (invoice = InvoiceGenerator.new(begin_time, end_time, project_ids: [id]).run.first)
+    if (invoice = InvoiceGenerator.new(begin_time, end_time, project_ids: [id], discounts_and_credits_hashes:).run.first)
       return invoice
     end
 
@@ -286,6 +284,7 @@ class Project < Sequel::Model
     :allocator_diagnostics,
     :authentication_audit_log,
     :aws_alien_runners_ratio,
+    :aws_alien_runners_shared_vpc,
     :aws_cloudwatch_logs,
     :early_jit_registration,
     :enable_aws_48xlarge,
@@ -329,7 +328,6 @@ class Project < Sequel::Model
     :postgres_enable_maintenance_window_days,
     :postgres_hostname_override,
     :postgres_init_script,
-    :postgres_lantern,
     :postgres_maintenance_window_platform_only,
     :postgres_wal_shadow,
     :private_locations,

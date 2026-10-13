@@ -160,12 +160,6 @@ RSpec.describe PostgresServer do
       expect(postgres_server.configure_hash.dig(:configs, :primary_slot_name)).to eq("'#{postgres_server.ubid}'")
     end
 
-    it "puts lantern_extras to shared_preload_libraries for Lantern" do
-      postgres_server.timeline_access = "push"
-      expect(resource).to receive(:flavor).and_return(PostgresResource::Flavor::LANTERN).at_least(:once)
-      expect(postgres_server.configure_hash[:configs]).to include("shared_preload_libraries" => "'pg_cron,pg_stat_statements,lantern_extras'")
-    end
-
     it "sets log_line_prefix for all instances" do
       expect(postgres_server.configure_hash[:configs]).to include("log_line_prefix" => "'%m [%p:%l] (%x,%v): host=%r,db=%d,user=%u,app=%a,client=%h '")
     end
@@ -216,6 +210,17 @@ RSpec.describe PostgresServer do
 
     it "sources the max_connections default from the config validator schema" do
       expect(postgres_server.configure_hash[:configs]["max_connections"]).to eq(Validation::PostgresConfigValidator.new(postgres_server.version).default("max_connections").to_s)
+    end
+
+    it "lists only the subnet of the user NIC for pg_hba" do
+      mgmt_subnet = PrivateSubnet.create(
+        name: "mgmt-subnet", project: project_service, location:,
+        net4: NetAddr::IPv4Net.parse("100.64.0.0/20"),
+        net6: NetAddr::IPv6Net.parse("fd5a:0f1e:2b3c:4d5e::/64"),
+      )
+      Prog::Vnet::NicNexus.assemble(mgmt_subnet.id, name: "dummy-vm-mgmt-nic", is_management: true).subject.update(vm_id: vm.id)
+
+      expect(postgres_server.configure_hash[:private_subnets]).to eq([{net4: "172.0.0.0/26", net6: "fdfa:b5aa:14a3:4a3d::/64"}])
     end
 
     it "sets strict_overcommit to true by default" do
@@ -1813,6 +1818,51 @@ RSpec.describe PostgresServer do
       expect(session[:replica_lag_breach_count]).to eq(0)
     end
 
+    [96, 8192].each do |byte_lag|
+      it "ignores an old replay timestamp with a stable #{byte_lag}-byte WAL gap" do
+        set_primary_lsn("10/#{byte_lag.to_s(16)}")
+        expect(standby.vm.sshable).to receive(:_cmd).with(
+          "PGOPTIONS=-c\\ statement_timeout\\=5s psql -U ubi_monitoring -d ubi_admin -t --csv -v 'ON_ERROR_STOP=1'", stdin: replica_lag_query,
+        ).exactly(5).times.and_return("t,10/00000000,100000")
+
+        5.times { standby.observe_replica_lag(session) }
+
+        expect(Page.from_tag_parts("PGReplicaLagHigh", standby.id)).to be_nil
+        expect(session[:replica_lag_breach_count]).to eq(0)
+      end
+    end
+
+    it "resolves an existing page when only a small WAL tail remains" do
+      set_primary_lsn("10/00000060")
+      existing_page = Prog::PageNexus.assemble("#{standby.ubid} replica lag high", ["PGReplicaLagHigh", standby.id], standby.ubid, resource_id: standby.id, severity: "warning", extra_data: {byte_lag: 96, time_lag: 100000, read_replica: false}).subject
+      session[:replica_lag_breach_count] = 5
+      expect(standby.vm.sshable).to receive(:_cmd).with(
+        "PGOPTIONS=-c\\ statement_timeout\\=5s psql -U ubi_monitoring -d ubi_admin -t --csv -v 'ON_ERROR_STOP=1'", stdin: replica_lag_query,
+      ).and_return("t,10/00000000,100000")
+
+      standby.observe_replica_lag(session)
+
+      expect(existing_page.reload.semaphores.map(&:name)).to include("resolve")
+      expect(session[:replica_lag_breach_count]).to eq(0)
+    end
+
+    it "pages after five time breaches when the WAL gap exceeds one page" do
+      set_primary_lsn("10/00002001")
+      expect(standby.vm.sshable).to receive(:_cmd).with(
+        "PGOPTIONS=-c\\ statement_timeout\\=5s psql -U ubi_monitoring -d ubi_admin -t --csv -v 'ON_ERROR_STOP=1'", stdin: replica_lag_query,
+      ).exactly(5).times.and_return("t,10/00000000,1000")
+
+      4.times { standby.observe_replica_lag(session) }
+      expect(Page.from_tag_parts("PGReplicaLagHigh", standby.id)).to be_nil
+
+      standby.observe_replica_lag(session)
+
+      page = Page.from_tag_parts("PGReplicaLagHigh", standby.id)
+      expect(page.details["byte_lag"]).to eq(8193)
+      expect(page.details["time_lag"]).to eq(1000)
+      expect(page.severity).to eq("warning")
+    end
+
     it "does not page while the replica is past the soft limit but still making progress" do
       set_primary_lsn("10/00000000")
       expect(standby).to receive(:_run_query).with(replica_lag_query, user: "ubi_monitoring", dbname: "ubi_admin", statement_timeout: 5).and_return(
@@ -2295,6 +2345,10 @@ RSpec.describe PostgresServer do
       expect(postgres_server.logs_config[:cloudwatch_auth_region]).to be_nil
     end
 
+    it "installs no GuardDuty agent outside AWS" do
+      expect(postgres_server.logs_config[:guardduty_region]).to be_nil
+    end
+
     context "with an AWS location" do
       let(:location) {
         Location.create(
@@ -2314,6 +2368,15 @@ RSpec.describe PostgresServer do
 
       it "ships no auth logs to CloudWatch for a project without the feature flag" do
         expect(postgres_server.logs_config[:cloudwatch_auth_region]).to be_nil
+      end
+
+      it "installs the GuardDuty agent from the server's region for a project with the feature flag" do
+        project.set_ff_aws_cloudwatch_logs(true)
+        expect(postgres_server.logs_config[:guardduty_region]).to eq("us-west-2")
+      end
+
+      it "installs no GuardDuty agent for a project without the feature flag" do
+        expect(postgres_server.logs_config[:guardduty_region]).to be_nil
       end
     end
 

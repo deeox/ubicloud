@@ -197,22 +197,12 @@ class Prog::DownloadBootImage < Prog::Base
     },
     "postgres-ubuntu-2204" => {
       "x64" => {
-        "20260923.1.0" => "4247a18e389f510ef3b058593d34d133968ce08d3e2953f16ea46e8cc3dc71d4",
+        "20261009.1.0" => "4ec0d629d005e265598d833a98e6cacdda4aa8d6bfbadc2b2df1ca5e9e5db685",
       },
     },
     "postgres-ubuntu-2604" => {
       "x64" => {
-        "20260928.1.0" => "d32318ef48becb22fe83e19795a4da84ec54ff87afe79410ae0e48ff651b9871",
-      },
-    },
-    "postgres16-lantern-ubuntu-2204" => {
-      "x64" => {
-        "20250103.1.0" => "bfb56867513045bc88396d529a3cc186dc44ba4d691acb51dbf45fc5a0eeb7e6",
-      },
-    },
-    "postgres17-lantern-ubuntu-2204" => {
-      "x64" => {
-        "20250103.1.0" => "a95b2e5d03291783dc1753228d7a87949257a06c7b1eca2c94502ab21ffdecdb",
+        "20261009.1.0" => "2a47337f499363a2a6ec433524fb71c36b0c906418b2adca0cd2370d0688b9c3",
       },
     },
     "ai-ubuntu-2404-nvidia" => {

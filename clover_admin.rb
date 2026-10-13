@@ -497,6 +497,13 @@ class CloverAdmin < Roda
       end
     end
 
+    model BillingInfo do
+      action "validate-vat", "Validate VAT" do
+        flash "ValidateVat prog created"
+        run(&:start_validate_vat_strand_if_needed)
+      end
+    end
+
     model BootImage do
       action "remove_boot_image", "Remove Boot Image" do
         flash "Boot image removal scheduled"
@@ -677,9 +684,6 @@ class CloverAdmin < Roda
           if (rep = obj.representative_server) && rep.version != obj.target_version
             fail CloverError.new(400, "InvalidRequest", "Cannot change image family while a version upgrade is in progress")
           end
-          if obj.flavor == PostgresResource::Flavor::LANTERN && image_family != "ubuntu-2204"
-            fail CloverError.new(400, "InvalidRequest", "Lantern only has a ubuntu-2204 image")
-          end
           obj.update(target_image_family: image_family)
         end
       end
@@ -696,7 +700,7 @@ class CloverAdmin < Roda
       action "add_credit", "Add credit" do
         flash "Added credit"
         param :name, typecast: :nonempty_str!, required: true
-        param :credit, typecast: :float!, type: "number", attr: {min: 0.01, max: 10**6}, required: true
+        param :credit, typecast: :float!, type: "number", attr: {min: 0.01, max: 10**6, step: 0.01}, required: true
         run do |obj, name, amount|
           now = Time.now.utc
           obj.add_active_resource_credit(name:, amount:, active_from: Time.utc(now.year, now.month))
@@ -768,6 +772,51 @@ class CloverAdmin < Roda
         param :note, typecast: :str, label: "Note", required: nil, value: stripe_value["note"]
         run do |obj, name, email, country, state, city, postal_code, address, tax_id, company_name, note|
           BillingInfo.update_or_create_stripe_customer(obj, name:, email:, country:, state:, city:, postal_code:, address:, tax_id:, company_name:, note:)
+        rescue Stripe::InvalidRequestError => e
+          fail CloverError.new(400, "StripeError", e.message)
+        end
+      end
+
+      action "charge_card", "Charge Card" do
+        flash "Charged card and added prepaid credit"
+        pass_request!
+        allow_if { Config.stripe_secret_key && !it.payment_methods_dataset.empty? }
+        min_amount = Config.minimum_invoice_charge_threshold
+        param :amount, typecast: :float!, type: "number", attr: {min: min_amount, step: 0.01}, value: ->(obj) { obj.current_invoice.cost.round(2) }
+        run do |obj, amount, request:|
+          amount = amount.round(2)
+          fail CloverError.new(400, "InvalidRequest", "Amount must be at least #{min_amount}") if amount < min_amount
+
+          billing_info = obj.billing_info
+          begin
+            payment_intent = StripeClient.payment_intents.create({
+              amount: (amount * 100).round,
+              currency: "usd",
+              confirm: true,
+              off_session: true,
+              customer: billing_info.stripe_id,
+              payment_method: billing_info.payment_methods_dataset.get(:stripe_id),
+            })
+          rescue Stripe::CardError, Stripe::InvalidRequestError => e
+            error = "Charge failed: #{e.message}"
+          else
+            unless payment_intent.status == "succeeded"
+              error = "Payment intent #{payment_intent.id} has status #{payment_intent.status}"
+            end
+          end
+
+          if error
+            request.scope.flash["error"] = error
+            request.redirect("/model/Project/#{obj.ubid}")
+          end
+
+          Clog.emit("Project card charged", {project_card_charged: {ubid: obj.ubid, amount:, intent_id: payment_intent.id, admin: request.scope.rodauth.account_from_session[:login]}})
+
+          now = Time.now.utc
+          DB.transaction do
+            obj.add_active_resource_credit(name: "Prepaid Credit", amount:, active_from: Time.utc(now.year, now.month))
+            obj.update(reputation: "verified")
+          end
         end
       end
     end
@@ -1350,7 +1399,7 @@ class CloverAdmin < Roda
         [:location, :parent, :project] unless type == :association
       end
       columns [:name, :project, :location, :flavor, :target_vm_size, :target_storage_size_gib, :ha_type, :target_version, :parent, :created_at]
-      column_options flavor: {type: "select", options: %w[standard lantern].freeze, add_blank: true},
+      column_options flavor: {type: "select", options: %w[standard].freeze, add_blank: true},
         ha_type: {type: "select", options: %w[none async sync].freeze, add_blank: true},
         target_version: {type: "select", options: Option::POSTGRES_VERSION_OPTIONS[PostgresResource::Flavor::STANDARD], add_blank: true},
         target_storage_size_gib: {type: "number"},
@@ -1641,8 +1690,7 @@ class CloverAdmin < Roda
       @classes = available_classes
       @record = if @id
         fail CloverError.new(400, "InvalidRequest", "Could not determine model name from ID") unless @model_name
-        DeletedRecord.find_by_id(@id.to_uuid, model_name: @model_name, days: @days) ||
-          ArchivedRecord.find_by_id(@id.to_uuid, model_name: @model_name, days: @days)
+        DeletedRecord.find_by_id(@id.to_uuid, model_name: @model_name, days: @days)
       end
 
       view("archived_record_by_id")
@@ -1681,18 +1729,7 @@ class CloverAdmin < Roda
             project_id: UBID.to_ubid(it[:project_id]),
           }
         }
-        archived_vms = ArchivedRecord.vms_by_ips(ips, days: @days).map {
-          {
-            ip: it[:ip],
-            created_at: it[:created_at],
-            archived_at: it[:archived_at],
-            vm_id: UBID.to_ubid(it[:vm_id]),
-            vm_name: it[:vm_name],
-            boot_image: it[:boot_image],
-            project_id: UBID.to_ubid(it[:project_id]),
-          }
-        }
-        @vms = (active_vms + deleted_vms + archived_vms).sort_by { [it[:ip], -it[:created_at].to_i] }
+        @vms = (active_vms + deleted_vms).sort_by { [it[:ip], -it[:created_at].to_i] }
       end
 
       view("vm_by_ipv4")
@@ -2460,6 +2497,11 @@ class CloverAdmin < Roda
       end
 
       view("search")
+    end
+
+    r.get "table-row-counts" do
+      @table_row_counts = DB.loose_counts("public")
+      view("table_row_counts")
     end
 
     r.root do

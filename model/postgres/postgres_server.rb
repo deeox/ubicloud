@@ -121,16 +121,6 @@ class PostgresServer < Sequel::Model
       configs["autovacuum_vacuum_max_threshold"] = "50000000"
     end
 
-    if resource.flavor == PostgresResource::Flavor::LANTERN
-      configs["shared_preload_libraries"] = "'pg_cron,pg_stat_statements,lantern_extras'"
-      configs["lantern.external_index_host"] = "'external-indexing.cloud.lantern.dev'"
-      configs["lantern.external_index_port"] = "443"
-      configs["lantern.external_index_secure"] = "true"
-      configs["hnsw.external_index_host"] = "'external-indexing.cloud.lantern.dev'"
-      configs["hnsw.external_index_port"] = "443"
-      configs["hnsw.external_index_secure"] = "true"
-    end
-
     if version.to_i >= 17
       configs["allow_alter_system"] = "off"
     end
@@ -171,17 +161,16 @@ class PostgresServer < Sequel::Model
       add_provider_configs(configs)
     end
 
+    private_subnet = vm.user_nic.private_subnet
     {
       configs:,
       user_config:,
       pgbouncer_user_config: resource.pgbouncer_user_config,
       physical_slots: caught_up_standbys&.map(&:ubid),
-      private_subnets: vm.private_subnets.map {
-        {
-          net4: it.net4.to_s,
-          net6: it.net6.to_s,
-        }
-      },
+      private_subnets: [{
+        net4: private_subnet.net4.to_s,
+        net6: private_subnet.net6.to_s,
+      }],
       cert_auth_users: resource.cert_auth_users,
       identity: resource.identity,
       hosts: "#{resource.representative_server.vm.private_ipv4} #{resource.private_hostname}",
@@ -651,6 +640,7 @@ class PostgresServer < Sequel::Model
       resource_id: resource.ubid,
       log_destinations: destinations,
       cloudwatch_auth_region: (vm.location.name if aws_cloudwatch_logs?),
+      guardduty_region: (vm.location.name if aws_cloudwatch_logs?),
     }
   end
 
@@ -882,11 +872,9 @@ class PostgresServer < Sequel::Model
     made_progress = previous_replay_lsn.nil? || lsn_diff(replay_lsn, previous_replay_lsn) > 0
     byte_breach = byte_lag > REPLICA_LAG_HARD_THRESHOLD_BYTES || (byte_lag > REPLICA_LAG_SOFT_THRESHOLD_BYTES && !made_progress)
 
-    # pg_last_xact_replay_timestamp only advances when a transaction is replayed,
-    # so on an idle primary NOW() - pg_last_xact_replay_timestamp grows without bound.
-    # Take it into account only if standby/replica is genuinely behind the primary's LSN
-    # Otherwise everything has been applied and the time lag is zero.
-    time_lag = (byte_lag > 0 && !replay_age.to_s.empty?) ? Integer(replay_age) : 0
+    # An idle primary can leave a small WAL tail while its last transaction ages.
+    # Ignore up to one WAL page when interpreting that age as replication lag.
+    time_lag = (byte_lag > REPLICA_LAG_TIME_THRESHOLD_BYTES && !replay_age.to_s.empty?) ? Integer(replay_age) : 0
     time_breach = time_lag > REPLICA_LAG_THRESHOLD_SECONDS
 
     if byte_breach || time_breach
@@ -913,6 +901,7 @@ class PostgresServer < Sequel::Model
 
   REPLICA_LAG_SOFT_THRESHOLD_BYTES = 1024 * 1024 * 1024
   REPLICA_LAG_HARD_THRESHOLD_BYTES = 10 * 1024 * 1024 * 1024
+  REPLICA_LAG_TIME_THRESHOLD_BYTES = 8 * 1024
   REPLICA_LAG_THRESHOLD_SECONDS = 15 * 60
   FAILOVER_LABELS = ["prepare_for_unplanned_take_over", "prepare_for_planned_take_over", "wait_fencing_of_old_primary", "prepare_taking_over", "taking_over", "backfill_wal_archive", "lockout", "wait_lockout_attempt", "wait_representative_lockout"].freeze
   CATCH_UP_LABELS = ["wait_catch_up", "wait_synchronization"].freeze
