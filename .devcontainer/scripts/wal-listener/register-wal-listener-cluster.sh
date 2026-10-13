@@ -9,7 +9,7 @@
 # Options:
 #   --context <ctx>   kube context to read zones from (default: per-region below; AWS only)
 #   --zones <csv>     skip discovery, use these zones (physical zone IDs on AWS,
-#                     zone names on GCP)
+#                     zone names on GCP; default $WAL_LISTENER_ZONES)
 #   --egress <csv>    override the cell's egress CIDRs
 #   --dry-run         print what would be seeded, touch nothing
 #
@@ -66,7 +66,7 @@ fi
 shift
 
 CONTEXT=""
-ZONES=""
+ZONES="${WAL_LISTENER_ZONES:-}"
 EGRESS=""
 DRY_RUN=0
 while [ $# -gt 0 ]; do
