@@ -16,8 +16,7 @@ class Prog::Postgres::PostgresResourceNexus
       id = postgres_resource_id
       id = UBID.to_uuid(id) if id.is_a?(String) && id.bytesize == 26
       days = PostgresTimeline::BACKUP_BUCKET_EXPIRATION_DAYS
-      archived = DeletedRecord.find_by_id(id, model_name: "PostgresResource", days:) ||
-        ArchivedRecord.find_by_id(id, model_name: "PostgresResource", days:)
+      archived = DeletedRecord.find_by_id(id, model_name: "PostgresResource", days:)
       if archived&.dig(:model_values, "target_storage_configuration")
         fail "Cannot unarchive network-backed resource #{postgres_resource_id}"
       end

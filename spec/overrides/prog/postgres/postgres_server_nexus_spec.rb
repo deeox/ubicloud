@@ -147,7 +147,7 @@ RSpec.describe Prog::Postgres::PostgresServerNexus::PrependMethods do # rubocop:
     end
 
     it "does not create pg_stat_ch for non-standard flavors" do
-      postgres_server.resource.update(flavor: PostgresResource::Flavor::LANTERN)
+      postgres_server.resource.update(flavor: "lantern")
       allow(sshable).to receive(:d_check).with("post_installation_script").and_return("Succeeded")
       expect(sshable).not_to receive(:_cmd).with(
         anything,

@@ -107,31 +107,12 @@ class Clover
     end
   end
 
-<<<<<<< HEAD
-  def send_notification_mail_to_partners(resource, user_email)
-    if resource.requires_partner_notification_email? && (email = Config.send(:"postgres_#{resource.flavor}_notification_email"))
-      flavor_name = resource.flavor.capitalize
-      Util.send_email(email, "New #{flavor_name} Postgres database has been created.",
-        greeting: "Hello #{flavor_name} team,",
-        body: ["New #{flavor_name} Postgres database has been created.",
-          "ID: #{resource.ubid}",
-          "Location: #{resource.location.display_name}",
-          "Name: #{resource.name}",
-          "E-mail: #{user_email}",
-          "Instance VM Size: #{resource.target_vm_size}",
-          "Instance Storage Size: #{resource.target_storage_size_gib}",
-          "HA: #{resource.ha_type}"])
-    end
-  end
-
   # Postgres Locations API
   PostgresLocation = Struct.new(:location, :available_postgres_versions, :available_vm_families)
   def vm_families_for_project(project)
     PostgresResource.vm_families_for_project(@project)
   end
 
-=======
->>>>>>> 073d26fa5a2aca625d3bba3c41866502a592ec42
   # Middle step of the resize and upgrade timelines. It names the maintenance
   # window if there is one, and offers to set one if there is not. subject is
   # what waits for the window, such as "Failover" or "The upgrade".
