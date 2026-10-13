@@ -2325,6 +2325,12 @@ paths:
           $ref: '#/components/responses/Error'
       tags:
         - Postgres Database
+  /project/{project_id}/location/{location}/postgres/{postgres_database_reference}/vpc-endpoint:
+    $ref: './openapi-clickgres.yml#/paths/~1project~1{project_id}~1location~1{location}~1postgres~1{postgres_database_reference}~1vpc-endpoint'
+  /project/{project_id}/location/{location}/postgres/{postgres_database_reference}/vpc-endpoint/{vpc_endpoint_id}:
+    $ref: './openapi-clickgres.yml#/paths/~1project~1{project_id}~1location~1{location}~1postgres~1{postgres_database_reference}~1vpc-endpoint~1{vpc_endpoint_id}'
+  /project/{project_id}/location/{location}/postgres/{postgres_database_reference}/vpc-endpoint/{vpc_endpoint_id}/refresh:
+    $ref: './openapi-clickgres.yml#/paths/~1project~1{project_id}~1location~1{location}~1postgres~1{postgres_database_reference}~1vpc-endpoint~1{vpc_endpoint_id}~1refresh'
   /project/{project_id}/location/{location}/postgres/{postgres_database_reference}/wal-shadow:
     $ref: './openapi-clickgres.yml#/paths/~1project~1{project_id}~1location~1{location}~1postgres~1{postgres_database_reference}~1wal-shadow'
   /project/{project_id}/location/{location}/postgres/{postgres_database_reference}/wal-shadow/config:
@@ -5818,6 +5824,8 @@ tags:
     name: Postgres Log Destination
   - description: Postgres Walshadow CDC Operations
     name: Postgres Walshadow
+  - description: Postgres VPC Endpoint Operations
+    name: Postgres VPC Endpoint
   - description: Private Link Service Operations
     name: Private Link Service
   - description: Private Subnet Operations
