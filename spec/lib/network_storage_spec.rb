@@ -25,10 +25,25 @@ RSpec.describe NetworkStorage do
       expect(sizes.map { Option::POSTGRES_SIZE_OPTIONS.fetch(it).family }).to all(satisfy { Option::AWS_FAMILY_OPTIONS.include?(it) })
     end
 
-    it "sets each minimum to twice the size's local NVMe storage" do
-      expect(described_class::SIZE_PROFILES.fetch("gp3").transform_values(&:min_size_gib)).to eq(
-        "m8gd.large" => 236, "m8gd.xlarge" => 474, "m8gd.2xlarge" => 948, "m8gd.4xlarge" => 1900,
-        "m8gd.8xlarge" => 3800, "m8gd.12xlarge" => 5700, "m8gd.16xlarge" => 7600,
+    it "covers every AWS PostgreSQL size" do
+      aws_sizes = Option::POSTGRES_SIZE_OPTIONS.each_value.select { Option::AWS_FAMILY_OPTIONS.include?(it.family) }.map(&:name)
+
+      expect(described_class::SIZE_PROFILES.fetch("gp3").keys).to match_array(aws_sizes)
+    end
+
+    it "derives each profile from the EBS baseline, NVMe size, and gp3 limits" do
+      profiles = described_class::SIZE_PROFILES.fetch("gp3").slice(
+        "m8gd.large", "m8gd.xlarge", "c6gd.4xlarge", "i8g.large", "i8ge.12xlarge", "r8gd.16xlarge", "i8ge.48xlarge",
+      ).transform_values { [it.iops, it.throughput_mibps, it.min_size_gib, it.max_size_gib] }
+
+      expect(profiles).to eq(
+        "m8gd.large" => [3600, 125, 236, 65_536],
+        "m8gd.xlarge" => [6000, 149, 474, 65_536],
+        "c6gd.4xlarge" => [20_000, 566, 1900, 65_536],
+        "i8g.large" => [3000, 125, 936, 65_536],
+        "i8ge.12xlarge" => [60_000, 1788, 60_000, 65_536],
+        "r8gd.16xlarge" => [80_000, 2000, 7600, 65_536],
+        "i8ge.48xlarge" => [80_000, 2000, 65_536, 65_536],
       )
     end
 
@@ -56,7 +71,7 @@ RSpec.describe NetworkStorage do
 
     it "lists the profile per volume type with the flag" do
       project.set_ff_postgres_network_backed_storage(true)
-      expect(described_class.size_metadata(project, "m8gd.large")).to eq(network_storage: {"gp3" => {iops: 3000, throughput_mibps: 125, min_size_gib: 236, max_size_gib: 1024}})
+      expect(described_class.size_metadata(project, "m8gd.large")).to eq(network_storage: {"gp3" => {iops: 3600, throughput_mibps: 125, min_size_gib: 236, max_size_gib: 65_536}})
     end
   end
 

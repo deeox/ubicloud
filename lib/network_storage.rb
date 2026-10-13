@@ -11,24 +11,27 @@ module NetworkStorage
   # Request fields named for the API, keyed by the names the limits use.
   API_KEYS = {provisioned_iops: :network_volume_iops, provisioned_throughput_mibps: :network_volume_throughput_mibps}.freeze
 
+  # Sustained EBS IOPS and throughput (MB/s) per AWS instance type.
+  AWS_EBS_BASELINE = YAML.load_file("config/aws_ebs_baseline.yml").freeze
+
   # Network data volumes offered per PostgreSQL size. The size fixes IOPS and
-  # throughput; the volume size is chosen within min_size_gib..max_size_gib,
-  # where min_size_gib is twice the size's local NVMe storage.
+  # throughput at the instance's sustained EBS limits, within what gp3 allows.
+  # The volume size is chosen within min_size_gib..max_size_gib, where
+  # min_size_gib is twice the size's local NVMe storage, up to the gp3 maximum.
   SizeProfile = Data.define(:iops, :throughput_mibps, :min_size_gib, :max_size_gib)
   SIZE_PROFILES = {
-    NetworkVolume::VolumeType::GP3 => [
-      ["m8gd.large", 3_000, 125, 1_024],
-      ["m8gd.xlarge", 6_000, 250, 2_048],
-      ["m8gd.2xlarge", 12_000, 500, 4_096],
-      ["m8gd.4xlarge", 16_000, 750, 8_192],
-      ["m8gd.8xlarge", 24_000, 1_000, 16_384],
-      ["m8gd.12xlarge", 32_000, 1_500, 32_768],
-      ["m8gd.16xlarge", 40_000, 2_000, 65_536],
-    ].to_h { |size, iops, throughput_mibps, max_size_gib|
-      pg_size = Option::POSTGRES_SIZE_OPTIONS.fetch(size)
-      nvme_gib = Option::AWS_STORAGE_SIZE_OPTIONS.fetch(pg_size.family).fetch(pg_size.vcpu_count).max
-      [size, SizeProfile.new(iops:, throughput_mibps:, min_size_gib: 2 * nvme_gib, max_size_gib:)]
-    }.freeze,
+    NetworkVolume::VolumeType::GP3 => Option::POSTGRES_SIZE_OPTIONS.each_value.filter_map { |size|
+      next unless (nvme_gib = Option::AWS_STORAGE_SIZE_OPTIONS.dig(size.family, size.vcpu_count)&.max)
+
+      gp3 = NetworkVolume::LIMITS.fetch(NetworkVolume::VolumeType::GP3)
+      baseline = AWS_EBS_BASELINE.fetch(size.name)
+      [size.name, SizeProfile.new(
+        iops: baseline.fetch("iops").clamp(gp3.iops),
+        throughput_mibps: (baseline.fetch("throughput_mbps") * 1_000_000 / 1024**2).floor.clamp(gp3.throughput_mibps),
+        min_size_gib: [2 * nvme_gib, gp3.max_size_gib].min,
+        max_size_gib: gp3.max_size_gib,
+      )]
+    }.to_h.freeze,
   }.freeze
 
   # The network_storage entry for a PostgreSQL size, merged into its size
