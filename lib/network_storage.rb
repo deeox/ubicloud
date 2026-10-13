@@ -12,18 +12,23 @@ module NetworkStorage
   API_KEYS = {provisioned_iops: :network_volume_iops, provisioned_throughput_mibps: :network_volume_throughput_mibps}.freeze
 
   # Network data volumes offered per PostgreSQL size. The size fixes IOPS and
-  # throughput; the volume size is chosen within min_size_gib..max_size_gib.
+  # throughput; the volume size is chosen within min_size_gib..max_size_gib,
+  # where min_size_gib is twice the size's local NVMe storage.
   SizeProfile = Data.define(:iops, :throughput_mibps, :min_size_gib, :max_size_gib)
   SIZE_PROFILES = {
     NetworkVolume::VolumeType::GP3 => [
-      ["m8gd.large", 3_000, 125, 32, 1_024],
-      ["m8gd.xlarge", 6_000, 250, 64, 2_048],
-      ["m8gd.2xlarge", 12_000, 500, 128, 4_096],
-      ["m8gd.4xlarge", 16_000, 750, 256, 8_192],
-      ["m8gd.8xlarge", 24_000, 1_000, 512, 16_384],
-      ["m8gd.12xlarge", 32_000, 1_500, 768, 32_768],
-      ["m8gd.16xlarge", 40_000, 2_000, 1_024, 65_536],
-    ].to_h { |size, *args| [size, SizeProfile.new(*args)] }.freeze,
+      ["m8gd.large", 3_000, 125, 1_024],
+      ["m8gd.xlarge", 6_000, 250, 2_048],
+      ["m8gd.2xlarge", 12_000, 500, 4_096],
+      ["m8gd.4xlarge", 16_000, 750, 8_192],
+      ["m8gd.8xlarge", 24_000, 1_000, 16_384],
+      ["m8gd.12xlarge", 32_000, 1_500, 32_768],
+      ["m8gd.16xlarge", 40_000, 2_000, 65_536],
+    ].to_h { |size, iops, throughput_mibps, max_size_gib|
+      pg_size = Option::POSTGRES_SIZE_OPTIONS.fetch(size)
+      nvme_gib = Option::AWS_STORAGE_SIZE_OPTIONS.fetch(pg_size.family).fetch(pg_size.vcpu_count).max
+      [size, SizeProfile.new(iops:, throughput_mibps:, min_size_gib: 2 * nvme_gib, max_size_gib:)]
+    }.freeze,
   }.freeze
 
   # The network_storage entry for a PostgreSQL size, merged into its size

@@ -4591,7 +4591,7 @@ components:
             gp3:
               iops: 3000
               throughput_mibps: 125
-              min_size_gib: 32
+              min_size_gib: 236
               max_size_gib: 1024
           additionalProperties:
             type: object

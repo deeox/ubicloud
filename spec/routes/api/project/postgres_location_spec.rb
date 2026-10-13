@@ -151,7 +151,7 @@ RSpec.describe Clover, "postgres-location" do
           "vcpu" => 2,
           "memory_gib" => 8,
           "storage_size_gib" => 118,
-          "network_storage" => {"gp3" => {"iops" => 3000, "throughput_mibps" => 125, "min_size_gib" => 32, "max_size_gib" => 1024}},
+          "network_storage" => {"gp3" => {"iops" => 3000, "throughput_mibps" => 125, "min_size_gib" => 236, "max_size_gib" => 1024}},
         )
       end
     end

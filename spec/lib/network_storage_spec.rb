@@ -25,6 +25,13 @@ RSpec.describe NetworkStorage do
       expect(sizes.map { Option::POSTGRES_SIZE_OPTIONS.fetch(it).family }).to all(satisfy { Option::AWS_FAMILY_OPTIONS.include?(it) })
     end
 
+    it "sets each minimum to twice the size's local NVMe storage" do
+      expect(described_class::SIZE_PROFILES.fetch("gp3").transform_values(&:min_size_gib)).to eq(
+        "m8gd.large" => 236, "m8gd.xlarge" => 474, "m8gd.2xlarge" => 948, "m8gd.4xlarge" => 1900,
+        "m8gd.8xlarge" => 3800, "m8gd.12xlarge" => 5700, "m8gd.16xlarge" => 7600,
+      )
+    end
+
     it "keeps every profile valid at both ends of its size range" do
       described_class::SIZE_PROFILES.each do |volume_type, by_size|
         by_size.each_value do |profile|
@@ -49,7 +56,7 @@ RSpec.describe NetworkStorage do
 
     it "lists the profile per volume type with the flag" do
       project.set_ff_postgres_network_backed_storage(true)
-      expect(described_class.size_metadata(project, "m8gd.large")).to eq(network_storage: {"gp3" => {iops: 3000, throughput_mibps: 125, min_size_gib: 32, max_size_gib: 1024}})
+      expect(described_class.size_metadata(project, "m8gd.large")).to eq(network_storage: {"gp3" => {iops: 3000, throughput_mibps: 125, min_size_gib: 236, max_size_gib: 1024}})
     end
   end
 
