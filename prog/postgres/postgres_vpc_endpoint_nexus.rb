@@ -4,14 +4,14 @@
 # its zone, and leaves the provider-specific checks and rows to the provider
 # nexus it then starts; holds no labels of its own.
 class Prog::Postgres::PostgresVpcEndpointNexus
-  PROVIDER_PROGS = {"aws" => "Postgres::Aws::VpcEndpointNexus"}.freeze
+  PROVIDER_PROGS = {"aws" => "Postgres::Aws::VpcEndpointNexus", "gcp" => "Postgres::Gcp::VpcEndpointNexus"}.freeze
 
   def self.assemble(postgres_resource_id, service_name:, private_dns_zone: nil, dns_records: nil)
     unless (postgres_resource = PostgresResource[postgres_resource_id])
       fail "No existing PostgresResource"
     end
     unless (prog = PROVIDER_PROGS[postgres_resource.location.provider_dispatcher_group_name])
-      fail Validation::ValidationFailed.new({service_name: "VPC endpoints are only supported on AWS"})
+      fail Validation::ValidationFailed.new({service_name: "VPC endpoints are only supported on AWS and GCP"})
     end
     provider = Object.const_get("Prog::#{prog}")
 

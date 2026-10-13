@@ -163,6 +163,22 @@ RSpec.describe Clover, "postgres vpc-endpoint" do
       expect(semaphore_count(ve, "refresh_state")).to eq 1
     end
 
+    it "creates a Private Service Connect endpoint for a GCP database" do
+      gcp_pg = create_gcp_postgres_resource(project:)
+      create_gcp_postgres_server(gcp_pg)
+      gcp_base = "/project/#{project.ubid}/location/#{gcp_pg.display_location}/postgres/#{gcp_pg.name}/vpc-endpoint"
+
+      post gcp_base, {service_name: "projects/chc-cell/regions/us-east1/serviceAttachments/chc-cell1", private_dns_zone: "us-east1.p.gcp.example.com", dns_records: ["a.us-east1.p.gcp.example.com"]}.to_json
+
+      expect(last_response.status).to eq 200
+      body = JSON.parse(last_response.body)
+      expect(body["aws"]).to be_nil
+      expect(body["gcp"]).to include("region" => "us-east1", "psc_connection_id" => nil, "subnet_cidr" => nil)
+
+      post gcp_base, {service_name:}.to_json
+      expect(last_response).to have_api_error(400, "Validation failed for following fields: service_name")
+    end
+
     it "deletes an endpoint and answers 204 for an unknown one" do
       ve = assemble
       delete "#{base}/#{ve.ubid}"

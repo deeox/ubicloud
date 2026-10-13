@@ -19,7 +19,7 @@
   </div>
 </div>
 
-<% if @project.get_ff_postgres_vpc_endpoint && @pg.location.aws? %>
+<% if @project.get_ff_postgres_vpc_endpoint && (@pg.location.aws? || @pg.location.gcp?) %>
   <div class="p-6 border-t border-gray-200">
     <div class="md:flex md:items-center md:justify-between pb-2 lg:pb-4">
       <div class="min-w-0 flex-1">
@@ -27,8 +27,13 @@
           Private Endpoints
         </h3>
         <p class="text-gray-500 mt-2">
-          Interface endpoints from this database's VPC to AWS PrivateLink services, with optional private DNS records
-          resolving to them. The producer must accept an endpoint before it becomes available; share its endpoint ID with them.
+          <% if @pg.location.aws? %>
+            Interface endpoints from this database's VPC to AWS PrivateLink services, with optional private DNS records
+            resolving to them. The producer must accept an endpoint before it becomes available; share its endpoint ID with them.
+          <% else %>
+            Private Service Connect endpoints from this database's VPC to service attachments, with optional private DNS records
+            resolving to them. The producer must accept an endpoint before it becomes available; share its connection ID with them.
+          <% end %>
         </p>
       </div>
     </div>
@@ -46,12 +51,12 @@
           </tr>
         </thead>
         <tbody class="divide-y divide-gray-200 bg-white">
-          <% @pg.vpc_endpoints_dataset.eager(:aws_resource, :private_dns_zone, :semaphores).order(:created_at).all.each do |ve| %>
+          <% @pg.vpc_endpoints_dataset.eager({postgres_resource: :location}, :aws_resource, :gcp_resource, :private_dns_zone, :semaphores).order(:created_at).all.each do |ve| %>
             <tr id="vpc-endpoint-<%= ve.ubid %>">
               <td class="max-w-xs break-all py-4 pl-4 pr-3 text-sm font-medium text-gray-900 sm:pl-6"><%= ve.service_name %></td>
               <td class="whitespace-nowrap px-3 py-4 text-sm text-gray-500">
-                <%= ve.aws_resource.service_region %>
-                <% if ve.aws_resource.service_region != @pg.location.name %>
+                <%= ve.provider_region %>
+                <% if ve.provider_region != @pg.location.name.delete_prefix("gcp-") %>
                   <span class="ml-1 inline-flex items-center rounded-md bg-blue-50 px-2 py-1 text-xs font-medium text-blue-700">cross-region</span>
                 <% end %>
               </td>
@@ -62,8 +67,9 @@
                 <% end %>
               </td>
               <td class="whitespace-nowrap px-3 py-4 text-sm text-gray-500">
-                <% if ve.aws_resource.vpc_endpoint_id %>
-                  <%== part("components/copyable_content", content: ve.aws_resource.vpc_endpoint_id, message: "Copied endpoint ID") %>
+                <% connection_id = ve.provider_connection_id %>
+                <% if connection_id %>
+                  <%== part("components/copyable_content", content: connection_id, message: "Copied endpoint ID") %>
                 <% else %>
                   <span class="italic">pending</span>
                 <% end %>
@@ -127,15 +133,15 @@
           <% if @edit_perm %>
             <tr>
               <td class="whitespace-nowrap py-4 pl-4 pr-3 text-sm font-medium text-gray-900 sm:pl-6">
-                <%== part("components/form/text", name: "service_name", attributes: { form: "form-pg-vpc-endpoint-create", required: true, placeholder: "com.amazonaws.vpce.eu-west-1.vpce-svc-0123456789abcdef0" }) %>
+                <%== part("components/form/text", name: "service_name", attributes: { form: "form-pg-vpc-endpoint-create", required: true, placeholder: @pg.location.aws? ? "com.amazonaws.vpce.eu-west-1.vpce-svc-0123456789abcdef0" : "projects/my-project/regions/us-east1/serviceAttachments/my-service" }) %>
               </td>
               <td class="px-3 py-4 text-sm text-gray-500">
                 Read from the service name. A service in another region than <%= @pg.location.name %> creates a cross-region endpoint.
               </td>
               <td class="whitespace-nowrap px-3 py-4 text-sm text-gray-500"></td>
-              <td class="whitespace-nowrap px-3 py-4 text-sm text-gray-500">Assigned by AWS after creation</td>
+              <td class="whitespace-nowrap px-3 py-4 text-sm text-gray-500">Assigned by the provider after creation</td>
               <td class="px-3 py-4 text-sm text-gray-500">
-                <%== part("components/form/text", name: "private_dns_zone", attributes: { form: "form-pg-vpc-endpoint-create", placeholder: "Zone, e.g. eu-west-1.vpce.aws.example.com (optional)" }) %>
+                <%== part("components/form/text", name: "private_dns_zone", attributes: { form: "form-pg-vpc-endpoint-create", placeholder: "Zone, e.g. #{@pg.location.aws? ? "eu-west-1.vpce.aws" : "us-east1.p.gcp"}.example.com (optional)" }) %>
                 <div class="mt-2">
                   <%== part("components/form/textarea", name: "dns_records", attributes: { form: "form-pg-vpc-endpoint-create", rows: 3, placeholder: "Records under the zone, one per line" }) %>
                 </div>

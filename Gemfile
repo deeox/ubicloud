@@ -35,6 +35,7 @@ gem "aws-sdk-s3"
 gem "cgi" # google-cloud-storage requires it; cgi is removed from Ruby 4.0 stdlib
 gem "google-apis-cloudresourcemanager_v3"
 gem "google-apis-container_v1"
+gem "google-apis-dns_v1"
 gem "google-apis-iam_v1"
 gem "google-apis-monitoring_v3"
 gem "google-cloud-compute-v1", "~> 3.4"

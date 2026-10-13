@@ -888,12 +888,18 @@ paths:
       operationId: createLocationPostgresVpcEndpoint
       summary: Create a VPC endpoint from the database's VPC to a producer service
       description: >-
-        Creates an interface endpoint in the database's VPC with its own
-        security group, which admits all traffic from the security groups of
-        the database's VMs and is deleted with the endpoint. With a private DNS zone, a private hosted zone of that name
-        is attached to the VPC (shared with the database's other endpoints
-        naming it) and one CNAME per record points at the endpoint's DNS name.
-        private_dns_zone and dns_records go together or not at all.
+        On AWS, creates an interface endpoint in the database's VPC with its
+        own security group, which admits all traffic from the security groups
+        of the database's VMs and is deleted with the endpoint; with a private
+        DNS zone, a private hosted zone of that name is attached to the VPC and
+        one CNAME per record points at the endpoint's DNS name. On GCP, creates
+        a Private Service Connect endpoint (reserved address and forwarding
+        rule) in the service attachment's region, with a subnet of the VPC
+        there when that is not the database's region; with a private DNS zone,
+        a Cloud DNS private zone is bound to the VPC and one A record per
+        record points at the address. The zone is shared with the database's
+        other endpoints naming it. private_dns_zone and dns_records go together
+        or not at all.
       requestBody:
         required: true
         content:
@@ -1026,7 +1032,17 @@ components:
         created_at:
           type: string
         aws:
-          $ref: '#/components/schemas/PostgresVpcEndpointAws'
+          description: Set for endpoints of databases on AWS
+          type: object
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/PostgresVpcEndpointAws'
+        gcp:
+          description: Set for endpoints of databases on GCP
+          type: object
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/PostgresVpcEndpointGcp'
       additionalProperties: false
       required:
         - id
@@ -1039,6 +1055,7 @@ components:
         - dns_records
         - created_at
         - aws
+        - gcp
     PostgresVpcEndpointAws:
       type: object
       properties:
@@ -1078,11 +1095,45 @@ components:
         - subnet_ids
         - security_group_id
         - hosted_zone_id
+    PostgresVpcEndpointGcp:
+      type: object
+      properties:
+        region:
+          description: Region of the service attachment, where the endpoint lives
+          type: string
+        address:
+          description: The endpoint's reserved internal address, the A record target; null until reserved
+          type: string
+          nullable: true
+        psc_connection_id:
+          description: The connection id the producer needs to accept; null until the forwarding rule exists
+          type: string
+          nullable: true
+        psc_connection_status:
+          description: Raw Private Service Connect status as last seen
+          type: string
+          nullable: true
+        subnet_cidr:
+          description: CIDR of the subnet created for endpoints in a region other than the database's; null when the database's own subnet is used
+          type: string
+          nullable: true
+        managed_zone:
+          description: Cloud DNS managed zone of private_dns_zone; null until created or without a zone
+          type: string
+          nullable: true
+      additionalProperties: false
+      required:
+        - region
+        - address
+        - psc_connection_id
+        - psc_connection_status
+        - subnet_cidr
+        - managed_zone
     PostgresVpcEndpointCreate:
       type: object
       properties:
         service_name:
-          description: AWS endpoint service name, like com.amazonaws.vpce.eu-west-1.vpce-svc-0123456789abcdef0; the region may differ from the database's
+          description: On AWS the endpoint service name, like com.amazonaws.vpce.eu-west-1.vpce-svc-0123456789abcdef0; on GCP the service attachment, like projects/my-project/regions/us-east1/serviceAttachments/my-service. The region may differ from the database's.
           type: string
         private_dns_zone:
           description: Private zone to attach to the VPC; requires dns_records

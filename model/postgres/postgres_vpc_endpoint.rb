@@ -11,8 +11,9 @@ class PostgresVpcEndpoint < Sequel::Model
   many_to_one :postgres_resource, read_only: true
   many_to_one :private_dns_zone, class: :PostgresPrivateDnsZone, read_only: true
   one_to_one :aws_resource, class: :PostgresVpcEndpointAwsResource, key: :id, read_only: true
+  one_to_one :gcp_resource, class: :PostgresVpcEndpointGcpResource, key: :id, read_only: true
 
-  plugin :association_dependencies, aws_resource: :destroy
+  plugin :association_dependencies, aws_resource: :destroy, gcp_resource: :destroy
   plugin ResourceMethods
   plugin ProviderDispatcher, __FILE__
   plugin SemaphoreMethods, :destroy, :update_dns_records, :detach_private_dns_zone, :refresh_state
@@ -163,3 +164,4 @@ end
 #  postgres_vpc_endpoint_private_dns_zone_id_fkey  | (private_dns_zone_id) REFERENCES postgres_private_dns_zone(id)
 # Referenced By:
 #  postgres_vpc_endpoint_aws_resource | postgres_vpc_endpoint_aws_resource_id_fkey | (id) REFERENCES postgres_vpc_endpoint(id) ON DELETE CASCADE
+#  postgres_vpc_endpoint_gcp_resource | postgres_vpc_endpoint_gcp_resource_id_fkey | (id) REFERENCES postgres_vpc_endpoint(id) ON DELETE CASCADE

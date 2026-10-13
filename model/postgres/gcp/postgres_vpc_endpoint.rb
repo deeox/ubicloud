@@ -5,7 +5,15 @@ class PostgresVpcEndpoint < Sequel::Model
     private
 
     def gcp_ensure_private_dns_zone_provider_resource(zone)
-      raise "VPC endpoints are not supported on GCP yet"
+      PostgresPrivateDnsZoneGcpResource.create_with_id(zone) unless zone.gcp_resource
+    end
+
+    def gcp_provider_region
+      gcp_resource.region
+    end
+
+    def gcp_provider_connection_id
+      gcp_resource.psc_connection_id
     end
   end
 end

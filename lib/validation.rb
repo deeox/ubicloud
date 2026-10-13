@@ -353,6 +353,17 @@ module Validation
     match[1]
   end
 
+  GCP_SERVICE_ATTACHMENT = %r{\A(?:https://www\.googleapis\.com/compute/v1/)?projects/[a-z][a-z0-9-]{4,28}[a-z0-9]/regions/([a-z]+-[a-z]+\d)/serviceAttachments/[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?\z}
+
+  # Returns the region carried in the service attachment URI; a PSC endpoint
+  # must be created in that region.
+  def self.validate_gcp_service_attachment(service_attachment)
+    unless (match = GCP_SERVICE_ATTACHMENT.match(service_attachment))
+      fail ValidationFailed.new({service_name: "Must be a service attachment like projects/my-project/regions/us-east1/serviceAttachments/my-service"})
+    end
+    match[1]
+  end
+
   def self.normalize_private_dns_name(name)
     name.to_s.strip.downcase.delete_suffix(".")
   end

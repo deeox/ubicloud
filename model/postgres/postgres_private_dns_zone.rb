@@ -8,9 +8,10 @@ require_relative "../../model"
 class PostgresPrivateDnsZone < Sequel::Model
   many_to_one :postgres_resource, read_only: true
   one_to_one :aws_resource, class: :PostgresPrivateDnsZoneAwsResource, key: :id, read_only: true
+  one_to_one :gcp_resource, class: :PostgresPrivateDnsZoneGcpResource, key: :id, read_only: true
   one_to_many :vpc_endpoints, class: :PostgresVpcEndpoint, key: :private_dns_zone_id, read_only: true
 
-  plugin :association_dependencies, aws_resource: :destroy
+  plugin :association_dependencies, aws_resource: :destroy, gcp_resource: :destroy
   plugin ResourceMethods, etc_type: true
 
   # Callers hold the PostgresResource row lock, which serializes creation.
@@ -36,4 +37,5 @@ end
 #  postgres_private_dns_zone_postgres_resource_id_fkey | (postgres_resource_id) REFERENCES postgres_resource(id)
 # Referenced By:
 #  postgres_private_dns_zone_aws_resource | postgres_private_dns_zone_aws_resource_id_fkey | (id) REFERENCES postgres_private_dns_zone(id) ON DELETE CASCADE
+#  postgres_private_dns_zone_gcp_resource | postgres_private_dns_zone_gcp_resource_id_fkey | (id) REFERENCES postgres_private_dns_zone(id) ON DELETE CASCADE
 #  postgres_vpc_endpoint                  | postgres_vpc_endpoint_private_dns_zone_id_fkey | (private_dns_zone_id) REFERENCES postgres_private_dns_zone(id)

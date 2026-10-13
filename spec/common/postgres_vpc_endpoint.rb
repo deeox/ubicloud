@@ -18,6 +18,31 @@ module PostgresVpcEndpointTestHelpers
     pg.update(private_subnet_id: ps.id)
     pg
   end
+
+  # A GCP resource whose subnet and VPC exist, as SubnetNexus and VpcNexus
+  # leave them.
+  def create_gcp_postgres_resource(project:)
+    location = Location.create(name: "gcp-us-central1", provider: "gcp", project_id: project.id, display_name: "gcp-us-central1", ui_name: "GCP US Central 1", visible: true)
+    LocationCredentialGcp.create_with_id(location, project_id: "test-gcp-project", service_account_email: "test@test-gcp-project.iam.gserviceaccount.com", credentials_json: "{}")
+    ps = Prog::Vnet::SubnetNexus.assemble(project.id, name: "pg-subnet", location_id: location.id).subject
+    ps.strand.update(label: "wait")
+    GcpVpc.create(project_id: project.id, location_id: location.id, name: "ubicloud-#{project.ubid}-#{location.ubid}",
+      network_self_link: "https://www.googleapis.com/compute/v1/projects/test-gcp-project/global/networks/12345").add_private_subnet(ps)
+    pg = create_postgres_resource(project:, location_id: location.id)
+    pg.update(private_subnet_id: ps.id)
+    pg
+  end
+
+  # A representative server for a GCP resource. Its VM is placed on metal,
+  # since the test GCP location has no billing rates for VMs; the routes
+  # only need the server's strand and timeline.
+  def create_gcp_postgres_server(resource)
+    vm = Prog::Vm::Nexus.assemble_with_sshable(resource.project_id, location_id: Location::HETZNER_FSN1_ID).subject
+    timeline = create_postgres_timeline(location_id: resource.location_id)
+    server = PostgresServer.create(timeline:, resource:, vm_id: vm.id, is_representative: true, synchronization_status: "ready", timeline_access: "push", version: PostgresResource.default_version)
+    Strand.create_with_id(server, prog: "Postgres::PostgresServerNexus", label: "start")
+    server
+  end
 end
 
 RSpec.configure do |config|

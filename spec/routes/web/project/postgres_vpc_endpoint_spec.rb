@@ -27,6 +27,22 @@ RSpec.describe Clover, "postgres vpc-endpoint" do
     project.set_ff_postgres_vpc_endpoint(true)
   end
 
+  it "lists Private Service Connect endpoints of a GCP database" do
+    gcp_pg = create_gcp_postgres_resource(project:)
+    create_gcp_postgres_server(gcp_pg)
+    ve = Prog::Postgres::PostgresVpcEndpointNexus.assemble(gcp_pg.id, service_name: "projects/chc-cell/regions/us-east1/serviceAttachments/chc-cell1").subject
+    ve.gcp_resource.update(psc_connection_id: "123456789")
+
+    visit "#{project.path}#{gcp_pg.path}/networking"
+    expect(page).to have_content "Private Service Connect endpoints"
+    within("#vpc-endpoint-#{ve.ubid}") do
+      expect(page).to have_content "us-east1"
+      expect(page).to have_content "cross-region"
+      expect(page).to have_content "123456789"
+    end
+    expect(page).to have_field("service_name", placeholder: "projects/my-project/regions/us-east1/serviceAttachments/my-service")
+  end
+
   it "hides the section when the feature flag is off" do
     project.set_ff_postgres_vpc_endpoint(false)
     visit networking_path

@@ -63,9 +63,23 @@ RSpec.describe Prog::Postgres::PostgresVpcEndpointNexus do
     expect { described_class.assemble(PostgresResource.generate_uuid, service_name:) }.to raise_error RuntimeError, "No existing PostgresResource"
   end
 
-  it "refuses resources outside AWS" do
+  it "refuses resources outside AWS and GCP" do
     metal = create_postgres_resource(project:, location_id: Location::HETZNER_FSN1_ID)
-    expect(details_of { described_class.assemble(metal.id, service_name:) }).to eq({service_name: "VPC endpoints are only supported on AWS"})
+    expect(details_of { described_class.assemble(metal.id, service_name:) }).to eq({service_name: "VPC endpoints are only supported on AWS and GCP"})
+  end
+
+  it "starts the GCP nexus for a GCP database, validating the service attachment first" do
+    gcp_pg = create_gcp_postgres_resource(project:)
+    expect(details_of { described_class.assemble(gcp_pg.id, service_name:) }.keys).to eq [:service_name]
+
+    st = described_class.assemble(gcp_pg.id, service_name: "projects/chc-cell/regions/us-east1/serviceAttachments/chc-cell1", private_dns_zone: "us-east1.p.gcp.example.com", dns_records: ["a.us-east1.p.gcp.example.com"])
+    ve = st.subject
+    expect(st.prog).to eq "Postgres::Gcp::VpcEndpointNexus"
+    expect(ve.aws_resource).to be_nil
+    expect(ve.gcp_resource.region).to eq "us-east1"
+    expect(ve.gcp_resource.gcp_subnet.region).to eq "us-east1"
+    expect(ve.private_dns_zone.gcp_resource).not_to be_nil
+    expect(ve.private_dns_zone.aws_resource).to be_nil
   end
 
   it "validates the service name and the private DNS before touching the database" do

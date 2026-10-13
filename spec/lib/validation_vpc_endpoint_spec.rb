@@ -22,6 +22,25 @@ RSpec.describe Validation do # rubocop:disable RSpec/SpecFilePathFormat
     end
   end
 
+  describe "#validate_gcp_service_attachment" do
+    it "returns the region of a valid service attachment, with or without the API prefix" do
+      expect(described_class.validate_gcp_service_attachment("projects/chc-cell/regions/us-east1/serviceAttachments/chc-cell1")).to eq "us-east1"
+      expect(described_class.validate_gcp_service_attachment("https://www.googleapis.com/compute/v1/projects/chc-cell/regions/europe-west3/serviceAttachments/a")).to eq "europe-west3"
+    end
+
+    it "rejects anything else" do
+      [
+        "",
+        "com.amazonaws.vpce.eu-west-1.vpce-svc-0123456789abcdef0",
+        "projects/chc-cell/serviceAttachments/chc-cell1",
+        "projects/chc-cell/regions/us-east1/serviceAttachments/Bad_Name",
+        "projects/x/regions/us-east1/serviceAttachments/a",
+      ].each do |name|
+        expect { described_class.validate_gcp_service_attachment(name) }.to raise_error(described_class::ValidationFailed) { expect(it.details.keys).to eq [:service_name] }
+      end
+    end
+  end
+
   describe "#validate_postgres_private_dns_zone" do
     it "normalizes a valid zone" do
       expect(described_class.validate_postgres_private_dns_zone(" VPCE.Example.com. ", ["db.example.net"])).to eq "vpce.example.com"

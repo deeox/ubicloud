@@ -416,7 +416,7 @@ class Clover
 
         r.is do
           r.get api? do
-            endpoints = pg.vpc_endpoints_dataset.eager(:postgres_resource, :private_dns_zone, :aws_resource, :semaphores).order(:created_at).all
+            endpoints = pg.vpc_endpoints_dataset.eager({postgres_resource: :location}, :private_dns_zone, :aws_resource, :gcp_resource, :semaphores).order(:created_at).all
             {items: Serializers::PostgresVpcEndpoint.serialize(endpoints), count: endpoints.count}
           end
 

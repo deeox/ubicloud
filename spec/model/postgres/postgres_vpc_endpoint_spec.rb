@@ -140,15 +140,36 @@ RSpec.describe PostgresVpcEndpoint do
   end
 
   describe "provider dispatch" do
-    it "has no zone provider resource on metal or gcp" do
+    it "answers the region and connection id per provider" do
+      ve.aws_resource.update(vpc_endpoint_id: "vpce-0123456789abcdef0")
+      expect(ve.provider_region).to eq "us-west-2"
+      expect(ve.provider_connection_id).to eq "vpce-0123456789abcdef0"
+
+      gcp_pg = create_gcp_postgres_resource(project:)
+      gcp = Prog::Postgres::PostgresVpcEndpointNexus.assemble(gcp_pg.id, service_name: "projects/chc-cell/regions/us-east1/serviceAttachments/chc-cell1").subject
+      expect(gcp.provider_region).to eq "us-east1"
+      expect(gcp.provider_connection_id).to be_nil
+      gcp.gcp_resource.update(psc_connection_id: "1234")
+      expect(gcp.provider_connection_id).to eq "1234"
+    end
+
+    it "creates the zone's provider row for the database's provider" do
+      gcp_pg = create_gcp_postgres_resource(project:)
+      gcp = Prog::Postgres::PostgresVpcEndpointNexus.assemble(gcp_pg.id, service_name: "projects/chc-cell/regions/us-east1/serviceAttachments/chc-cell1").subject
+      gcp.attach_private_dns_zone("us-east1.p.gcp.example.com", ["a.us-east1.p.gcp.example.com"])
+      zone = gcp.reload.private_dns_zone
+      expect(zone.gcp_resource).not_to be_nil
+      expect(zone.aws_resource).to be_nil
+      gcp.attach_private_dns_zone("us-east1.p.gcp.example.com", ["b.us-east1.p.gcp.example.com"])
+      expect(PostgresPrivateDnsZoneGcpResource.count).to eq 1
+    end
+
+    it "has no provider behaviour on metal" do
       metal_pg = create_postgres_resource(project:, location_id: Location::HETZNER_FSN1_ID)
       metal = described_class.new(postgres_resource_id: metal_pg.id, service_name:)
       expect { metal.ensure_private_dns_zone_provider_resource(nil) }.to raise_error(RuntimeError, /metal/)
-
-      gcp_location = Location.create(name: "gcp-us-east4", provider: "gcp", project_id: project.id, display_name: "gcp-us-east4", ui_name: "GCP US East 4", visible: true)
-      gcp_pg = create_postgres_resource(project:, location_id: gcp_location.id)
-      gcp = described_class.new(postgres_resource_id: gcp_pg.id, service_name:)
-      expect { gcp.ensure_private_dns_zone_provider_resource(nil) }.to raise_error(RuntimeError, /GCP/)
+      expect { metal.provider_region }.to raise_error(RuntimeError, /metal/)
+      expect { metal.provider_connection_id }.to raise_error(RuntimeError, /metal/)
     end
   end
 end
