@@ -182,6 +182,12 @@ RSpec.describe Prog::Postgres::Aws::VpcEndpointNexus do
       expect(ve.reload.state).to eq "creating"
     end
 
+    it "uses a fresh client token for a replacement endpoint" do
+      refresh_frame(nx, new_values: {"create_attempt" => 2})
+      expect(ec2).to receive(:create_vpc_endpoint).with(hash_including(client_token: "#{ve.ubid}-2")).and_call_original
+      expect { nx.create_endpoint }.to hop("wait_endpoint")
+    end
+
     it "skips creation when the endpoint is already recorded" do
       aws.update(vpc_endpoint_id: "vpce-existing")
       expect(ec2).not_to receive(:create_vpc_endpoint)
@@ -366,17 +372,23 @@ RSpec.describe Prog::Postgres::Aws::VpcEndpointNexus do
       expect(semaphore_count("refresh_state")).to eq 0
     end
 
-    it "deletes an endpoint AWS left in a terminal state before retrying" do
+    it "deletes an endpoint AWS left in a terminal state and waits for it before retrying with a new client token" do
       aws.update(vpc_endpoint_id:, vpc_endpoint_state: "rejected", dns_name:, subnet_ids: Sequel.pg_array(["subnet-a"], :text))
       ve.update(state: "failed", error: "The endpoint is rejected")
       ve.incr_refresh_state
+      expect(nx).to receive(:register_deadline).with("wait", 15 * 60)
       expect(ec2).to receive(:delete_vpc_endpoints).with({vpc_endpoint_ids: [vpc_endpoint_id]}).and_call_original
-      expect { nx.failed }.to hop("create_endpoint")
-      aws.reload
-      expect(aws.vpc_endpoint_id).to be_nil
-      expect(aws.vpc_endpoint_state).to be_nil
-      expect(aws.dns_name).to be_nil
-      expect(aws.subnet_ids.to_a).to eq []
+      expect { nx.failed }.to hop("wait_dead_endpoint")
+      expect(ve.reload.state).to eq "creating"
+      expect(aws.reload.vpc_endpoint_id).to eq vpc_endpoint_id
+      expect(st.stack.first["create_attempt"]).to eq 1
+
+      ve.update(state: "failed")
+      ve.incr_refresh_state
+      aws.update(vpc_endpoint_state: "failed")
+      expect(ec2).to receive(:delete_vpc_endpoints).and_call_original
+      expect { described_class.new(st).failed }.to hop("wait_dead_endpoint")
+      expect(st.stack.first["create_attempt"]).to eq 2
     end
 
     it "keeps an endpoint that is still live when retrying" do
@@ -386,6 +398,32 @@ RSpec.describe Prog::Postgres::Aws::VpcEndpointNexus do
       expect(ec2).not_to receive(:delete_vpc_endpoints)
       expect { nx.failed }.to hop("create_endpoint")
       expect(aws.reload.vpc_endpoint_id).to eq vpc_endpoint_id
+    end
+  end
+
+  describe "#wait_dead_endpoint" do
+    before { aws.update(vpc_endpoint_id:, vpc_endpoint_state: "rejected", dns_name:, subnet_ids: Sequel.pg_array(["subnet-a"], :text)) }
+
+    it "waits while AWS still shows the endpoint" do
+      stub_endpoint("deleting")
+      expect { nx.wait_dead_endpoint }.to nap(30)
+      expect(aws.reload.vpc_endpoint_id).to eq vpc_endpoint_id
+    end
+
+    it "forgets the endpoint once AWS reports it deleted" do
+      stub_endpoint("deleted")
+      expect { nx.wait_dead_endpoint }.to hop("create_endpoint")
+      aws.reload
+      expect(aws.vpc_endpoint_id).to be_nil
+      expect(aws.vpc_endpoint_state).to be_nil
+      expect(aws.dns_name).to be_nil
+      expect(aws.subnet_ids.to_a).to eq []
+    end
+
+    it "forgets the endpoint once AWS no longer knows it" do
+      ec2.stub_responses(:describe_vpc_endpoints, "InvalidVpcEndpointIdNotFound")
+      expect { nx.wait_dead_endpoint }.to hop("create_endpoint")
+      expect(aws.reload.vpc_endpoint_id).to be_nil
     end
   end
 

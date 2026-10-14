@@ -187,15 +187,28 @@ class Prog::Postgres::Aws::VpcEndpointNexus < Prog::Base
     when_refresh_state_set? do
       decr_refresh_state
       log("Retrying VPC endpoint creation", previous_error: postgres_vpc_endpoint.error, vpc_endpoint_id: aws_resource.vpc_endpoint_id)
-      if (vpc_endpoint_id = aws_resource.vpc_endpoint_id) && !LIVE_ENDPOINT_STATES.include?(aws_resource.vpc_endpoint_state)
-        ec2.delete_vpc_endpoints(vpc_endpoint_ids: [vpc_endpoint_id])
-        aws_resource.update(vpc_endpoint_id: nil, vpc_endpoint_state: nil, dns_name: nil, subnet_ids: Sequel.pg_array([], :text))
-      end
       postgres_vpc_endpoint.update(state: State::CREATING, error: nil)
       register_deadline("wait", 15 * 60)
+      if (vpc_endpoint_id = aws_resource.vpc_endpoint_id) && !LIVE_ENDPOINT_STATES.include?(aws_resource.vpc_endpoint_state)
+        ec2.delete_vpc_endpoints(vpc_endpoint_ids: [vpc_endpoint_id])
+        # CreateVpcEndpoint replays a completed request with the same client
+        # token, so the replacement must carry a new one.
+        strand.stack.first["create_attempt"] = frame["create_attempt"].to_i + 1
+        strand.modified!(:stack)
+        hop_wait_dead_endpoint
+      end
       hop_create_endpoint
     end
     nap STATE_REFRESH_NAP
+  end
+
+  # Gives AWS time to retire the deleted endpoint before its replacement is
+  # requested in the same subnets and group.
+  label def wait_dead_endpoint
+    nap 30 if (endpoint = describe_endpoint) && endpoint.state != "deleted"
+
+    aws_resource.update(vpc_endpoint_id: nil, vpc_endpoint_state: nil, dns_name: nil, subnet_ids: Sequel.pg_array([], :text))
+    hop_create_endpoint
   end
 
   label def destroy
@@ -274,7 +287,7 @@ class Prog::Postgres::Aws::VpcEndpointNexus < Prog::Base
       security_group_ids: [aws_resource.security_group_id],
       private_dns_enabled: false,
       tag_specifications: Util.aws_tag_specifications("vpc-endpoint", postgres_vpc_endpoint.ubid, postgres_resource: postgres_resource.ubid),
-      client_token: postgres_vpc_endpoint.ubid,
+      client_token: [postgres_vpc_endpoint.ubid, frame["create_attempt"]].compact.join("-"),
     }
     params[:service_region] = aws_resource.service_region if cross_region?
     params
