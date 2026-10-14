@@ -17,16 +17,23 @@ RSpec.describe Prog::Postgres::PostgresResourceNexus::PrependMethods do # ruboco
     allow(Config).to receive(:postgres_service_project_id).and_return(Project.create(name: "postgres-service-project").id)
   end
 
-  it "asks every endpoint to destroy itself on destroy" do
+  it "leaves the endpoints to wait_children_destroyed on destroy" do
     ve
     st.update(label: "destroy")
     expect { nx.destroy }.to hop("wait_children_destroyed")
-    expect(Semaphore.where(strand_id: ve.id, name: "destroy").count).to eq 1
+    expect(Semaphore.where(strand_id: ve.id, name: "destroy").count).to eq 0
   end
 
-  it "holds in wait_children_destroyed while an endpoint still exists" do
+  it "signals every endpoint still present once and holds until they are gone" do
     ve
     st.update(label: "wait_children_destroyed")
     expect { nx.wait_children_destroyed }.to nap(5)
+    expect { nx.wait_children_destroyed }.to nap(5)
+    expect(Semaphore.where(strand_id: ve.id, name: "destroy").count).to eq 1
+
+    late = Prog::Postgres::PostgresVpcEndpointNexus.assemble(postgres_resource.id, service_name: "com.amazonaws.vpce.us-west-2.vpce-svc-0123456789abcdef1").subject
+    expect { nx.wait_children_destroyed }.to nap(5)
+    expect(Semaphore.where(strand_id: ve.id, name: "destroy").count).to eq 1
+    expect(Semaphore.where(strand_id: late.id, name: "destroy").count).to eq 1
   end
 end

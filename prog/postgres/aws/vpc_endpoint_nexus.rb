@@ -13,7 +13,7 @@ class Prog::Postgres::Aws::VpcEndpointNexus < Prog::Base
   # The provider half of Prog::Postgres::PostgresVpcEndpointNexus.assemble.
 
   def self.validate_service_name(service_name)
-    Validation.validate_aws_vpc_endpoint_service_name(service_name)
+    Validation::VpcEndpoint.validate_aws_vpc_endpoint_service_name(service_name)
   end
 
   # The endpoint's own group allows traffic from the groups of the database

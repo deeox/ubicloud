@@ -20,6 +20,9 @@ class Prog::Postgres::PostgresVpcEndpointNexus
 
     DB.transaction do
       postgres_resource.lock!
+      if postgres_resource.destroy_set? || postgres_resource.destroying_set?
+        fail Validation::ValidationFailed.new({service_name: "The database is being deleted"})
+      end
       provider.check_network_ready(postgres_resource)
       endpoints = postgres_resource.vpc_endpoints_dataset
       if endpoints.count >= PostgresVpcEndpoint::MAX_PER_RESOURCE

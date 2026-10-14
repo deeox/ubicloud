@@ -27,7 +27,7 @@ class Prog::Postgres::Gcp::VpcEndpointNexus < Prog::Base
   LIVE_CONNECTION_STATUSES = %w[PENDING ACCEPTED].freeze
 
   def self.validate_service_name(service_name)
-    Validation.validate_gcp_service_attachment(service_name)
+    Validation::VpcEndpoint.validate_gcp_service_attachment(service_name)
   end
 
   # The address goes into the resource's own subnet or a new one in its VPC,

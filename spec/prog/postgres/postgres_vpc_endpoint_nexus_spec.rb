@@ -89,6 +89,14 @@ RSpec.describe Prog::Postgres::PostgresVpcEndpointNexus do
     expect(PostgresVpcEndpoint.count).to eq 0
   end
 
+  it "refuses a database that is being deleted" do
+    pg.incr_destroying
+    expect(details_of { assemble }).to eq({service_name: "The database is being deleted"})
+    pg.incr_destroy
+    expect(details_of { assemble }).to eq({service_name: "The database is being deleted"})
+    expect(PostgresVpcEndpoint.count).to eq 0
+  end
+
   it "waits for the subnet's security groups" do
     pg.private_subnet.private_subnet_aws_resource.update(user_security_group_id: nil, mgmt_security_group_id: nil)
     expect(details_of { assemble }[:service_name]).to include("still being provisioned")

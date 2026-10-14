@@ -4,7 +4,7 @@ require_relative "../../model"
 
 # A private DNS zone attached to a PostgreSQL resource's VPC, shared by every
 # endpoint of the resource that names it. Created with the first endpoint and
-# deleted with the last; provider state lives in the sibling *_aws_resource.
+# deleted with the last; provider state lives in the provider sibling row.
 class PostgresPrivateDnsZone < Sequel::Model
   many_to_one :postgres_resource, read_only: true
   one_to_one :aws_resource, class: :PostgresPrivateDnsZoneAwsResource, key: :id, read_only: true

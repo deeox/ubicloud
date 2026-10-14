@@ -3,9 +3,9 @@
 require_relative "../../model"
 
 # A consumer-side private endpoint from a PostgreSQL resource's VPC to a
-# producer service (an AWS PrivateLink interface endpoint today), with
-# optional CNAMEs in a private zone attached to the VPC. Provider state lives
-# in the sibling *_aws_resource row.
+# producer service (AWS PrivateLink or GCP Private Service Connect), with
+# optional records for it in a private zone attached to the VPC. Provider
+# state lives in the provider sibling row.
 class PostgresVpcEndpoint < Sequel::Model
   one_to_one :strand, key: :id, read_only: true
   many_to_one :postgres_resource, read_only: true
@@ -63,8 +63,8 @@ class PostgresVpcEndpoint < Sequel::Model
       return [nil, []]
     end
 
-    zone = Validation.validate_postgres_private_dns_zone(zone, [postgres_resource.hostname_suffix])
-    [zone, Validation.validate_postgres_private_dns_records(records, zone)]
+    zone = Validation::VpcEndpoint.validate_postgres_private_dns_zone(zone, [postgres_resource.hostname_suffix])
+    [zone, Validation::VpcEndpoint.validate_postgres_private_dns_records(records, zone)]
   end
 
   # Names of the given list that another endpoint of the zone already owns.
@@ -85,7 +85,7 @@ class PostgresVpcEndpoint < Sequel::Model
     unless private_dns_zone_id
       fail Validation::ValidationFailed.new({dns_records: "The endpoint has no private DNS zone; set private_dns_zone together with the records"})
     end
-    fqdns = Validation.validate_postgres_private_dns_records(fqdns, private_dns_zone.name)
+    fqdns = Validation::VpcEndpoint.validate_postgres_private_dns_records(fqdns, private_dns_zone.name)
 
     DB.transaction do
       postgres_resource.lock!
