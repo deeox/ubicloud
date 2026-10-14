@@ -86,9 +86,10 @@ class PostgresWalListener < Sequel::Model
     # Case 4: The listener ahead of standby and needs to upload.
     target_lsn = upload_recovery_tail(from_lsn: standby_lsn)
 
-    # Upload failed to advance the frontier past the standby. Block rather than promote past unrecovered WAL.
-    if target_lsn.nil? || target_lsn.empty? || lsn_gte?(standby_lsn, target_lsn)
-      Clog.emit("wal-listener recovery_decision: dr-tail delivered nothing (target LSN does not advance past the candidate); blocked rather than promote past unrecovered acked WAL", {ubid:, standby_lsn:, frontier: accepted_lsn, recovery_target_lsn: target_lsn})
+    # A complete upload returns exactly the toLsn it was given (at or past accepted_lsn);
+    # anything less stopped early, and promoting there loses acked commits.
+    if target_lsn.nil? || target_lsn.empty? || !lsn_gte?(target_lsn, accepted_lsn)
+      Clog.emit("wal-listener recovery_decision: dr-tail did not reach the acked frontier; blocked", {ubid:, standby_lsn:, frontier: accepted_lsn, recovery_target_lsn: target_lsn})
       return [:blocked, nil]
     end
 
