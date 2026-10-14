@@ -260,7 +260,7 @@ class Prog::Postgres::Aws::VpcEndpointNexus < Prog::Base
     subnets = ps_aws.aws_subnets
     unless cross_region?
       zones = ec2.describe_vpc_endpoint_services({service_names: [postgres_vpc_endpoint.service_name]}).service_details.first.availability_zones
-      subnets = subnets.select { zones.include?("#{location.name}#{it.az_suffix}") } unless zones.empty?
+      subnets = subnets.select { zones.include?("#{location.name}#{it.az_suffix}") }
     end
     subnets.map(&:subnet_id)
   end
