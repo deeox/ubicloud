@@ -253,12 +253,15 @@ class Prog::Postgres::Aws::VpcEndpointNexus < Prog::Base
     [ps_aws.user_security_group_id, ps_aws.mgmt_security_group_id].compact.uniq
   end
 
+  # A same-region service is reachable only from the zones its producer
+  # enabled; cross-region access places the endpoint in any zone of the
+  # consumer VPC, with no zone alignment between the two regions.
   def supported_subnet_ids
-    params = {service_names: [postgres_vpc_endpoint.service_name]}
-    params[:service_regions] = [aws_resource.service_region] if cross_region?
-    zones = ec2.describe_vpc_endpoint_services(params).service_details.first.availability_zones
     subnets = ps_aws.aws_subnets
-    subnets = subnets.select { zones.include?("#{location.name}#{it.az_suffix}") } unless zones.empty?
+    unless cross_region?
+      zones = ec2.describe_vpc_endpoint_services({service_names: [postgres_vpc_endpoint.service_name]}).service_details.first.availability_zones
+      subnets = subnets.select { zones.include?("#{location.name}#{it.az_suffix}") } unless zones.empty?
+    end
     subnets.map(&:subnet_id)
   end
 

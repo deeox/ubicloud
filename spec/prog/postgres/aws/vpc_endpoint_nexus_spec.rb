@@ -191,9 +191,8 @@ RSpec.describe Prog::Postgres::Aws::VpcEndpointNexus do
     context "with a cross-region service" do
       let(:service_name) { "com.amazonaws.vpce.eu-west-1.vpce-svc-0123456789abcdef0" }
 
-      it "asks about the producer region and offers every subnet when AWS names no AZ" do
-        ec2.stub_responses(:describe_vpc_endpoint_services, service_details: [{service_name:, availability_zones: []}])
-        expect(ec2).to receive(:describe_vpc_endpoint_services).with({service_names: [service_name], service_regions: ["eu-west-1"]}).and_call_original
+      it "uses every subnet of the VPC without asking about zones, since cross-region access needs no zone alignment" do
+        expect(ec2).not_to receive(:describe_vpc_endpoint_services)
         params = nil
         expect(ec2).to receive(:create_vpc_endpoint).and_wrap_original do |m, p|
           params = p
