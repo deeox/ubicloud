@@ -174,10 +174,11 @@ class Prog::Postgres::PostgresResourceNexus
 
     # The listener and the endpoints reference this resource; hold here until
     # they have torn down. Endpoints are signaled on every pass rather than
-    # once in destroy, since one can be committed after that label ran.
+    # once in destroy, since one can be committed after that label ran; one
+    # already tearing down (destroy consumed, destroying set) is left alone.
     def wait_children_destroyed
       endpoints = postgres_resource.vpc_endpoints_dataset
-      PostgresVpcEndpoint.incr_destroy(endpoints.exclude(id: Semaphore.where(name: "destroy").select(:strand_id)).select(:id))
+      PostgresVpcEndpoint.incr_destroy(endpoints.exclude(id: Semaphore.where(name: %w[destroy destroying]).select(:strand_id)).select(:id))
       nap 5 if postgres_resource.wal_listener || !endpoints.empty?
       super
     end

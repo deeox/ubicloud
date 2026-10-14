@@ -401,12 +401,17 @@ class Prog::Postgres::Gcp::VpcEndpointNexus < Prog::Base
     hop_release_subnet
   end
 
-  # The endpoint subnet goes when the last endpoint in its region does.
+  # The endpoint subnet goes when the last endpoint in its region does. An
+  # endpoint that is not last drops its reference under the same lock, so
+  # concurrent releases cannot each take the other for a remaining user.
   label def release_subnet
     if cross_region?
       subnet = gcp_resource.gcp_subnet
       subnet.lock!
-      unless subnet.used_by_other_endpoints?(gcp_resource)
+      if subnet.used_by_other_endpoints?(gcp_resource)
+        gcp_resource.update(gcp_subnet_id: nil)
+        log("Left PSC endpoint subnet to its other endpoints", subnet: subnet.name, region:)
+      else
         if subnet.cidr
           begin
             op = credential.subnetworks_client.delete(project: gcp_project_id, region:, subnetwork: subnet.name)

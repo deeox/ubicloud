@@ -35,5 +35,12 @@ RSpec.describe Prog::Postgres::PostgresResourceNexus::PrependMethods do # ruboco
     expect { nx.wait_children_destroyed }.to nap(5)
     expect(Semaphore.where(strand_id: ve.id, name: "destroy").count).to eq 1
     expect(Semaphore.where(strand_id: late.id, name: "destroy").count).to eq 1
+
+    # The endpoint's destroy label consumes the signal and marks itself destroying.
+    ve.decr_destroy
+    ve.incr_destroying
+    expect { nx.wait_children_destroyed }.to nap(5)
+    expect(Semaphore.where(strand_id: ve.id, name: "destroy").count).to eq 0
+    expect(Semaphore.where(strand_id: late.id, name: "destroy").count).to eq 1
   end
 end

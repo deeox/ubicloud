@@ -667,11 +667,16 @@ RSpec.describe Prog::Postgres::Gcp::VpcEndpointNexus do
       expect { described_class.new(local_st).release_subnet }.to hop("finish_destroy")
     end
 
-    it "keeps the subnet while a sibling endpoint uses it" do
-      Prog::Postgres::PostgresVpcEndpointNexus.assemble(pg.id, service_name: service_name.sub("cell1", "cell2"))
-      expect(subnetworks_client).not_to receive(:delete)
+    it "keeps the subnet while a sibling endpoint uses it, dropping its own reference so the sibling releases last" do
+      sibling = Prog::Postgres::PostgresVpcEndpointNexus.assemble(pg.id, service_name: service_name.sub("cell1", "cell2"))
+      subnet.update(cidr: "100.65.0.16/28", ready: true)
+      expect(subnetworks_client).to receive(:delete).once.with(project: "test-gcp-project", region: "us-east1", subnetwork: subnet.name).and_return(lro("op-sub-del"))
+      expect_log("Left PSC endpoint subnet to its other endpoints", subnet: subnet.name, region: "us-east1")
       expect { nx.release_subnet }.to hop("finish_destroy")
       expect(PostgresVpcEndpointGcpSubnet[subnet.id]).not_to be_nil
+      expect(gcp.reload.gcp_subnet_id).to be_nil
+
+      expect { described_class.new(sibling).release_subnet }.to hop("wait_subnet_deleted")
     end
 
     it "drops a subnet row that never reached GCP" do
