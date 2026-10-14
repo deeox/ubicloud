@@ -171,8 +171,23 @@ RSpec.describe PostgresWalListener do
     describe "#recovery_decision" do
       it "listener_dr_tail: flushes the tail and returns the delivered floor when the live frontier leads" do
         allow(listener).to receive_messages(last_accepted_lsn: "0/6000000", last_known_accepted_lsn: "0/4000000")
+        expect(listener).to receive(:upload_recovery_tail).with(from_lsn: "0/5000000").and_return("0/6000000")
+        expect(listener.recovery_decision(standby_lsn: "0/5000000")).to eq([:listener_dr_tail, "0/6000000"])
+      end
+
+      it "promotes from an upload that went past the acked LSN (the live frontier moved on)" do
+        allow(listener).to receive_messages(last_accepted_lsn: "0/6000000", last_known_accepted_lsn: "0/4000000")
+        expect(listener).to receive(:upload_recovery_tail).with(from_lsn: "0/5000000").and_return("0/6100000")
+        expect(listener.recovery_decision(standby_lsn: "0/5000000")).to eq([:listener_dr_tail, "0/6100000"])
+      end
+
+      # The listener reports how far it got when a PUT fails or its disk has a gap.
+      # Promoting there loses the acked commits above it.
+      it "waits when the upload stopped short of the acked LSN" do
+        allow(listener).to receive_messages(last_accepted_lsn: "0/6000000", last_known_accepted_lsn: "0/4000000")
         expect(listener).to receive(:upload_recovery_tail).with(from_lsn: "0/5000000").and_return("0/5F00000")
-        expect(listener.recovery_decision(standby_lsn: "0/5000000")).to eq([:listener_dr_tail, "0/5F00000"])
+        expect(Clog).to receive(:emit).with("wal-listener recovery_decision: dr-tail stopped short of the acked frontier; blocked", hash_including(frontier: "0/6000000", recovery_target_lsn: "0/5F00000")).and_call_original
+        expect(listener.recovery_decision(standby_lsn: "0/5000000")).to eq([:blocked, nil])
       end
 
       it "returns the existing durable floor without uploading when it already covers the accepted LSN" do

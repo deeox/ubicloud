@@ -92,6 +92,13 @@ class PostgresWalListener < Sequel::Model
       return [:blocked, nil]
     end
 
+    # An upload that stopped early (a failed PUT, or a gap on the listener's disk) would
+    # promote below commits the listener acked. Block; the retry resumes the upload.
+    unless lsn_gte?(target_lsn, accepted_lsn)
+      Clog.emit("wal-listener recovery_decision: dr-tail stopped short of the acked frontier; blocked", {ubid:, standby_lsn:, frontier: accepted_lsn, recovery_target_lsn: target_lsn})
+      return [:blocked, nil]
+    end
+
     Clog.emit("wal-listener recovery_decision: listener_dr_tail", {ubid:, standby_lsn:, frontier: accepted_lsn, recovery_target_lsn: target_lsn})
     [:listener_dr_tail, target_lsn]
   end
