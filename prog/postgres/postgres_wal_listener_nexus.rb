@@ -130,7 +130,8 @@ class Prog::Postgres::PostgresWalListenerNexus < Prog::Base
 
     wr = cluster_client.get_wal_listener(postgres_wal_listener.name)
     phase = wr&.to_h&.dig(:status, :phase)
-    if phase == "Running"
+    # PendingUpgrade is a ready pod on the old revision that may not move yet.
+    if ["Running", "PendingUpgrade"].include?(phase)
       hop_wait_connected
     end
 
