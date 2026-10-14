@@ -1052,6 +1052,11 @@ SQL
     "v6" => %w[fc00::/7 fe80::/10].freeze,
   }.freeze
 
+  PRIVATE_LINK_CIDRS = {
+    "aws" => {"v4" => %w[100.64.0.0/16].freeze, "v6" => [].freeze}.freeze,
+    "gcp" => {"v4" => %w[100.64.0.0/24].freeze, "v6" => [].freeze}.freeze,
+  }.freeze
+
   EMPTY_CIDRS = {"v4" => [].freeze, "v6" => [].freeze}.freeze
 
   METERED_PROVIDERS = %w[aws gcp].freeze
@@ -1090,6 +1095,7 @@ SQL
       {"id" => "intra_region", "priority" => 50, "label" => "intra_region", "cidrs" => partitions.fetch("intra_region", EMPTY_CIDRS)},
       {"id" => "inter_region_t1", "priority" => 61, "label" => "inter_region_t1", "cidrs" => partitions.fetch("inter_region_t1", EMPTY_CIDRS)},
     ]
+    rules << {"id" => "private_link", "priority" => 5, "label" => "private_link", "cidrs" => PRIVATE_LINK_CIDRS.fetch(provider)}
     if provider == "gcp"
       rules << {"id" => "inter_region_t2", "priority" => 62, "label" => "inter_region_t2", "cidrs" => partitions.fetch("inter_region_t2", EMPTY_CIDRS)}
       rules << {"id" => "inter_region_t3", "priority" => 63, "label" => "inter_region_t3", "cidrs" => partitions.fetch("inter_region_t3", EMPTY_CIDRS)}

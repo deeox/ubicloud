@@ -2359,9 +2359,12 @@ RSpec.describe Prog::Postgres::PostgresServerNexus do
     end
 
     describe "#network_metering_rules" do
-      it "returns the six default rules with priorities in ascending order" do
-        ids = nx.network_metering_rules("aws", {}).map { |r| r["id"] }
-        expect(ids).to contain_exactly("internal", "control_plane", "excluded_svc", "intra_region", "inter_region_t1", "public_internet")
+      it "returns the aws default rules including private_link ahead of internal" do
+        rules = nx.network_metering_rules("aws", {})
+        expect(rules.map { |r| r["id"] }).to contain_exactly("private_link", "internal", "control_plane", "excluded_svc", "intra_region", "inter_region_t1", "public_internet")
+        pl = rules.find { |r| r["id"] == "private_link" }
+        expect(pl["priority"]).to be < rules.find { |r| r["id"] == "internal" }["priority"]
+        expect(pl["cidrs"]).to eq({"v4" => ["100.64.0.0/16"], "v6" => []})
       end
 
       it "bakes partition cidrs into provider-source rules" do
@@ -2374,10 +2377,11 @@ RSpec.describe Prog::Postgres::PostgresServerNexus do
         expect(rules["excluded_svc"]).to eq(parts["excluded_svc"])
       end
 
-      it "emits tiered inter_region_t2..t4 and unknown buckets for GCP even when partitions are missing" do
-        ids = nx.network_metering_rules("gcp", {}).map { |r| r["id"] }
-        expect(ids).to contain_exactly("internal", "control_plane", "excluded_svc", "intra_region",
+      it "emits tiered inter_region_t2..t4, unknown and private_link buckets for GCP even when partitions are missing" do
+        rules = nx.network_metering_rules("gcp", {})
+        expect(rules.map { |r| r["id"] }).to contain_exactly("private_link", "internal", "control_plane", "excluded_svc", "intra_region",
           "inter_region_t1", "inter_region_t2", "inter_region_t3", "inter_region_t4", "inter_region_unknown", "public_internet")
+        expect(rules.find { |r| r["id"] == "private_link" }["cidrs"]).to eq({"v4" => ["100.64.0.0/24"], "v6" => []})
       end
 
       it "bakes tiered GCP partition cidrs into their rules" do
