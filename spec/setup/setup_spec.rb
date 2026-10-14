@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require "tempfile"
 require_relative "../../setup"
 
 RSpec.describe "UbicloudSetup" do
@@ -282,33 +283,40 @@ RSpec.describe "UbicloudSetup" do
 
     it "has existing pg amis" do
       expect(PgAwsAmi.count).to be > 0
-      expect(PgAwsAmi.where(aws_location_name: "some-region", pg_version: "18", arch: "x64").first).to have_attributes(aws_ami_id: "ami-12345678")
-      UbicloudSetup.update_pg_amis("some-region", "pg18", {arch_x64: "ami-88888888", arch_arm64: "ami-99999999"})
+      expect(PgAwsAmi.where(aws_location_name: "some-region", pg_version: "18", arch: "x64").first).to have_attributes(aws_ami_id: "ami-12345678", family: "ubuntu-2204")
+      UbicloudSetup.update_pg_amis("ubuntu-2204", "some-region", "pg18", {arch_x64: "ami-88888888", arch_arm64: "ami-99999999"})
       expect(PgAwsAmi.where(aws_location_name: "some-region", pg_version: "18", arch: "x64").first).to have_attributes(aws_ami_id: "ami-88888888")
+    end
+
+    it "registers pg amis per family without touching the other family's rows" do
+      UbicloudSetup.update_pg_amis("ubuntu-2604", "some-region", "pg18", {arch_x64: "ami-26040000", arch_arm64: "ami-26040001"})
+      expect(PgAwsAmi.where(aws_location_name: "some-region", pg_version: "18", arch: "x64").order(:family).select_map([:family, :aws_ami_id])).to eq [["ubuntu-2204", "ami-12345678"], ["ubuntu-2604", "ami-26040000"]]
+      expect(PgAwsAmi.where(aws_location_name: "some-region", pg_version: "18", arch: "arm64", family: "ubuntu-2604").select_map(:aws_ami_id)).to eq ["ami-26040001"]
     end
 
     it "upserts a pg_gce_image row, updating pg_versions in place on re-run" do
       PgGceImage.dataset.destroy
       name = "postgres-ubuntu-2404-x64-20260218"
-      UbicloudSetup.update_pg_gce_images([UbicloudSetup::PgGceImageConfig.new(gce_image_name: name, arch: "x64", pg_versions: ["16", "17"])])
+      UbicloudSetup.update_pg_gce_images([UbicloudSetup::PgGceImageConfig.new(gce_image_name: name, arch: "x64", family: "ubuntu-2204", pg_versions: ["16", "17"])])
       img = PgGceImage.where(arch: "x64", gce_image_name: name)
       expect(img.count).to eq 1
-      expect(img.first.pg_versions).to eq(["16", "17"])
+      expect(img.first).to have_attributes(pg_versions: ["16", "17"], family: "ubuntu-2204")
 
       # same (arch, gce_image_name) key -> update in place, no duplicate row
-      UbicloudSetup.update_pg_gce_images([UbicloudSetup::PgGceImageConfig.new(gce_image_name: name, arch: "x64", pg_versions: ["16", "17", "18"])])
+      UbicloudSetup.update_pg_gce_images([UbicloudSetup::PgGceImageConfig.new(gce_image_name: name, arch: "x64", family: "ubuntu-2204", pg_versions: ["16", "17", "18"])])
       expect(img.count).to eq 1
       expect(img.first.pg_versions).to eq(["16", "17", "18"])
     end
 
-    it "deletes stale pg_gce_image rows for arches present in the config, leaving other arches alone" do
+    it "deletes stale pg_gce_image rows for (arch, family) pairs present in the config, leaving other pairs alone" do
       PgGceImage.dataset.destroy
-      PgGceImage.create(gce_image_name: "postgres-ubuntu-2204-x64-old", arch: "x64", pg_versions: ["16", "17"])
-      PgGceImage.create(gce_image_name: "postgres-ubuntu-2204-arm64-old", arch: "arm64", pg_versions: ["16", "17"])
+      PgGceImage.create(gce_image_name: "postgres-ubuntu-2204-x64-old", arch: "x64", family: "ubuntu-2204", pg_versions: ["16", "17"])
+      PgGceImage.create(gce_image_name: "postgres-ubuntu-2204-arm64-old", arch: "arm64", family: "ubuntu-2204", pg_versions: ["16", "17"])
+      PgGceImage.create(gce_image_name: "postgres-ubuntu-2604-x64-old", arch: "x64", family: "ubuntu-2604", pg_versions: ["16", "17"])
 
-      UbicloudSetup.update_pg_gce_images([UbicloudSetup::PgGceImageConfig.new(gce_image_name: "postgres-ubuntu-2204-x64-new", arch: "x64", pg_versions: ["16", "17", "18"])])
+      UbicloudSetup.update_pg_gce_images([UbicloudSetup::PgGceImageConfig.new(gce_image_name: "postgres-ubuntu-2204-x64-new", arch: "x64", family: "ubuntu-2204", pg_versions: ["16", "17", "18"])])
 
-      expect(PgGceImage.where(arch: "x64").select_map(:gce_image_name)).to eq ["postgres-ubuntu-2204-x64-new"]
+      expect(PgGceImage.where(arch: "x64").order(:family).select_map([:family, :gce_image_name])).to eq [["ubuntu-2204", "postgres-ubuntu-2204-x64-new"], ["ubuntu-2604", "postgres-ubuntu-2604-x64-old"]]
       expect(PgGceImage.where(arch: "arm64").select_map(:gce_image_name)).to eq ["postgres-ubuntu-2204-arm64-old"]
     end
 
@@ -1090,6 +1098,19 @@ RSpec.describe "UbicloudSetup" do
     it "raises on missing path" do
       stub_setup_yaml_path("")
       expect { UbicloudSetup.run_ch_ubi }.to raise_error(RuntimeError, /UBICLOUD_SETUP_YAML_PATH environment variable is not set/)
+    end
+
+    it "rejects pg_amis that is not keyed by image family" do
+      Tempfile.create(["setup_flat_pg_amis", ".yaml"]) do |f|
+        f.write(YAML.dump({
+          "enabled" => false,
+          "locations" => [],
+          "pg_amis" => {"us-west-2" => {"pg18" => {"arch_x64" => "ami-0c846fb4ec0813310", "arch_arm64" => "ami-0a0669ad01c39bfec"}}},
+        }))
+        f.flush
+        stub_setup_yaml_path(f.path)
+        expect { UbicloudSetup.run_ch_ubi }.to raise_error(RuntimeError, /pg_amis must be keyed by image family \(ubuntu-2204, ubuntu-2604\); unknown keys: us-west-2/)
+      end
     end
 
     it "sets up OIDC providers from config" do

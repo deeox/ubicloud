@@ -26,6 +26,9 @@ env:
   # -- PostgreSQL major versions each image supports. Single source of truth,
   # -- consumed by build-pg-amis-yaml.sh and build-pg-gce-images-yaml.sh.
   PG_VERSIONS: "16 17 18"
+  # -- Ubuntu releases (image families ubuntu-<release>) to pick up from a build.
+  # -- A release the build did not produce is skipped and keeps its current values.
+  UBUNTU_RELEASES: "2204 2604"
   PR_BRANCH: automated/pg-ami-upgrade
   PR_LABEL: automated/pg-ami-upgrade
   PR_TITLE: "chore(automated): upgrade PostgreSQL AMI IDs"
@@ -108,8 +111,8 @@ jobs:
 
           echo "Fetching latest Ubuntu ${DNS_UBUNTU_RELEASE} AMI for ${AWS_ARCH}" >&2
 
-          # Extract regions from the PostgreSQL AMI YAML using yq
-          REGIONS=$(yq eval '.pg_amis | keys | .[]' ami-${{ matrix.arch }}.yaml)
+          # Extract regions from the PostgreSQL AMI YAML using yq (union over families)
+          REGIONS=$(yq eval '[.pg_amis[] | keys | .[]] | unique | .[]' ami-${{ matrix.arch }}.yaml)
 
           echo "dns_server_amis:"
           for region in $REGIONS; do
@@ -177,13 +180,28 @@ jobs:
           sudo wget -qO /usr/local/bin/yq https://github.com/mikefarah/yq/releases/latest/download/yq_linux_amd64
           sudo chmod +x /usr/local/bin/yq
 
-          # Merge both architecture YAMLs for PostgreSQL and sort by region key
+          # Merge both architecture YAMLs for PostgreSQL and sort family and region keys
           yq eval-all '. as $item ireduce ({}; . *+ $item)' ami-x64.yaml ami-arm64.yaml | \
-            yq eval '.pg_amis |= (to_entries | sort_by(.key) | from_entries)' - > merged-amis.yaml
+            yq eval '.pg_amis |= (to_entries | sort_by(.key) | from_entries) | .pg_amis[] |= (to_entries | sort_by(.key) | from_entries)' - > merged-amis.yaml
 
-          # Merge both architecture GCE image lists (global; no region) and sort by arch
+          # Merge both architecture GCE image lists (global; no region) and sort by family, arch
           yq eval-all '. as $item ireduce ({}; . *+ $item)' pg-gce-image-x64.yaml pg-gce-image-arm64.yaml | \
-            yq eval '.pg_gce_images |= sort_by(.arch)' - > merged-gce-images.yaml
+            yq eval '.pg_gce_images |= sort_by(.family + "/" + .arch)' - > merged-gce-images.yaml
+
+          # A successful postgres-vm-images run builds both arches of every release it
+          # produced, so every pg version must carry both arch keys and every family
+          # must have exactly one GCE image per arch. Fail rather than write a family
+          # that would drop the other arch's current values.
+          incomplete=$(yq eval '.pg_amis | to_entries[] | .key as $family | .value | to_entries[] | .key as $region | .value | to_entries[] | select(.value.arch_x64 == null or .value.arch_arm64 == null) | $family + "/" + $region + "/" + .key' merged-amis.yaml)
+          if [ -n "$incomplete" ]; then
+            echo "::error::pg_amis entries missing an arch: ${incomplete//$'\n'/, }"
+            exit 1
+          fi
+          incomplete=$(yq eval '.pg_gce_images | group_by(.family) | .[] | select((map(.arch) | sort | join(",")) != "arm64,x64") | .[0].family' merged-gce-images.yaml)
+          if [ -n "$incomplete" ]; then
+            echo "::error::pg_gce_images families without exactly one x64 and one arm64 image: ${incomplete//$'\n'/, }"
+            exit 1
+          fi
 
           # Merge both architecture YAMLs for Ubuntu DNS servers and sort by region key
           yq eval-all '. as $item ireduce ({}; . *+ $item)' ubuntu-ami-x64.yaml ubuntu-ami-arm64.yaml | \
@@ -205,10 +223,16 @@ jobs:
           cat merged-ubuntu-amis.yaml >> $GITHUB_STEP_SUMMARY
           echo '```' >> $GITHUB_STEP_SUMMARY
 
-          # Update values.yaml with merged AMI and GCE image data
-          yq eval '.clickgresApi.config.setup.pg_amis = load("merged-amis.yaml").pg_amis' -i ch-internal/deploy/api/helm/api-chart/values.yaml
-          yq eval '.clickgresApi.config.setup.pg_gce_images = load("merged-gce-images.yaml").pg_gce_images' -i ch-internal/deploy/api/helm/api-chart/values.yaml
-          yq eval '.clickgresApi.config.setup.dns_server_amis = load("merged-ubuntu-amis.yaml").dns_server_amis' -i ch-internal/deploy/api/helm/api-chart/values.yaml
+          # Update values.yaml with merged AMI and GCE image data, one image family at a
+          # time: families the build did not produce keep their current values.
+          VALUES=ch-internal/deploy/api/helm/api-chart/values.yaml
+          for family in $(yq eval '.pg_amis | keys | .[]' merged-amis.yaml); do
+            FAMILY="$family" yq eval '.clickgresApi.config.setup.pg_amis[strenv(FAMILY)] = load("merged-amis.yaml").pg_amis[strenv(FAMILY)]' -i "$VALUES"
+            FAMILY="$family" yq eval '.clickgresApi.config.setup.pg_gce_images |= (map(select(.family != strenv(FAMILY))) + (load("merged-gce-images.yaml").pg_gce_images | map(select(.family == strenv(FAMILY)))))' -i "$VALUES"
+          done
+          yq eval '.clickgresApi.config.setup.pg_amis |= (to_entries | sort_by(.key) | from_entries)' -i "$VALUES"
+          yq eval '.clickgresApi.config.setup.pg_gce_images |= sort_by(.family + "/" + .arch)' -i "$VALUES"
+          yq eval '.clickgresApi.config.setup.dns_server_amis = load("merged-ubuntu-amis.yaml").dns_server_amis' -i "$VALUES"
 
           # Stamp the postgres-vm-images run number that produced these images into buildInfo
           # (sourced from workflow-run-metadata.txt written by fetch-vm-images-from-workflow.sh)

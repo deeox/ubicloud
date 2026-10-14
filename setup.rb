@@ -278,15 +278,11 @@ module UbicloudSetup
     end
   end
 
-  def self.update_pg_amis(region, version, archs)
-    # We just need to find and update the amis
+  def self.update_pg_amis(family, region, version, archs)
     pg_version = version.delete_prefix "pg"
     DB.transaction do
       DB.run "SET LOCAL clickgres.bypass_dml_blocker__pg_aws_ami = 'true'"
       {arch_arm64: "arm64", arch_x64: "x64"}.each do |arch_attr, arch|
-        # The unique index gained `family` upstream (20260914_add_family_to_pg_aws_ami_add_index),
-        # so the conflict target must name it too. This path registers the
-        # ubuntu-2204 images; the 2604 set is seeded by its own migration.
         DB[:pg_aws_ami].insert_conflict(
           target: [:aws_location_name, :pg_version, :arch, :family],
           update: {aws_ami_id: archs[arch_attr]},
@@ -295,7 +291,7 @@ module UbicloudSetup
           aws_location_name: region,
           pg_version:,
           arch:,
-          family: "ubuntu-2204",
+          family:,
           aws_ami_id: archs[arch_attr],
         )
       end
@@ -303,9 +299,10 @@ module UbicloudSetup
   end
 
   # Reconcile GCE images (the GCP analogue of pg_aws_ami) used to provision Postgres
-  # VMs on GCP. The setup config is authoritative per arch: configured images are
-  # upserted and any other row for an arch present in the config is deleted, so stale
-  # images can't shadow the intended one. Arches absent from the config are untouched.
+  # VMs on GCP. The setup config is authoritative per (arch, family): configured
+  # images are upserted and any other row for an (arch, family) present in the config
+  # is deleted, so stale images can't shadow the intended one. Pairs absent from the
+  # config are untouched.
   def self.update_pg_gce_images(images)
     return if images.empty?
     DB.transaction do
@@ -314,17 +311,18 @@ module UbicloudSetup
         pg_versions = Sequel.pg_array(Array(image.pg_versions).map(&:to_s), :text)
         DB[:pg_gce_image].insert_conflict(
           target: [:arch, :gce_image_name],
-          update: {pg_versions:},
+          update: {pg_versions:, family: image.family},
         ).insert(
           gce_image_name: image.gce_image_name,
           arch: image.arch,
+          family: image.family,
           pg_versions:,
         )
       end
-      images.group_by(&:arch).each do |arch, arch_images|
-        stale = DB[:pg_gce_image].where(arch:).exclude(gce_image_name: arch_images.map(&:gce_image_name))
+      images.group_by { [it.arch, it.family] }.each do |(arch, family), group|
+        stale = DB[:pg_gce_image].where(arch:, family:).exclude(gce_image_name: group.map(&:gce_image_name))
         stale.select_map(:gce_image_name).each do |name|
-          Clog.emit "Deleting stale pg_gce_image #{name} (#{arch})"
+          Clog.emit "Deleting stale pg_gce_image #{name} (#{arch}, #{family})"
         end
         stale.delete
       end
@@ -451,34 +449,31 @@ module UbicloudSetup
   # Standing AWS capacity reservation (ODCR) config for a location. `enabled` defaults to
   # false, so a location only gets a Prog::CapacityReservation strand when opted in.
   CapacityReservationConfig = Struct.new(:enabled, :instance_families, :additional_capacity, :enable_all_families, :allowed_capacity_decrease, :reconcile_interval, :remove_orphaned_reservations, :min_available_az_insufficient_action)
-  # pg_amis will look like
+  # pg_amis is keyed by image family, then region, then pg major version:
   # pg_amis:
-  #   us-east-2:
-  #     pg18:
-  #       arch_x64: ami-ixxxx
-  #       arch_arm64: ami-iyyyy
-  #     pg17:
-  #       arch_x64: ami-ixxxx
-  #       arch_arm64: ami-iyyyy
-  #     pg16:
-  #       arch_x64: ami-ixxxx
-  #       arch_arm64: ami-iyyyy
-  #   us-west-2:
-  #     pg18:
-  #       arch_x64: ami-ixxxx
-  #       arch_arm64: ami-iyyyy
-  #     pg17:
-  #       arch_x64: ami-ixxxx
-  #       arch_arm64: ami-iyyyy
-  #     pg16:
-  #       arch_x64: ami-ixxxx
-  #       arch_arm64: ami-iyyyy
+  #   ubuntu-2204:
+  #     us-east-2:
+  #       pg18:
+  #         arch_x64: ami-ixxxx
+  #         arch_arm64: ami-iyyyy
+  #       pg17:
+  #         arch_x64: ami-ixxxx
+  #         arch_arm64: ami-iyyyy
+  #     us-west-2:
+  #       pg18:
+  #         arch_x64: ami-ixxxx
+  #         arch_arm64: ami-iyyyy
+  #   ubuntu-2604:
+  #     us-east-2:
+  #       pg18:
+  #         arch_x64: ami-ixxxx
+  #         arch_arm64: ami-iyyyy
 
   PgAmiArchConfig = Struct.new(:arch_x64, :arch_arm64)
-  # A GCE image for Postgres on GCP: one row per (arch, gce_image_name), carrying the list
-  # of pg major versions the image supports. The GCP analogue of pg_amis (no region: GCE
-  # images are global, and one image typically backs multiple versions).
-  PgGceImageConfig = Struct.new(:gce_image_name, :arch, :pg_versions)
+  # A GCE image for Postgres on GCP: one row per (arch, gce_image_name), carrying its
+  # image family and the list of pg major versions it supports. The GCP analogue of
+  # pg_amis (no region: GCE images are global, and one image backs multiple versions).
+  PgGceImageConfig = Struct.new(:gce_image_name, :arch, :family, :pg_versions)
   DnsAmiArchConfig = Struct.new(:arch_x64, :arch_arm64)
   BotAccountConfig = Struct.new(:email, :password)
   OidcProviderConfig = Struct.new(:display_name, :url, :client_id, :client_secret, :group_prefix, :allowed_domains)
@@ -512,13 +507,14 @@ module UbicloudSetup
       LocationConfig.new(**loc.slice(*LocationConfig.members))
     end
 
-    # if not setup_yaml[:pg_amis].nil?
-    #   setup_yaml[:pg_amis]
-    # else
     setup_yaml[:pg_amis] = if setup_yaml[:pg_amis]
-      setup_yaml[:pg_amis].transform_values do |versions|
-        versions.transform_values do |archs|
-          PgAmiArchConfig.new(**archs.transform_keys(&:to_sym).slice(*PgAmiArchConfig.members))
+      unknown = setup_yaml[:pg_amis].keys - Option::POSTGRES_IMAGE_FAMILIES
+      fail "pg_amis must be keyed by image family (#{Option::POSTGRES_IMAGE_FAMILIES.join(", ")}); unknown keys: #{unknown.join(", ")}" unless unknown.empty?
+      setup_yaml[:pg_amis].transform_values do |regions|
+        regions.transform_values do |versions|
+          versions.transform_values do |archs|
+            PgAmiArchConfig.new(**archs.transform_keys(&:to_sym).slice(*PgAmiArchConfig.members))
+          end
         end
       end
     else
@@ -597,15 +593,17 @@ module UbicloudSetup
       setup_dns_for_location(project_id, location, vm_size:, boot_image:)
     end
 
-    setup_config.pg_amis.each do |region, versions|
-      versions.each do |version, archs|
-        Clog.emit "Updating pg_amis for region #{region}, version #{version}, archs #{archs}"
-        update_pg_amis(region, version, archs)
+    setup_config.pg_amis.each do |family, regions|
+      regions.each do |region, versions|
+        versions.each do |version, archs|
+          Clog.emit "Updating pg_amis for family #{family}, region #{region}, version #{version}, archs #{archs}"
+          update_pg_amis(family, region, version, archs)
+        end
       end
     end
 
     setup_config.pg_gce_images.each do |image|
-      Clog.emit "Updating pg_gce_image #{image.gce_image_name} (#{image.arch}) for pg_versions #{image.pg_versions}"
+      Clog.emit "Updating pg_gce_image #{image.gce_image_name} (#{image.arch}, #{image.family}) for pg_versions #{image.pg_versions}"
     end
     update_pg_gce_images(setup_config.pg_gce_images)
 

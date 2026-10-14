@@ -50,6 +50,32 @@ clickgresApi:
         eu-central-1:
           arch_x64: ami-0f7804991cb8f07c4
           arch_arm64: ami-06e10eb64ae71cfed
+      pg_amis:
+        ubuntu-2204:
+          us-west-2:
+            pg16:
+              arch_x64: ami-0640ac12c85f21746
+              arch_arm64: ami-069dff27477a776a8
+            pg17:
+              arch_x64: ami-0640ac12c85f21746
+              arch_arm64: ami-069dff27477a776a8
+            pg18:
+              arch_x64: ami-0640ac12c85f21746
+              arch_arm64: ami-069dff27477a776a8
+        ubuntu-2604:
+          us-west-2:
+            pg18:
+              arch_x64: ami-0f7804991cb8f07c4
+              arch_arm64: ami-06e10eb64ae71cfed
+      pg_gce_images:
+        - gce_image_name: postgres-ubuntu-2204-x64-20261001-1-0
+          arch: x64
+          family: ubuntu-2204
+          pg_versions: ["16", "17", "18"]
+        - gce_image_name: postgres-ubuntu-2604-arm64-20261001-1-0
+          arch: arm64
+          family: ubuntu-2604
+          pg_versions: ["18"]
       oidc_providers:
         8c38db38-f727-8816-ad01-7c5113ab85f4:
           display_name: "[Production][clickgres-production]clickgres-ubicloud"

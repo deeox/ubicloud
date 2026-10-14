@@ -24,7 +24,9 @@ locations:
 pg_gce_images:
   - gce_image_name: postgres-ubuntu-2404-x64-20260218
     arch: x64
+    family: ubuntu-2204
     pg_versions: ["16", "17", "18"]
   - gce_image_name: postgres-ubuntu-2404-arm64-20260218
     arch: arm64
+    family: ubuntu-2204
     pg_versions: ["16", "17", "18"]

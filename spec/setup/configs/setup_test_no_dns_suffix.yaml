@@ -19,55 +19,56 @@ dns_server_amis:
     arch_x64: ami-03deb8c961063af8c
     arch_arm64: ami-0a105b59f5c9471cb
 pg_amis:
-  eu-central-1:
-    pg16:
-      arch_arm64: ami-0fab9b2ba0b9682a3
-      arch_x64: ami-0880cfa9bc6af3197
-    pg17:
-      arch_arm64: ami-0fab9b2ba0b9682a3
-      arch_x64: ami-0880cfa9bc6af3197
-    pg18:
-      arch_arm64: ami-0fab9b2ba0b9682a3
-      arch_x64: ami-0880cfa9bc6af3197
-  eu-west-1:
-    pg16:
-      arch_arm64: ami-01425e73f3dd9dcdd
-      arch_x64: ami-044be03170c50d862
-    pg17:
-      arch_arm64: ami-01425e73f3dd9dcdd
-      arch_x64: ami-044be03170c50d862
-    pg18:
-      arch_arm64: ami-01425e73f3dd9dcdd
-      arch_x64: ami-044be03170c50d862
-  us-east-1:
-    pg16:
-      arch_arm64: ami-02bc529b9fede7c3f
-      arch_x64: ami-09b61149602a34882
-    pg17:
-      arch_arm64: ami-02bc529b9fede7c3f
-      arch_x64: ami-09b61149602a34882
-    pg18:
-      arch_arm64: ami-02bc529b9fede7c3f
-      arch_x64: ami-09b61149602a34882
-  us-east-2:
-    pg16:
-      arch_arm64: ami-082a4eb7e7906f94a
-      arch_x64: ami-0cd77277f04fe4724
-    pg17:
-      arch_arm64: ami-082a4eb7e7906f94a
-      arch_x64: ami-0cd77277f04fe4724
-    pg18:
-      arch_arm64: ami-082a4eb7e7906f94a
-      arch_x64: ami-0cd77277f04fe4724
-  us-west-2:
-    pg16:
-      arch_arm64: ami-0a0669ad01c39bfec
-      arch_x64: ami-0c846fb4ec0813310
-    pg17:
-      arch_arm64: ami-0a0669ad01c39bfec
-      arch_x64: ami-0c846fb4ec0813310
-    pg18:
-      arch_arm64: ami-0a0669ad01c39bfec
-      arch_x64: ami-0c846fb4ec0813310
+  ubuntu-2204:
+    eu-central-1:
+      pg16:
+        arch_arm64: ami-0fab9b2ba0b9682a3
+        arch_x64: ami-0880cfa9bc6af3197
+      pg17:
+        arch_arm64: ami-0fab9b2ba0b9682a3
+        arch_x64: ami-0880cfa9bc6af3197
+      pg18:
+        arch_arm64: ami-0fab9b2ba0b9682a3
+        arch_x64: ami-0880cfa9bc6af3197
+    eu-west-1:
+      pg16:
+        arch_arm64: ami-01425e73f3dd9dcdd
+        arch_x64: ami-044be03170c50d862
+      pg17:
+        arch_arm64: ami-01425e73f3dd9dcdd
+        arch_x64: ami-044be03170c50d862
+      pg18:
+        arch_arm64: ami-01425e73f3dd9dcdd
+        arch_x64: ami-044be03170c50d862
+    us-east-1:
+      pg16:
+        arch_arm64: ami-02bc529b9fede7c3f
+        arch_x64: ami-09b61149602a34882
+      pg17:
+        arch_arm64: ami-02bc529b9fede7c3f
+        arch_x64: ami-09b61149602a34882
+      pg18:
+        arch_arm64: ami-02bc529b9fede7c3f
+        arch_x64: ami-09b61149602a34882
+    us-east-2:
+      pg16:
+        arch_arm64: ami-082a4eb7e7906f94a
+        arch_x64: ami-0cd77277f04fe4724
+      pg17:
+        arch_arm64: ami-082a4eb7e7906f94a
+        arch_x64: ami-0cd77277f04fe4724
+      pg18:
+        arch_arm64: ami-082a4eb7e7906f94a
+        arch_x64: ami-0cd77277f04fe4724
+    us-west-2:
+      pg16:
+        arch_arm64: ami-0a0669ad01c39bfec
+        arch_x64: ami-0c846fb4ec0813310
+      pg17:
+        arch_arm64: ami-0a0669ad01c39bfec
+        arch_x64: ami-0c846fb4ec0813310
+      pg18:
+        arch_arm64: ami-0a0669ad01c39bfec
+        arch_x64: ami-0c846fb4ec0813310
 project_name: clickgres-development
 project_uuid: 3fa904f0-e4dc-86d2-a919-f8b0a326206f

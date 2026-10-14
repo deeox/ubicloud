@@ -2,12 +2,15 @@
 set -eo pipefail
 
 # Fetches the Postgres VM image artifacts (AWS AMIs + GCE image) produced by the
-# latest successful postgres-vm-image.yml run in the upstream repo, for one arch.
+# latest successful postgres-vm-image.yml run in the upstream repo, for one arch
+# and every Ubuntu release in UBUNTU_RELEASES (space-separated, e.g. "2204 2604").
 # Downloads and extracts the raw artifacts to stable paths in the working dir:
-#   raw-ami-ids-${ARCH}.yaml   (ami_ids:  region -> ami)
-#   raw-gce-image-${ARCH}.yaml (gce_image: name/project/id/arch)
-# Transformation into the pg_amis / pg_gce_images shapes is done by the
-# build-pg-amis-yaml.sh / build-pg-gce-images-yaml.sh scripts.
+#   raw-ami-ids-ubuntu-${RELEASE}-${ARCH}.yaml   (ami_ids:  region -> ami)
+#   raw-gce-image-ubuntu-${RELEASE}-${ARCH}.yaml (gce_image: name/project/id/arch)
+# A release the run did not build (manual dispatch with one release selected) is
+# skipped, so its current values are kept downstream; at least one release must
+# be present. Transformation into the pg_amis / pg_gce_images shapes is done by
+# the build-pg-amis-yaml.sh / build-pg-gce-images-yaml.sh scripts.
 
 ARCH=$1
 POSTGRES_AMI_REPO="${POSTGRES_AMI_REPO:-ClickHouse/postgres-vm-images}"
@@ -63,23 +66,21 @@ EOF
   log "Saved workflow run metadata to workflow-run-metadata.txt"
 fi
 
-# List artifacts for this run once; both downloads select from the same list so
-# the AMIs and GCE image always come from a single upstream run.
+# List artifacts for this run once; every download selects from the same list so
+# the AMIs and GCE images of every release always come from a single upstream run.
 artifacts=$(gh api "repos/${POSTGRES_AMI_REPO}/actions/runs/${run_id}/artifacts")
 
-# Download an artifact by name and extract its single YAML file to a stable path.
+function artifact_id() {
+  echo "$artifacts" | jq -r ".artifacts[] | select(.name == \"$1\") | .id" | head -1
+}
+
+# Download an artifact by id and extract its single YAML file to a stable path.
 function download_artifact_yaml() {
   local artifact_name=$1
-  local out_yaml=$2
-  local artifact_id zip dir found
+  local artifact_id=$2
+  local out_yaml=$3
+  local zip dir found
 
-  artifact_id=$(echo "$artifacts" | jq -r ".artifacts[] | select(.name == \"${artifact_name}\") | .id" | head -1)
-  if [ -z "$artifact_id" ] || [ "$artifact_id" = "null" ]; then
-    log "ERROR: Could not find artifact '${artifact_name}' in workflow run ${run_id}"
-    log "Available artifacts:"
-    echo "$artifacts" | jq -r '.artifacts[].name' | sed 's/^/  - /' >&2
-    exit 1
-  fi
   log "Found artifact: ${artifact_name} (ID: ${artifact_id})"
 
   zip="/tmp/${artifact_name}.zip"
@@ -101,7 +102,34 @@ function download_artifact_yaml() {
   log "Extracted ${artifact_name} -> ${out_yaml}"
 }
 
-download_artifact_yaml "ami-ids-${ARCH}" "raw-ami-ids-${ARCH}.yaml"
-download_artifact_yaml "gce-image-${ARCH}" "raw-gce-image-${ARCH}.yaml"
+fetched=0
+for release in ${UBUNTU_RELEASES}; do
+  ami_artifact="ami-ids-ubuntu-${release}-${ARCH}"
+  gce_artifact="gce-image-ubuntu-${release}-${ARCH}"
+  ami_id=$(artifact_id "$ami_artifact")
+  gce_id=$(artifact_id "$gce_artifact")
 
-log "Successfully fetched VM image artifacts for ${ARCH}"
+  if [ -z "$ami_id" ] && [ -z "$gce_id" ]; then
+    log "Run ${run_id} has no ubuntu-${release} artifacts for ${ARCH}; keeping current values for that family"
+    continue
+  fi
+  if [ -z "$ami_id" ] || [ -z "$gce_id" ]; then
+    log "ERROR: Run ${run_id} has only one of '${ami_artifact}' / '${gce_artifact}'"
+    log "Available artifacts:"
+    echo "$artifacts" | jq -r '.artifacts[].name' | awk '{print "  - " $0}' >&2
+    exit 1
+  fi
+
+  download_artifact_yaml "$ami_artifact" "$ami_id" "raw-ami-ids-ubuntu-${release}-${ARCH}.yaml"
+  download_artifact_yaml "$gce_artifact" "$gce_id" "raw-gce-image-ubuntu-${release}-${ARCH}.yaml"
+  fetched=$((fetched + 1))
+done
+
+if [ "$fetched" -eq 0 ]; then
+  log "ERROR: Run ${run_id} has no VM image artifacts for ${ARCH} in any of: ${UBUNTU_RELEASES}"
+  log "Available artifacts:"
+  echo "$artifacts" | jq -r '.artifacts[].name' | awk '{print "  - " $0}' >&2
+  exit 1
+fi
+
+log "Successfully fetched VM image artifacts for ${ARCH} (${fetched} release(s))"

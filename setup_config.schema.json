@@ -47,19 +47,17 @@
     },
     "pg_amis": {
       "type": "object",
-      "description": "region -> postgres_version -> arch AMI map.",
-      "additionalProperties": {
-        "type": "object",
-        "patternProperties": {
-          "^pg[0-9]+$": { "$ref": "#/definitions/ArchAmiPair" }
-        },
-        "additionalProperties": false,
-        "minProperties": 1
+      "description": "image_family -> region -> postgres_version -> arch AMI map. One property per family in ImageFamily (the validator is draft-04, so propertyNames cannot reference the enum).",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "ubuntu-2204": { "$ref": "#/definitions/PgAmiRegionMap" },
+        "ubuntu-2604": { "$ref": "#/definitions/PgAmiRegionMap" }
       }
     },
     "pg_gce_images": {
       "type": "array",
-      "description": "GCE images for provisioning Postgres on GCP (the GCP analogue of pg_amis, without the region dimension; GCE images are global). Each entry is upserted into pg_gce_image, keyed by (arch, gce_image_name), with its explicit pg_versions list.",
+      "description": "GCE images for provisioning Postgres on GCP (the GCP analogue of pg_amis, without the region dimension; GCE images are global). Each entry is upserted into pg_gce_image, keyed by (arch, gce_image_name), with its image family and explicit pg_versions list.",
       "items": { "$ref": "#/definitions/PgGceImageConfig" }
     },
     "dns_server_amis": {
@@ -243,13 +241,31 @@
       "type": "string",
       "pattern": "^ami-[0-9a-f]{8,17}$"
     },
+    "ImageFamily": {
+      "type": "string",
+      "enum": ["ubuntu-2204", "ubuntu-2604"]
+    },
+    "PgAmiRegionMap": {
+      "type": "object",
+      "description": "region -> postgres_version -> arch AMI map for one image family.",
+      "minProperties": 1,
+      "additionalProperties": {
+        "type": "object",
+        "patternProperties": {
+          "^pg[0-9]+$": { "$ref": "#/definitions/ArchAmiPair" }
+        },
+        "additionalProperties": false,
+        "minProperties": 1
+      }
+    },
     "PgGceImageConfig": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["gce_image_name", "arch", "pg_versions"],
+      "required": ["gce_image_name", "arch", "family", "pg_versions"],
       "properties": {
         "gce_image_name": { "type": "string", "minLength": 1 },
         "arch": { "type": "string", "enum": ["x64", "arm64"] },
+        "family": { "$ref": "#/definitions/ImageFamily" },
         "pg_versions": {
           "type": "array",
           "items": { "type": "string", "pattern": "^[0-9]+$" },
