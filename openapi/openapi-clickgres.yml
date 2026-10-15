@@ -365,6 +365,64 @@ paths:
           $ref: './openapi.yml#/components/responses/Error'
       tags:
         - Clickgres Testing
+  /project/{project_id}/clickgres-testing/{pg_name_or_id}/inject-standby-replication-delay:
+    parameters:
+      - $ref: './openapi.yml#/components/parameters/project_id'
+      - name: pg_name_or_id
+        in: path
+        required: true
+        schema:
+          type: string
+        description: Name or UBID of the Postgres resource
+    post:
+      operationId: postClickgresTestingInjectStandbyReplicationDelay
+      summary: Slow down replication to a standby of a running Postgres resource for testing
+      description: >
+        Delays the standby's packets to the primary by delay_ms, so streaming
+        replication stays connected but its round trip grows and its throughput
+        drops, letting the primary run ahead of the standby. Other traffic of the
+        standby is not delayed. async and sync_wal_listener resources have a single
+        standby; for sync one standby is picked at random. A timer on the standby VM
+        removes the delay after duration seconds; injecting again replaces both the
+        delay and the timer.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - delay_ms
+                - duration
+              properties:
+                delay_ms:
+                  type: integer
+                  minimum: 1
+                  maximum: 10000
+                  description: Milliseconds added to the replication round trip. Capped well below the replication connection's 30s tcp_user_timeout.
+                duration:
+                  type: integer
+                  minimum: 1
+                  description: Seconds after which the delay is removed.
+      responses:
+        '200':
+          description: Delay applied.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                  - server
+                properties:
+                  server:
+                    type: string
+                    description: UBID of the standby server the delay was applied on
+        default:
+          $ref: './openapi.yml#/components/responses/Error'
+      tags:
+        - Clickgres Testing
   /project/{project_id}/clickgres-testing/{pg_name_or_id}/convergence:
     parameters:
       - $ref: './openapi.yml#/components/parameters/project_id'
@@ -404,6 +462,9 @@ paths:
                         - ongoing_failover
                         - pending_semaphores
                         - pending_upgrade_rollout
+                        - converging
+                        - servers_busy
+                        - wal_listener_not_ready
                   pending_semaphores:
                     type: array
                     description: >

@@ -29,12 +29,12 @@ RSpec.describe Clover, "clickgres-testing" do
 
   # Temporarily replaces _cmd on the SSH module for the duration of the block,
   # restoring the original method in ensure to prevent leaking across examples.
-  def with_stub_sshable(cmds = [], raise_error: nil)
+  def with_stub_sshable(cmds = [], raise_error: nil, outputs: {})
     original = NetSsh::WarnUnsafe::Sshable.instance_method(:_cmd)
     NetSsh::WarnUnsafe::Sshable.define_method(:_cmd) do |cmd, **|
       cmds << cmd
       raise raise_error if raise_error
-      ""
+      outputs.fetch(cmd, "")
     end
     # inject-failure deliberately issues SSH from the route (test tooling gated
     # by ENABLE_FAILURE_INJECTION); bypass the route-spec SSH guard for the block
@@ -213,7 +213,7 @@ RSpec.describe Clover, "clickgres-testing" do
         post inject_standby_failure_path(pg), {recover_time: 30}.to_json
         expect(last_response.status).to eq(200)
         expect(cmds).to eq([
-          "sudo systemd-run --collect --on-active=30 --timer-property=AccuracySec=1s pg_ctlcluster #{standby.version} main start",
+          "sudo systemd-run --collect --on-active=30 --timer-property=AccuracySec=1s systemctl start postgresql@#{standby.version}-main",
           "sudo systemctl kill --signal=SIGKILL postgresql@#{standby.version}-main",
         ])
       end
@@ -237,6 +237,79 @@ RSpec.describe Clover, "clickgres-testing" do
         expect {
           post inject_standby_failure_path(pg), {}.to_json
         }.to change { DB[:audit_log].where(action: "inject_failure_standby_pg_kill").count }.by(1)
+      end
+    end
+  end
+
+  describe "POST /project/:project_id/clickgres-testing/:pg_name_or_id/inject-standby-replication-delay" do
+    def inject_replication_delay_path(pg)
+      "/project/#{project.ubid}/clickgres-testing/#{pg.name}/inject-standby-replication-delay"
+    end
+
+    it "returns 403 when failure injection is disabled" do
+      ENV.delete("ENABLE_FAILURE_INJECTION")
+      pg = create_pg("test-pg-rd-disabled")
+      post inject_replication_delay_path(pg), {delay_ms: 200, duration: 60}.to_json
+      expect(last_response.status).to eq(403)
+    end
+
+    it "requires delay_ms and duration at schema validation" do
+      pg = create_pg("test-pg-rd-missing")
+      expect {
+        post inject_replication_delay_path(pg), {delay_ms: 200}.to_json
+      }.to raise_error(Committee::InvalidRequest, /duration/)
+    end
+
+    it "rejects a delay_ms above the cap at schema validation" do
+      pg = create_pg("test-pg-rd-too-long")
+      expect {
+        post inject_replication_delay_path(pg), {delay_ms: 10001, duration: 60}.to_json
+      }.to raise_error(Committee::InvalidRequest, /delay_ms/)
+    end
+
+    it "returns 400 when the resource has no primary" do
+      pg = create_pg("test-pg-rd-no-primary")
+      pg.representative_server.update(is_representative: false)
+      post inject_replication_delay_path(pg), {delay_ms: 200, duration: 60}.to_json
+      expect(last_response.status).to eq(400)
+      expect(JSON.parse(last_response.body).dig("error", "message")).to eq("No representative server found for this database")
+    end
+
+    it "returns 400 when the resource has no standby" do
+      pg = create_pg("test-pg-rd-no-standby")
+      post inject_replication_delay_path(pg), {delay_ms: 200, duration: 60}.to_json
+      expect(last_response.status).to eq(400)
+      expect(JSON.parse(last_response.body).dig("error", "message")).to eq("No standby server found for this database")
+    end
+
+    it "schedules the removal, then delays the standby's packets to the primary" do
+      pg = create_pg("test-pg-rd-delay")
+      primary_ip = pg.representative_server.vm.private_ipv4_string
+      standby = create_postgres_server(resource: pg, is_representative: false)
+      outputs = {"ip -o route get #{primary_ip}" => "#{primary_ip} dev ens5 src 10.0.0.2 uid 0 \\    cache \n"}
+      with_stub_sshable(outputs:) do |cmds|
+        post inject_replication_delay_path(pg), {delay_ms: 250, duration: 120}.to_json
+        expect(last_response.status).to eq(200)
+        expect(JSON.parse(last_response.body)).to eq("server" => standby.ubid)
+        expect(cmds).to eq([
+          "ip -o route get #{primary_ip}",
+          "sudo systemctl stop clickgres-replication-delay-clear.timer || true",
+          "sudo systemd-run --collect --unit=clickgres-replication-delay-clear --on-active=120 --timer-property=AccuracySec=1s tc qdisc del dev ens5 root",
+          "sudo tc qdisc del dev ens5 root || true",
+          "sudo tc qdisc add dev ens5 root handle 1: prio bands 4",
+          "sudo tc qdisc add dev ens5 parent 1:4 handle 40: netem delay 250ms limit 100000",
+          "sudo tc filter add dev ens5 parent 1: protocol ip prio 1 u32 match ip dst #{primary_ip} flowid 1:4",
+        ])
+      end
+    end
+
+    it "writes an audit_log row tagged inject_failure_standby_replication_delay" do
+      pg = create_pg("test-pg-rd-audit")
+      create_postgres_server(resource: pg, is_representative: false)
+      with_stub_sshable do
+        expect {
+          post inject_replication_delay_path(pg), {delay_ms: 200, duration: 60}.to_json
+        }.to change { DB[:audit_log].where(action: "inject_failure_standby_replication_delay").count }.by(1)
       end
     end
   end
@@ -492,6 +565,50 @@ RSpec.describe Clover, "clickgres-testing" do
       body = JSON.parse(last_response.body)
       expect(body["converged"]).to be(false)
       expect(body["reasons"]).to eq(["pending_upgrade_rollout"])
+    end
+
+    it "reports converging while a ConvergePostgresResource strand is active" do
+      pg = create_pg("test-pg-conv-converging")
+      strand_ids = pg.servers.map(&:id) + [pg.id]
+      DB[:strand].where(id: strand_ids).update(label: "wait")
+      DB[:semaphore].where(strand_id: strand_ids).delete
+      Strand.create(prog: "Postgres::ConvergePostgresResource", label: "wait_for_maintenance_window", parent_id: pg.id, stack: [{"subject_id" => pg.id}])
+
+      get convergence_path(pg)
+      body = JSON.parse(last_response.body)
+      expect(body["converged"]).to be(false)
+      expect(body["reasons"]).to eq(["converging"])
+    end
+
+    it "reports servers_busy when a server beyond the target count is not in wait" do
+      pg = create_pg("test-pg-conv-busy")
+      standby = create_postgres_server(resource: pg, is_representative: false)
+      strand_ids = pg.servers.map(&:id) + [pg.id]
+      DB[:strand].where(id: strand_ids).update(label: "wait")
+      DB[:semaphore].where(strand_id: strand_ids).delete
+      standby.strand.update(label: "configure")
+
+      get convergence_path(pg)
+      body = JSON.parse(last_response.body)
+      expect(body["converged"]).to be(false)
+      expect(body["reasons"]).to include("servers_busy")
+      expect(body["reasons"]).not_to include("servers_not_ready")
+    end
+
+    it "reports wal_listener_not_ready until the listener strand reaches wait" do
+      pg = create_pg("test-pg-conv-listener")
+      strand_ids = pg.servers.map(&:id) + [pg.id]
+      DB[:strand].where(id: strand_ids).update(label: "wait")
+      DB[:semaphore].where(strand_id: strand_ids).delete
+      listener = PostgresWalListener.create(postgres_resource_id: pg.id, name: "#{pg.ubid}-listener", connection_status: "connected")
+      Strand.create_with_id(listener, prog: "Postgres::PostgresWalListenerNexus", label: "wait_synchronized")
+
+      get convergence_path(pg)
+      expect(JSON.parse(last_response.body)["reasons"]).to eq(["needs_convergence", "wal_listener_not_ready"])
+
+      listener.strand.update(label: "wait")
+      get convergence_path(pg)
+      expect(JSON.parse(last_response.body)["reasons"]).to eq(["needs_convergence"])
     end
 
     it "looks up postgres resource by UBID" do

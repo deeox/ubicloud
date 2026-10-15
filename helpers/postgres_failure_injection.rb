@@ -9,7 +9,10 @@ class Clover
     inject_failure_pg_restart
     inject_failure_pg_service_stop
     inject_failure_standby_pg_kill
+    inject_failure_standby_replication_delay
   ].freeze
+
+  REPLICATION_DELAY_CLEAR_UNIT = "clickgres-replication-delay-clear"
 
   def postgres_inject_failure(pg, failure_type)
     server = pg.representative_server
@@ -47,9 +50,32 @@ class Clover
     no_audit_log
     # Scheduled before the kill so a dropped connection can't strand the standby down.
     if recover_time
-      sshable.cmd("sudo systemd-run --collect --on-active=:recover_time --timer-property=AccuracySec=1s pg_ctlcluster :version main start", recover_time:, version: server.version)
+      sshable.cmd("sudo systemd-run --collect --on-active=:recover_time --timer-property=AccuracySec=1s systemctl start postgresql@:version-main", recover_time:, version: server.version)
     end
     sshable.cmd("sudo systemctl kill --signal=SIGKILL postgresql@:version-main", version: server.version)
+
+    {server: server.ubid}
+  end
+
+  def postgres_inject_standby_replication_delay(pg, delay_ms, duration)
+    primary = pg.representative_server
+    raise CloverError.new(400, "InvalidRequest", "No representative server found for this database") unless primary
+    server = pg.servers.select(&:standby?).sample
+    raise CloverError.new(400, "InvalidRequest", "No standby server found for this database") unless server
+
+    primary_ip = primary.vm.private_ipv4_string
+    sshable = server.vm.sshable
+    write_failure_injection_audit_log(pg, "standby_replication_delay")
+    no_audit_log
+    dev = sshable.cmd("ip -o route get :primary_ip", primary_ip:)[/\bdev (\S+)/, 1]
+
+    sshable.cmd("sudo systemctl stop :unit.timer || true", unit: REPLICATION_DELAY_CLEAR_UNIT)
+    sshable.cmd("sudo systemd-run --collect --unit=:unit --on-active=:duration --timer-property=AccuracySec=1s tc qdisc del dev :dev root", unit: REPLICATION_DELAY_CLEAR_UNIT, duration:, dev:)
+    # The default priomap never uses band 4; netem's default limit of 1000 packets overflows.
+    sshable.cmd("sudo tc qdisc del dev :dev root || true", dev:)
+    sshable.cmd("sudo tc qdisc add dev :dev root handle 1: prio bands 4", dev:)
+    sshable.cmd("sudo tc qdisc add dev :dev parent 1:4 handle 40: netem delay :delay limit 100000", dev:, delay: "#{delay_ms}ms")
+    sshable.cmd("sudo tc filter add dev :dev parent 1: protocol ip prio 1 u32 match ip dst :primary_ip flowid 1:4", dev:, primary_ip:)
 
     {server: server.ubid}
   end
