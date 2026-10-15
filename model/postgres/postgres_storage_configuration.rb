@@ -50,12 +50,23 @@ class PostgresStorageConfiguration < Sequel::Model
     LOCAL_DISK = "local_disk"
     NETWORK_VOLUME = "network_volume"
     BCACHE = "bcache"
+    JOLT = "jolt"
     MD_RAID0 = "md_raid0"
+    # Kinds that cache a network volume on local disks.
+    CACHES = [BCACHE, JOLT].freeze
   end
 
+  # How far a cache's backing volumes may trail it.
   module Profile
-    # bcache writes through to the network volume.
+    # The backing volume is always up to date with the cache,
+    # and can be resumed directly.
     WRITETHROUGH = "writethrough"
+    # The backing volume trails the cache,
+    # but can be recovered by WAL replay.
+    ORDERED_WRITEBACK = "ordered_writeback"
+    # The backing volume trails the cache and may hold writes out of order;
+    # never restore from it.
+    UNORDERED_WRITEBACK = "unordered_writeback"
   end
 
   FORMAT_VERSION = 2
@@ -80,6 +91,11 @@ class PostgresStorageConfiguration < Sequel::Model
   def self.bcache_spec(local_disks, volume_type:, size_gib:, iops:, throughput_mibps:)
     data = network_volume_spec(DEFAULT_DATA_VOLUME_ID, volume_type, size_gib, iops, throughput_mibps)
     configuration_spec(local_disks, [data]) { |cache| {JsonField::ID => "dat", JsonField::KIND => Kind::BCACHE, JsonField::PROFILE => Profile::WRITETHROUGH, JsonField::CACHE => cache, JsonField::BACKING => DEFAULT_DATA_VOLUME_ID} }
+  end
+
+  def self.jolt_spec(local_disks, volume_type:, size_gib:, iops:, throughput_mibps:)
+    data = network_volume_spec(DEFAULT_DATA_VOLUME_ID, volume_type, size_gib, iops, throughput_mibps)
+    configuration_spec(local_disks, [data]) { |cache| {JsonField::ID => "dat", JsonField::KIND => Kind::JOLT, JsonField::PROFILE => Profile::UNORDERED_WRITEBACK, JsonField::CACHE => cache, JsonField::MEMBERS => [DEFAULT_DATA_VOLUME_ID]} }
   end
 
   def self.network_volume_spec(id, volume_type, size_gib, iops, throughput_mibps)
@@ -138,6 +154,8 @@ class PostgresStorageConfiguration < Sequel::Model
   end
 
   def self.find_network_volume_spec(configuration, id) = network_volume_specs(configuration).find { it[JsonField::ID] == id }
+
+  def self.cache_kind(configuration) = data_device_spec(configuration)&.[](JsonField::KIND)
 
   def self.network_size_gib(configuration) = network_volume_specs(configuration).sum { it[JsonField::SIZE_GIB] }
 

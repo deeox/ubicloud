@@ -47,6 +47,10 @@ class PostgresServer
     # resource's target describes the replacement servers.
     def network_backed? = data_volumes.any?(&:network_volume_id)
 
+    # Read from the server's own volume, which can differ from the
+    # resource's target during a switch.
+    def jolt_cache? = network_backed? && PostgresStorageConfiguration.cache_kind(network_volume.storage_configuration&.configuration) == PostgresStorageConfiguration::Kind::JOLT
+
     def needs_recycling?
       super || storage_layout_mismatch?
     end

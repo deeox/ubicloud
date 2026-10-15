@@ -33,7 +33,7 @@ RSpec.describe Prog::Vm::Nexus::PrependClassMethods do # rubocop:disable RSpec/S
   end
 
   it "records the configuration and volume id the volume was provisioned for" do
-    configuration = PostgresResource.build_storage_configuration("gp3", 64, nil, nil, vm_size: "m8gd.large")
+    configuration = PostgresResource.build_storage_configuration("gp3", 64, nil, nil, cache: "bcache", vm_size: "m8gd.large")
     create_postgres_resource(project:, location_id: aws_location.id).update(target_storage_configuration: configuration)
     configuration = PostgresStorageConfiguration[configuration["id"]]
     vm = assemble(aws_location, "m6gd.large", network_volume_type: "gp3", storage_configuration_id: configuration.id, storage_configuration_volume: "data-0")
