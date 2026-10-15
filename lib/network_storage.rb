@@ -14,10 +14,8 @@ module NetworkStorage
   # Sustained EBS IOPS and throughput (MB/s) per AWS instance type.
   AWS_EBS_BASELINE = YAML.load_file("config/aws_ebs_baseline.yml").freeze
 
-  # Network data volumes offered per PostgreSQL size. The size fixes IOPS and
-  # throughput at the instance's sustained EBS limits, within what gp3 allows.
-  # The volume size is chosen within min_size_gib..max_size_gib, where
-  # min_size_gib is twice the size's local NVMe storage, up to the gp3 maximum.
+  # Network data volumes offered per PostgreSQL size: IOPS and throughput are
+  # fixed, and the volume size is chosen within min_size_gib..max_size_gib.
   SizeProfile = Data.define(:iops, :throughput_mibps, :min_size_gib, :max_size_gib)
   SIZE_PROFILES = {
     NetworkVolume::VolumeType::GP3 => Option::POSTGRES_SIZE_OPTIONS.each_value.filter_map { |size|

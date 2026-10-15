@@ -1,7 +1,9 @@
 # Sustained EBS limits per AWS instance type offered for PostgreSQL. Regenerate with:
 #   aws ec2 describe-instance-types --instance-types <types> --query \
 #     'InstanceTypes[].[InstanceType,EbsInfo.EbsOptimizedInfo.[BaselineIops,BaselineThroughputInMBps]]'
-# Throughput is in MB/s, as AWS reports it.
+# Throughput is in MB/s, as AWS reports it. These are instance limits, so small
+# sizes fall below the gp3 floor of 3000 IOPS and 125 MiB/s; NetworkStorage
+# raises every profile to at least that floor.
 ---
 c6gd.large: {iops: 3600, throughput_mbps: 78.75}
 c6gd.xlarge: {iops: 6000, throughput_mbps: 148.5}
