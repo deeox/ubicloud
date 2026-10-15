@@ -50,7 +50,7 @@ class Clover
     no_audit_log
     # Scheduled before the kill so a dropped connection can't strand the standby down.
     if recover_time
-      sshable.cmd("sudo systemd-run --collect --on-active=:recover_time --timer-property=AccuracySec=1s pg_ctlcluster :version main start", recover_time:, version: server.version)
+      sshable.cmd("sudo systemd-run --collect --on-active=:recover_time --timer-property=AccuracySec=1s systemctl start postgresql@:version-main", recover_time:, version: server.version)
     end
     sshable.cmd("sudo systemctl kill --signal=SIGKILL postgresql@:version-main", version: server.version)
 

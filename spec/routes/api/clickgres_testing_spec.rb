@@ -213,7 +213,7 @@ RSpec.describe Clover, "clickgres-testing" do
         post inject_standby_failure_path(pg), {recover_time: 30}.to_json
         expect(last_response.status).to eq(200)
         expect(cmds).to eq([
-          "sudo systemd-run --collect --on-active=30 --timer-property=AccuracySec=1s pg_ctlcluster #{standby.version} main start",
+          "sudo systemd-run --collect --on-active=30 --timer-property=AccuracySec=1s systemctl start postgresql@#{standby.version}-main",
           "sudo systemctl kill --signal=SIGKILL postgresql@#{standby.version}-main",
         ])
       end
