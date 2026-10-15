@@ -225,12 +225,12 @@ class PostgresWalShadow < Sequel::Model
   end
 
   def otel_token_metadata
-    # the otlp-export auth provider requires the same postgres_server_id /
-    # postgres_server_role keys a postgres server sends; walshadow shadows the
-    # representative (primary) server, so it borrows that server's identity.
+    # the gateway cross-checks postgres_server_id against ubi.postgres_server_ubid,
+    # so walshadow borrows the representative server's ubid. The role claim is only
+    # required to be present, so it carries the same value the metrics are labelled with.
     {
       postgres_server_id: postgres_resource.representative_server.ubid,
-      postgres_server_role: "primary",
+      postgres_server_role: "walshadow",
       postgres_wal_shadow_id: ubid,
       postgres_resource_id: postgres_resource.ubid,
       postgres_resource_uuid: postgres_resource.id,

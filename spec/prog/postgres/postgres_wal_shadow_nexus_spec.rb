@@ -439,7 +439,7 @@ RSpec.describe Prog::Postgres::PostgresWalShadowNexus do
       expect(vm_sshable).to receive(:_cmd).with("sudo chmod 600 /home/otelcol/otlp-export.token")
       expect(vm_sshable).to receive(:_cmd).with("sudo systemctl reload otelcol-contrib || sudo systemctl restart otelcol-contrib")
       nx.write_otel_token(ws)
-      expect(metadata_json).to include("postgres_server_id" => server.ubid, "postgres_server_role" => "primary", "postgres_wal_shadow_id" => ws.ubid, "postgres_resource_id" => postgres_resource.ubid, "postgres_resource_uuid" => postgres_resource.id)
+      expect(metadata_json).to include("postgres_server_id" => server.ubid, "postgres_server_role" => "walshadow", "postgres_wal_shadow_id" => ws.ubid, "postgres_resource_id" => postgres_resource.ubid, "postgres_resource_uuid" => postgres_resource.id)
     end
 
     it "omits audience when the destination is gone" do

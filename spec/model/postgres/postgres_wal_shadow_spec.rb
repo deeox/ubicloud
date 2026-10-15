@@ -302,7 +302,7 @@ RSpec.describe PostgresWalShadow do
       server = create_postgres_server(resource: postgres_resource)
       expect(ws.otel_token_metadata).to eq(
         postgres_server_id: server.ubid,
-        postgres_server_role: "primary",
+        postgres_server_role: "walshadow",
         postgres_wal_shadow_id: ws.ubid,
         postgres_resource_id: postgres_resource.ubid,
         postgres_resource_uuid: postgres_resource.id,
