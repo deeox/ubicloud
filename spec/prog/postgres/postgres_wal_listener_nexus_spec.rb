@@ -207,7 +207,19 @@ RSpec.describe Prog::Postgres::PostgresWalListenerNexus do
       expect { nx.wait_pod_running }.to hop("wait_connected")
     end
 
-    it "wait_pod_running naps while phase is not Running" do
+    it "wait_pod_running hops to wait_connected when a ready pod waits to upgrade" do
+      wr = Kubeclient::Resource.new(status: {phase: "PendingUpgrade"})
+      expect(eks).to receive(:get_wal_listener).and_return(wr)
+      expect { nx.wait_pod_running }.to hop("wait_connected")
+    end
+
+    it "wait_pod_running naps while the pod is reconciling" do
+      wr = Kubeclient::Resource.new(status: {phase: "Reconciling"})
+      expect(eks).to receive(:get_wal_listener).and_return(wr)
+      expect { nx.wait_pod_running }.to nap(10)
+    end
+
+    it "wait_pod_running naps while the wal listener is not found" do
       expect(eks).to receive(:get_wal_listener).and_return(nil)
       expect { nx.wait_pod_running }.to nap(10)
     end
