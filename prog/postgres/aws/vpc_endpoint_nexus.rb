@@ -10,14 +10,10 @@ class Prog::Postgres::Aws::VpcEndpointNexus < Prog::Base
   PAGE_TAG = "PostgresVpcEndpointFailed"
   LIVE_ENDPOINT_STATES = %w[pending pendingAcceptance available].freeze
 
-  # The provider half of Prog::Postgres::PostgresVpcEndpointNexus.assemble.
-
   def self.validate_service_name(service_name)
     Validation::VpcEndpoint.validate_aws_vpc_endpoint_service_name(service_name)
   end
 
-  # The endpoint's own group allows traffic from the groups of the database
-  # VMs, which exist once the VPC has been set up.
   def self.check_network_ready(postgres_resource)
     ps_aws = postgres_resource.private_subnet.private_subnet_aws_resource
     if ps_aws.user_security_group_id.nil?
@@ -202,8 +198,6 @@ class Prog::Postgres::Aws::VpcEndpointNexus < Prog::Base
     nap STATE_REFRESH_NAP
   end
 
-  # Gives AWS time to retire the deleted endpoint before its replacement is
-  # requested in the same subnets and group.
   label def wait_dead_endpoint
     nap 30 if (endpoint = describe_endpoint) && endpoint.state != "deleted"
 
