@@ -462,6 +462,9 @@ paths:
                         - ongoing_failover
                         - pending_semaphores
                         - pending_upgrade_rollout
+                        - converging
+                        - servers_busy
+                        - wal_listener_not_ready
                   pending_semaphores:
                     type: array
                     description: >

@@ -567,6 +567,50 @@ RSpec.describe Clover, "clickgres-testing" do
       expect(body["reasons"]).to eq(["pending_upgrade_rollout"])
     end
 
+    it "reports converging while a ConvergePostgresResource strand is active" do
+      pg = create_pg("test-pg-conv-converging")
+      strand_ids = pg.servers.map(&:id) + [pg.id]
+      DB[:strand].where(id: strand_ids).update(label: "wait")
+      DB[:semaphore].where(strand_id: strand_ids).delete
+      Strand.create(prog: "Postgres::ConvergePostgresResource", label: "wait_for_maintenance_window", parent_id: pg.id, stack: [{"subject_id" => pg.id}])
+
+      get convergence_path(pg)
+      body = JSON.parse(last_response.body)
+      expect(body["converged"]).to be(false)
+      expect(body["reasons"]).to eq(["converging"])
+    end
+
+    it "reports servers_busy when a server beyond the target count is not in wait" do
+      pg = create_pg("test-pg-conv-busy")
+      standby = create_postgres_server(resource: pg, is_representative: false)
+      strand_ids = pg.servers.map(&:id) + [pg.id]
+      DB[:strand].where(id: strand_ids).update(label: "wait")
+      DB[:semaphore].where(strand_id: strand_ids).delete
+      standby.strand.update(label: "configure")
+
+      get convergence_path(pg)
+      body = JSON.parse(last_response.body)
+      expect(body["converged"]).to be(false)
+      expect(body["reasons"]).to include("servers_busy")
+      expect(body["reasons"]).not_to include("servers_not_ready")
+    end
+
+    it "reports wal_listener_not_ready until the listener strand reaches wait" do
+      pg = create_pg("test-pg-conv-listener")
+      strand_ids = pg.servers.map(&:id) + [pg.id]
+      DB[:strand].where(id: strand_ids).update(label: "wait")
+      DB[:semaphore].where(strand_id: strand_ids).delete
+      listener = PostgresWalListener.create(postgres_resource_id: pg.id, name: "#{pg.ubid}-listener", connection_status: "connected")
+      Strand.create_with_id(listener, prog: "Postgres::PostgresWalListenerNexus", label: "wait_synchronized")
+
+      get convergence_path(pg)
+      expect(JSON.parse(last_response.body)["reasons"]).to eq(["needs_convergence", "wal_listener_not_ready"])
+
+      listener.strand.update(label: "wait")
+      get convergence_path(pg)
+      expect(JSON.parse(last_response.body)["reasons"]).to eq(["needs_convergence"])
+    end
+
     it "looks up postgres resource by UBID" do
       pg = create_pg("test-pg-conv-ubid")
       get "/project/#{project.ubid}/clickgres-testing/#{pg.ubid}/convergence"
