@@ -11,7 +11,8 @@ module NetworkStorage
   # Request fields named for the API, keyed by the names the limits use.
   API_KEYS = {provisioned_iops: :network_volume_iops, provisioned_throughput_mibps: :network_volume_throughput_mibps}.freeze
 
-  # Sustained EBS IOPS and throughput (MB/s) per AWS instance type.
+  # Sustained EBS IOPS and throughput (MB/s) and local NVMe size (GB) per AWS
+  # instance type.
   AWS_EBS_BASELINE = YAML.load_file("config/aws_ebs_baseline.yml").freeze
 
   # Network data volumes offered per PostgreSQL size: IOPS and throughput are
@@ -19,25 +20,27 @@ module NetworkStorage
   SizeProfile = Data.define(:iops, :throughput_mibps, :min_size_gib, :max_size_gib)
   SIZE_PROFILES = {
     NetworkVolume::VolumeType::GP3 => Option::POSTGRES_SIZE_OPTIONS.each_value.filter_map { |size|
-      next unless (nvme_gib = Option::AWS_STORAGE_SIZE_OPTIONS.dig(size.family, size.vcpu_count)&.max)
+      next unless Option::AWS_FAMILY_OPTIONS.include?(size.family)
 
       gp3 = NetworkVolume::LIMITS.fetch(NetworkVolume::VolumeType::GP3)
-      baseline = AWS_EBS_BASELINE.fetch(size.name)
+      instance = AWS_EBS_BASELINE.fetch(size.name)
       [size.name, SizeProfile.new(
-        iops: baseline.fetch("iops").clamp(gp3.iops),
-        throughput_mibps: (baseline.fetch("throughput_mbps") * 1_000_000 / 1024**2).floor.clamp(gp3.throughput_mibps),
-        min_size_gib: [2 * nvme_gib, gp3.max_size_gib].min,
+        iops: instance.fetch("iops").clamp(gp3.iops),
+        throughput_mibps: (instance.fetch("throughput_mbps") * 1_000_000 / 1024**2).floor.clamp(gp3.throughput_mibps),
+        # Sizes with more than 32 TiB of NVMe get one fixed volume at the gp3
+        # maximum rather than none.
+        min_size_gib: [2 * instance.fetch("nvme_gb"), gp3.max_size_gib].min,
         max_size_gib: gp3.max_size_gib,
       )]
     }.to_h.freeze,
   }.freeze
 
-  # The network_storage entry for a PostgreSQL size, merged into its size
-  # metadata, or an empty hash when the project or size has none.
-  def self.size_metadata(project, size)
+  # The network_storage entry for a PostgreSQL size in a location, merged into
+  # its size metadata, or an empty hash when the project or size has none.
+  def self.size_metadata(project, location, size)
     return {}.freeze unless project.get_ff_postgres_network_backed_storage
 
-    profiles = SIZE_PROFILES.filter_map { |volume_type, by_size| [volume_type, by_size[size].to_h] if by_size.key?(size) }
+    profiles = SIZE_PROFILES.slice(*volume_types(location)).filter_map { |volume_type, by_size| [volume_type, by_size[size].to_h] if by_size.key?(size) }
     profiles.empty? ? {}.freeze : {network_storage: profiles.to_h}
   end
 
