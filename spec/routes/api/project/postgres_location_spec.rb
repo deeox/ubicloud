@@ -65,6 +65,17 @@ RSpec.describe Clover, "postgres-location" do
       expect(aws["available_postgres_versions"]).to contain_exactly("18", "17", "16")
     end
 
+    it "reports wal_listener_supported only where a wal-listener cluster is registered" do
+      registered = Location.create(name: "us-east-2", provider: "aws", ui_name: "AWS", display_name: "AWS us-east-2", visible: true)
+      Location.create(name: "us-west-2", provider: "aws", ui_name: "AWS", display_name: "AWS us-west-2", visible: true)
+      PostgresWalListenerCluster.create_with_id(registered, cluster_name: "c")
+
+      get "/project/#{project.ubid}/postgres-location"
+      expect(last_response.status).to eq(200)
+      supported = JSON.parse(last_response.body)["items"].to_h { [it["name"], it["wal_listener_supported"]] }
+      expect(supported).to eq("hetzner-fsn1" => false, "hetzner-hel1" => false, "leaseweb-wdc02" => false, "us-east-2" => true, "us-west-2" => false)
+    end
+
     it "skips AWS locations with no availability data" do
       Location.create(name: "ap-fake-1", provider: "aws", ui_name: "AWS", display_name: "Fake AWS", visible: true)
       get "/project/#{project.ubid}/postgres-location"

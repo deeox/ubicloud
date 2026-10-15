@@ -4498,6 +4498,10 @@ components:
           description: Whether this location is publicly visible
           type: boolean
           example: true
+        wal_listener_supported:
+          description: Whether sync_wal_listener HA can be created in this location (a wal-listener cluster is registered for it)
+          type: boolean
+          example: false
         available_postgres_versions:
           description: List of supported PostgreSQL versions
           type: array
@@ -4539,6 +4543,7 @@ components:
         - display_name
         - provider
         - visible
+        - wal_listener_supported
         - available_postgres_versions
         - available_vm_families
     VmFamily:
