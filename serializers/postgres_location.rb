@@ -8,6 +8,7 @@ class Serializers::PostgresLocation < Serializers::Base
       ui_name: postgres_location.location.ui_name,
       provider: postgres_location.location.provider,
       visible: postgres_location.location.visible,
+      wal_listener_supported: !postgres_location.location.wal_listener_cluster.nil?,
       available_postgres_versions: postgres_location.available_postgres_versions,
       available_vm_families: postgres_location.available_vm_families,
     }
