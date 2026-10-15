@@ -166,12 +166,16 @@ class Clover
     end
   end
 
-  def validate_postgres_input(name, postgres_params)
+  def validate_postgres_input(name, postgres_params, current_ha_type: nil)
     Validation.validate_name(name)
 
     if postgres_params["ha_type"] == PostgresResource.ha_type_sync_wal_listener
       unless @project.get_ff_chc_postgres_sync_wal_listener
         fail Validation::ValidationFailed.new({ha_type: "sync_wal_listener HA is not enabled for this project"})
+      end
+
+      unless current_ha_type == postgres_params["ha_type"] || postgres_params["location"].wal_listener_cluster
+        fail Validation::ValidationFailed.new({ha_type: "sync_wal_listener HA is not available in this location"})
       end
 
       # The listener reuses the resource's server cert and root CA for its control
