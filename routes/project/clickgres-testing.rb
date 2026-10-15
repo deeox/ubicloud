@@ -7,7 +7,7 @@ class Clover
       pg = @project.postgres_resources_dataset.first(filter)
       check_found_object(pg)
 
-      r.post api?, ["inject-failure", "inject-standby-failure"] do |path|
+      r.post api?, ["inject-failure", "inject-standby-failure", "inject-standby-replication-delay"] do |path|
         unless ENV["ENABLE_FAILURE_INJECTION"] == "true"
           no_authorization_needed
           raise CloverError.new(403, "Forbidden", "Failure injection is not enabled for this deployment")
@@ -16,8 +16,10 @@ class Clover
         case path
         when "inject-failure"
           postgres_inject_failure(pg, typecast_params.nonempty_str!("failure_type"))
-        else # "inject-standby-failure"
+        when "inject-standby-failure"
           postgres_inject_standby_failure(pg, typecast_params.pos_int("recover_time"))
+        else # "inject-standby-replication-delay"
+          postgres_inject_standby_replication_delay(pg, typecast_params.pos_int!("delay_ms"), typecast_params.pos_int!("duration"))
         end
       end
 
