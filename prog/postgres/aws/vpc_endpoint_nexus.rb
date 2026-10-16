@@ -91,8 +91,12 @@ class Prog::Postgres::Aws::VpcEndpointNexus < Prog::Base
         ec2.describe_security_groups({filters: [{name: "group-name", values: [security_group_name]}, {name: "vpc-id", values: [ps_aws.vpc_id]}]}).security_groups[0].group_id
       end
       aws_resource.update(security_group_id: group_id)
+      log("Created endpoint security group", security_group_id: group_id)
     end
+    hop_authorize_security_group_ingress
+  end
 
+  label def authorize_security_group_ingress
     begin
       ec2.authorize_security_group_ingress({
         group_id: aws_resource.security_group_id,
@@ -101,7 +105,7 @@ class Prog::Postgres::Aws::VpcEndpointNexus < Prog::Base
     rescue Aws::EC2::Errors::InvalidPermissionDuplicate
       nil
     end
-    log("Created endpoint security group", security_group_id: aws_resource.security_group_id, source_security_group_ids:)
+    log("Authorized endpoint security group ingress", security_group_id: aws_resource.security_group_id, source_security_group_ids:)
     hop_create_endpoint
   end
 

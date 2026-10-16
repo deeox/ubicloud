@@ -83,45 +83,58 @@ RSpec.describe Prog::Postgres::Aws::VpcEndpointNexus do
   describe "#create_security_group" do
     let(:group_name) { "aws-us-west-2-#{ve.ubid}-vpce" }
 
-    before do
-      ec2.stub_responses(:create_security_group, group_id: "sg-vpce")
-      ec2.stub_responses(:authorize_security_group_ingress)
-    end
+    before { ec2.stub_responses(:create_security_group, group_id: "sg-vpce") }
 
-    it "creates the group, admits the database VMs' groups and records it" do
+    it "creates the group and records it" do
       expect(ec2).to receive(:create_security_group).with({
         group_name:,
         description: "VPC endpoint security group for #{ve.ubid}",
         vpc_id: "vpc-0123456789abcdefg",
         tag_specifications: Util.aws_tag_specifications("security-group", ve.ubid, postgres_resource: pg.ubid),
       }).and_call_original
+      expect_log("Created endpoint security group", security_group_id: "sg-vpce")
+      expect { nx.create_security_group }.to hop("authorize_security_group_ingress")
+      expect(aws.reload.security_group_id).to eq "sg-vpce"
+    end
+
+    it "adopts a group a crashed run already created" do
+      ec2.stub_responses(:create_security_group, "InvalidGroupDuplicate")
+      ec2.stub_responses(:describe_security_groups, security_groups: [{group_id: "sg-earlier", group_name:}])
+      expect(ec2).to receive(:describe_security_groups).with({filters: [{name: "group-name", values: [group_name]}, {name: "vpc-id", values: ["vpc-0123456789abcdefg"]}]}).and_call_original
+      expect { nx.create_security_group }.to hop("authorize_security_group_ingress")
+      expect(aws.reload.security_group_id).to eq "sg-earlier"
+    end
+
+    it "moves on when the group is already recorded" do
+      aws.update(security_group_id: "sg-recorded")
+      expect(ec2).not_to receive(:create_security_group)
+      expect { nx.create_security_group }.to hop("authorize_security_group_ingress")
+    end
+  end
+
+  describe "#authorize_security_group_ingress" do
+    before do
+      aws.update(security_group_id: "sg-vpce")
+      ec2.stub_responses(:authorize_security_group_ingress)
+    end
+
+    it "admits the database VMs' groups" do
       expect(ec2).to receive(:authorize_security_group_ingress).with({
         group_id: "sg-vpce",
         ip_permissions: [{ip_protocol: "-1", user_id_group_pairs: [{group_id: "sg-user"}, {group_id: "sg-mgmt"}]}],
       }).and_call_original
-      expect_log("Created endpoint security group", security_group_id: "sg-vpce", source_security_group_ids: ["sg-user", "sg-mgmt"])
-      expect { nx.create_security_group }.to hop("create_endpoint")
-      expect(aws.reload.security_group_id).to eq "sg-vpce"
+      expect_log("Authorized endpoint security group ingress", security_group_id: "sg-vpce", source_security_group_ids: ["sg-user", "sg-mgmt"])
+      expect { nx.authorize_security_group_ingress }.to hop("create_endpoint")
     end
 
-    it "adopts a group a crashed run already created and tolerates an existing rule" do
-      ec2.stub_responses(:create_security_group, "InvalidGroupDuplicate")
-      ec2.stub_responses(:describe_security_groups, security_groups: [{group_id: "sg-earlier", group_name:}])
-      ec2.stub_responses(:authorize_security_group_ingress, "InvalidPermissionDuplicate")
-      expect(ec2).to receive(:describe_security_groups).with({filters: [{name: "group-name", values: [group_name]}, {name: "vpc-id", values: ["vpc-0123456789abcdefg"]}]}).and_call_original
-      expect { nx.create_security_group }.to hop("create_endpoint")
-      expect(aws.reload.security_group_id).to eq "sg-earlier"
-    end
-
-    it "only re-applies the rule when the group is already recorded, with one source on a legacy subnet" do
-      aws.update(security_group_id: "sg-recorded")
+    it "tolerates an existing rule, with one source on a legacy subnet" do
       pg.private_subnet.private_subnet_aws_resource.update(mgmt_security_group_id: "sg-user")
-      expect(ec2).not_to receive(:create_security_group)
+      ec2.stub_responses(:authorize_security_group_ingress, "InvalidPermissionDuplicate")
       expect(ec2).to receive(:authorize_security_group_ingress).with({
-        group_id: "sg-recorded",
+        group_id: "sg-vpce",
         ip_permissions: [{ip_protocol: "-1", user_id_group_pairs: [{group_id: "sg-user"}]}],
       }).and_call_original
-      expect { nx.create_security_group }.to hop("create_endpoint")
+      expect { nx.authorize_security_group_ingress }.to hop("create_endpoint")
     end
   end
 
