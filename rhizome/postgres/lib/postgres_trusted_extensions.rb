@@ -4,9 +4,9 @@ require_relative "../../common/lib/util"
 
 # Superuser-only extensions a non-superuser with CREATE on a database may
 # install once the extension is preloaded. The flag is never reverted: these
-# extensions refuse to load unless they are in shared_preload_libraries.
+# extensions are unusable unless they are in shared_preload_libraries.
 class PostgresTrustedExtensions
-  ALLOWLIST = %w[pgaudit].freeze
+  ALLOWLIST = %w[pg_cron pg_stat_statements pgaudit].freeze
 
   ACTIVE_TRUSTED = /\A\s*trusted\s*=/
   COMMENTED_TRUSTED = /\A\s*#\s*trusted\s*=/

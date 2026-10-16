@@ -31,8 +31,8 @@ RSpec.describe PostgresTrustedExtensions do
     {"user_config" => user_config, "configs" => {"shared_preload_libraries" => service_preload}}
   end
 
-  it "allows only pgaudit" do
-    expect(described_class::ALLOWLIST).to eq(["pgaudit"])
+  it "allows only pg_cron, pg_stat_statements and pgaudit" do
+    expect(described_class::ALLOWLIST).to eq(["pg_cron", "pg_stat_statements", "pgaudit"])
   end
 
   describe ".apply" do
@@ -54,6 +54,15 @@ RSpec.describe PostgresTrustedExtensions do
       expect(File.mtime(File.join(dir, "pgaudit.control"))).to eq(mtime)
     end
 
+    it "marks the default preloaded extensions trusted" do
+      write("pg_cron.control", "relocatable = false\nschema = pg_catalog\n")
+      write("pg_stat_statements.control", "relocatable = true\n")
+      described_class.apply(dir, configure_hash)
+
+      expect(read("pg_cron.control")).to eq("relocatable = false\nschema = pg_catalog\ntrusted = true\n")
+      expect(read("pg_stat_statements.control")).to eq("relocatable = true\ntrusted = true\n")
+    end
+
     it "reads the preload list from the service config when the customer has not set one" do
       write("pgaudit.control", pgaudit_control)
       described_class.apply(dir, configure_hash(service_preload: "'pg_cron,pgaudit'"))
@@ -69,11 +78,11 @@ RSpec.describe PostgresTrustedExtensions do
     end
 
     it "never touches an extension that is not on the allowlist" do
-      write("pg_cron.control", "superuser = true\n")
+      write("plpython3u.control", "superuser = true\n")
       write("pgaudit.control", pgaudit_control)
-      described_class.apply(dir, configure_hash(user_preload: "pg_cron,pgaudit"))
+      described_class.apply(dir, configure_hash(user_preload: "plpython3u,pgaudit"))
 
-      expect(read("pg_cron.control")).to eq("superuser = true\n")
+      expect(read("plpython3u.control")).to eq("superuser = true\n")
     end
 
     it "skips a preloaded extension that is not installed" do
