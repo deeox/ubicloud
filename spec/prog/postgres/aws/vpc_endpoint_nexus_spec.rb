@@ -9,8 +9,8 @@ RSpec.describe Prog::Postgres::Aws::VpcEndpointNexus do
   let(:project) { Project.create(name: "test-project") }
   let(:pg) { create_aws_postgres_resource(project:) }
   let(:service_name) { "com.amazonaws.vpce.us-west-2.vpce-svc-0123456789abcdef0" }
-  let(:zone_name) { "vpce.example.com" }
-  let(:records) { ["a.vpce.example.com", "01.b.vpce.example.com"] }
+  let(:zone_name) { "vpce.clickhouse-dev.com" }
+  let(:records) { ["a.vpce.clickhouse-dev.com", "01.b.vpce.clickhouse-dev.com"] }
   let(:st) { Prog::Postgres::PostgresVpcEndpointNexus.assemble(pg.id, service_name:, private_dns_zone: zone_name, dns_records: records) }
   let(:ve) { st.subject }
   let(:aws) { ve.aws_resource }
@@ -279,22 +279,22 @@ RSpec.describe Prog::Postgres::Aws::VpcEndpointNexus do
 
     it "adopts a same-name zone on the VPC, upserts the records and drops stale ones" do
       route53.stub_responses(:list_hosted_zones_by_vpc, max_items: 100, hosted_zone_summaries: [
-        {hosted_zone_id: "ZOTHER", name: "other.example.com.", owner: {}},
-        {hosted_zone_id: "ZADOPT", name: "vpce.example.com.", owner: {}},
+        {hosted_zone_id: "ZOTHER", name: "other.clickhouse-dev.com.", owner: {}},
+        {hosted_zone_id: "ZADOPT", name: "vpce.clickhouse-dev.com.", owner: {}},
       ])
       route53.stub_responses(:list_resource_record_sets, is_truncated: false, max_items: 100, resource_record_sets: [
-        cname("a.vpce.example.com", 300, dns_name),
-        cname("stale.vpce.example.com", 60, dns_name),
-        cname("foreign.vpce.example.com", 300, "elsewhere.example.net"),
-        {name: "vpce.example.com.", type: "NS", ttl: 172800, resource_records: [{value: "ns-1.awsdns.example."}]},
+        cname("a.vpce.clickhouse-dev.com", 300, dns_name),
+        cname("stale.vpce.clickhouse-dev.com", 60, dns_name),
+        cname("foreign.vpce.clickhouse-dev.com", 300, "elsewhere.example.net"),
+        {name: "vpce.clickhouse-dev.com.", type: "NS", ttl: 172800, resource_records: [{value: "ns-1.awsdns.example."}]},
       ])
       expect(route53).not_to receive(:create_hosted_zone)
       expect_log("Adopted private hosted zone already on the VPC", zone: zone_name, hosted_zone_id: "ZADOPT", vpc_id: "vpc-0123456789abcdefg")
-      expect_log("Applied private DNS records", hosted_zone_id: "ZADOPT", upserted: records, deleted: ["stale.vpce.example.com"], target: dns_name)
+      expect_log("Applied private DNS records", hosted_zone_id: "ZADOPT", upserted: records, deleted: ["stale.vpce.clickhouse-dev.com"], target: dns_name)
       expect(route53).to receive(:change_resource_record_sets).with({hosted_zone_id: "ZADOPT", change_batch: {changes: [
-        {action: "UPSERT", resource_record_set: cname("a.vpce.example.com", 300, dns_name)},
-        {action: "UPSERT", resource_record_set: cname("01.b.vpce.example.com", 300, dns_name)},
-        {action: "DELETE", resource_record_set: cname("stale.vpce.example.com", 60, dns_name)},
+        {action: "UPSERT", resource_record_set: cname("a.vpce.clickhouse-dev.com", 300, dns_name)},
+        {action: "UPSERT", resource_record_set: cname("01.b.vpce.clickhouse-dev.com", 300, dns_name)},
+        {action: "DELETE", resource_record_set: cname("stale.vpce.clickhouse-dev.com", 60, dns_name)},
       ]}}).and_call_original
       expect { nx.ensure_private_dns }.to hop("wait")
       expect(zone.aws_resource.reload.hosted_zone_id).to eq "ZADOPT"
@@ -303,7 +303,7 @@ RSpec.describe Prog::Postgres::Aws::VpcEndpointNexus do
     it "creates the zone when the VPC has none of that name" do
       route53.stub_responses(:list_hosted_zones_by_vpc, hosted_zone_summaries: [], max_items: 100)
       route53.stub_responses(:create_hosted_zone,
-        hosted_zone: {id: "/hostedzone/ZNEW", name: "vpce.example.com.", caller_reference: zone.ubid},
+        hosted_zone: {id: "/hostedzone/ZNEW", name: "vpce.clickhouse-dev.com.", caller_reference: zone.ubid},
         change_info: {id: "/change/C1", status: "PENDING", submitted_at: Time.now},
         delegation_set: {name_servers: ["ns-1.awsdns.example."]},
         location: "https://route53.amazonaws.com/2013-04-01/hostedzone/ZNEW")
@@ -542,14 +542,14 @@ RSpec.describe Prog::Postgres::Aws::VpcEndpointNexus do
     it "removes the endpoint's records and the zone when it was the last user" do
       zone.aws_resource.update(hosted_zone_id: "Z1")
       route53.stub_responses(:list_resource_record_sets, is_truncated: false, max_items: 100, resource_record_sets: [
-        cname("a.vpce.example.com", 300, dns_name),
-        cname("foreign.vpce.example.com", 300, "elsewhere.example.net"),
+        cname("a.vpce.clickhouse-dev.com", 300, dns_name),
+        cname("foreign.vpce.clickhouse-dev.com", 300, "elsewhere.example.net"),
       ])
       expect(route53).to receive(:change_resource_record_sets).with({hosted_zone_id: "Z1", change_batch: {changes: [
-        {action: "DELETE", resource_record_set: cname("a.vpce.example.com", 300, dns_name)},
+        {action: "DELETE", resource_record_set: cname("a.vpce.clickhouse-dev.com", 300, dns_name)},
       ]}}).and_call_original
       expect(route53).to receive(:delete_hosted_zone).with({id: "Z1"}).and_call_original
-      expect_log("Removed private DNS records", zone: zone_name, hosted_zone_id: "Z1", deleted: ["a.vpce.example.com"])
+      expect_log("Removed private DNS records", zone: zone_name, hosted_zone_id: "Z1", deleted: ["a.vpce.clickhouse-dev.com"])
       expect_log("Deleted private hosted zone", hosted_zone_id: "Z1")
       expect_log("Released private DNS zone", zone: zone_name, hosted_zone_id: "Z1", zone_deleted: true)
       nx.release_private_dns_zone
@@ -561,7 +561,7 @@ RSpec.describe Prog::Postgres::Aws::VpcEndpointNexus do
     end
 
     it "keeps the zone while another endpoint uses it" do
-      other = Prog::Postgres::PostgresVpcEndpointNexus.assemble(pg.id, service_name: service_name.sub("0", "1"), private_dns_zone: zone_name, dns_records: ["c.vpce.example.com"]).subject
+      other = Prog::Postgres::PostgresVpcEndpointNexus.assemble(pg.id, service_name: service_name.sub("0", "1"), private_dns_zone: zone_name, dns_records: ["c.vpce.clickhouse-dev.com"]).subject
       zone.aws_resource.update(hosted_zone_id: "Z1")
       route53.stub_responses(:list_resource_record_sets, resource_record_sets: [], is_truncated: false, max_items: 100)
       expect(route53).not_to receive(:change_resource_record_sets)

@@ -7,7 +7,7 @@ RSpec.describe Serializers::PostgresVpcEndpoint do
   let(:project) { Project.create(name: "test-project") }
   let(:pg) { create_aws_postgres_resource(project:) }
   let(:service_name) { "com.amazonaws.vpce.eu-west-1.vpce-svc-0123456789abcdef0" }
-  let(:ve) { Prog::Postgres::PostgresVpcEndpointNexus.assemble(pg.id, service_name:, private_dns_zone: "vpce.example.com", dns_records: ["a.vpce.example.com"]).subject }
+  let(:ve) { Prog::Postgres::PostgresVpcEndpointNexus.assemble(pg.id, service_name:, private_dns_zone: "vpce.clickhouse-dev.com", dns_records: ["a.vpce.clickhouse-dev.com"]).subject }
 
   it "serializes the endpoint with its aws block" do
     ve.private_dns_zone.aws_resource.update(hosted_zone_id: "Z123")
@@ -21,8 +21,8 @@ RSpec.describe Serializers::PostgresVpcEndpoint do
       state: "pending_acceptance",
       error: nil,
       service_name:,
-      private_dns_zone: "vpce.example.com",
-      dns_records: ["a.vpce.example.com"],
+      private_dns_zone: "vpce.clickhouse-dev.com",
+      dns_records: ["a.vpce.clickhouse-dev.com"],
       created_at: ve.created_at.iso8601,
       aws: {
         service_region: "eu-west-1",
@@ -39,7 +39,7 @@ RSpec.describe Serializers::PostgresVpcEndpoint do
 
   it "serializes a GCP endpoint with its gcp block" do
     gcp_pg = create_gcp_postgres_resource(project:)
-    gcp = Prog::Postgres::PostgresVpcEndpointNexus.assemble(gcp_pg.id, service_name: "projects/chc-cell/regions/us-east1/serviceAttachments/chc-cell1", private_dns_zone: "us-east1.p.gcp.example.com", dns_records: ["a.us-east1.p.gcp.example.com"]).subject
+    gcp = Prog::Postgres::PostgresVpcEndpointNexus.assemble(gcp_pg.id, service_name: "projects/chc-cell/regions/us-east1/serviceAttachments/chc-cell1", private_dns_zone: "us-east1.p.gcp.clickhouse-dev.com", dns_records: ["a.us-east1.p.gcp.clickhouse-dev.com"]).subject
     gcp.private_dns_zone.gcp_resource.update(managed_zone: "ubicloud-zone")
     gcp.gcp_resource.update(address: "100.65.0.18", psc_connection_id: "1234", psc_connection_status: "PENDING")
     gcp.gcp_resource.gcp_subnet.update(cidr: "100.65.0.16/28")

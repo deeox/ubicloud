@@ -35,12 +35,17 @@ module Validation
       name.length <= PRIVATE_DNS_NAME_MAX_LENGTH && name.match?(PRIVATE_DNS_NAME)
     end
 
-    # A private zone attached to the VPC answers NXDOMAIN for every name under it
-    # that it lacks, so none of shadowed_domains may fall under the zone.
-    def self.validate_postgres_private_dns_zone(zone, shadowed_domains)
+    # A private zone attached to the VPC answers NXDOMAIN for every name under
+    # it that it lacks, so the zone must be a strict subdomain of one of
+    # allowed_domains, and may neither contain nor fall under any of
+    # shadowed_domains, which carry names the database itself needs.
+    def self.validate_postgres_private_dns_zone(zone, allowed_domains, shadowed_domains)
       zone = normalize_private_dns_name(zone)
       fail ValidationFailed.new({private_dns_zone: "Must be a domain name with at least two labels"}) unless private_dns_name?(zone)
-      if (shadowed = shadowed_domains.find { it == zone || it.end_with?(".#{zone}") })
+      unless allowed_domains.any? { zone.end_with?(".#{it}") }
+        fail ValidationFailed.new({private_dns_zone: "Must be a subdomain of one of: #{allowed_domains.join(", ")}"})
+      end
+      if (shadowed = shadowed_domains.find { it == zone || it.end_with?(".#{zone}") || zone.end_with?(".#{it}") })
         fail ValidationFailed.new({private_dns_zone: "Would shadow the database hostname domain #{shadowed} inside the VPC"})
       end
       zone

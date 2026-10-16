@@ -51,7 +51,7 @@ RSpec.describe Clover, "postgres vpc-endpoint" do
   end
 
   it "lists endpoints with their state, endpoint id and private DNS" do
-    ve = assemble(private_dns_zone: "vpce.example.com", dns_records: ["a.vpce.example.com"])
+    ve = assemble(private_dns_zone: "vpce.clickhouse-dev.com", dns_records: ["a.vpce.clickhouse-dev.com"])
     ve.aws_resource.update(vpc_endpoint_id: "vpce-0123456789abcdef0")
     ve.update(state: "failed", error: "The endpoint is rejected")
     cross = assemble(service_name: "com.amazonaws.vpce.eu-west-1.vpce-svc-0123456789abcdef0")
@@ -63,8 +63,8 @@ RSpec.describe Clover, "postgres vpc-endpoint" do
       expect(page).to have_content "failed"
       expect(page).to have_content "The endpoint is rejected"
       expect(page).to have_content "vpce-0123456789abcdef0"
-      expect(page).to have_content "vpce.example.com"
-      expect(page).to have_content "a.vpce.example.com"
+      expect(page).to have_content "vpce.clickhouse-dev.com"
+      expect(page).to have_content "a.vpce.clickhouse-dev.com"
       expect(page).to have_button "Remove private DNS"
     end
     within("#vpc-endpoint-#{ve.ubid}") do
@@ -82,15 +82,15 @@ RSpec.describe Clover, "postgres vpc-endpoint" do
   it "creates an endpoint from the form" do
     visit networking_path
     fill_in "service_name", with: service_name
-    fill_in "private_dns_zone", with: "VPCE.example.com"
-    fill_in "dns_records", with: "a.vpce.example.com\n01.b.vpce.example.com\n"
+    fill_in "private_dns_zone", with: "VPCE.clickhouse-dev.com"
+    fill_in "dns_records", with: "a.vpce.clickhouse-dev.com\n01.b.vpce.clickhouse-dev.com\n"
     click_button "Create"
 
     expect(page).to have_flash_notice("VPC endpoint is being created")
     ve = pg.vpc_endpoints.first
     expect(ve.service_name).to eq service_name
-    expect(ve.private_dns_zone.name).to eq "vpce.example.com"
-    expect(ve.dns_record_names).to eq ["a.vpce.example.com", "01.b.vpce.example.com"]
+    expect(ve.private_dns_zone.name).to eq "vpce.clickhouse-dev.com"
+    expect(ve.dns_record_names).to eq ["a.vpce.clickhouse-dev.com", "01.b.vpce.clickhouse-dev.com"]
   end
 
   it "creates a plain endpoint when zone and records are left empty" do
@@ -137,40 +137,40 @@ RSpec.describe Clover, "postgres vpc-endpoint" do
     ve = assemble
     visit networking_path
     within("#vpc-endpoint-#{ve.ubid}") do
-      fill_in "private-dns-zone-#{ve.ubid}", with: "VPCE.example.com"
-      fill_in "dns-records-#{ve.ubid}", with: "a.vpce.example.com\n01.b.vpce.example.com"
+      fill_in "private-dns-zone-#{ve.ubid}", with: "VPCE.clickhouse-dev.com"
+      fill_in "dns-records-#{ve.ubid}", with: "a.vpce.clickhouse-dev.com\n01.b.vpce.clickhouse-dev.com"
       click_button "Attach private DNS"
     end
 
     expect(page).to have_flash_notice("Private DNS is being applied to the VPC endpoint")
     ve.reload
-    expect(ve.private_dns_zone.name).to eq "vpce.example.com"
-    expect(ve.dns_record_names).to eq ["a.vpce.example.com", "01.b.vpce.example.com"]
+    expect(ve.private_dns_zone.name).to eq "vpce.clickhouse-dev.com"
+    expect(ve.dns_record_names).to eq ["a.vpce.clickhouse-dev.com", "01.b.vpce.clickhouse-dev.com"]
     expect(semaphore_count(ve, "update_dns_records")).to eq 1
   end
 
   it "updates the records of an endpoint's zone and refuses a different zone" do
-    ve = assemble(private_dns_zone: "vpce.example.com", dns_records: ["a.vpce.example.com"])
+    ve = assemble(private_dns_zone: "vpce.clickhouse-dev.com", dns_records: ["a.vpce.clickhouse-dev.com"])
     visit networking_path
     within("#vpc-endpoint-#{ve.ubid}") do
-      expect(page).to have_field("private-dns-zone-#{ve.ubid}", with: "vpce.example.com", readonly: true)
-      fill_in "dns-records-#{ve.ubid}", with: "b.vpce.example.com"
+      expect(page).to have_field("private-dns-zone-#{ve.ubid}", with: "vpce.clickhouse-dev.com", readonly: true)
+      fill_in "dns-records-#{ve.ubid}", with: "b.vpce.clickhouse-dev.com"
       click_button "Update records"
     end
     expect(page).to have_flash_notice("Private DNS is being applied to the VPC endpoint")
-    expect(ve.reload.dns_record_names).to eq ["b.vpce.example.com"]
+    expect(ve.reload.dns_record_names).to eq ["b.vpce.clickhouse-dev.com"]
 
-    ve.update(dns_records: Sequel.pg_array(["b.vpce.example.com"], :text))
-    page.driver.post "#{project.path}#{pg.path}/vpc-endpoint/#{ve.ubid}/private-dns", {private_dns_zone: "other.example.com", dns_records: "x.other.example.com", _csrf: find("input[name=_csrf]", match: :first, visible: false).value}
+    ve.update(dns_records: Sequel.pg_array(["b.vpce.clickhouse-dev.com"], :text))
+    page.driver.post "#{project.path}#{pg.path}/vpc-endpoint/#{ve.ubid}/private-dns", {private_dns_zone: "other.clickhouse-dev.com", dns_records: "x.other.clickhouse-dev.com", _csrf: find("input[name=_csrf]", match: :first, visible: false).value}
     expect(page.status_code).to eq 400
-    expect(ve.reload.private_dns_zone.name).to eq "vpce.example.com"
+    expect(ve.reload.private_dns_zone.name).to eq "vpce.clickhouse-dev.com"
   end
 
   it "requires records when attaching a zone from the form" do
     ve = assemble
     visit networking_path
     within("#vpc-endpoint-#{ve.ubid}") do
-      fill_in "private-dns-zone-#{ve.ubid}", with: "vpce.example.com"
+      fill_in "private-dns-zone-#{ve.ubid}", with: "vpce.clickhouse-dev.com"
       fill_in "dns-records-#{ve.ubid}", with: ""
       click_button "Attach private DNS"
     end
@@ -180,7 +180,7 @@ RSpec.describe Clover, "postgres vpc-endpoint" do
   end
 
   it "hides the private DNS form while a detach is in flight" do
-    ve = assemble(private_dns_zone: "vpce.example.com", dns_records: ["a.vpce.example.com"])
+    ve = assemble(private_dns_zone: "vpce.clickhouse-dev.com", dns_records: ["a.vpce.clickhouse-dev.com"])
     ve.incr_detach_private_dns_zone
     visit networking_path
     within("#vpc-endpoint-#{ve.ubid}") do
@@ -190,7 +190,7 @@ RSpec.describe Clover, "postgres vpc-endpoint" do
   end
 
   it "removes private DNS from an endpoint" do
-    ve = assemble(private_dns_zone: "vpce.example.com", dns_records: ["a.vpce.example.com"])
+    ve = assemble(private_dns_zone: "vpce.clickhouse-dev.com", dns_records: ["a.vpce.clickhouse-dev.com"])
     visit networking_path
     click_button "Remove private DNS"
 
@@ -202,7 +202,7 @@ RSpec.describe Clover, "postgres vpc-endpoint" do
   end
 
   it "reports a detach already in progress" do
-    ve = assemble(private_dns_zone: "vpce.example.com", dns_records: ["a.vpce.example.com"])
+    ve = assemble(private_dns_zone: "vpce.clickhouse-dev.com", dns_records: ["a.vpce.clickhouse-dev.com"])
     visit networking_path
     ve.incr_detach_private_dns_zone
     click_button "Remove private DNS"

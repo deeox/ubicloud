@@ -63,7 +63,7 @@ class PostgresVpcEndpoint < Sequel::Model
       return [nil, []]
     end
 
-    zone = Validation::VpcEndpoint.validate_postgres_private_dns_zone(zone, [postgres_resource.hostname_suffix])
+    zone = Validation::VpcEndpoint.validate_postgres_private_dns_zone(zone, Config.postgres_vpc_endpoint_dns_domains, [postgres_resource.hostname_suffix])
     [zone, Validation::VpcEndpoint.validate_postgres_private_dns_records(records, zone)]
   end
 

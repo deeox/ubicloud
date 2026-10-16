@@ -40,21 +40,30 @@ RSpec.describe Validation::VpcEndpoint do
   end
 
   describe "#validate_postgres_private_dns_zone" do
+    let(:allowed) { ["clickhouse.cloud", "clickhouse-dev.com"] }
+
     it "normalizes a valid zone" do
-      expect(described_class.validate_postgres_private_dns_zone(" VPCE.Example.com. ", ["db.example.net"])).to eq "vpce.example.com"
+      expect(described_class.validate_postgres_private_dns_zone(" VPCE.ClickHouse.cloud. ", allowed, ["db.example.net"])).to eq "vpce.clickhouse.cloud"
     end
 
     it "rejects malformed zones" do
-      ["example", "-bad.example.com", "a..b", "#{"a" * 63}.#{"b" * 63}.#{"c" * 63}.#{"d" * 63}.com", "a_b.example.com"].each do |zone|
-        expect { described_class.validate_postgres_private_dns_zone(zone, []) }.to raise_error(Validation::ValidationFailed) { expect(it.details).to eq({private_dns_zone: "Must be a domain name with at least two labels"}) }
+      ["example", "-bad.clickhouse.cloud", "a..b", "#{"a" * 63}.#{"b" * 63}.#{"c" * 63}.#{"d" * 63}.com", "a_b.clickhouse.cloud"].each do |zone|
+        expect { described_class.validate_postgres_private_dns_zone(zone, allowed, []) }.to raise_error(Validation::ValidationFailed) { expect(it.details).to eq({private_dns_zone: "Must be a domain name with at least two labels"}) }
       end
     end
 
-    it "rejects a zone that would shadow a protected domain" do
-      ["example.com", "db.example.com"].each do |zone|
-        expect { described_class.validate_postgres_private_dns_zone(zone, ["db.example.com"]) }.to raise_error(Validation::ValidationFailed) { expect(it.details).to eq({private_dns_zone: "Would shadow the database hostname domain db.example.com inside the VPC"}) }
+    it "accepts only strict subdomains of an allowed domain" do
+      ["clickhouse.cloud", "vpce.example.com", "notclickhouse.cloud", "clickhouse.cloud.example.com"].each do |zone|
+        expect { described_class.validate_postgres_private_dns_zone(zone, allowed, []) }.to raise_error(Validation::ValidationFailed) { expect(it.details).to eq({private_dns_zone: "Must be a subdomain of one of: clickhouse.cloud, clickhouse-dev.com"}) }
       end
-      expect(described_class.validate_postgres_private_dns_zone("vpce.example.com", ["db.example.com"])).to eq "vpce.example.com"
+      expect(described_class.validate_postgres_private_dns_zone("us-east1.p.gcp.clickhouse-dev.com", allowed, [])).to eq "us-east1.p.gcp.clickhouse-dev.com"
+    end
+
+    it "rejects a zone that contains or falls under a protected domain" do
+      ["clickhouse.cloud", "db.clickhouse.cloud", "private.db.clickhouse.cloud"].each do |zone|
+        expect { described_class.validate_postgres_private_dns_zone(zone, ["cloud"], ["db.clickhouse.cloud"]) }.to raise_error(Validation::ValidationFailed) { expect(it.details).to eq({private_dns_zone: "Would shadow the database hostname domain db.clickhouse.cloud inside the VPC"}) }
+      end
+      expect(described_class.validate_postgres_private_dns_zone("vpce.clickhouse.cloud", allowed, ["db.clickhouse.cloud"])).to eq "vpce.clickhouse.cloud"
     end
   end
 

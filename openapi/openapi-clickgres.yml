@@ -1136,7 +1136,7 @@ components:
           description: On AWS the endpoint service name, like com.amazonaws.vpce.eu-west-1.vpce-svc-0123456789abcdef0; on GCP the service attachment, like projects/my-project/regions/us-east1/serviceAttachments/my-service. The region may differ from the database's.
           type: string
         private_dns_zone:
-          description: Private zone to attach to the VPC; requires dns_records
+          description: Private zone to attach to the VPC, a strict subdomain of one of the allowed domains (clickhouse.cloud, clickhouse-staging.com, clickhouse-dev.com by default); requires dns_records
           type: string
         dns_records:
           description: Fully qualified names under private_dns_zone, at any depth; required with private_dns_zone
@@ -1150,7 +1150,7 @@ components:
       type: object
       properties:
         private_dns_zone:
-          description: Zone to attach (with dns_records), or "" to detach the current zone
+          description: Zone to attach (with dns_records), a strict subdomain of one of the allowed domains, or "" to detach the current zone
           type: string
         dns_records:
           type: array

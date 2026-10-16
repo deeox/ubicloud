@@ -7,8 +7,8 @@ RSpec.describe PostgresVpcEndpoint do
   let(:project) { Project.create(name: "test-project") }
   let(:pg) { create_aws_postgres_resource(project:) }
   let(:service_name) { "com.amazonaws.vpce.us-west-2.vpce-svc-0123456789abcdef0" }
-  let(:zone_name) { "vpce.example.com" }
-  let(:ve) { Prog::Postgres::PostgresVpcEndpointNexus.assemble(pg.id, service_name:, private_dns_zone: zone_name, dns_records: ["a.vpce.example.com"]).subject }
+  let(:zone_name) { "vpce.clickhouse-dev.com" }
+  let(:ve) { Prog::Postgres::PostgresVpcEndpointNexus.assemble(pg.id, service_name:, private_dns_zone: zone_name, dns_records: ["a.vpce.clickhouse-dev.com"]).subject }
   let(:bare) { Prog::Postgres::PostgresVpcEndpointNexus.assemble(pg.id, service_name: service_name.sub("0", "1")).subject }
 
   def semaphore_count(endpoint, name)
@@ -32,7 +32,7 @@ RSpec.describe PostgresVpcEndpoint do
 
   it "reports desired DNS state while a detach is in flight" do
     expect(ve.display_private_dns_zone).to eq zone_name
-    expect(ve.display_dns_records).to eq ["a.vpce.example.com"]
+    expect(ve.display_dns_records).to eq ["a.vpce.clickhouse-dev.com"]
     expect(bare.display_private_dns_zone).to be_nil
     expect(bare.display_dns_records).to eq []
 
@@ -40,7 +40,7 @@ RSpec.describe PostgresVpcEndpoint do
     ve.reload
     expect(ve.display_private_dns_zone).to be_nil
     expect(ve.display_dns_records).to eq []
-    expect(ve.dns_record_names).to eq ["a.vpce.example.com"]
+    expect(ve.dns_record_names).to eq ["a.vpce.clickhouse-dev.com"]
   end
 
   describe ".validate_private_dns" do
@@ -50,11 +50,11 @@ RSpec.describe PostgresVpcEndpoint do
     end
 
     it "refuses records without a zone" do
-      expect { described_class.validate_private_dns(pg, nil, ["a.vpce.example.com"]) }.to raise_error(Validation::ValidationFailed) { expect(it.details).to eq({dns_records: "DNS records need a private DNS zone"}) }
+      expect { described_class.validate_private_dns(pg, nil, ["a.vpce.clickhouse-dev.com"]) }.to raise_error(Validation::ValidationFailed) { expect(it.details).to eq({dns_records: "DNS records need a private DNS zone"}) }
     end
 
     it "normalizes the zone and records" do
-      expect(described_class.validate_private_dns(pg, "VPCE.Example.com.", ["01.a.VPCE.example.com."])).to eq ["vpce.example.com", ["01.a.vpce.example.com"]]
+      expect(described_class.validate_private_dns(pg, "VPCE.ClickHouse-dev.com.", ["01.a.VPCE.clickhouse-dev.com."])).to eq ["vpce.clickhouse-dev.com", ["01.a.vpce.clickhouse-dev.com"]]
     end
   end
 
@@ -62,57 +62,57 @@ RSpec.describe PostgresVpcEndpoint do
     it "lists names other endpoints of the zone own" do
       ve
       zone = ve.private_dns_zone
-      expect(described_class.taken_dns_records(zone, ["a.vpce.example.com", "b.vpce.example.com"])).to eq ["a.vpce.example.com"]
-      expect(described_class.taken_dns_records(zone, ["a.vpce.example.com"], except: ve)).to eq []
-      expect { described_class.refuse_taken_dns_records(zone, ["a.vpce.example.com"]) }.to raise_error(Validation::ValidationFailed) { expect(it.details).to eq({dns_records: "Already used by another endpoint of this zone: a.vpce.example.com"}) }
-      expect(described_class.refuse_taken_dns_records(zone, ["a.vpce.example.com"], except: ve)).to be_nil
+      expect(described_class.taken_dns_records(zone, ["a.vpce.clickhouse-dev.com", "b.vpce.clickhouse-dev.com"])).to eq ["a.vpce.clickhouse-dev.com"]
+      expect(described_class.taken_dns_records(zone, ["a.vpce.clickhouse-dev.com"], except: ve)).to eq []
+      expect { described_class.refuse_taken_dns_records(zone, ["a.vpce.clickhouse-dev.com"]) }.to raise_error(Validation::ValidationFailed) { expect(it.details).to eq({dns_records: "Already used by another endpoint of this zone: a.vpce.clickhouse-dev.com"}) }
+      expect(described_class.refuse_taken_dns_records(zone, ["a.vpce.clickhouse-dev.com"], except: ve)).to be_nil
     end
   end
 
   describe "#replace_dns_records" do
     it "replaces the records within the zone and asks the nexus to apply them" do
-      ve.replace_dns_records(["B.vpce.example.com", "01.a.vpce.example.com"])
-      expect(ve.reload.dns_record_names).to eq ["b.vpce.example.com", "01.a.vpce.example.com"]
+      ve.replace_dns_records(["B.vpce.clickhouse-dev.com", "01.a.vpce.clickhouse-dev.com"])
+      expect(ve.reload.dns_record_names).to eq ["b.vpce.clickhouse-dev.com", "01.a.vpce.clickhouse-dev.com"]
       expect(semaphore_count(ve, "update_dns_records")).to eq 1
     end
 
     it "refuses an endpoint without a zone" do
-      expect { bare.replace_dns_records(["a.vpce.example.com"]) }.to raise_error(Validation::ValidationFailed) { expect(it.details.keys).to eq [:dns_records] }
+      expect { bare.replace_dns_records(["a.vpce.clickhouse-dev.com"]) }.to raise_error(Validation::ValidationFailed) { expect(it.details.keys).to eq [:dns_records] }
     end
 
     it "refuses names of sibling endpoints and a detach in flight" do
       ve
-      other = Prog::Postgres::PostgresVpcEndpointNexus.assemble(pg.id, service_name: service_name.sub("0", "2"), private_dns_zone: zone_name, dns_records: ["c.vpce.example.com"]).subject
-      expect { other.replace_dns_records(["a.vpce.example.com"]) }.to raise_error(Validation::ValidationFailed) { expect(it.details[:dns_records]).to include("Already used") }
+      other = Prog::Postgres::PostgresVpcEndpointNexus.assemble(pg.id, service_name: service_name.sub("0", "2"), private_dns_zone: zone_name, dns_records: ["c.vpce.clickhouse-dev.com"]).subject
+      expect { other.replace_dns_records(["a.vpce.clickhouse-dev.com"]) }.to raise_error(Validation::ValidationFailed) { expect(it.details[:dns_records]).to include("Already used") }
 
       other.incr_detach_private_dns_zone
-      expect { other.replace_dns_records(["d.vpce.example.com"]) }.to raise_error(Validation::ValidationFailed) { expect(it.details[:private_dns_zone]).to include("in progress") }
-      expect(other.reload.dns_record_names).to eq ["c.vpce.example.com"]
+      expect { other.replace_dns_records(["d.vpce.clickhouse-dev.com"]) }.to raise_error(Validation::ValidationFailed) { expect(it.details[:private_dns_zone]).to include("in progress") }
+      expect(other.reload.dns_record_names).to eq ["c.vpce.clickhouse-dev.com"]
     end
   end
 
   describe "#attach_private_dns_zone" do
     it "creates the zone and its aws resource for an endpoint without one" do
-      bare.attach_private_dns_zone("Other.example.com", ["x.other.example.com"])
+      bare.attach_private_dns_zone("Other.clickhouse-dev.com", ["x.other.clickhouse-dev.com"])
       bare.reload
-      expect(bare.private_dns_zone.name).to eq "other.example.com"
+      expect(bare.private_dns_zone.name).to eq "other.clickhouse-dev.com"
       expect(bare.private_dns_zone.aws_resource).not_to be_nil
-      expect(bare.dns_record_names).to eq ["x.other.example.com"]
+      expect(bare.dns_record_names).to eq ["x.other.clickhouse-dev.com"]
       expect(semaphore_count(bare, "update_dns_records")).to eq 1
     end
 
     it "joins an existing zone of the resource and refuses taken names" do
       ve
-      expect { bare.attach_private_dns_zone(zone_name, ["a.vpce.example.com"]) }.to raise_error(Validation::ValidationFailed) { expect(it.details[:dns_records]).to include("Already used") }
-      bare.attach_private_dns_zone(zone_name, ["b.vpce.example.com"])
+      expect { bare.attach_private_dns_zone(zone_name, ["a.vpce.clickhouse-dev.com"]) }.to raise_error(Validation::ValidationFailed) { expect(it.details[:dns_records]).to include("Already used") }
+      bare.attach_private_dns_zone(zone_name, ["b.vpce.clickhouse-dev.com"])
       expect(bare.reload.private_dns_zone_id).to eq ve.private_dns_zone_id
       expect(PostgresPrivateDnsZone.count).to eq 1
     end
 
     it "replaces the records when the zone is the endpoint's own and refuses another zone" do
-      ve.attach_private_dns_zone(zone_name, ["b.vpce.example.com"])
-      expect(ve.reload.dns_record_names).to eq ["b.vpce.example.com"]
-      expect { ve.attach_private_dns_zone("other.example.com", ["x.other.example.com"]) }.to raise_error(Validation::ValidationFailed) { expect(it.details[:private_dns_zone]).to include("detach it first") }
+      ve.attach_private_dns_zone(zone_name, ["b.vpce.clickhouse-dev.com"])
+      expect(ve.reload.dns_record_names).to eq ["b.vpce.clickhouse-dev.com"]
+      expect { ve.attach_private_dns_zone("other.clickhouse-dev.com", ["x.other.clickhouse-dev.com"]) }.to raise_error(Validation::ValidationFailed) { expect(it.details[:private_dns_zone]).to include("detach it first") }
     end
 
     it "requires records with the zone" do
@@ -121,7 +121,7 @@ RSpec.describe PostgresVpcEndpoint do
 
     it "refuses while a detach is in flight" do
       ve.incr_detach_private_dns_zone
-      expect { ve.attach_private_dns_zone(zone_name, ["b.vpce.example.com"]) }.to raise_error(Validation::ValidationFailed) { expect(it.details[:private_dns_zone]).to include("in progress") }
+      expect { ve.attach_private_dns_zone(zone_name, ["b.vpce.clickhouse-dev.com"]) }.to raise_error(Validation::ValidationFailed) { expect(it.details[:private_dns_zone]).to include("in progress") }
     end
   end
 
@@ -156,11 +156,11 @@ RSpec.describe PostgresVpcEndpoint do
     it "creates the zone's provider row for the database's provider" do
       gcp_pg = create_gcp_postgres_resource(project:)
       gcp = Prog::Postgres::PostgresVpcEndpointNexus.assemble(gcp_pg.id, service_name: "projects/chc-cell/regions/us-east1/serviceAttachments/chc-cell1").subject
-      gcp.attach_private_dns_zone("us-east1.p.gcp.example.com", ["a.us-east1.p.gcp.example.com"])
+      gcp.attach_private_dns_zone("us-east1.p.gcp.clickhouse-dev.com", ["a.us-east1.p.gcp.clickhouse-dev.com"])
       zone = gcp.reload.private_dns_zone
       expect(zone.gcp_resource).not_to be_nil
       expect(zone.aws_resource).to be_nil
-      gcp.attach_private_dns_zone("us-east1.p.gcp.example.com", ["b.us-east1.p.gcp.example.com"])
+      gcp.attach_private_dns_zone("us-east1.p.gcp.clickhouse-dev.com", ["b.us-east1.p.gcp.clickhouse-dev.com"])
       expect(PostgresPrivateDnsZoneGcpResource.count).to eq 1
     end
 

@@ -13,8 +13,8 @@ RSpec.describe Prog::Postgres::Gcp::VpcEndpointNexus do
   let(:pg) { create_gcp_postgres_resource(project:) }
   let(:gcp_vpc) { pg.private_subnet.gcp_vpc }
   let(:service_name) { "projects/chc-cell/regions/us-east1/serviceAttachments/chc-cell1" }
-  let(:zone_name) { "us-east1.p.gcp.example.com" }
-  let(:records) { ["a.us-east1.p.gcp.example.com", "01.b.us-east1.p.gcp.example.com"] }
+  let(:zone_name) { "us-east1.p.gcp.clickhouse-dev.com" }
+  let(:records) { ["a.us-east1.p.gcp.clickhouse-dev.com", "01.b.us-east1.p.gcp.clickhouse-dev.com"] }
   let(:st) { Prog::Postgres::PostgresVpcEndpointNexus.assemble(pg.id, service_name:, private_dns_zone: zone_name, dns_records: records) }
   let(:ve) { st.subject }
   let(:gcp) { ve.gcp_resource }
@@ -418,20 +418,20 @@ RSpec.describe Prog::Postgres::Gcp::VpcEndpointNexus do
       ]))
       expect(dns_client).not_to receive(:create_managed_zone)
       expect(dns_client).to receive(:fetch_all).and_return([
-        rrset("a.us-east1.p.gcp.example.com", ["100.65.0.18"]),
-        rrset("stale.us-east1.p.gcp.example.com", ["100.65.0.18"]),
-        rrset("01.b.us-east1.p.gcp.example.com", ["10.9.9.9"], ttl: 60),
-        rrset("foreign.us-east1.p.gcp.example.com", ["10.1.1.1"]),
+        rrset("a.us-east1.p.gcp.clickhouse-dev.com", ["100.65.0.18"]),
+        rrset("stale.us-east1.p.gcp.clickhouse-dev.com", ["100.65.0.18"]),
+        rrset("01.b.us-east1.p.gcp.clickhouse-dev.com", ["10.9.9.9"], ttl: 60),
+        rrset("foreign.us-east1.p.gcp.clickhouse-dev.com", ["10.1.1.1"]),
         rrset(zone_name, ["ns-cloud.example."], type: "NS"),
       ])
       expect(dns_client).to receive(:create_change) do |project, managed_zone, change|
         expect(project).to eq "test-gcp-project"
         expect(managed_zone).to eq "datagres-chc-psc-adopted"
-        expect(change.additions.map { [it.name, it.rrdatas] }).to eq [["01.b.us-east1.p.gcp.example.com.", ["100.65.0.18"]]]
-        expect(change.deletions.map { [it.name, it.rrdatas, it.ttl] }).to eq [["stale.us-east1.p.gcp.example.com.", ["100.65.0.18"], 300], ["01.b.us-east1.p.gcp.example.com.", ["10.9.9.9"], 60]]
+        expect(change.additions.map { [it.name, it.rrdatas] }).to eq [["01.b.us-east1.p.gcp.clickhouse-dev.com.", ["100.65.0.18"]]]
+        expect(change.deletions.map { [it.name, it.rrdatas, it.ttl] }).to eq [["stale.us-east1.p.gcp.clickhouse-dev.com.", ["100.65.0.18"], 300], ["01.b.us-east1.p.gcp.clickhouse-dev.com.", ["10.9.9.9"], 60]]
       end
       expect_log("Adopted private managed zone already on the VPC", zone: zone_name, managed_zone: "datagres-chc-psc-adopted")
-      expect_log("Applied private DNS records", managed_zone: "datagres-chc-psc-adopted", upserted: ["01.b.us-east1.p.gcp.example.com."], deleted: ["stale.us-east1.p.gcp.example.com.", "01.b.us-east1.p.gcp.example.com."])
+      expect_log("Applied private DNS records", managed_zone: "datagres-chc-psc-adopted", upserted: ["01.b.us-east1.p.gcp.clickhouse-dev.com."], deleted: ["stale.us-east1.p.gcp.clickhouse-dev.com.", "01.b.us-east1.p.gcp.clickhouse-dev.com."])
       expect { nx.ensure_private_dns }.to hop("wait")
       expect(zone.gcp_resource.reload.managed_zone).to eq "datagres-chc-psc-adopted"
     end
@@ -754,11 +754,11 @@ RSpec.describe Prog::Postgres::Gcp::VpcEndpointNexus do
 
     it "removes the endpoint's records and the zone when it was the last user" do
       zone.gcp_resource.update(managed_zone: "mz")
-      expect(dns_client).to receive(:fetch_all).and_return([rrset("a.us-east1.p.gcp.example.com", ["100.65.0.18"]), rrset("foreign.us-east1.p.gcp.example.com", ["10.1.1.1"])])
+      expect(dns_client).to receive(:fetch_all).and_return([rrset("a.us-east1.p.gcp.clickhouse-dev.com", ["100.65.0.18"]), rrset("foreign.us-east1.p.gcp.clickhouse-dev.com", ["10.1.1.1"])])
       expect(dns_client).to receive(:create_change) do |_, managed_zone, change|
         expect(managed_zone).to eq "mz"
         expect(change.additions).to be_nil
-        expect(change.deletions.map(&:name)).to eq ["a.us-east1.p.gcp.example.com."]
+        expect(change.deletions.map(&:name)).to eq ["a.us-east1.p.gcp.clickhouse-dev.com."]
       end
       expect(dns_client).to receive(:delete_managed_zone).with("test-gcp-project", "mz")
       expect_log("Deleted private managed zone", managed_zone: "mz")
@@ -770,7 +770,7 @@ RSpec.describe Prog::Postgres::Gcp::VpcEndpointNexus do
     end
 
     it "keeps the zone while another endpoint uses it" do
-      other = Prog::Postgres::PostgresVpcEndpointNexus.assemble(pg.id, service_name: service_name.sub("cell1", "cell2"), private_dns_zone: zone_name, dns_records: ["c.us-east1.p.gcp.example.com"]).subject
+      other = Prog::Postgres::PostgresVpcEndpointNexus.assemble(pg.id, service_name: service_name.sub("cell1", "cell2"), private_dns_zone: zone_name, dns_records: ["c.us-east1.p.gcp.clickhouse-dev.com"]).subject
       zone.gcp_resource.update(managed_zone: "mz")
       expect(dns_client).to receive(:fetch_all).and_return([])
       expect(dns_client).not_to receive(:create_change)
@@ -787,14 +787,14 @@ RSpec.describe Prog::Postgres::Gcp::VpcEndpointNexus do
       nx.release_private_dns_zone
       expect(PostgresPrivateDnsZone.count).to eq 0
 
-      ve2 = Prog::Postgres::PostgresVpcEndpointNexus.assemble(pg.id, service_name: service_name.sub("cell1", "cell3"), private_dns_zone: zone_name, dns_records: ["d.us-east1.p.gcp.example.com"]).subject
+      ve2 = Prog::Postgres::PostgresVpcEndpointNexus.assemble(pg.id, service_name: service_name.sub("cell1", "cell3"), private_dns_zone: zone_name, dns_records: ["d.us-east1.p.gcp.clickhouse-dev.com"]).subject
       ve2.private_dns_zone.gcp_resource.update(managed_zone: "mz2")
       ve2.gcp_resource.update(address: "100.65.0.19")
       expect(dns_client).to receive(:delete_managed_zone).and_raise(Google::Apis::ClientError.new("gone", status_code: 404))
       described_class.new(ve2.strand).release_private_dns_zone
       expect(PostgresPrivateDnsZone.count).to eq 0
 
-      ve3 = Prog::Postgres::PostgresVpcEndpointNexus.assemble(pg.id, service_name: service_name.sub("cell1", "cell4"), private_dns_zone: zone_name, dns_records: ["e.us-east1.p.gcp.example.com"]).subject
+      ve3 = Prog::Postgres::PostgresVpcEndpointNexus.assemble(pg.id, service_name: service_name.sub("cell1", "cell4"), private_dns_zone: zone_name, dns_records: ["e.us-east1.p.gcp.clickhouse-dev.com"]).subject
       ve3.private_dns_zone.gcp_resource.update(managed_zone: "mz3")
       expect(dns_client).to receive(:delete_managed_zone).and_raise(Google::Apis::ClientError.new("forbidden", status_code: 403))
       expect { described_class.new(ve3.strand).release_private_dns_zone }.to raise_error(Google::Apis::ClientError)

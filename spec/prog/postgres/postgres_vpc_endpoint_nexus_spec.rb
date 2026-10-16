@@ -41,21 +41,21 @@ RSpec.describe Prog::Postgres::PostgresVpcEndpointNexus do
   end
 
   it "creates the zone with its aws row and shares it between endpoints" do
-    first = assemble(private_dns_zone: "VPCE.example.com", dns_records: ["a.vpce.example.com"]).subject
+    first = assemble(private_dns_zone: "VPCE.clickhouse-dev.com", dns_records: ["a.vpce.clickhouse-dev.com"]).subject
     zone = first.private_dns_zone
-    expect(zone.name).to eq "vpce.example.com"
+    expect(zone.name).to eq "vpce.clickhouse-dev.com"
     expect(zone.aws_resource.hosted_zone_id).to be_nil
-    expect(first.dns_record_names).to eq ["a.vpce.example.com"]
+    expect(first.dns_record_names).to eq ["a.vpce.clickhouse-dev.com"]
 
-    second = assemble(service_name: service_name.sub("0", "1"), private_dns_zone: "vpce.example.com", dns_records: ["b.vpce.example.com"]).subject
+    second = assemble(service_name: service_name.sub("0", "1"), private_dns_zone: "vpce.clickhouse-dev.com", dns_records: ["b.vpce.clickhouse-dev.com"]).subject
     expect(second.private_dns_zone_id).to eq zone.id
     expect(PostgresPrivateDnsZoneAwsResource.count).to eq 1
   end
 
   it "refuses a record another endpoint of the zone owns" do
-    assemble(private_dns_zone: "vpce.example.com", dns_records: ["a.vpce.example.com"])
-    expect(details_of { assemble(service_name: service_name.sub("0", "1"), private_dns_zone: "vpce.example.com", dns_records: ["a.vpce.example.com", "b.vpce.example.com"]) })
-      .to eq({dns_records: "Already used by another endpoint of this zone: a.vpce.example.com"})
+    assemble(private_dns_zone: "vpce.clickhouse-dev.com", dns_records: ["a.vpce.clickhouse-dev.com"])
+    expect(details_of { assemble(service_name: service_name.sub("0", "1"), private_dns_zone: "vpce.clickhouse-dev.com", dns_records: ["a.vpce.clickhouse-dev.com", "b.vpce.clickhouse-dev.com"]) })
+      .to eq({dns_records: "Already used by another endpoint of this zone: a.vpce.clickhouse-dev.com"})
     expect(PostgresVpcEndpoint.count).to eq 1
   end
 
@@ -72,7 +72,7 @@ RSpec.describe Prog::Postgres::PostgresVpcEndpointNexus do
     gcp_pg = create_gcp_postgres_resource(project:)
     expect(details_of { described_class.assemble(gcp_pg.id, service_name:) }.keys).to eq [:service_name]
 
-    st = described_class.assemble(gcp_pg.id, service_name: "projects/chc-cell/regions/us-east1/serviceAttachments/chc-cell1", private_dns_zone: "us-east1.p.gcp.example.com", dns_records: ["a.us-east1.p.gcp.example.com"])
+    st = described_class.assemble(gcp_pg.id, service_name: "projects/chc-cell/regions/us-east1/serviceAttachments/chc-cell1", private_dns_zone: "us-east1.p.gcp.clickhouse-dev.com", dns_records: ["a.us-east1.p.gcp.clickhouse-dev.com"])
     ve = st.subject
     expect(st.prog).to eq "Postgres::Gcp::VpcEndpointNexus"
     expect(ve.aws_resource).to be_nil
@@ -84,8 +84,8 @@ RSpec.describe Prog::Postgres::PostgresVpcEndpointNexus do
 
   it "validates the service name and the private DNS before touching the database" do
     expect(details_of { assemble(service_name: "vpce-svc-0123456789abcdef0") }.keys).to eq [:service_name]
-    expect(details_of { assemble(dns_records: ["a.vpce.example.com"]) }.keys).to eq [:dns_records]
-    expect(details_of { assemble(private_dns_zone: "vpce.example.com") }.keys).to eq [:dns_records]
+    expect(details_of { assemble(dns_records: ["a.vpce.clickhouse-dev.com"]) }.keys).to eq [:dns_records]
+    expect(details_of { assemble(private_dns_zone: "vpce.clickhouse-dev.com") }.keys).to eq [:dns_records]
     expect(PostgresVpcEndpoint.count).to eq 0
   end
 

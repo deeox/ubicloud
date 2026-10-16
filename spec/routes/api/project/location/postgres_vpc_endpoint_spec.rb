@@ -65,15 +65,15 @@ RSpec.describe Clover, "postgres vpc-endpoint" do
     end
 
     it "creates an endpoint with private DNS" do
-      post base, {service_name:, private_dns_zone: "VPCE.example.com", dns_records: ["a.vpce.example.com", "01.b.vpce.example.com"]}.to_json
+      post base, {service_name:, private_dns_zone: "VPCE.clickhouse-dev.com", dns_records: ["a.vpce.clickhouse-dev.com", "01.b.vpce.clickhouse-dev.com"]}.to_json
 
       expect(last_response.status).to eq 200
       body = JSON.parse(last_response.body)
       expect(body["postgres_id"]).to eq pg.ubid
       expect(body["state"]).to eq "creating"
       expect(body["service_name"]).to eq service_name
-      expect(body["private_dns_zone"]).to eq "vpce.example.com"
-      expect(body["dns_records"]).to eq ["a.vpce.example.com", "01.b.vpce.example.com"]
+      expect(body["private_dns_zone"]).to eq "vpce.clickhouse-dev.com"
+      expect(body["dns_records"]).to eq ["a.vpce.clickhouse-dev.com", "01.b.vpce.clickhouse-dev.com"]
       expect(body["aws"]["service_region"]).to eq "us-west-2"
       expect(pg.vpc_endpoints.count).to eq 1
     end
@@ -91,7 +91,7 @@ RSpec.describe Clover, "postgres vpc-endpoint" do
       post base, {service_name: "vpce-svc-0123456789abcdef0"}.to_json
       expect(last_response).to have_api_error(400, "Validation failed for following fields: service_name")
 
-      post base, {service_name:, dns_records: ["a.vpce.example.com"]}.to_json
+      post base, {service_name:, dns_records: ["a.vpce.clickhouse-dev.com"]}.to_json
       expect(last_response).to have_api_error(400, "Validation failed for following fields: dns_records")
       expect(pg.vpc_endpoints.count).to eq 0
     end
@@ -108,26 +108,26 @@ RSpec.describe Clover, "postgres vpc-endpoint" do
 
     describe "patch" do
       it "replaces the records within the zone" do
-        ve = assemble(private_dns_zone: "vpce.example.com", dns_records: ["a.vpce.example.com"])
-        patch "#{base}/#{ve.ubid}", {dns_records: ["b.vpce.example.com"]}.to_json
+        ve = assemble(private_dns_zone: "vpce.clickhouse-dev.com", dns_records: ["a.vpce.clickhouse-dev.com"])
+        patch "#{base}/#{ve.ubid}", {dns_records: ["b.vpce.clickhouse-dev.com"]}.to_json
 
         expect(last_response.status).to eq 200
-        expect(JSON.parse(last_response.body)["dns_records"]).to eq ["b.vpce.example.com"]
+        expect(JSON.parse(last_response.body)["dns_records"]).to eq ["b.vpce.clickhouse-dev.com"]
         expect(semaphore_count(ve, "update_dns_records")).to eq 1
       end
 
       it "attaches a zone to an endpoint without one" do
         ve = assemble
-        patch "#{base}/#{ve.ubid}", {private_dns_zone: "vpce.example.com", dns_records: ["a.vpce.example.com"]}.to_json
+        patch "#{base}/#{ve.ubid}", {private_dns_zone: "vpce.clickhouse-dev.com", dns_records: ["a.vpce.clickhouse-dev.com"]}.to_json
 
         expect(last_response.status).to eq 200
         body = JSON.parse(last_response.body)
-        expect(body["private_dns_zone"]).to eq "vpce.example.com"
-        expect(body["dns_records"]).to eq ["a.vpce.example.com"]
+        expect(body["private_dns_zone"]).to eq "vpce.clickhouse-dev.com"
+        expect(body["dns_records"]).to eq ["a.vpce.clickhouse-dev.com"]
       end
 
       it "detaches the zone with an empty private_dns_zone" do
-        ve = assemble(private_dns_zone: "vpce.example.com", dns_records: ["a.vpce.example.com"])
+        ve = assemble(private_dns_zone: "vpce.clickhouse-dev.com", dns_records: ["a.vpce.clickhouse-dev.com"])
         patch "#{base}/#{ve.ubid}", {private_dns_zone: ""}.to_json
 
         expect(last_response.status).to eq 200
@@ -139,8 +139,8 @@ RSpec.describe Clover, "postgres vpc-endpoint" do
       end
 
       it "refuses records together with a detach" do
-        ve = assemble(private_dns_zone: "vpce.example.com", dns_records: ["a.vpce.example.com"])
-        patch "#{base}/#{ve.ubid}", {private_dns_zone: "", dns_records: ["b.vpce.example.com"]}.to_json
+        ve = assemble(private_dns_zone: "vpce.clickhouse-dev.com", dns_records: ["a.vpce.clickhouse-dev.com"])
+        patch "#{base}/#{ve.ubid}", {private_dns_zone: "", dns_records: ["b.vpce.clickhouse-dev.com"]}.to_json
         expect(last_response).to have_api_error(400, "Validation failed for following fields: dns_records")
         expect(semaphore_count(ve, "detach_private_dns_zone")).to eq 0
       end
@@ -168,7 +168,7 @@ RSpec.describe Clover, "postgres vpc-endpoint" do
       create_gcp_postgres_server(gcp_pg)
       gcp_base = "/project/#{project.ubid}/location/#{gcp_pg.display_location}/postgres/#{gcp_pg.name}/vpc-endpoint"
 
-      post gcp_base, {service_name: "projects/chc-cell/regions/us-east1/serviceAttachments/chc-cell1", private_dns_zone: "us-east1.p.gcp.example.com", dns_records: ["a.us-east1.p.gcp.example.com"]}.to_json
+      post gcp_base, {service_name: "projects/chc-cell/regions/us-east1/serviceAttachments/chc-cell1", private_dns_zone: "us-east1.p.gcp.clickhouse-dev.com", dns_records: ["a.us-east1.p.gcp.clickhouse-dev.com"]}.to_json
 
       expect(last_response.status).to eq 200
       body = JSON.parse(last_response.body)
