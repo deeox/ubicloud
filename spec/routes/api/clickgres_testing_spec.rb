@@ -27,6 +27,31 @@ RSpec.describe Clover, "clickgres-testing" do
     ).subject
   end
 
+  # A sync_wal_listener resource in an AWS location with a registered cluster, its
+  # EKS discovery stubbed at the SDK; the Kubernetes API itself is stubbed per test.
+  def listener_with_cluster(name)
+    location = Location.create(name: "us-west-2", provider: "aws", ui_name: "AWS", display_name: "AWS us-west-2", visible: true)
+    LocationCredentialAws.create_with_id(location, access_key: "AKIAEXAMPLEKEYID1234", secret_key: "secret")
+    PostgresWalListenerCluster.create_with_id(location, cluster_name: "c")
+    PostgresWalListenerCluster::DESCRIPTION_CACHE.clear
+    pg = create_pg(name)
+    pg.update(location_id: location.id)
+    listener = PostgresWalListener.create(postgres_resource_id: pg.id, name: "#{pg.ubid}-listener", connection_status: "connected")
+
+    ca_pem = Util.create_root_certificate(common_name: "eks ca", duration: 60 * 60).first
+    eks = Aws::EKS::Client.new(stub_responses: true, region: "us-west-2")
+    eks.stub_responses(:describe_cluster, {cluster: {endpoint: "https://eks.example.com", certificate_authority: {data: Base64.strict_encode64(ca_pem)}}})
+    expect(Aws::EKS::Client).to receive(:new).and_return(eks)
+    [pg, listener]
+  end
+
+  def stub_api_resources(url, group_version, resource)
+    stub_request(:get, url).to_return(
+      headers: {"Content-Type" => "application/json"},
+      body: {kind: "APIResourceList", groupVersion: group_version, resources: [resource]}.to_json,
+    )
+  end
+
   # Temporarily replaces _cmd on the SSH module for the duration of the block,
   # restoring the original method in ensure to prevent leaking across examples.
   def with_stub_sshable(cmds = [], raise_error: nil, outputs: {})
@@ -311,6 +336,131 @@ RSpec.describe Clover, "clickgres-testing" do
           post inject_replication_delay_path(pg), {delay_ms: 200, duration: 60}.to_json
         }.to change { DB[:audit_log].where(action: "inject_failure_standby_replication_delay").count }.by(1)
       end
+    end
+  end
+
+  describe "POST /project/:project_id/clickgres-testing/:pg_name_or_id/inject-archival-failure" do
+    def inject_archival_failure_path(pg)
+      "/project/#{project.ubid}/clickgres-testing/#{pg.name}/inject-archival-failure"
+    end
+
+    it "returns 403 when failure injection is disabled" do
+      ENV.delete("ENABLE_FAILURE_INJECTION")
+      pg = create_pg("test-pg-arch-disabled")
+      post inject_archival_failure_path(pg), {duration: 60}.to_json
+      expect(last_response.status).to eq(403)
+    end
+
+    it "requires duration at schema validation" do
+      pg = create_pg("test-pg-arch-missing")
+      expect {
+        post inject_archival_failure_path(pg), {}.to_json
+      }.to raise_error(Committee::InvalidRequest, /duration/)
+    end
+
+    it "returns 400 when the resource has no primary" do
+      pg = create_pg("test-pg-arch-no-primary")
+      pg.representative_server.update(is_representative: false)
+      post inject_archival_failure_path(pg), {duration: 60}.to_json
+      expect(last_response.status).to eq(400)
+      expect(JSON.parse(last_response.body).dig("error", "message")).to eq("No representative server found for this database")
+    end
+
+    it "schedules the restart, then stops wal-g on the primary" do
+      pg = create_pg("test-pg-arch-stop")
+      with_stub_sshable do |cmds|
+        post inject_archival_failure_path(pg), {duration: 90}.to_json
+        expect(last_response.status).to eq(200)
+        expect(JSON.parse(last_response.body)).to eq("server" => pg.representative_server.ubid)
+        expect(cmds).to eq([
+          "sudo systemd-run --collect --on-active=90 --timer-property=AccuracySec=1s systemctl start wal-g",
+          "sudo systemctl stop wal-g",
+        ])
+      end
+    end
+
+    it "writes an audit_log row tagged inject_failure_archival_stop" do
+      pg = create_pg("test-pg-arch-audit")
+      with_stub_sshable do
+        expect {
+          post inject_archival_failure_path(pg), {duration: 60}.to_json
+        }.to change { DB[:audit_log].where(action: "inject_failure_archival_stop").count }.by(1)
+      end
+    end
+  end
+
+  describe "POST /project/:project_id/clickgres-testing/:pg_name_or_id/inject-listener-restart" do
+    def inject_listener_restart_path(pg)
+      "/project/#{project.ubid}/clickgres-testing/#{pg.name}/inject-listener-restart"
+    end
+
+    it "returns 403 when failure injection is disabled" do
+      ENV.delete("ENABLE_FAILURE_INJECTION")
+      pg = create_pg("test-pg-lr-disabled")
+      post inject_listener_restart_path(pg), {}.to_json
+      expect(last_response.status).to eq(403)
+    end
+
+    it "returns 400 when the resource has no wal-listener" do
+      pg = create_pg("test-pg-lr-none")
+      post inject_listener_restart_path(pg), {}.to_json
+      expect(last_response.status).to eq(400)
+      expect(JSON.parse(last_response.body).dig("error", "message")).to eq("No wal-listener found for this database")
+    end
+
+    it "merge-patches a restart nonce into the listener's custom resource" do
+      pg, listener = listener_with_cluster("test-pg-lr-restart")
+      api = "https://eks.example.com/apis/wal-listener.pg.clickhouse.com/v1"
+      stub_api_resources(api, "wal-listener.pg.clickhouse.com/v1", {name: "wallisteners", singularName: "wallistener", namespaced: true, kind: "WalListener", verbs: ["get", "patch"]})
+      patches = []
+      stub_request(:patch, "#{api}/namespaces/wal-listeners/wallisteners/#{listener.name}")
+        .with(headers: {"Content-Type" => "application/merge-patch+json"}) { patches << JSON.parse(it.body) }
+        .to_return(headers: {"Content-Type" => "application/json"}, body: {kind: "WalListener", metadata: {name: listener.name}}.to_json)
+
+      expect {
+        post inject_listener_restart_path(pg), {}.to_json
+      }.to change { DB[:audit_log].where(action: "inject_failure_listener_restart").count }.by(1)
+      expect(last_response.status).to eq(200)
+      body = JSON.parse(last_response.body)
+      expect(body["listener"]).to eq(listener.ubid)
+      expect(patches).to eq([{"spec" => {"objectStore" => {"params" => {"WAL_LISTENER_RESTART_NONCE" => body["nonce"]}}}}])
+    end
+  end
+
+  describe "POST /project/:project_id/clickgres-testing/:pg_name_or_id/inject-listener-force-delete" do
+    def inject_listener_force_delete_path(pg)
+      "/project/#{project.ubid}/clickgres-testing/#{pg.name}/inject-listener-force-delete"
+    end
+
+    it "returns 403 when failure injection is disabled" do
+      ENV.delete("ENABLE_FAILURE_INJECTION")
+      pg = create_pg("test-pg-lfd-disabled")
+      post inject_listener_force_delete_path(pg), {}.to_json
+      expect(last_response.status).to eq(403)
+    end
+
+    it "returns 400 when the resource has no wal-listener" do
+      pg = create_pg("test-pg-lfd-none")
+      post inject_listener_force_delete_path(pg), {}.to_json
+      expect(last_response.status).to eq(400)
+      expect(JSON.parse(last_response.body).dig("error", "message")).to eq("No wal-listener found for this database")
+    end
+
+    it "deletes the listener pod with no grace period" do
+      pg, listener = listener_with_cluster("test-pg-lfd-delete")
+      api = "https://eks.example.com/api/v1"
+      stub_api_resources(api, "v1", {name: "pods", singularName: "pod", namespaced: true, kind: "Pod", verbs: ["get", "delete"]})
+      deletes = []
+      stub_request(:delete, "#{api}/namespaces/wal-listeners/pods/wal-listener-#{pg.ubid}-0")
+        .with { deletes << JSON.parse(it.body) }
+        .to_return(headers: {"Content-Type" => "application/json"}, body: {kind: "Status", status: "Success"}.to_json)
+
+      expect {
+        post inject_listener_force_delete_path(pg), {}.to_json
+      }.to change { DB[:audit_log].where(action: "inject_failure_listener_force_delete").count }.by(1)
+      expect(last_response.status).to eq(200)
+      expect(JSON.parse(last_response.body)).to eq("listener" => listener.ubid)
+      expect(deletes).to eq([{"apiVersion" => "v1", "kind" => "DeleteOptions", "gracePeriodSeconds" => 0}])
     end
   end
 
