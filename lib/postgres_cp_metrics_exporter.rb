@@ -3,14 +3,16 @@
 require "excon"
 require "jwt"
 
-# Exports the control plane's own Postgres observations (currently the
-# pg_cp_up liveness pulse) from the postgres_int_metric_monitor table to the
-# regional OTLP collectors, giving the instance-down alarm a witness
-# independent of the database VM. Each row is one (server, metric) gauge.
-# Called from a single respirate strand; a failed batch is retried on the
-# next run and can only ever delay an alarm, never cause one.
+# Exports the control plane's own Postgres observations from the
+# postgres_int_metric_monitor table to the regional OTLP collectors, giving
+# the instance-down alarm a witness independent of the database VM. Each row
+# is one (server, metric) gauge.
+# Called from a single respirate strand; failed batches are retried while
+# their observations remain eligible for export.
 class PostgresCpMetricsExporter
   SEND_TIMEOUT_SECONDS = 10
+  # Prometheus (no out-of-order window, 2h blocks) rejects samples older than ~1h.
+  MAX_SAMPLE_AGE_SECONDS = 30 * 60
 
   def self.export
     SINGLETON.export
@@ -20,15 +22,15 @@ class PostgresCpMetricsExporter
     @tokens = {}
   end
 
-  # Pushes the full current state, one point per (server, metric), on every
-  # run. Regional batches are sent on parallel threads so one hung collector
-  # cannot delay the rest; tokens are minted here on the calling thread, so
-  # the token cache is never accessed concurrently. A failed batch is logged
-  # and dropped; the next run resends the full state anyway, so resends are
-  # the retry mechanism. Points carry the row's observed_at, so an unchanged
-  # row re-sends the same timestamp and never fabricates freshness.
+  # Pushes one point per (server, metric) on every run. Regional batches are
+  # sent on parallel threads so one hung collector cannot delay the rest;
+  # tokens are minted here on the calling thread, so the token cache is never
+  # accessed concurrently. A failed batch is logged and dropped; the next run
+  # resends eligible points as the retry mechanism.
   def export
-    rows = POSTGRES_MONITOR_DB[:postgres_int_metric_monitor].all
+    rows = POSTGRES_MONITOR_DB[:postgres_int_metric_monitor]
+      .where(observed_at: (Time.now - MAX_SAMPLE_AGE_SECONDS)..)
+      .all
     return if rows.empty?
 
     batches(rows).filter_map do |destination, entries|
