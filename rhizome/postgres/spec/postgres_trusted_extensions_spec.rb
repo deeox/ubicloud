@@ -31,8 +31,8 @@ RSpec.describe PostgresTrustedExtensions do
     {"user_config" => user_config, "configs" => {"shared_preload_libraries" => service_preload}}
   end
 
-  it "allows only pg_cron, pg_stat_statements and pgaudit" do
-    expect(described_class::ALLOWLIST).to eq(["pg_cron", "pg_stat_statements", "pgaudit"])
+  it "allows only pg_cron, pg_stat_statements, pgaudit and timescaledb" do
+    expect(described_class::ALLOWLIST).to eq(["pg_cron", "pg_stat_statements", "pgaudit", "timescaledb"])
   end
 
   describe ".apply" do

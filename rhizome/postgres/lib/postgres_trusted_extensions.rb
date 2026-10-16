@@ -6,7 +6,7 @@ require_relative "../../common/lib/util"
 # install once the extension is preloaded. The flag is never reverted: these
 # extensions are unusable unless they are in shared_preload_libraries.
 class PostgresTrustedExtensions
-  ALLOWLIST = %w[pg_cron pg_stat_statements pgaudit].freeze
+  ALLOWLIST = %w[pg_cron pg_stat_statements pgaudit timescaledb].freeze
 
   ACTIVE_TRUSTED = /\A\s*trusted\s*=/
   COMMENTED_TRUSTED = /\A\s*#\s*trusted\s*=/
