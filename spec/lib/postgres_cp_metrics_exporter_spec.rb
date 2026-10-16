@@ -70,7 +70,7 @@ RSpec.describe PostgresCpMetricsExporter do
       expect(WebMock).not_to have_requested(:post, "https://otel.example.com/v1/metrics")
     end
 
-    it "pushes every row on every run, changed or not" do
+    it "pushes every recent row on every run, changed or not" do
       observed_at = Time.now.round(6)
       insert_pulse(primary, 1, observed_at)
       otlp = stub_otlp
@@ -158,6 +158,92 @@ RSpec.describe PostgresCpMetricsExporter do
 
       metric = JSON.parse(@otlp_requests.last.body)["resourceMetrics"][0]["scopeMetrics"][0]["metrics"][0]
       expect(metric["gauge"]["dataPoints"][0]["asInt"]).to eq("3000000000")
+    end
+
+    describe "sample age" do
+      let(:now) { Time.now.round(6) }
+      let(:bucket_metric) { PostgresServer::BACKUP_BUCKET_SIZE_METRIC }
+      let(:billable_metric) { PostgresServer::BACKUP_BILLABLE_METRIC }
+
+      before do
+        now
+        allow(Time).to receive(:now).and_return(now)
+      end
+
+      it "resends recent observations while preserving their stored and exported timestamps" do
+        measured_at = now - 5 * 60
+        health_at = now - 30
+        billed_at = now - 10 * 60
+        insert_pulse(primary, 4096, measured_at, metric_name: bucket_metric)
+        insert_pulse(primary, 2048, billed_at, metric_name: billable_metric)
+        insert_pulse(primary, 1, health_at)
+        otlp = stub_otlp
+
+        described_class.export
+        described_class.export
+
+        @otlp_requests.each do |request|
+          metrics = JSON.parse(request.body)["resourceMetrics"][0]["scopeMetrics"][0]["metrics"]
+            .to_h { [it["name"], it["gauge"]["dataPoints"][0]] }
+          expect(metrics).to eq(
+            bucket_metric => {"asInt" => "4096", "timeUnixNano" => (measured_at.to_r * 1_000_000_000).to_i.to_s},
+            billable_metric => {"asInt" => "2048", "timeUnixNano" => (billed_at.to_r * 1_000_000_000).to_i.to_s},
+            "pg_cp_up" => {"asInt" => "1", "timeUnixNano" => (health_at.to_r * 1_000_000_000).to_i.to_s},
+          )
+        end
+        expect(otlp).to have_been_requested.twice
+        expect(POSTGRES_MONITOR_DB[:postgres_int_metric_monitor]
+          .where(postgres_server_id: primary.id).select_hash(:metric_name, :observed_at))
+          .to eq(bucket_metric => measured_at, billable_metric => billed_at, "pg_cp_up" => health_at)
+      end
+
+      it "skips all metrics older than 30 minutes while retaining fresh observations" do
+        measured_at = now - 30 * 60 - 1
+        stale_metrics = [bucket_metric, billable_metric, "pg_cp_up"]
+        stale_metrics.each do |metric_name|
+          insert_pulse(primary, 4096, measured_at, metric_name:)
+        end
+        insert_pulse(primary, 42, now, metric_name: "pg_cp_other")
+        otlp = stub_otlp
+
+        described_class.export
+
+        expect(otlp).to have_been_requested.once
+        metrics = JSON.parse(@otlp_requests.last.body)["resourceMetrics"][0]["scopeMetrics"][0]["metrics"]
+        expect(metrics.map { it["name"] }).to eq(["pg_cp_other"])
+        expect(POSTGRES_MONITOR_DB[:postgres_int_metric_monitor]
+          .where(postgres_server_id: primary.id, metric_name: stale_metrics).select_hash(:metric_name, :observed_at))
+          .to eq(stale_metrics.to_h { [it, measured_at] })
+      end
+
+      it "exports a sample exactly 30 minutes old with its original timestamp" do
+        measured_at = now - 30 * 60
+        insert_pulse(primary, 4096, measured_at, metric_name: "pg_cp_other")
+        otlp = stub_otlp
+
+        described_class.export
+
+        expect(otlp).to have_been_requested.once
+        metric = JSON.parse(@otlp_requests.last.body)["resourceMetrics"][0]["scopeMetrics"][0]["metrics"][0]
+        expect(metric["gauge"]["dataPoints"][0]).to eq("asInt" => "4096", "timeUnixNano" => (measured_at.to_r * 1_000_000_000).to_i.to_s)
+      end
+
+      it "sends nothing when all samples are old until a new observation is recorded" do
+        [bucket_metric, billable_metric, "pg_cp_up"].each do |metric_name|
+          insert_pulse(primary, 4096, now - 24 * 60 * 60, metric_name:)
+        end
+        otlp = stub_otlp
+
+        described_class.export
+        expect(otlp).not_to have_been_requested
+
+        insert_pulse(primary, 4096, now, metric_name: bucket_metric)
+        described_class.export
+
+        expect(otlp).to have_been_requested.once
+        metric = JSON.parse(@otlp_requests.last.body)["resourceMetrics"][0]["scopeMetrics"][0]["metrics"][0]
+        expect(metric["gauge"]["dataPoints"][0]).to eq("asInt" => "4096", "timeUnixNano" => (now.to_r * 1_000_000_000).to_i.to_s)
+      end
     end
 
     it "keeps serving other locations when one destination fails" do
