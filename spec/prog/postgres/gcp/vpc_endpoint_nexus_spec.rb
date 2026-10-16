@@ -584,11 +584,14 @@ RSpec.describe Prog::Postgres::Gcp::VpcEndpointNexus do
       expect { nx.wait_forwarding_rule_deleted }.to hop("create_forwarding_rule")
     end
 
-    it "raises when the deletion failed and the rule still exists" do
+    it "resubmits the deletion when it failed and the rule still exists" do
       seed_op("delete_forwarding_rule", "op-del")
       expect(region_ops_client).to receive(:get).and_return(error_op)
       expect(forwarding_rules_client).to receive(:get).and_return(forwarding_rule("ACCEPTED"))
-      expect { nx.wait_forwarding_rule_deleted }.to raise_error(RuntimeError, /deletion failed/)
+      expect(forwarding_rules_client).to receive(:delete).and_return(lro("op-del-2"))
+      expect_log("GCP forwarding rule deletion failed, resubmitting", error: /boom/)
+      expect { nx.wait_forwarding_rule_deleted }.to nap(30)
+      expect(st.stack.first["delete_forwarding_rule"]["name"]).to eq "op-del-2"
     end
 
     it "proceeds when the deletion failed but the rule is gone anyway" do
@@ -633,9 +636,12 @@ RSpec.describe Prog::Postgres::Gcp::VpcEndpointNexus do
       expect { nx.wait_address_released }.to hop("delete_egress_rule")
     end
 
-    it "raises when the release failed" do
+    it "forgets a failed release and goes back to resubmit it" do
       expect(region_ops_client).to receive(:get).and_return(error_op)
-      expect { nx.wait_address_released }.to raise_error(RuntimeError, /deletion failed/)
+      expect_log("GCP address deletion failed, resubmitting", error: /boom/)
+      expect { nx.wait_address_released }.to nap(30)
+      expect(st.stack.first).not_to have_key("release_address")
+      expect { nx.wait_address_released }.to hop("release_address")
     end
   end
 
@@ -721,9 +727,13 @@ RSpec.describe Prog::Postgres::Gcp::VpcEndpointNexus do
       expect(PostgresVpcEndpointGcpSubnet[subnet.id]).to be_nil
     end
 
-    it "raises when the deletion failed" do
+    it "forgets a failed deletion and goes back to resubmit it" do
       expect(region_ops_client).to receive(:get).and_return(error_op)
-      expect { nx.wait_subnet_deleted }.to raise_error(RuntimeError, /deletion failed/)
+      expect_log("GCP subnet deletion failed, resubmitting", error: /boom/)
+      expect { nx.wait_subnet_deleted }.to nap(30)
+      expect(st.stack.first).not_to have_key("delete_subnet")
+      expect { nx.wait_subnet_deleted }.to hop("release_subnet")
+      expect(PostgresVpcEndpointGcpSubnet[subnet.id]).not_to be_nil
     end
   end
 

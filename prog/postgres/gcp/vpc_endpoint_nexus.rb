@@ -357,7 +357,11 @@ class Prog::Postgres::Gcp::VpcEndpointNexus < Prog::Base
   label def wait_forwarding_rule_deleted
     if frame["delete_forwarding_rule"]
       poll_and_clear_gcp_op("delete_forwarding_rule") do |op|
-        raise "GCP forwarding rule #{resource_name} deletion failed: #{op_error_message(op)}" if describe_forwarding_rule
+        if describe_forwarding_rule
+          forget_failed_delete("delete_forwarding_rule", op, "forwarding rule")
+          delete_forwarding_rule_op
+          nap 30
+        end
       end
     end
     hop_create_forwarding_rule unless destroying_set?
@@ -381,8 +385,11 @@ class Prog::Postgres::Gcp::VpcEndpointNexus < Prog::Base
   end
 
   label def wait_address_released
+    hop_release_address unless frame["release_address"]
+
     poll_and_clear_gcp_op("release_address") do |op|
-      raise "GCP address #{resource_name} deletion failed: #{op_error_message(op)}"
+      forget_failed_delete("release_address", op, "address")
+      nap 30
     end
     hop_delete_egress_rule
   end
@@ -431,12 +438,23 @@ class Prog::Postgres::Gcp::VpcEndpointNexus < Prog::Base
   end
 
   label def wait_subnet_deleted
-    subnet = gcp_resource.gcp_subnet
+    hop_release_subnet unless frame["delete_subnet"]
+
     poll_and_clear_gcp_op("delete_subnet") do |op|
-      raise "GCE subnet #{subnet.name} deletion failed: #{op_error_message(op)}"
+      forget_failed_delete("delete_subnet", op, "subnet")
+      nap 30
     end
-    finish_subnet_release(subnet)
+    finish_subnet_release(gcp_resource.gcp_subnet)
     hop_finish_destroy
+  end
+
+  # A delete operation that finished with an error is forgotten so the
+  # delete is resubmitted after a nap; raising would keep the finished
+  # operation in the frame and poll the same failure forever. The destroy
+  # deadline bounds a delete that keeps failing.
+  def forget_failed_delete(op_name, op, what)
+    log("GCP #{what} deletion failed, resubmitting", error: op_error_message(op))
+    clear_gcp_op(op_name)
   end
 
   label def finish_destroy
