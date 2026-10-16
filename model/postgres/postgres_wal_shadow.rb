@@ -10,6 +10,7 @@ class PostgresWalShadow < Sequel::Model
   one_to_one :strand, key: :id, read_only: true
 
   plugin ResourceMethods, encrypted_columns: %i[base_ch_config api_ch_config]
+  plugin ProviderDispatcher, __FILE__
   plugin SemaphoreMethods, :update_config, :resume, :restart, :upgrade, :refresh_certificates, :configure_otel, :destroy
 
   DEFAULT_STORAGE_SIZE_GIB = 40
@@ -45,6 +46,10 @@ class PostgresWalShadow < Sequel::Model
       fail Validation::ValidationFailed.new({ch_config: "must be valid TOML"})
     end
     fail Validation::ValidationFailed.new({ch_config: "must contain a [ch] config section"}) unless parsed.key?("ch")
+  end
+
+  def location
+    postgres_resource.location
   end
 
   def timeline
@@ -157,8 +162,8 @@ class PostgresWalShadow < Sequel::Model
   end
 
   def release_checksums(version, pg_version, arch)
-    release = PgWalshadowRelease.find(walshadow_version: version, pg_version:, arch:)
-    raise "No walshadow release found for #{version} (PostgreSQL #{pg_version}, #{arch})" unless release
+    release = PgWalshadowRelease.find(walshadow_version: version, pg_version:, arch:, family: image_family)
+    raise "No walshadow release found for #{version} (PostgreSQL #{pg_version}, #{arch}, #{image_family})" unless release
     release
   end
 
@@ -252,9 +257,12 @@ end
 #  status_at                | timestamp with time zone |
 #  walshadow_version        | text                     |
 #  target_walshadow_version | text                     |
+#  image_family             | text                     | NOT NULL DEFAULT 'ubuntu-2204'::text
 # Indexes:
 #  postgres_wal_shadow_pkey                     | PRIMARY KEY btree (id)
 #  postgres_wal_shadow_postgres_resource_id_key | UNIQUE btree (postgres_resource_id)
+# Check constraints:
+#  image_family_check | (image_family = ANY (ARRAY['ubuntu-2204'::text, 'ubuntu-2604'::text]))
 # Foreign key constraints:
 #  postgres_wal_shadow_postgres_resource_id_fkey | (postgres_resource_id) REFERENCES postgres_resource(id)
 #  postgres_wal_shadow_project_id_fkey           | (project_id) REFERENCES project(id)

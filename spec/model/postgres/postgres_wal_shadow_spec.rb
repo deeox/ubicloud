@@ -74,16 +74,28 @@ RSpec.describe PostgresWalShadow do
   end
 
   describe "#release_checksums" do
-    it "returns the digests seeded for that version, arch and PG major" do
-      PgWalshadowRelease.create(walshadow_version: "v1.2.3", pg_version: "17", arch: "arm64", archive_sha256: "bin", module_archive_sha256: "ext")
+    it "returns the digests seeded for that version, arch, PG major and image family" do
+      PgWalshadowRelease.create(walshadow_version: "v1.2.3", pg_version: "17", arch: "arm64", archive_sha256: "bin", module_archive_sha256: "ext", family: "ubuntu-2204")
+      PgWalshadowRelease.create(walshadow_version: "v1.2.3", pg_version: "17", arch: "arm64", archive_sha256: "bin26", module_archive_sha256: "ext26", family: "ubuntu-2604")
       release = ws.release_checksums("v1.2.3", "17", "arm64")
       expect([release.archive_sha256, release.module_archive_sha256]).to eq %w[bin ext]
+
+      ws.update(image_family: "ubuntu-2604")
+      release = ws.release_checksums("v1.2.3", "17", "arm64")
+      expect([release.archive_sha256, release.module_archive_sha256]).to eq %w[bin26 ext26]
     end
 
     it "fails when the release was never seeded, so it cannot be verified" do
       PgWalshadowRelease.create(walshadow_version: "v1.2.3", pg_version: "17", arch: "x64", archive_sha256: "bin", module_archive_sha256: "ext")
       expect { ws.release_checksums("v1.2.3", "17", "arm64") }
-        .to raise_error("No walshadow release found for v1.2.3 (PostgreSQL 17, arm64)")
+        .to raise_error("No walshadow release found for v1.2.3 (PostgreSQL 17, arm64, ubuntu-2204)")
+    end
+
+    it "fails when only the other image family was seeded" do
+      PgWalshadowRelease.create(walshadow_version: "v1.2.3", pg_version: "17", arch: "arm64", archive_sha256: "bin", module_archive_sha256: "ext")
+      ws.update(image_family: "ubuntu-2604")
+      expect { ws.release_checksums("v1.2.3", "17", "arm64") }
+        .to raise_error("No walshadow release found for v1.2.3 (PostgreSQL 17, arm64, ubuntu-2604)")
     end
   end
 

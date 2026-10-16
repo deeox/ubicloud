@@ -10,6 +10,8 @@ class WalshadowInstall
   BIN = "/usr/local/bin/walshadow-stream"
   BUILD_INFO = "/usr/local/share/walshadow/build-info"
   TARGETS = {"x64" => "x86_64-unknown-linux-gnu", "arm64" => "aarch64-unknown-linux-gnu"}.freeze
+  # must match the asset names built by flavors/walshadow/setup.sh in postgres-vm-images
+  RELEASE_SUFFIXES = {"ubuntu-2204" => "", "ubuntu-2604" => "-ubuntu26.04"}.freeze
 
   def self.module_path(pg_version)
     File.join(r("/usr/lib/postgresql/#{pg_version}/bin/pg_config", "--pkglibdir").strip, "walshadow.so")
@@ -23,10 +25,11 @@ class WalshadowInstall
     end
   end
 
-  def initialize(base_url, version, arch, pg_version, archive_sha256, module_archive_sha256)
+  def initialize(base_url, version, arch, pg_version, archive_sha256, module_archive_sha256, family)
     @base_url = base_url.chomp("/")
     @version = version
     @target = TARGETS.fetch(arch)
+    @suffix = RELEASE_SUFFIXES.fetch(family)
     @pg_version = pg_version
     @digests = {bin_archive => archive_sha256, module_archive => module_archive_sha256}
   end
@@ -68,11 +71,11 @@ class WalshadowInstall
   end
 
   def bin_archive
-    "walshadow-#{release_version}-#{@target}.tar.gz"
+    "walshadow-#{release_version}-#{@target}#{@suffix}.tar.gz"
   end
 
   def module_archive
-    "walshadow-pgext-#{release_version}-pg#{@pg_version}-#{@target}.tar.gz"
+    "walshadow-pgext-#{release_version}-pg#{@pg_version}-#{@target}#{@suffix}.tar.gz"
   end
 
   def module_path

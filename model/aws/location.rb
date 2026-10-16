@@ -13,9 +13,9 @@ class Location < Sequel::Model
       ami.aws_ami_id
     end
 
-    def walshadow_aws_ami(pg_version, arch)
-      ami = PgWalshadowAwsAmi.find(aws_location_name: name, pg_version:, arch:)
-      raise "No walshadow AMI found for PostgreSQL #{pg_version} (#{arch}) in #{name}" unless ami
+    def walshadow_aws_ami(pg_version, arch, family)
+      ami = PgWalshadowAwsAmi.find(aws_location_name: name, pg_version:, arch:, family:)
+      raise "No walshadow AMI found for PostgreSQL #{pg_version} (#{arch}, #{family}) in #{name}" unless ami
       ami.aws_ami_id
     end
 
