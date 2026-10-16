@@ -472,6 +472,46 @@ paths:
           $ref: './openapi.yml#/components/responses/Error'
       tags:
         - Clickgres Testing
+  /project/{project_id}/clickgres-testing/{pg_name_or_id}/inject-listener-restart:
+    parameters:
+      - $ref: './openapi.yml#/components/parameters/project_id'
+      - name: pg_name_or_id
+        in: path
+        required: true
+        schema:
+          type: string
+        description: Name or UBID of the Postgres resource
+    post:
+      operationId: postClickgresTestingInjectListenerRestart
+      summary: Re-create the wal-listener pod of a running Postgres resource for testing
+      description: >
+        Changes the wal-listener's rendered configuration, so its operator stages a
+        pod re-creation. The operator re-creates the pod only once the listener
+        allows shutdown, which it refuses while it is the sole synchronous acker,
+        within 15 seconds of a stream change, or while it holds WAL the archive
+        does not have.
+      responses:
+        '200':
+          description: Re-creation requested.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                  - listener
+                  - nonce
+                properties:
+                  listener:
+                    type: string
+                    description: UBID of the wal-listener
+                  nonce:
+                    type: string
+                    description: Value written to the listener's restart nonce
+        default:
+          $ref: './openapi.yml#/components/responses/Error'
+      tags:
+        - Clickgres Testing
   /project/{project_id}/clickgres-testing/{pg_name_or_id}/convergence:
     parameters:
       - $ref: './openapi.yml#/components/parameters/project_id'

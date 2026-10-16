@@ -11,6 +11,7 @@ class Clover
     inject_failure_standby_pg_kill
     inject_failure_standby_replication_delay
     inject_failure_archival_stop
+    inject_failure_listener_restart
   ].freeze
 
   REPLICATION_DELAY_CLEAR_UNIT = "clickgres-replication-delay-clear"
@@ -92,6 +93,18 @@ class Clover
     sshable.cmd("sudo systemctl stop wal-g")
 
     {server: server.ubid}
+  end
+
+  def postgres_inject_listener_restart(pg)
+    listener = pg.wal_listener
+    raise CloverError.new(400, "InvalidRequest", "No wal-listener found for this database") unless listener
+
+    write_failure_injection_audit_log(pg, "listener_restart")
+    no_audit_log
+    nonce = Time.now.to_i.to_s
+    pg.wal_listener_cluster.client.inject_failure_restart_wal_listener(listener.name, nonce)
+
+    {listener: listener.ubid, nonce:}
   end
 
   private

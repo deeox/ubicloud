@@ -55,6 +55,14 @@ RSpec.describe WalListener::ClusterClient do
     end
   end
 
+  describe "#inject_failure_restart_wal_listener" do
+    it "merge-patches the restart nonce into the object store params" do
+      expect(crd).to receive(:merge_patch_wal_listener)
+        .with("x", {spec: {objectStore: {params: {"WAL_LISTENER_RESTART_NONCE" => "123"}}}}, "wal-listeners")
+      client.inject_failure_restart_wal_listener("x", "123")
+    end
+  end
+
   describe "#delete_wal_listener" do
     it "deletes the resource" do
       expect(crd).to receive(:delete_wal_listener).with("x", "wal-listeners")
