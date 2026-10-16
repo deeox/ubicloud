@@ -423,6 +423,55 @@ paths:
           $ref: './openapi.yml#/components/responses/Error'
       tags:
         - Clickgres Testing
+  /project/{project_id}/clickgres-testing/{pg_name_or_id}/inject-archival-failure:
+    parameters:
+      - $ref: './openapi.yml#/components/parameters/project_id'
+      - name: pg_name_or_id
+        in: path
+        required: true
+        schema:
+          type: string
+        description: Name or UBID of the Postgres resource
+    post:
+      operationId: postClickgresTestingInjectArchivalFailure
+      summary: Stop WAL archival on the primary of a running Postgres resource for testing
+      description: >
+        Stops the wal-g daemon on the primary, so archive_command fails and WAL
+        segments stay unarchived in pg_wal until it is back. A timer on the primary
+        VM starts wal-g again after duration seconds, and Postgres then archives
+        the backlog.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - duration
+              properties:
+                duration:
+                  type: integer
+                  minimum: 1
+                  description: Seconds after which wal-g is started again.
+      responses:
+        '200':
+          description: Archival stopped.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                  - server
+                properties:
+                  server:
+                    type: string
+                    description: UBID of the primary server archival was stopped on
+        default:
+          $ref: './openapi.yml#/components/responses/Error'
+      tags:
+        - Clickgres Testing
   /project/{project_id}/clickgres-testing/{pg_name_or_id}/convergence:
     parameters:
       - $ref: './openapi.yml#/components/parameters/project_id'

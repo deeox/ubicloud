@@ -10,6 +10,7 @@ class Clover
     inject_failure_pg_service_stop
     inject_failure_standby_pg_kill
     inject_failure_standby_replication_delay
+    inject_failure_archival_stop
   ].freeze
 
   REPLICATION_DELAY_CLEAR_UNIT = "clickgres-replication-delay-clear"
@@ -76,6 +77,19 @@ class Clover
     sshable.cmd("sudo tc qdisc add dev :dev root handle 1: prio bands 4", dev:)
     sshable.cmd("sudo tc qdisc add dev :dev parent 1:4 handle 40: netem delay :delay limit 100000", dev:, delay: "#{delay_ms}ms")
     sshable.cmd("sudo tc filter add dev :dev parent 1: protocol ip prio 1 u32 match ip dst :primary_ip flowid 1:4", dev:, primary_ip:)
+
+    {server: server.ubid}
+  end
+
+  def postgres_inject_archival_failure(pg, duration)
+    server = pg.representative_server
+    raise CloverError.new(400, "InvalidRequest", "No representative server found for this database") unless server
+
+    sshable = server.vm.sshable
+    write_failure_injection_audit_log(pg, "archival_stop")
+    no_audit_log
+    sshable.cmd("sudo systemd-run --collect --on-active=:duration --timer-property=AccuracySec=1s systemctl start wal-g", duration:)
+    sshable.cmd("sudo systemctl stop wal-g")
 
     {server: server.ubid}
   end

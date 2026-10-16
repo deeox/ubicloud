@@ -314,6 +314,56 @@ RSpec.describe Clover, "clickgres-testing" do
     end
   end
 
+  describe "POST /project/:project_id/clickgres-testing/:pg_name_or_id/inject-archival-failure" do
+    def inject_archival_failure_path(pg)
+      "/project/#{project.ubid}/clickgres-testing/#{pg.name}/inject-archival-failure"
+    end
+
+    it "returns 403 when failure injection is disabled" do
+      ENV.delete("ENABLE_FAILURE_INJECTION")
+      pg = create_pg("test-pg-arch-disabled")
+      post inject_archival_failure_path(pg), {duration: 60}.to_json
+      expect(last_response.status).to eq(403)
+    end
+
+    it "requires duration at schema validation" do
+      pg = create_pg("test-pg-arch-missing")
+      expect {
+        post inject_archival_failure_path(pg), {}.to_json
+      }.to raise_error(Committee::InvalidRequest, /duration/)
+    end
+
+    it "returns 400 when the resource has no primary" do
+      pg = create_pg("test-pg-arch-no-primary")
+      pg.representative_server.update(is_representative: false)
+      post inject_archival_failure_path(pg), {duration: 60}.to_json
+      expect(last_response.status).to eq(400)
+      expect(JSON.parse(last_response.body).dig("error", "message")).to eq("No representative server found for this database")
+    end
+
+    it "schedules the restart, then stops wal-g on the primary" do
+      pg = create_pg("test-pg-arch-stop")
+      with_stub_sshable do |cmds|
+        post inject_archival_failure_path(pg), {duration: 90}.to_json
+        expect(last_response.status).to eq(200)
+        expect(JSON.parse(last_response.body)).to eq("server" => pg.representative_server.ubid)
+        expect(cmds).to eq([
+          "sudo systemd-run --collect --on-active=90 --timer-property=AccuracySec=1s systemctl start wal-g",
+          "sudo systemctl stop wal-g",
+        ])
+      end
+    end
+
+    it "writes an audit_log row tagged inject_failure_archival_stop" do
+      pg = create_pg("test-pg-arch-audit")
+      with_stub_sshable do
+        expect {
+          post inject_archival_failure_path(pg), {duration: 60}.to_json
+        }.to change { DB[:audit_log].where(action: "inject_failure_archival_stop").count }.by(1)
+      end
+    end
+  end
+
   describe "POST /project/:project_id/clickgres-testing/:pg_name_or_id/upgrade-rhizome" do
     it "returns 404 for nonexistent postgres resource" do
       post upgrade_path("nonexistent", "rhizome"), {}.to_json
