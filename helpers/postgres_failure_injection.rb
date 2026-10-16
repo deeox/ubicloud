@@ -12,6 +12,7 @@ class Clover
     inject_failure_standby_replication_delay
     inject_failure_archival_stop
     inject_failure_listener_restart
+    inject_failure_listener_force_delete
   ].freeze
 
   REPLICATION_DELAY_CLEAR_UNIT = "clickgres-replication-delay-clear"
@@ -105,6 +106,17 @@ class Clover
     pg.wal_listener_cluster.client.inject_failure_restart_wal_listener(listener.name, nonce)
 
     {listener: listener.ubid, nonce:}
+  end
+
+  def postgres_inject_listener_force_delete(pg)
+    listener = pg.wal_listener
+    raise CloverError.new(400, "InvalidRequest", "No wal-listener found for this database") unless listener
+
+    write_failure_injection_audit_log(pg, "listener_force_delete")
+    no_audit_log
+    pg.wal_listener_cluster.client.inject_failure_delete_pod("wal-listener-#{pg.ubid}-0")
+
+    {listener: listener.ubid}
   end
 
   private

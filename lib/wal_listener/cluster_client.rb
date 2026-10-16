@@ -44,6 +44,12 @@ class WalListener::ClusterClient
     crd_client.merge_patch_wal_listener(name, {spec: {objectStore: {params: {RESTART_NONCE_PARAM => nonce}}}}, @namespace)
   end
 
+  def inject_failure_delete_pod(name)
+    core_client.delete_pod(name, @namespace, delete_options: Kubeclient::Resource.new(apiVersion: "v1", kind: "DeleteOptions", gracePeriodSeconds: 0))
+  rescue Kubeclient::ResourceNotFoundError
+    nil
+  end
+
   def delete_wal_listener(name)
     crd_client.delete_wal_listener(name, @namespace)
   rescue Kubeclient::ResourceNotFoundError

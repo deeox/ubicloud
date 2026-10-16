@@ -7,7 +7,7 @@ class Clover
       pg = @project.postgres_resources_dataset.first(filter)
       check_found_object(pg)
 
-      r.post api?, ["inject-failure", "inject-standby-failure", "inject-standby-replication-delay", "inject-archival-failure", "inject-listener-restart"] do |path|
+      r.post api?, ["inject-failure", "inject-standby-failure", "inject-standby-replication-delay", "inject-archival-failure", "inject-listener-restart", "inject-listener-force-delete"] do |path|
         unless ENV["ENABLE_FAILURE_INJECTION"] == "true"
           no_authorization_needed
           raise CloverError.new(403, "Forbidden", "Failure injection is not enabled for this deployment")
@@ -22,8 +22,10 @@ class Clover
           postgres_inject_standby_replication_delay(pg, typecast_params.pos_int!("delay_ms"), typecast_params.pos_int!("duration"))
         when "inject-archival-failure"
           postgres_inject_archival_failure(pg, typecast_params.pos_int!("duration"))
-        else # "inject-listener-restart"
+        when "inject-listener-restart"
           postgres_inject_listener_restart(pg)
+        else # "inject-listener-force-delete"
+          postgres_inject_listener_force_delete(pg)
         end
       end
 
