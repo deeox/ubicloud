@@ -63,6 +63,46 @@ class Clover
     }
   end
 
+  # Reports each server's availability zone.
+  def pg_servers_availability_zones(pg_resource)
+    pg_resource = @project.postgres_resources_dataset
+      .where(Sequel[:postgres_resource][:id] => pg_resource.id)
+      .eager(:location, servers: {vm: [:aws_instance, {nics: :nic_aws_resource}, {vm_gcp_resource: :location_az}]})
+      .all.first
+    location = pg_resource.location
+    primary_present = pg_resource.servers.any?(&:primary?)
+
+    servers = pg_resource.servers.sort_by { [it.is_representative ? 0 : 1, it.created_at] }.map do |s|
+      vm = s.vm
+      zone, zone_id = if location.aws?
+        # Both are unset until the NIC has been placed in a subnet and EC2 has
+        # launched the instance.
+        suffix = vm.user_nic.nic_aws_resource.subnet_az
+        [suffix && "#{location.name}#{suffix}", vm.aws_instance&.az_id]
+      elsif location.gcp? && (location_az = vm.vm_gcp_resource&.location_az)
+        name = "#{location.name.delete_prefix("gcp-")}-#{location_az.az}"
+        [name, name]
+      end
+      role = if s.primary?
+        "primary"
+      elsif primary_present
+        "standby"
+      else
+        "replica"
+      end
+
+      {
+        server: s.ubid,
+        role:,
+        representative: s.is_representative,
+        availability_zone: zone,
+        availability_zone_id: zone_id,
+      }
+    end
+
+    {provider: location.provider, location: location.name, servers:}
+  end
+
   private
 
   def pg_testing_write_upgrade_audit_log(pg, upgrade_type, servers)

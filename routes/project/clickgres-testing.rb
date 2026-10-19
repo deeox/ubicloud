@@ -75,6 +75,14 @@ class Clover
 
         pg_testing_rhizome_status(pg)
       end
+
+      # Reports each server's availability zone, for colocating benchmark clients.
+      r.get api?, "availability-zones" do
+        authorize("Postgres:view", pg)
+        no_audit_log
+
+        pg_servers_availability_zones(pg)
+      end
     end
   end
 end
