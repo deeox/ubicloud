@@ -49,6 +49,7 @@ RSpec.describe WalshadowOtelConfig do
     expect(attrs).to include(
       "ubi.postgres_wal_shadow_ubid" => "pwabc123def",
       "ubi.postgres_server_ubid" => "pxserver123",
+      "ubi.postgres_server_role" => "walshadow",
       "ubi.postgres_resource_ubid" => "pgabc123def",
       "ubi.location_name" => "us-west-2",
     )

@@ -9,6 +9,7 @@ class WalListener::ClusterClient
   API_GROUP = "wal-listener.pg.clickhouse.com"
   API_VERSION = "v1"
   DEFAULT_NAMESPACE = "wal-listeners"
+  RESTART_NONCE_PARAM = "WAL_LISTENER_RESTART_NONCE"
 
   # endpoint: https URL of the EKS/GKE API server
   # ca_pem:   cluster CA certificate (PEM string)
@@ -34,6 +35,17 @@ class WalListener::ClusterClient
 
   def get_wal_listener(name)
     crd_client.get_wal_listener(name, @namespace)
+  rescue Kubeclient::ResourceNotFoundError
+    nil
+  end
+
+  # The operator re-creates the pod only once the listener's /validate-shutdown allows it.
+  def inject_failure_restart_wal_listener(name, nonce)
+    crd_client.merge_patch_wal_listener(name, {spec: {objectStore: {params: {RESTART_NONCE_PARAM => nonce}}}}, @namespace)
+  end
+
+  def inject_failure_delete_pod(name)
+    core_client.delete_pod(name, @namespace, delete_options: Kubeclient::Resource.new(apiVersion: "v1", kind: "DeleteOptions", gracePeriodSeconds: 0))
   rescue Kubeclient::ResourceNotFoundError
     nil
   end

@@ -4,7 +4,7 @@ require "tmpdir"
 require_relative "../lib/walshadow_install"
 
 RSpec.describe WalshadowInstall do
-  subject(:install) { described_class.new("https://rel.example/v1.2.3/", "v1.2.3", "arm64", "17", "archive-digest", "module-digest") }
+  subject(:install) { described_class.new("https://rel.example/v1.2.3/", "v1.2.3", "arm64", "17", "archive-digest", "module-digest", "ubuntu-2204") }
 
   let(:pkglibdir) { "/usr/lib/postgresql/17/lib" }
   let(:bin_archive) { "walshadow-1.2.3-aarch64-unknown-linux-gnu.tar.gz" }
@@ -12,7 +12,12 @@ RSpec.describe WalshadowInstall do
 
   describe "#initialize" do
     it "refuses an arch with no release target" do
-      expect { described_class.new("https://rel.example", "v1.2.3", "riscv", "17", "a", "b") }
+      expect { described_class.new("https://rel.example", "v1.2.3", "riscv", "17", "a", "b", "ubuntu-2204") }
+        .to raise_error(KeyError)
+    end
+
+    it "refuses an image family with no release suffix" do
+      expect { described_class.new("https://rel.example", "v1.2.3", "arm64", "17", "a", "b", "ubuntu-3004") }
         .to raise_error(KeyError)
     end
   end
@@ -23,6 +28,12 @@ RSpec.describe WalshadowInstall do
       expect(install.bin_archive).to eq bin_archive
       expect(install.module_archive).to eq module_archive
       expect(install.module_path).to eq "#{pkglibdir}/walshadow.so"
+    end
+
+    it "suffixes the archives built for ubuntu 26.04" do
+      install = described_class.new("https://rel.example", "v1.2.3", "arm64", "17", "a", "b", "ubuntu-2604")
+      expect(install.bin_archive).to eq "walshadow-1.2.3-aarch64-unknown-linux-gnu-ubuntu26.04.tar.gz"
+      expect(install.module_archive).to eq "walshadow-pgext-1.2.3-pg17-aarch64-unknown-linux-gnu-ubuntu26.04.tar.gz"
     end
   end
 

@@ -73,7 +73,7 @@ class Clover
           "version" => pg.version,
         }
 
-        validate_postgres_input(pg.name, postgres_params)
+        validate_postgres_input(pg.name, postgres_params, current_ha_type: pg.ha_type)
 
         if target_storage_size_gib < pg.representative_server.billed_storage_size_gib
           usage_gib = pg.observed_disk_usage_gib

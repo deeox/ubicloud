@@ -842,7 +842,7 @@ class PostgresResource < Sequel::Model
 
   PostgresLocation = Struct.new(:location, :available_postgres_versions, :available_vm_families)
   def self.vm_families_for_project(project)
-    locations = Location.visible_or_for_project(project.id, project.feature_flags["visible_locations"])
+    locations = Location.visible_or_for_project(project.id, project.feature_flags["visible_locations"]).eager(:wal_listener_cluster).all
     locations.map do |location|
       PostgresLocation.new(
         location:,

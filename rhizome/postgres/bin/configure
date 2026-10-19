@@ -7,6 +7,7 @@ require_relative "../../common/lib/util"
 require_relative "../lib/pg_bouncer_setup"
 require_relative "../lib/postgres_config"
 require_relative "../lib/postgres_setup"
+require_relative "../lib/postgres_trusted_extensions"
 
 if ARGV.count != 1
   fail "Wrong number of arguments. Expected 1, Given #{ARGV.count}"
@@ -47,6 +48,8 @@ FileUtils.rm_f(upgrade_override)
 # Update postgresql.conf with custom settings
 user_configs = PostgresConfig.format(configure_hash["user_config"])
 safe_write_to_file("/etc/postgresql/#{v}/main/conf.d/099-user.conf", user_configs)
+
+PostgresTrustedExtensions.apply("/usr/share/postgresql/#{v}/extension", configure_hash)
 
 # Append include_dir = 'conf.d' to postgresql.conf to ensure that the custom
 # settings override the default pg_createcluster stub.

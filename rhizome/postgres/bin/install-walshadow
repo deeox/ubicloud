@@ -4,8 +4,8 @@
 
 require_relative "../lib/walshadow_install"
 
-if ARGV.count != 6
-  fail "Wrong number of arguments. Expected 6, Given #{ARGV.count}"
+if ARGV.count != 7
+  fail "Wrong number of arguments. Expected 7, Given #{ARGV.count}"
 end
 
-WalshadowInstall.new(ARGV[0], ARGV[1], ARGV[2], ARGV[3], ARGV[4], ARGV[5]).run
+WalshadowInstall.new(ARGV[0], ARGV[1], ARGV[2], ARGV[3], ARGV[4], ARGV[5], ARGV[6]).run

@@ -109,6 +109,7 @@ class WalshadowOtelConfig
       "resource/ubiMetadata" => {"attributes" => [
         {"key" => "ubi.postgres_wal_shadow_ubid", "value" => @instance, "action" => "upsert"},
         {"key" => "ubi.postgres_server_ubid", "value" => @postgres_server_ubid, "action" => "upsert"},
+        {"key" => "ubi.postgres_server_role", "value" => "walshadow", "action" => "upsert"},
         {"key" => "ubi.postgres_resource_ubid", "value" => @postgres_resource_ubid, "action" => "upsert"},
         {"key" => "ubi.postgres_resource_uuid", "value" => @postgres_resource_uuid, "action" => "upsert"},
         {"key" => "ubi.location_name", "value" => @location_name, "action" => "upsert"},

@@ -41,6 +41,12 @@ RSpec.describe Prog::Postgres::PostgresWalShadowNexus do
       expect(ws.project_id).to eq project.id
       expect(ws.postgres_resource_id).to eq postgres_resource.id
       expect(ws.base_ch_config).to eq "[ch]\nurl = \"h\"\n"
+      expect(ws.image_family).to eq postgres_resource.target_image_family
+    end
+
+    it "records the resource's target image family" do
+      postgres_resource.update(target_image_family: "ubuntu-2604")
+      expect(described_class.assemble(postgres_resource.id, ch_config: "[ch]\n").subject.image_family).to eq "ubuntu-2604"
     end
 
     it "steps down a tier and moves to the instance-store 'd' family when it is billable" do
@@ -190,9 +196,11 @@ RSpec.describe Prog::Postgres::PostgresWalShadowNexus do
 
     it "assembles VM in resource's subnet and hops" do
       postgres_server
-      PgWalshadowAwsAmi.create(aws_location_name: postgres_resource.location.name, pg_version: postgres_resource.representative_server.version, arch: "arm64", aws_ami_id: "ami-0123")
+      aws_location = Location[name: "us-east-1"]
+      postgres_resource.update(location_id: aws_location.id)
+      PgWalshadowAwsAmi.create(aws_location_name: aws_location.name, pg_version: postgres_resource.representative_server.version, arch: "arm64", aws_ami_id: "ami-0123", family: ws.image_family)
       subnet = PrivateSubnet.create(
-        name: "pg-subnet", project_id: project.id, location_id:,
+        name: "pg-subnet", project_id: project.id, location_id: aws_location.id,
         net4: "172.0.0.0/26", net6: "fdfa:b5aa:14a3:4a3d::/64",
       )
       postgres_resource.update(private_subnet_id: subnet.id)
@@ -201,14 +209,14 @@ RSpec.describe Prog::Postgres::PostgresWalShadowNexus do
       expect(Prog::Vm::Nexus).to receive(:assemble_with_sshable).with(
         project.id,
         sshable_unix_user: "ubi",
-        location_id:,
+        location_id: aws_location.id,
         name: "#{postgres_resource.ubid}-pw",
         size: "m8gd.large",
         arch: "arm64",
         boot_image: "ami-0123",
         private_subnet_id: subnet.id,
         enable_ip4: true,
-        use_separate_management_nic: false,
+        use_separate_management_nic: true,
         storage_volumes: [{encrypted: true, size_gib: 60}],
       ).and_return(vm_strand)
       expect { nx.create_vm }.to hop("wait_vm")
@@ -218,6 +226,9 @@ RSpec.describe Prog::Postgres::PostgresWalShadowNexus do
 
     it "resolves the boot image from the gce catalog on gcp locations" do
       postgres_server
+      postgres_resource.update(location_id: Location[name: "gcp-us-central1"].id)
+      PgWalshadowGceImage.create(gce_image_name: "ws-img", arch: "arm64", pg_versions: [nx.pg_version], family: ws.image_family)
+      allow(Config).to receive(:postgres_gce_image_gcp_project_id).and_return("p")
       subnet = PrivateSubnet.create(
         name: "pg-subnet-gcp", project_id: project.id, location_id:,
         net4: "172.0.1.0/26", net6: "fdfa:b5aa:14a3:4a3e::/64",
@@ -225,11 +236,13 @@ RSpec.describe Prog::Postgres::PostgresWalShadowNexus do
       postgres_resource.update(private_subnet_id: subnet.id)
       refresh_frame(nx, new_values: {"vm_size" => "m8gd.large", "storage_size_gib" => 60})
       vm_strand
-      loc = nx.postgres_resource.location
-      allow(loc).to receive(:gcp?).and_return(true)
-      expect(loc).to receive(:walshadow_gce_image).with("arm64", nx.pg_version).and_return("projects/p/global/images/ws-img")
       expect(Prog::Vm::Nexus).to receive(:assemble_with_sshable).with(project.id, hash_including(boot_image: "projects/p/global/images/ws-img")).and_return(vm_strand)
       expect { nx.create_vm }.to hop("wait_vm")
+    end
+
+    it "refuses to boot a walshadow for a metal-hosted resource" do
+      postgres_server
+      expect { nx.create_vm }.to raise_error("walshadow is not supported for metal-hosted PostgreSQL resources")
     end
   end
 
@@ -439,7 +452,7 @@ RSpec.describe Prog::Postgres::PostgresWalShadowNexus do
       expect(vm_sshable).to receive(:_cmd).with("sudo chmod 600 /home/otelcol/otlp-export.token")
       expect(vm_sshable).to receive(:_cmd).with("sudo systemctl reload otelcol-contrib || sudo systemctl restart otelcol-contrib")
       nx.write_otel_token(ws)
-      expect(metadata_json).to include("postgres_server_id" => server.ubid, "postgres_server_role" => "primary", "postgres_wal_shadow_id" => ws.ubid, "postgres_resource_id" => postgres_resource.ubid, "postgres_resource_uuid" => postgres_resource.id)
+      expect(metadata_json).to include("postgres_server_id" => server.ubid, "postgres_server_role" => "walshadow", "postgres_wal_shadow_id" => ws.ubid, "postgres_resource_id" => postgres_resource.ubid, "postgres_resource_uuid" => postgres_resource.id)
     end
 
     it "omits audience when the destination is gone" do
@@ -614,13 +627,21 @@ RSpec.describe Prog::Postgres::PostgresWalShadowNexus do
     it "installs the pinned version even when the target moved on mid-upgrade" do
       ws.update(target_walshadow_version: "v9.9.9")
       expect(vm_sshable).to receive(:_cmd).with("common/bin/daemonizer2 check install_walshadow").and_return("NotStarted")
-      expect(vm_sshable).to receive(:_cmd).with("common/bin/daemonizer2 run install_walshadow sudo postgres/bin/install-walshadow https://rel.example/v1.2.3 v1.2.3 x64 #{postgres_resource.representative_server.version} binsha extsha", stdin: nil, log: true)
+      expect(vm_sshable).to receive(:_cmd).with("common/bin/daemonizer2 run install_walshadow sudo postgres/bin/install-walshadow https://rel.example/v1.2.3 v1.2.3 x64 #{postgres_resource.representative_server.version} binsha extsha ubuntu-2204", stdin: nil, log: true)
       expect { nx.install_release }.to nap(10)
     end
 
     it "runs the installer with the release base and the seeded digests" do
       expect(vm_sshable).to receive(:_cmd).with("common/bin/daemonizer2 check install_walshadow").and_return("NotStarted")
-      expect(vm_sshable).to receive(:_cmd).with("common/bin/daemonizer2 run install_walshadow sudo postgres/bin/install-walshadow https://rel.example/v1.2.3 v1.2.3 x64 #{postgres_resource.representative_server.version} binsha extsha", stdin: nil, log: true)
+      expect(vm_sshable).to receive(:_cmd).with("common/bin/daemonizer2 run install_walshadow sudo postgres/bin/install-walshadow https://rel.example/v1.2.3 v1.2.3 x64 #{postgres_resource.representative_server.version} binsha extsha ubuntu-2204", stdin: nil, log: true)
+      expect { nx.install_release }.to nap(10)
+    end
+
+    it "installs the archives built for the walshadow's own image family" do
+      ws.update(image_family: "ubuntu-2604")
+      PgWalshadowRelease.create(walshadow_version: "v1.2.3", pg_version: postgres_resource.representative_server.version, arch: "x64", archive_sha256: "binsha26", module_archive_sha256: "extsha26", family: "ubuntu-2604")
+      expect(vm_sshable).to receive(:_cmd).with("common/bin/daemonizer2 check install_walshadow").and_return("NotStarted")
+      expect(vm_sshable).to receive(:_cmd).with("common/bin/daemonizer2 run install_walshadow sudo postgres/bin/install-walshadow https://rel.example/v1.2.3 v1.2.3 x64 #{postgres_resource.representative_server.version} binsha26 extsha26 ubuntu-2604", stdin: nil, log: true)
       expect { nx.install_release }.to nap(10)
     end
 

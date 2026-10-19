@@ -55,6 +55,29 @@ RSpec.describe WalListener::ClusterClient do
     end
   end
 
+  describe "#inject_failure_restart_wal_listener" do
+    it "merge-patches the restart nonce into the object store params" do
+      expect(crd).to receive(:merge_patch_wal_listener)
+        .with("x", {spec: {objectStore: {params: {"WAL_LISTENER_RESTART_NONCE" => "123"}}}}, "wal-listeners")
+      client.inject_failure_restart_wal_listener("x", "123")
+    end
+  end
+
+  describe "#inject_failure_delete_pod" do
+    it "deletes the pod with no grace period" do
+      expect(core).to receive(:delete_pod) do |name, namespace, delete_options:|
+        expect([name, namespace]).to eq(["p", "wal-listeners"])
+        expect(delete_options.to_h).to eq(apiVersion: "v1", kind: "DeleteOptions", gracePeriodSeconds: 0)
+      end
+      client.inject_failure_delete_pod("p")
+    end
+
+    it "swallows not found" do
+      expect(core).to receive(:delete_pod).and_raise(Kubeclient::ResourceNotFoundError.new(404, "nf", nil))
+      expect(client.inject_failure_delete_pod("p")).to be_nil
+    end
+  end
+
   describe "#delete_wal_listener" do
     it "deletes the resource" do
       expect(crd).to receive(:delete_wal_listener).with("x", "wal-listeners")

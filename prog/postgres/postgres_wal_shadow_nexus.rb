@@ -26,6 +26,7 @@ class Prog::Postgres::PostgresWalShadowNexus < Prog::Base
         postgres_resource_id:,
         base_ch_config: ch_config,
         data_on_boot_volume: false,
+        image_family: postgres_resource.target_image_family,
       )
       # child of the resource strand: destroy fans out here and reaps the VM before subnet teardown
       Strand.create_with_id(postgres_wal_shadow, prog: "Postgres::PostgresWalShadowNexus", label: "start", parent_id: postgres_resource_id, stack: [{"vm_size" => vm_size, "storage_size_gib" => storage_size_gib}])
@@ -91,8 +92,7 @@ class Prog::Postgres::PostgresWalShadowNexus < Prog::Base
 
   label def create_vm
     arch = PostgresWalShadow.vm_size_option(vm_size).arch
-    location = postgres_resource.location
-    boot_image = location.gcp? ? location.walshadow_gce_image(arch, pg_version) : location.walshadow_aws_ami(pg_version, arch)
+    boot_image = postgres_wal_shadow.boot_image(pg_version, arch)
     vm_st = Prog::Vm::Nexus.assemble_with_sshable(
       postgres_resource.project_id,
       sshable_unix_user: "ubi",
@@ -251,7 +251,7 @@ class Prog::Postgres::PostgresWalShadowNexus < Prog::Base
       release = postgres_wal_shadow.release_checksums(installing_version, pg_version, arch)
       vm.sshable.d_run("install_walshadow", "sudo", "postgres/bin/install-walshadow",
         postgres_wal_shadow.release_base(installing_version), installing_version, arch, pg_version,
-        release.archive_sha256, release.module_archive_sha256)
+        release.archive_sha256, release.module_archive_sha256, postgres_wal_shadow.image_family)
     end
 
     nap 10

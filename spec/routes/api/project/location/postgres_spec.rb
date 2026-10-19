@@ -160,6 +160,7 @@ RSpec.describe Clover, "postgres" do
 
       it "creates a sync_wal_listener postgres when the project is flagged" do
         project.set_ff_chc_postgres_sync_wal_listener(true)
+        PostgresWalListenerCluster.create_with_id(Location[Location::HETZNER_FSN1_ID], cluster_name: "cell-cluster")
 
         post "/project/#{project.ubid}/location/eu-central-h1/postgres/test-pg-sync-wal-listener", {
           size: "standard-2",
@@ -171,10 +172,25 @@ RSpec.describe Clover, "postgres" do
         expect(PostgresResource[name: "test-pg-sync-wal-listener"].ha_type).to eq("sync_wal_listener")
       end
 
+      it "refuses sync_wal_listener ha_type in a location without a listener cluster" do
+        project.set_ff_chc_postgres_sync_wal_listener(true)
+
+        post "/project/#{project.ubid}/location/eu-central-h1/postgres/test-pg-sync-wal-listener", {
+          size: "standard-2",
+          storage_size: 64,
+          ha_type: "sync_wal_listener",
+        }.to_json
+
+        expect(last_response.status).to eq(400)
+        expect(JSON.parse(last_response.body).dig("error", "details", "ha_type")).to eq("sync_wal_listener HA is not available in this location")
+        expect(PostgresResource[name: "test-pg-sync-wal-listener"]).to be_nil
+      end
+
       # Publicly signed certificates mean no per-resource root CA is generated, and
       # the listener's control channel has nothing to verify the endpoint against.
       it "refuses sync_wal_listener ha_type when the resource would get publicly signed certificates" do
         project.set_ff_chc_postgres_sync_wal_listener(true)
+        PostgresWalListenerCluster.create_with_id(Location[Location::HETZNER_FSN1_ID], cluster_name: "cell-cluster")
         expect(PostgresCertificateMode).to receive(:publicly_signed?).and_return(true)
 
         post "/project/#{project.ubid}/location/eu-central-h1/postgres/test-pg-sync-wal-listener", {
@@ -450,6 +466,30 @@ RSpec.describe Clover, "postgres" do
         expect(pg.reload.target_storage_size_gib).to eq(256)
         expect(pg.reload.ha_type).to eq("async")
         expect(last_response.status).to eq(200)
+      end
+
+      it "refuses switching to sync_wal_listener ha_type in a location without a listener cluster" do
+        project.set_ff_chc_postgres_sync_wal_listener(true)
+
+        patch "/project/#{project.ubid}/location/#{pg.display_location}/postgres/#{pg.name}", {
+          ha_type: "sync_wal_listener",
+        }.to_json
+
+        expect(last_response.status).to eq(400)
+        expect(JSON.parse(last_response.body).dig("error", "details", "ha_type")).to eq("sync_wal_listener HA is not available in this location")
+        expect(pg.reload.ha_type).to eq("none")
+      end
+
+      it "updates a sync_wal_listener resource in a location without a listener cluster when ha_type is unchanged" do
+        project.set_ff_chc_postgres_sync_wal_listener(true)
+        pg.update(ha_type: "sync_wal_listener")
+
+        patch "/project/#{project.ubid}/location/#{pg.display_location}/postgres/#{pg.name}", {
+          tags: [{key: "env", value: "prod"}],
+        }.to_json
+
+        expect(last_response.status).to eq(200)
+        expect(pg.reload.tags).to eq([{"key" => "env", "value" => "prod"}])
       end
 
       it "logs scale and high availability changes" do

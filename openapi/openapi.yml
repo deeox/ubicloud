@@ -96,10 +96,18 @@ paths:
     $ref: './openapi-clickgres.yml#/paths/~1project~1{project_id}~1clickgres-billing~1postgres-resources'
   /project/{project_id}/clickgres-testing/{pg_name_or_id}/convergence:
     $ref: './openapi-clickgres.yml#/paths/~1project~1{project_id}~1clickgres-testing~1{pg_name_or_id}~1convergence'
+  /project/{project_id}/clickgres-testing/{pg_name_or_id}/inject-archival-failure:
+    $ref: './openapi-clickgres.yml#/paths/~1project~1{project_id}~1clickgres-testing~1{pg_name_or_id}~1inject-archival-failure'
   /project/{project_id}/clickgres-testing/{pg_name_or_id}/inject-failure:
     $ref: './openapi-clickgres.yml#/paths/~1project~1{project_id}~1clickgres-testing~1{pg_name_or_id}~1inject-failure'
+  /project/{project_id}/clickgres-testing/{pg_name_or_id}/inject-listener-force-delete:
+    $ref: './openapi-clickgres.yml#/paths/~1project~1{project_id}~1clickgres-testing~1{pg_name_or_id}~1inject-listener-force-delete'
+  /project/{project_id}/clickgres-testing/{pg_name_or_id}/inject-listener-restart:
+    $ref: './openapi-clickgres.yml#/paths/~1project~1{project_id}~1clickgres-testing~1{pg_name_or_id}~1inject-listener-restart'
   /project/{project_id}/clickgres-testing/{pg_name_or_id}/inject-standby-failure:
     $ref: './openapi-clickgres.yml#/paths/~1project~1{project_id}~1clickgres-testing~1{pg_name_or_id}~1inject-standby-failure'
+  /project/{project_id}/clickgres-testing/{pg_name_or_id}/inject-standby-replication-delay:
+    $ref: './openapi-clickgres.yml#/paths/~1project~1{project_id}~1clickgres-testing~1{pg_name_or_id}~1inject-standby-replication-delay'
   /project/{project_id}/clickgres-testing/{pg_name_or_id}/rhizome-status:
     $ref: './openapi-clickgres.yml#/paths/~1project~1{project_id}~1clickgres-testing~1{pg_name_or_id}~1rhizome-status'
   /project/{project_id}/clickgres-testing/{pg_name_or_id}/upgrade-rhizome:
@@ -4496,6 +4504,10 @@ components:
           description: Whether this location is publicly visible
           type: boolean
           example: true
+        wal_listener_supported:
+          description: Whether sync_wal_listener HA can be created in this location (a wal-listener cluster is registered for it)
+          type: boolean
+          example: false
         available_postgres_versions:
           description: List of supported PostgreSQL versions
           type: array
@@ -4537,6 +4549,7 @@ components:
         - display_name
         - provider
         - visible
+        - wal_listener_supported
         - available_postgres_versions
         - available_vm_families
     VmFamily:
