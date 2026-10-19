@@ -2,9 +2,9 @@
 
 require_relative "../../common/lib/util"
 
-# Superuser-only extensions a non-superuser with CREATE on a database may
-# install once the extension is preloaded. The flag is never reverted: these
-# extensions are unusable unless they are in shared_preload_libraries.
+# Marks preloaded superuser-only extensions as trusted, so any user with
+# CREATE on a database can install them. The flag is never removed, since
+# these extensions only work when preloaded.
 class PostgresTrustedExtensions
   ALLOWLIST = %w[pg_cron pg_stat_statements pgaudit timescaledb].freeze
 
@@ -14,8 +14,8 @@ class PostgresTrustedExtensions
   def self.apply(extension_dir, configure_hash)
     # conf.d/099-user.conf is read after 001-service.conf, so a customer value wins.
     preload = configure_hash["user_config"]["shared_preload_libraries"] || configure_hash["configs"]["shared_preload_libraries"]
-    (ALLOWLIST & preloaded_libraries(preload)).each do |name|
-      control_files(extension_dir, name).each do |path|
+    (ALLOWLIST & library_file_names(preload)).each do |name|
+      control_file_paths(extension_dir, name).each do |path|
         content = File.read(path)
         updated = mark_trusted(content)
         safe_write_to_file(path, updated, perm: 0o644) unless updated == content
@@ -23,16 +23,16 @@ class PostgresTrustedExtensions
     end
   end
 
-  def self.preloaded_libraries(value)
-    value.to_s.delete("'\"").split(",").map { File.basename(_1.strip, ".so") }
+  def self.library_file_names(shared_preload_libraries)
+    shared_preload_libraries.to_s.delete("'\"").split(",").map { File.basename(_1.strip, ".so") }
   end
 
-  # A version-specific control file overrides the primary one only for the
-  # keys it sets, so it needs the flag only when it sets trusted or superuser.
-  def self.control_files(extension_dir, name)
-    primary = File.join(extension_dir, "#{name}.control")
-    secondary = Dir.glob(File.join(extension_dir, "#{name}--*.control")).sort.select { File.read(_1).match?(/^\s*(trusted|superuser)\s*=/) }
-    (File.exist?(primary) ? [primary] : []) + secondary
+  # Control files whose trusted flag applies to the extension: the primary
+  # one, plus any version-specific one that sets trusted or superuser.
+  def self.control_file_paths(extension_dir, extension_name)
+    primary = File.join(extension_dir, "#{extension_name}.control")
+    versioned = Dir.glob(File.join(extension_dir, "#{extension_name}--*.control")).sort.select { File.read(_1).match?(/^\s*(trusted|superuser)\s*=/) }
+    (File.exist?(primary) ? [primary] : []) + versioned
   end
 
   def self.mark_trusted(content)

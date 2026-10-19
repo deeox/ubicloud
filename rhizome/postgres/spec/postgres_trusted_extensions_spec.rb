@@ -102,13 +102,13 @@ RSpec.describe PostgresTrustedExtensions do
     end
   end
 
-  describe ".preloaded_libraries" do
+  describe ".library_file_names" do
     it "strips quotes, whitespace, paths and the .so suffix" do
-      expect(described_class.preloaded_libraries(%('pg_cron, "$libdir/pgaudit.so"'))).to eq(["pg_cron", "pgaudit"])
+      expect(described_class.library_file_names(%('pg_cron, "$libdir/pgaudit.so"'))).to eq(["pg_cron", "pgaudit"])
     end
 
     it "handles a missing value" do
-      expect(described_class.preloaded_libraries(nil)).to eq([])
+      expect(described_class.library_file_names(nil)).to eq([])
     end
   end
 
