@@ -36,12 +36,17 @@ module NetworkStorage
   }.freeze
 
   # The network_storage entry for a PostgreSQL size in a location, merged into
-  # its size metadata, or an empty hash when the project or size has none.
+  # its size metadata, or an empty hash when the project or size has none. A
+  # size offers one volume type: the first the location can provision.
   def self.size_metadata(project, location, size)
     return {}.freeze unless project.get_ff_postgres_network_backed_storage
 
-    profiles = SIZE_PROFILES.slice(*volume_types(location)).filter_map { |volume_type, by_size| [volume_type, by_size[size].to_h] if by_size.key?(size) }
-    profiles.empty? ? {}.freeze : {network_storage: profiles.to_h}
+    volume_types(location).each do |volume_type|
+      if (profile = SIZE_PROFILES.dig(volume_type, size))
+        return {network_storage: {volume_type:, **profile.to_h}}
+      end
+    end
+    {}.freeze
   end
 
   # The target_storage_configuration a PostgreSQL create request asks for, or

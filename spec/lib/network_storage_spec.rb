@@ -70,7 +70,7 @@ RSpec.describe NetworkStorage do
 
     it "lists the profile per volume type with the flag" do
       project.set_ff_postgres_network_backed_storage(true)
-      expect(described_class.size_metadata(project, aws_location, "m8gd.large")).to eq(network_storage: {"gp3" => {iops: 3600, throughput_mibps: 125, min_size_gib: 236, max_size_gib: 65_536}})
+      expect(described_class.size_metadata(project, aws_location, "m8gd.large")).to eq(network_storage: {volume_type: "gp3", iops: 3600, throughput_mibps: 125, min_size_gib: 236, max_size_gib: 65_536})
     end
   end
 
