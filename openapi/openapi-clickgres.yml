@@ -677,6 +677,32 @@ paths:
           $ref: './openapi.yml#/components/responses/Error'
       tags:
         - Clickgres Testing
+  /project/{project_id}/clickgres-testing/{pg_name_or_id}/availability-zones:
+    parameters:
+      - $ref: './openapi.yml#/components/parameters/project_id'
+      - name: pg_name_or_id
+        in: path
+        required: true
+        schema:
+          type: string
+        description: Name or UBID of the Postgres resource
+    get:
+      operationId: getClickgresTestingAvailabilityZones
+      summary: Report the availability zone of each server of a Postgres resource
+      description: >
+        Lists the primary and standby servers with their availability zones, so a
+        benchmark client can be colocated with them. On AWS, zone names map to
+        different physical zones in each account, so match on
+        availability_zone_id (e.g. use1-az1); on GCP both fields hold the zone
+        name. Both are null on providers without availability zones, or before
+        the server's instance has been created.
+      responses:
+        '200':
+          $ref: '#/components/responses/ClickgresTestingAvailabilityZones'
+        default:
+          $ref: './openapi.yml#/components/responses/Error'
+      tags:
+        - Clickgres Testing
   /project/{project_id}/location/{location}/postgres/{postgres_database_reference}/wal-shadow:
     parameters:
       - $ref: './openapi.yml#/components/parameters/project_id'
@@ -1152,6 +1178,62 @@ components:
                       type: string
                       nullable: true
                       description: The extension's comment, as Postgres reports it.
+    ClickgresTestingAvailabilityZones:
+      description: Per-server availability zones
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required:
+              - provider
+              - location
+              - servers
+            properties:
+              provider:
+                type: string
+                description: Cloud provider of the resource's location (e.g. aws, gcp).
+              location:
+                type: string
+                description: Name of the resource's location (the cloud region).
+              servers:
+                type: array
+                description: One entry per server in the resource, representative first.
+                items:
+                  type: object
+                  additionalProperties: false
+                  required:
+                    - server
+                    - role
+                    - representative
+                    - availability_zone
+                    - availability_zone_id
+                  properties:
+                    server:
+                      type: string
+                      description: UBID of the server.
+                    role:
+                      type: string
+                      enum:
+                        - primary
+                        - standby
+                        - replica
+                      description: >
+                        primary for the server accepting writes, standby for an HA
+                        standby, replica for servers of a read replica resource.
+                    representative:
+                      type: boolean
+                      description: True for the server the resource's hostname points at.
+                    availability_zone:
+                      type: string
+                      nullable: true
+                      description: Zone name as seen by the hosting account (e.g. us-east-1a).
+                    availability_zone_id:
+                      type: string
+                      nullable: true
+                      description: >
+                        Physical zone identifier, the same across accounts (e.g. use1-az1
+                        on AWS, us-central1-a on GCP).
     ClickgresTestingRhizomeStatus:
       description: Per-server rhizome installation status
       content:

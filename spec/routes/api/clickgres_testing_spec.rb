@@ -628,6 +628,69 @@ RSpec.describe Clover, "clickgres-testing" do
     end
   end
 
+  describe "GET /project/:project_id/clickgres-testing/:pg_name_or_id/availability-zones" do
+    def availability_zones_path(pg_or_name)
+      name_or_id = pg_or_name.is_a?(String) ? pg_or_name : pg_or_name.name
+      "/project/#{project.ubid}/clickgres-testing/#{name_or_id}/availability-zones"
+    end
+
+    it "returns 404 for nonexistent postgres resource" do
+      get availability_zones_path("nonexistent")
+      expect(last_response.status).to eq(404)
+    end
+
+    it "reports the zone name and physical zone id of AWS servers, primary first" do
+      location = Location.create(name: "us-east-1", provider: "aws", ui_name: "AWS", display_name: "AWS us-east-1", visible: true)
+      pg = create_pg("test-pg-az-aws")
+      standby = create_postgres_server(resource: pg, is_representative: false)
+      provisioning = create_postgres_server(resource: pg, is_representative: false)
+      pg.update(location_id: location.id)
+      primary = pg.representative_server
+      NicAwsResource.create_with_id(primary.vm.user_nic, subnet_az: "a")
+      AwsInstance.create_with_id(primary.vm, az_id: "use1-az4")
+      NicAwsResource.create_with_id(standby.vm.user_nic, subnet_az: "b")
+      NicAwsResource.create_with_id(provisioning.vm.user_nic)
+
+      expect { get availability_zones_path(pg) }.not_to change { DB[:audit_log].count }
+      expect(last_response.status).to eq(200)
+      body = JSON.parse(last_response.body)
+      expect(body.slice("provider", "location")).to eq("provider" => "aws", "location" => "us-east-1")
+      expect(body["servers"][0]).to eq("server" => primary.ubid, "role" => "primary", "representative" => true, "availability_zone" => "us-east-1a", "availability_zone_id" => "use1-az4")
+      expect(body["servers"][1..]).to contain_exactly(
+        {"server" => standby.ubid, "role" => "standby", "representative" => false, "availability_zone" => "us-east-1b", "availability_zone_id" => nil},
+        {"server" => provisioning.ubid, "role" => "standby", "representative" => false, "availability_zone" => nil, "availability_zone_id" => nil},
+      )
+    end
+
+    it "reports the zone name as both fields for GCP servers" do
+      location = Location.create(name: "gcp-us-central1", provider: "gcp", ui_name: "GCP", display_name: "GCP us-central1", visible: true)
+      pg = create_pg("test-pg-az-gcp")
+      standby = create_postgres_server(resource: pg, is_representative: false)
+      pg.update(location_id: location.id)
+      VmGcpResource.create_with_id(pg.representative_server.vm, location_az_id: LocationAz.create(location_id: location.id, az: "c").id)
+
+      get availability_zones_path(pg)
+      expect(JSON.parse(last_response.body)["servers"]).to eq([
+        {"server" => pg.representative_server.ubid, "role" => "primary", "representative" => true, "availability_zone" => "us-central1-c", "availability_zone_id" => "us-central1-c"},
+        {"server" => standby.ubid, "role" => "standby", "representative" => false, "availability_zone" => nil, "availability_zone_id" => nil},
+      ])
+    end
+
+    it "reports null zones for servers without availability zones and replica roles for read replicas" do
+      pg = create_pg("test-pg-az-metal")
+      pg.representative_server.update(timeline_access: "fetch")
+
+      get availability_zones_path(pg)
+      expect(JSON.parse(last_response.body)).to eq(
+        "provider" => "hetzner",
+        "location" => pg.location.name,
+        "servers" => [
+          {"server" => pg.representative_server.ubid, "role" => "replica", "representative" => true, "availability_zone" => nil, "availability_zone_id" => nil},
+        ],
+      )
+    end
+  end
+
   describe "GET /project/:project_id/clickgres-testing/:pg_name_or_id/convergence" do
     it "is reachable even when failure injection is disabled" do
       ENV.delete("ENABLE_FAILURE_INJECTION")
