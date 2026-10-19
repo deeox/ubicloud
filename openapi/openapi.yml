@@ -4598,12 +4598,12 @@ components:
           type: integer
           example: 128
         network_storage:
-          description: Network data volume offered for the size, present when the project can use network-backed storage. IOPS and throughput are fixed by the size; the volume size is chosen between min_size_gib and max_size_gib
+          description: Network volume for this size, present when network storage is enabled. IOPS and throughput are fixed; the size is chosen between min_size_gib and max_size_gib
           type: object
           additionalProperties: false
           properties:
             volume_type:
-              description: Network volume type to request as storage_type
+              description: Value to send as storage_type
               type: string
               example: gp3
             iops:

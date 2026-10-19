@@ -11,12 +11,10 @@ module NetworkStorage
   # Request fields named for the API, keyed by the names the limits use.
   API_KEYS = {provisioned_iops: :network_volume_iops, provisioned_throughput_mibps: :network_volume_throughput_mibps}.freeze
 
-  # Sustained EBS IOPS and throughput (MB/s) and local NVMe size (GB) per AWS
-  # instance type.
+  # Per AWS instance type: sustained EBS IOPS, throughput (MB/s), NVMe (GB).
   AWS_EBS_BASELINE = YAML.load_file("config/aws_ebs_baseline.yml").freeze
 
-  # Network data volumes offered per PostgreSQL size: IOPS and throughput are
-  # fixed, and the volume size is chosen within min_size_gib..max_size_gib.
+  # Per PostgreSQL size: fixed IOPS and throughput, and a volume size range.
   SizeProfile = Data.define(:iops, :throughput_mibps, :min_size_gib, :max_size_gib)
   SIZE_PROFILES = {
     NetworkVolume::VolumeType::GP3 => Option::POSTGRES_SIZE_OPTIONS.each_value.filter_map { |size|
@@ -27,17 +25,14 @@ module NetworkStorage
       [size.name, SizeProfile.new(
         iops: instance.fetch("iops").clamp(gp3.iops),
         throughput_mibps: (instance.fetch("throughput_mbps") * 1_000_000 / 1024**2).floor.clamp(gp3.throughput_mibps),
-        # Sizes with more than 32 TiB of NVMe get one fixed volume at the gp3
-        # maximum rather than none.
+        # Over 32 TiB of NVMe, this is one fixed volume at the gp3 maximum.
         min_size_gib: [2 * instance.fetch("nvme_gb"), gp3.max_size_gib].min,
         max_size_gib: gp3.max_size_gib,
       )]
     }.to_h.freeze,
   }.freeze
 
-  # The network_storage entry for a PostgreSQL size in a location, merged into
-  # its size metadata, or an empty hash when the project or size has none. A
-  # size offers one volume type: the first the location can provision.
+  # The size's profile for the first volume type the location offers, or {}.
   def self.size_metadata(project, location, size)
     return {}.freeze unless project.get_ff_postgres_network_backed_storage
 
