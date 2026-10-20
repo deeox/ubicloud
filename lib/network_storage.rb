@@ -87,6 +87,45 @@ module NetworkStorage
   # Request fields named for the API, keyed by the names the limits use.
   API_KEYS = {provisioned_iops: :network_volume_iops, provisioned_throughput_mibps: :network_volume_throughput_mibps}.freeze
 
+  # Per AWS instance type: sustained EBS IOPS, throughput (MB/s), NVMe (GB).
+  AWS_EBS_BASELINE = YAML.load_file("config/aws_ebs_baseline.yml").freeze
+
+  # A size's network volume range, as multiples of its local NVMe size.
+  MIN_NVME_MULTIPLE = 1
+  MAX_NVME_MULTIPLE = 16
+
+  # Per PostgreSQL size: fixed IOPS and throughput, and a volume size range.
+  SizeProfile = Data.define(:iops, :throughput_mibps, :min_size_gib, :max_size_gib)
+  SIZE_PROFILES = {
+    NetworkVolume::VolumeType::GP3 => Option::POSTGRES_SIZE_OPTIONS.each_value.filter_map { |size|
+      next unless Option::AWS_FAMILY_OPTIONS.include?(size.family)
+
+      gp3 = NetworkVolume::LIMITS.fetch(NetworkVolume::VolumeType::GP3)
+      instance = AWS_EBS_BASELINE.fetch(size.name)
+      nvme_gb = instance.fetch("nvme_gb")
+      [size.name, SizeProfile.new(
+        iops: instance.fetch("iops").clamp(gp3.iops),
+        throughput_mibps: (instance.fetch("throughput_mbps") * 1_000_000 / 1024**2).floor.clamp(gp3.throughput_mibps),
+        # Both ends cap at the gp3 maximum, so over 64 TiB of NVMe the range is
+        # one fixed size.
+        min_size_gib: [MIN_NVME_MULTIPLE * nvme_gb, gp3.max_size_gib].min,
+        max_size_gib: [MAX_NVME_MULTIPLE * nvme_gb, gp3.max_size_gib].min,
+      )]
+    }.to_h.freeze,
+  }.freeze
+
+  # The size's profile for the first volume type the location offers, or {}.
+  def self.size_metadata(project, location, size)
+    return {}.freeze unless project.get_ff_postgres_network_backed_storage
+
+    volume_types(location).each do |volume_type|
+      if (profile = SIZE_PROFILES.dig(volume_type, size))
+        return {network_storage: {volume_type:, **profile.to_h}}
+      end
+    end
+    {}.freeze
+  end
+
   # The target_storage_configuration a PostgreSQL create request asks for, or
   # nil for local storage.
   def self.storage_configuration(params, location:, project:, flavor:, size:)

@@ -868,6 +868,7 @@ class PostgresResource < Sequel::Model
           vcpu: size.vcpu_count,
           memory_gib: size.memory_gib,
           storage_size_gib: option_path["storage_size"].to_i,
+          **NetworkStorage.size_metadata(project, location, size.name),
         }
       end
     end

@@ -2,11 +2,11 @@
 
 RSpec.describe NetworkStorage do
   let(:project) { Project.create(name: "test-prj") }
+  let(:aws_location) { Location.create(name: "nvt-aws", provider: "aws", project_id: project.id, display_name: "nvt-aws", ui_name: "nvt-aws", visible: true) }
 
   describe ".volume_types" do
     it "offers EBS types on AWS" do
-      location = Location.create(name: "nvt-aws", provider: "aws", project_id: project.id, display_name: "nvt-aws", ui_name: "nvt-aws", visible: true)
-      expect(described_class.volume_types(location)).to eq(["gp3", "io2"])
+      expect(described_class.volume_types(aws_location)).to eq(["gp3", "io2"])
     end
 
     it "offers Hyperdisk on GCP" do
@@ -15,6 +15,62 @@ RSpec.describe NetworkStorage do
 
     it "offers nothing elsewhere" do
       expect(described_class.volume_types(Location[Location::HETZNER_FSN1_ID])).to be_empty
+    end
+  end
+
+  describe "SIZE_PROFILES" do
+    it "covers every AWS PostgreSQL size" do
+      aws_sizes = Option::POSTGRES_SIZE_OPTIONS.each_value.select { Option::AWS_FAMILY_OPTIONS.include?(it.family) }.map(&:name)
+
+      expect(described_class::SIZE_PROFILES.fetch("gp3").keys).to match_array(aws_sizes)
+    end
+
+    it "derives each profile from the EBS baseline, NVMe size, and gp3 limits" do
+      profiles = described_class::SIZE_PROFILES.fetch("gp3").slice(
+        "m8gd.large", "m8gd.xlarge", "c6gd.4xlarge", "i8g.large", "i8ge.12xlarge", "r8gd.16xlarge", "i8ge.48xlarge",
+      ).transform_values { [it.iops, it.throughput_mibps, it.min_size_gib, it.max_size_gib] }
+
+      expect(profiles).to eq(
+        "m8gd.large" => [3600, 125, 118, 1888],
+        "m8gd.xlarge" => [6000, 149, 237, 3792],
+        "c6gd.4xlarge" => [20_000, 566, 950, 15_200],
+        "i8g.large" => [3000, 125, 468, 7488],
+        "i8ge.12xlarge" => [60_000, 1788, 30_000, 65_536],
+        "r8gd.16xlarge" => [80_000, 2000, 3800, 60_800],
+        "i8ge.48xlarge" => [80_000, 2000, 65_536, 65_536],
+      )
+    end
+
+    it "keeps every profile valid at both ends of its size range" do
+      described_class::SIZE_PROFILES.each do |volume_type, by_size|
+        by_size.each_value do |profile|
+          expect(profile.min_size_gib).to be >= Config.postgres_network_volume_min_size_gib
+          [profile.min_size_gib, profile.max_size_gib].each do |size_gib|
+            described_class.validate_volume_config(volume_type, size_gib, profile.iops, profile.throughput_mibps)
+          end
+        end
+      end
+    end
+  end
+
+  describe ".size_metadata" do
+    it "is empty without the network storage flag" do
+      expect(described_class.size_metadata(project, aws_location, "m8gd.large")).to eq({})
+    end
+
+    it "is empty for sizes without a profile" do
+      project.set_ff_postgres_network_backed_storage(true)
+      expect(described_class.size_metadata(project, aws_location, "standard-2")).to eq({})
+    end
+
+    it "is empty where the location cannot provision the profile's volume type" do
+      project.set_ff_postgres_network_backed_storage(true)
+      expect(described_class.size_metadata(project, Location[name: "gcp-us-central1"], "m8gd.large")).to eq({})
+    end
+
+    it "lists the profile per volume type with the flag" do
+      project.set_ff_postgres_network_backed_storage(true)
+      expect(described_class.size_metadata(project, aws_location, "m8gd.large")).to eq(network_storage: {volume_type: "gp3", iops: 3600, throughput_mibps: 125, min_size_gib: 118, max_size_gib: 1888})
     end
   end
 
