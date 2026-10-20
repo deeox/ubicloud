@@ -8,7 +8,7 @@ RSpec.describe PostgresResource::PrependMethods do # rubocop:disable RSpec/SpecF
   let(:resource) { create_postgres_resource(project:, location_id:) }
 
   describe "storage configuration" do
-    let(:gp3) { PostgresResource.build_storage_configuration("gp3", 4096, 16_000, 500) }
+    let(:gp3) { PostgresResource.build_storage_configuration("gp3", 4096, 16_000, 500, vm_size: "m8gd.large") }
 
     it "reads the local offering out of an absent configuration" do
       expect(resource.target_storage_configuration).to be_nil
@@ -17,7 +17,7 @@ RSpec.describe PostgresResource::PrependMethods do # rubocop:disable RSpec/SpecF
       expect(resource.network_volume_size_gib).to be_nil
       expect(resource.network_volume_iops).to be_nil
       expect(resource.network_volume_throughput_mibps).to be_nil
-      expect(resource.storage_blueprint_id).to be_nil
+      expect(resource.storage_configuration_id).to be_nil
     end
 
     it "reads each setting back out of the object" do
@@ -28,30 +28,66 @@ RSpec.describe PostgresResource::PrependMethods do # rubocop:disable RSpec/SpecF
       expect(resource.network_volume_size_gib).to eq(4096)
       expect(resource.network_volume_iops).to eq(16_000)
       expect(resource.network_volume_throughput_mibps).to eq(500)
-      expect(resource.storage_blueprint_id).to be_a(String)
+      expect(resource.storage_configuration_id).to eq(gp3["id"])
     end
 
-    it "stamps each write with the time it replaced the configuration" do
-      first_at = Time.utc(2026, 9, 25, 12, 0, 0)
-      expect(Time).to receive(:now).and_return(first_at, first_at + 1).twice
-      first = PostgresResource.build_storage_configuration("gp3", 4096, nil, nil)
-      second = PostgresResource.build_storage_configuration("gp3", 4096, nil, nil)
-      expect(first["blueprint_id"]).to eq("2026-09-25T12:00:00.000000Z")
-      expect(second["blueprint_id"]).to be > first["blueprint_id"]
+    it "reads a configuration of another kind as local storage" do
+      resource.update(target_storage_configuration: {"volumes" => [{"id" => "data-0", "kind" => "network_volume", "volume_type" => "gp3", "size_gib" => 64}]})
+
+      expect(resource).not_to be_network_backed
+      expect(resource.storage_type).to eq(NetworkStorage::LOCAL_NVME)
+      expect(resource.network_volume_size_gib).to be_nil
+      expect(PostgresResource.network_backed.all).to be_empty
+      expect(PostgresStorageConfiguration.where(owner_id: resource.id).count).to eq(0)
+    end
+
+    it "selects only network-backed resources" do
+      network = create_postgres_resource(project:, location_id:).update(target_storage_configuration: gp3)
+      resource
+
+      expect(PostgresResource.network_backed.select_map(:id)).to eq([network.id])
+    end
+
+    it "fronts the network volume with bcache over the instance's local disk" do
+      expect(gp3["logical_volumes"]).to eq([{"id" => "dat", "kind" => "bcache", "profile" => "writethrough", "cache" => "cache-dev", "backing" => "data-0"}])
+      expect(PostgresStorageConfiguration.network_volume_specs(gp3)).to eq([{
+        "id" => "data-0", "kind" => "network_volume", "volume_type" => "gp3", "size_gib" => 4096, "iops" => 16_000, "throughput_mibps" => 500,
+      }])
+    end
+
+    describe "configuration history" do
+      it "records each configuration written, once" do
+        resource.update(target_storage_configuration: gp3)
+        resource.update(target_vm_size: "standard-4")
+        expect(PostgresStorageConfiguration.where(owner_id: resource.id).select_map(:id)).to eq([gp3["id"]])
+        expect(PostgresStorageConfiguration[gp3["id"]].configuration["volumes"]).to eq(gp3["volumes"])
+      end
+
+      it "keeps earlier configurations when the resource moves to a newer one" do
+        resource.update(target_vm_size: "m8gd.large", target_storage_configuration: gp3)
+        resource.update(target_storage_configuration: resource.copy_storage_configuration)
+        expect(PostgresStorageConfiguration.where(owner_id: resource.id).count).to eq(2)
+      end
+
+      it "leaves local resources without history" do
+        resource.update(target_vm_size: "standard-4")
+        expect(PostgresStorageConfiguration.where(owner_id: resource.id).count).to eq(0)
+      end
+
+      it "goes with the resource" do
+        resource.update(target_storage_configuration: gp3)
+        resource.destroy
+        expect(PostgresStorageConfiguration.where(owner_id: resource.id).count).to eq(0)
+      end
     end
 
     describe "#copy_storage_configuration" do
       it "repeats the request as a generation of its own" do
-        resource.update(target_storage_configuration: gp3)
+        resource.update(target_vm_size: "m8gd.large", target_storage_configuration: gp3)
         copy = resource.copy_storage_configuration
 
-        expect(copy).to include(
-          "target_network_volume_type" => "gp3",
-          "target_network_storage_size_gib" => 4096,
-          "target_network_iops" => 16_000,
-          "target_network_throughput_mibps" => 500,
-        )
-        expect(copy["blueprint_id"]).not_to eq(resource.storage_blueprint_id)
+        expect(PostgresStorageConfiguration.same_devices?(copy, gp3)).to be true
+        expect(copy["id"]).not_to eq(resource.storage_configuration_id)
       end
 
       it "copies nothing from a local resource" do
@@ -173,13 +209,8 @@ RSpec.describe PostgresResource::PrependMethods do # rubocop:disable RSpec/SpecF
     end
 
     it "accepts a resource with a volume type" do
-      resource.update(target_storage_configuration: PostgresResource.build_storage_configuration("gp3", 4096, nil, nil))
+      resource.update(target_storage_configuration: PostgresResource.build_storage_configuration("gp3", 4096, nil, nil, vm_size: "m8gd.large"))
       expect(network_backed?(resource)).to be(true)
-    end
-
-    it "rejects a configuration carrying no volume type" do
-      resource.update(target_storage_configuration: Sequel.pg_jsonb({"blueprint_id" => "x"}))
-      expect(network_backed?(resource)).to be(false)
     end
   end
 

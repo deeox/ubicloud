@@ -74,6 +74,24 @@ RSpec.describe NetworkStorage do
     end
   end
 
+  describe ".local_disks" do
+    it "reads one disk holding all of a single-disk type's local storage" do
+      expect(described_class.local_disks("m8gd.4xlarge").to_a).to eq([1, 950])
+    end
+
+    it "reads the disks of a type whose storage spans several" do
+      expect(described_class.local_disks("m8gd.12xlarge").to_a).to eq([3, 950])
+    end
+
+    it "finds none on a metal size" do
+      expect(described_class.local_disks("standard-2")).to be_nil
+    end
+
+    it "counts GCP local SSDs by shape" do
+      expect(described_class.local_disks("c4a-standard-16").to_a).to eq([4, 375 * 1.073741824])
+    end
+  end
+
   describe ".validate_volume_config" do
     it "succeeds when no configuration is requested" do
       expect { described_class.validate_volume_config("gp3", 256, nil, nil) }.not_to raise_error

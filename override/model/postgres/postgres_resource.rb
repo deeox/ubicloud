@@ -1,19 +1,6 @@
 # frozen_string_literal: true
 
 class PostgresResource
-  # Keys of target_storage_configuration. They carry the names the columns will
-  # take once this object is decomposed, so that migration is a copy.
-  module StorageConfiguration
-    VOLUME_TYPE = "target_network_volume_type"
-    SIZE_GIB = "target_network_storage_size_gib"
-    IOPS = "target_network_iops"
-    THROUGHPUT_MIBPS = "target_network_throughput_mibps"
-    # Identifies the generation of the configuration: the time a writer
-    # replaced the whole object, so a reader can tell whether the plan it acted
-    # on is still current, and which of two plans is newer.
-    BLUEPRINT_ID = "blueprint_id"
-  end
-
   dataset_module do
     def billing_eligible
       where(id: Strand.where(label: RUNNING_STRAND_LABELS).select(:id))
@@ -23,7 +10,7 @@ class PostgresResource
 
     # Mirrors #network_backed?.
     def network_backed
-      exclude(Sequel.pg_jsonb_op(:target_storage_configuration).get_text(StorageConfiguration::VOLUME_TYPE) => nil)
+      where(Sequel.pg_jsonb_op(:target_storage_configuration).get_text(PostgresStorageConfiguration::JsonField::KIND) => PostgresStorageConfiguration::Kind::STORAGE_CONFIGURATION)
     end
   end
 
@@ -33,41 +20,37 @@ class PostgresResource
   end
 
   module PrependClassMethods
-    def build_storage_configuration(volume_type, size_gib, iops, throughput_mibps)
-      {
-        StorageConfiguration::BLUEPRINT_ID => Time.now.utc.iso8601(6),
-        StorageConfiguration::VOLUME_TYPE => volume_type,
-        StorageConfiguration::SIZE_GIB => size_gib,
-        StorageConfiguration::IOPS => iops,
-        StorageConfiguration::THROUGHPUT_MIBPS => throughput_mibps,
-      }
+    # bcache over one network volume, laid out over vm_size's local disks.
+    def build_storage_configuration(volume_type, size_gib, iops, throughput_mibps, vm_size:)
+      PostgresStorageConfiguration.bcache_spec(NetworkStorage.local_disks(vm_size), volume_type:, size_gib:, iops:, throughput_mibps:)
     end
   end
 
   module PrependMethods
-    include StorageConfiguration
+    def storage_configuration = network_backed? ? target_storage_configuration : {}
 
-    def storage_configuration = target_storage_configuration || {}
+    # A storage configuration is the network offering. Anything else,
+    # including none, is local NVMe, as upstream provisions.
+    def network_backed? = PostgresStorageConfiguration.network?(target_storage_configuration)
 
-    # Network storage is requested by naming a volume type; its absence is the
-    # local-NVMe offering, which is everything upstream provisions.
-    def storage_type = storage_configuration[VOLUME_TYPE] || NetworkStorage::LOCAL_NVME
+    # The network volume holding the data.
+    def data_volume_spec = PostgresStorageConfiguration.find_network_volume_spec(storage_configuration, PostgresStorageConfiguration::DEFAULT_DATA_VOLUME_ID) || {}
 
-    def network_backed? = !storage_configuration[VOLUME_TYPE].nil?
+    def storage_type = data_volume_spec[PostgresStorageConfiguration::JsonField::VOLUME_TYPE] || NetworkStorage::LOCAL_NVME
 
-    def network_volume_size_gib = storage_configuration[SIZE_GIB]
+    def network_volume_size_gib = data_volume_spec[PostgresStorageConfiguration::JsonField::SIZE_GIB]
 
-    def network_volume_iops = storage_configuration[IOPS]
+    def network_volume_iops = data_volume_spec[PostgresStorageConfiguration::JsonField::IOPS]
 
-    def network_volume_throughput_mibps = storage_configuration[THROUGHPUT_MIBPS]
+    def network_volume_throughput_mibps = data_volume_spec[PostgresStorageConfiguration::JsonField::THROUGHPUT_MIBPS]
 
-    def storage_blueprint_id = storage_configuration[BLUEPRINT_ID]
+    def storage_configuration_id = storage_configuration[PostgresStorageConfiguration::JsonField::ID]
 
-    # Replicas and forks inherit storage settings with a fresh blueprint ID.
+    # Replicas and forks inherit storage settings with a fresh configuration ID.
     def copy_storage_configuration
       return unless network_backed?
 
-      self.class.build_storage_configuration(storage_type, network_volume_size_gib, network_volume_iops, network_volume_throughput_mibps)
+      self.class.build_storage_configuration(storage_type, network_volume_size_gib, network_volume_iops, network_volume_throughput_mibps, vm_size: target_vm_size)
     end
 
     # target_storage_size_gib sizes the local cache, not the network volume.

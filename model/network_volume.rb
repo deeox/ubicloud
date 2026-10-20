@@ -40,17 +40,21 @@ end
 
 # Table: network_volume
 # Columns:
-#  id          | uuid                     | PRIMARY KEY DEFAULT gen_random_ubid_uuid(699)
-#  created_at  | timestamp with time zone | NOT NULL DEFAULT CURRENT_TIMESTAMP
-#  location_id | uuid                     | NOT NULL
-#  provider_id | text                     |
-#  size_gib    | bigint                   | NOT NULL
+#  id                           | uuid                     | PRIMARY KEY DEFAULT gen_random_ubid_uuid(699)
+#  created_at                   | timestamp with time zone | NOT NULL DEFAULT CURRENT_TIMESTAMP
+#  location_id                  | uuid                     | NOT NULL
+#  provider_id                  | text                     |
+#  size_gib                     | bigint                   | NOT NULL
+#  storage_configuration_id     | uuid                     |
+#  storage_configuration_volume | text                     |
 # Indexes:
-#  network_volume_pkey | PRIMARY KEY btree (id)
+#  network_volume_pkey                           | PRIMARY KEY btree (id)
+#  network_volume_storage_configuration_id_index | btree (storage_configuration_id)
 # Check constraints:
 #  network_volume_size_positive | (size_gib > 0)
 # Foreign key constraints:
-#  network_volume_location_id_fkey | (location_id) REFERENCES location(id)
+#  network_volume_location_id_fkey              | (location_id) REFERENCES location(id)
+#  network_volume_storage_configuration_id_fkey | (storage_configuration_id) REFERENCES postgres_storage_configuration(id) ON DELETE SET NULL
 # Referenced By:
 #  aws_volume        | aws_volume_id_fkey                       | (id) REFERENCES network_volume(id) ON DELETE CASCADE
 #  gcp_volume        | gcp_volume_id_fkey                       | (id) REFERENCES network_volume(id) ON DELETE CASCADE

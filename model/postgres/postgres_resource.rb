@@ -1021,10 +1021,13 @@ end
 #  postgres_resource_location_id_fkey       | (location_id) REFERENCES location(id)
 #  postgres_resource_private_subnet_id_fkey | (private_subnet_id) REFERENCES private_subnet(id)
 # Referenced By:
-#  postgres_branch_disk        | postgres_branch_disk_attached_to_id_fkey              | (attached_to_id) REFERENCES postgres_resource(id) ON DELETE SET NULL
-#  postgres_branch_disk        | postgres_branch_disk_postgres_resource_id_fkey        | (postgres_resource_id) REFERENCES postgres_resource(id)
-#  postgres_init_script        | postgres_init_script_id_fkey                          | (id) REFERENCES postgres_resource(id)
-#  postgres_log_destination    | postgres_log_destination_postgres_resource_id_fkey    | (postgres_resource_id) REFERENCES postgres_resource(id)
-#  postgres_metric_destination | postgres_metric_destination_postgres_resource_id_fkey | (postgres_resource_id) REFERENCES postgres_resource(id)
-#  postgres_wal_listener       | postgres_wal_listener_postgres_resource_id_fkey       | (postgres_resource_id) REFERENCES postgres_resource(id)
-#  postgres_wal_shadow         | postgres_wal_shadow_postgres_resource_id_fkey         | (postgres_resource_id) REFERENCES postgres_resource(id)
+#  postgres_branch_disk           | postgres_branch_disk_attached_to_id_fkey              | (attached_to_id) REFERENCES postgres_resource(id) ON DELETE SET NULL
+#  postgres_branch_disk           | postgres_branch_disk_postgres_resource_id_fkey        | (postgres_resource_id) REFERENCES postgres_resource(id)
+#  postgres_init_script           | postgres_init_script_id_fkey                          | (id) REFERENCES postgres_resource(id)
+#  postgres_log_destination       | postgres_log_destination_postgres_resource_id_fkey    | (postgres_resource_id) REFERENCES postgres_resource(id)
+#  postgres_metric_destination    | postgres_metric_destination_postgres_resource_id_fkey | (postgres_resource_id) REFERENCES postgres_resource(id)
+#  postgres_storage_configuration | postgres_storage_configuration_owner_id_fkey          | (owner_id) REFERENCES postgres_resource(id) ON DELETE CASCADE
+#  postgres_wal_listener          | postgres_wal_listener_postgres_resource_id_fkey       | (postgres_resource_id) REFERENCES postgres_resource(id)
+#  postgres_wal_shadow            | postgres_wal_shadow_postgres_resource_id_fkey         | (postgres_resource_id) REFERENCES postgres_resource(id)
+# Triggers:
+#  record_postgres_storage_configuration | AFTER INSERT OR UPDATE OF target_storage_configuration ON postgres_resource FOR EACH ROW EXECUTE FUNCTION record_postgres_storage_configuration()

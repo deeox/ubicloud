@@ -15,7 +15,10 @@ class Prog::Vm::Nexus
       end
 
       DB.ignore_duplicate_queries do
-        network_volume = NetworkVolume.create(location_id: location.id, size_gib: volume[:size_gib])
+        network_volume = NetworkVolume.create(
+          location_id: location.id, size_gib: volume[:size_gib],
+          storage_configuration_id: volume[:storage_configuration_id], storage_configuration_volume: volume[:storage_configuration_volume],
+        )
         (location.aws? ? AwsVolume : GcpVolume).create_with_id(
           network_volume,
           volume_type:,

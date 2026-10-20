@@ -94,6 +94,8 @@ paths:
     $ref: './openapi-clickgres.yml#/paths/~1project~1{project_id}~1clickgres-billing~1postgres-details'
   /project/{project_id}/clickgres-billing/postgres-resources:
     $ref: './openapi-clickgres.yml#/paths/~1project~1{project_id}~1clickgres-billing~1postgres-resources'
+  /project/{project_id}/clickgres-testing/{pg_name_or_id}/availability-zones:
+    $ref: './openapi-clickgres.yml#/paths/~1project~1{project_id}~1clickgres-testing~1{pg_name_or_id}~1availability-zones'
   /project/{project_id}/clickgres-testing/{pg_name_or_id}/convergence:
     $ref: './openapi-clickgres.yml#/paths/~1project~1{project_id}~1clickgres-testing~1{pg_name_or_id}~1convergence'
   /project/{project_id}/clickgres-testing/{pg_name_or_id}/inject-archival-failure:

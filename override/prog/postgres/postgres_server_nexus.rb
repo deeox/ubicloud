@@ -22,6 +22,8 @@ class Prog::Postgres::PostgresServerNexus
         network_volume_type: postgres_resource.storage_type,
         provisioned_iops: postgres_resource.network_volume_iops,
         provisioned_throughput_mibps: postgres_resource.network_volume_throughput_mibps,
+        storage_configuration_id: postgres_resource.storage_configuration_id,
+        storage_configuration_volume: PostgresStorageConfiguration::DEFAULT_DATA_VOLUME_ID,
       )
       volumes
     end

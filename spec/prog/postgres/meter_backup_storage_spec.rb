@@ -296,7 +296,7 @@ RSpec.describe Prog::Postgres::MeterBackupStorage do
 
     # Out of scope: the billed size is the local cache, not the data volume.
     it "skips a network-backed resource" do
-      aws_resource.update(target_storage_configuration: PostgresResource.build_storage_configuration("gp3", 4096, nil, nil))
+      aws_resource.update(target_storage_configuration: PostgresResource.build_storage_configuration("gp3", 4096, nil, nil, vm_size: "m8gd.large"))
       aws_server
 
       expect(nx.due_servers).to be_empty

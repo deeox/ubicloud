@@ -300,7 +300,7 @@ RSpec.describe Clover, "postgres" do
         expect(pg.network_volume_size_gib).to eq(4096)
         expect(pg.network_volume_iops).to eq(16000)
         expect(pg.network_volume_throughput_mibps).to eq(500)
-        expect(pg.storage_blueprint_id).to match(/\A\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}Z\z/)
+        expect(PostgresStorageConfiguration[pg.storage_configuration_id].owner_id).to eq(pg.id)
       end
 
       it "fails for configuration outside the volume type's envelope" do
@@ -358,7 +358,7 @@ RSpec.describe Clover, "postgres" do
       end
 
       it "can resize a network-backed resource, whose storage_size still tracks the local cache" do
-        pg.update(target_storage_configuration: PostgresResource.build_storage_configuration("gp3", 4096, nil, nil))
+        pg.update(target_storage_configuration: PostgresResource.build_storage_configuration("gp3", 4096, nil, nil, vm_size: "m8gd.large"))
 
         patch "/project/#{project.ubid}/location/#{pg.display_location}/postgres/#{pg.name}", {
           size: "standard-8",
@@ -375,7 +375,7 @@ RSpec.describe Clover, "postgres" do
       it "updates a network-backed resource without tripping the storage shrink guard" do
         server = pg.representative_server
         server.vm.vm_storage_volumes_dataset.exclude(boot: true).update(size_gib: 4096)
-        pg.update(target_storage_configuration: PostgresResource.build_storage_configuration("gp3", 4096, nil, nil))
+        pg.update(target_storage_configuration: PostgresResource.build_storage_configuration("gp3", 4096, nil, nil, vm_size: "m8gd.large"))
         expect(server.reload.storage_size_gib).to eq 4096
         expect(server.billed_storage_size_gib).to eq pg.target_storage_size_gib
 

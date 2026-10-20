@@ -5,8 +5,84 @@
 module NetworkStorage
   LOCAL_NVME = "local-nvme"
 
-  # Storage volume request keys this module validates.
-  VOLUME_KEYS = [:network_volume_type, :provisioned_iops, :provisioned_throughput_mibps].freeze
+  # Network volume request keys.
+  VOLUME_KEYS = [:network_volume_type, :provisioned_iops, :provisioned_throughput_mibps, :storage_configuration_id, :storage_configuration_volume].freeze
+
+  # AWS instance types whose local storage spans several disks, as
+  # [disk count, GB per disk]. Every other type with local storage has one
+  # disk holding all of it.
+  AWS_MULTI_DISK = {
+    "c6gd.12xlarge" => [2, 1425],
+    "c6gd.16xlarge" => [2, 1900],
+    "c6id.12xlarge" => [2, 1425],
+    "c6id.16xlarge" => [2, 1900],
+    "c6id.24xlarge" => [4, 1425],
+    "c6id.32xlarge" => [4, 1900],
+    "c7gd.12xlarge" => [2, 1425],
+    "c7gd.16xlarge" => [2, 1900],
+    "c8gd.12xlarge" => [3, 950],
+    "c8gd.16xlarge" => [2, 1900],
+    "c8gd.24xlarge" => [3, 1900],
+    "c8gd.48xlarge" => [6, 1900],
+    "c8id.24xlarge" => [2, 2850],
+    "c8id.32xlarge" => [2, 3800],
+    "c8id.48xlarge" => [3, 3800],
+    "c8id.96xlarge" => [6, 3800],
+    "i7i.12xlarge" => [3, 3750],
+    "i7i.16xlarge" => [4, 3750],
+    "i7i.24xlarge" => [6, 3750],
+    "i7i.48xlarge" => [12, 3750],
+    "i7i.8xlarge" => [2, 3750],
+    "i7ie.12xlarge" => [4, 7500],
+    "i7ie.18xlarge" => [6, 7500],
+    "i7ie.24xlarge" => [8, 7500],
+    "i7ie.2xlarge" => [2, 2500],
+    "i7ie.48xlarge" => [16, 7500],
+    "i7ie.6xlarge" => [2, 7500],
+    "i8g.12xlarge" => [3, 3750],
+    "i8g.16xlarge" => [4, 3750],
+    "i8g.24xlarge" => [6, 3750],
+    "i8g.48xlarge" => [12, 3750],
+    "i8g.8xlarge" => [2, 3750],
+    "i8ge.12xlarge" => [4, 7500],
+    "i8ge.18xlarge" => [6, 7500],
+    "i8ge.24xlarge" => [8, 7500],
+    "i8ge.2xlarge" => [2, 2500],
+    "i8ge.48xlarge" => [16, 7500],
+    "i8ge.6xlarge" => [2, 7500],
+    "m6gd.12xlarge" => [2, 1425],
+    "m6gd.16xlarge" => [2, 1900],
+    "m6id.12xlarge" => [2, 1425],
+    "m6id.16xlarge" => [2, 1900],
+    "m6id.24xlarge" => [4, 1425],
+    "m6id.32xlarge" => [4, 1900],
+    "m7gd.12xlarge" => [2, 1425],
+    "m7gd.16xlarge" => [2, 1900],
+    "m8gd.12xlarge" => [3, 950],
+    "m8gd.16xlarge" => [2, 1900],
+    "m8gd.24xlarge" => [3, 1900],
+    "m8gd.48xlarge" => [6, 1900],
+    "m8id.24xlarge" => [2, 2850],
+    "m8id.32xlarge" => [2, 3800],
+    "m8id.48xlarge" => [3, 3800],
+    "m8id.96xlarge" => [6, 3800],
+    "r6gd.12xlarge" => [2, 1425],
+    "r6gd.16xlarge" => [2, 1900],
+    "r6id.12xlarge" => [2, 1425],
+    "r6id.16xlarge" => [2, 1900],
+    "r6id.24xlarge" => [4, 1425],
+    "r6id.32xlarge" => [4, 1900],
+    "r7gd.12xlarge" => [2, 1425],
+    "r7gd.16xlarge" => [2, 1900],
+    "r8gd.12xlarge" => [3, 950],
+    "r8gd.16xlarge" => [2, 1900],
+    "r8gd.24xlarge" => [3, 1900],
+    "r8gd.48xlarge" => [6, 1900],
+    "r8id.24xlarge" => [2, 2850],
+    "r8id.32xlarge" => [2, 3800],
+    "r8id.48xlarge" => [3, 3800],
+    "r8id.96xlarge" => [6, 3800],
+  }.freeze
 
   # Request fields named for the API, keyed by the names the limits use.
   API_KEYS = {provisioned_iops: :network_volume_iops, provisioned_throughput_mibps: :network_volume_throughput_mibps}.freeze
@@ -52,7 +128,7 @@ module NetworkStorage
 
   # The target_storage_configuration a PostgreSQL create request asks for, or
   # nil for local storage.
-  def self.storage_configuration(params, location:, project:, flavor:)
+  def self.storage_configuration(params, location:, project:, flavor:, size:)
     storage_type = params.nonempty_str("storage_type", LOCAL_NVME)
     size_gib = params.pos_int("network_volume_size_gib")
     iops = params.pos_int("network_volume_iops")
@@ -86,7 +162,19 @@ module NetworkStorage
       fail Validation::ValidationFailed.new(e.details.to_h { |key, value| [API_KEYS.fetch(key, key), value] })
     end
 
-    PostgresResource.build_storage_configuration(storage_type, size_gib, iops, throughput_mibps)
+    PostgresResource.build_storage_configuration(storage_type, size_gib, iops, throughput_mibps, vm_size: size)
+  end
+
+  # The local disks of a PostgreSQL size. Every AWS and GCP size has them;
+  # metal sizes, which network storage does not run on, have none.
+  def self.local_disks(vm_size)
+    option = Option::POSTGRES_SIZE_OPTIONS.fetch(vm_size)
+    if (gcp = Option::GCP_FAMILY_VM_CONFIG[option.family])
+      PostgresStorageConfiguration::LocalDisks.new(gcp[:shapes].fetch(option.vcpu_count), gcp[:ssd_gib] * PostgresStorageConfiguration::GB_PER_GIB)
+    elsif (sizes = Option::AWS_STORAGE_SIZE_OPTIONS[option.family])
+      count, size_gb = AWS_MULTI_DISK.fetch(vm_size) { [1, sizes.fetch(option.vcpu_count).first] }
+      PostgresStorageConfiguration::LocalDisks.new(count, size_gb)
+    end
   end
 
   # The volume types a location can provision.
