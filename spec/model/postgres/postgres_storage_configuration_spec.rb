@@ -1,0 +1,106 @@
+# frozen_string_literal: true
+
+require_relative "../spec_helper"
+require_relative "storage_configuration_grammar"
+
+RSpec.describe PostgresStorageConfiguration do
+  def bcache(count, size_gb)
+    described_class.bcache_spec(described_class::LocalDisks.new(count, size_gb), volume_type: "gp3", size_gib: 1000, iops: 3000, throughput_mibps: 125)
+  end
+
+  let(:one_disk) { bcache(1, 950) }
+
+  describe ".bcache_spec" do
+    it "splits a single local disk into /wal and the cache" do
+      expect(one_disk.slice("kind", "version", "partitions", "mounts")).to eq(
+        "kind" => "storage_configuration", "version" => 2,
+        "partitions" => [
+          {"id" => "wal", "on" => "nvme0", "size" => {"share" => 0.25, "min_gib" => 16}},
+          {"id" => "cache-dev", "on" => "nvme0", "size" => "rest"},
+        ],
+        "mounts" => {"/wal" => "wal", "/dat" => "dat"},
+      )
+      expect(one_disk["volumes"].first).to eq("id" => "nvme0", "kind" => "local_disk", "disk" => 0)
+      StorageConfigurationGrammar.validate!(one_disk)
+    end
+
+    it "stripes the cache over the first disk's remainder and the other disks" do
+      config = bcache(3, 950)
+      expect(config["partitions"].first["size"]).to eq("share" => 0.75, "min_gib" => 16)
+      expect(config["logical_volumes"]).to eq([
+        {"id" => "cache-raid", "kind" => "md_raid0", "members" => ["cache-dev", "nvme1", "nvme2"]},
+        {"id" => "dat", "kind" => "bcache", "profile" => "writethrough", "cache" => "cache-raid", "backing" => "data-0"},
+      ])
+      StorageConfigurationGrammar.validate!(config)
+    end
+
+    it "gives /wal the whole first disk when its share fills it" do
+      config = bcache(4, 1425)
+      expect(config["partitions"]).to eq([])
+      expect(config["mounts"]).to eq("/wal" => "nvme0", "/dat" => "dat")
+      expect(config["logical_volumes"].first["members"]).to eq(["nvme1", "nvme2", "nvme3"])
+      StorageConfigurationGrammar.validate!(config)
+    end
+
+    it "caches straight on the second disk when it is the only one left" do
+      config = bcache(2, 10)
+      expect(config["logical_volumes"]).to eq([{"id" => "dat", "kind" => "bcache", "profile" => "writethrough", "cache" => "nvme1", "backing" => "data-0"}])
+    end
+
+    it "refuses a single disk too small to share" do
+      expect { bcache(1, 16) }.to raise_error(ArgumentError, "no local disk left for the cache")
+    end
+
+    it "names each generation uniquely and stamps the time it was written" do
+      at = Time.utc(2026, 9, 25, 12, 0, 0)
+      expect(Time).to receive(:now).and_return(at).twice
+      first, second = bcache(1, 950), bcache(1, 950)
+      expect(first["id"]).not_to eq(second["id"])
+      expect(first["created_at"]).to eq("2026-09-25T12:00:00.000000Z")
+      expect(described_class.same_devices?(first, second)).to be true
+      expect(described_class.same_devices?(nil, nil)).to be true
+      expect(described_class.same_devices?(first, nil)).to be false
+    end
+  end
+
+  describe "StorageConfigurationGrammar" do
+    def expect_refusal(config, message)
+      expect { StorageConfigurationGrammar.validate!(config) }.to raise_error(ArgumentError, message)
+    end
+
+    it "refuses other kinds and versions" do
+      expect_refusal(one_disk.merge("version" => 1), "not a version 2 storage configuration")
+      expect_refusal(one_disk.except("kind"), "not a version 2 storage configuration")
+    end
+
+    it "refuses duplicate and unknown device ids" do
+      expect_refusal(one_disk.merge("partitions" => one_disk["partitions"] + [{"id" => "wal", "on" => "nvme0", "size" => "rest"}]), "duplicate device ids")
+      expect_refusal(one_disk.merge("partitions" => [{"id" => "wal", "on" => "nvme9", "size" => "rest"}]), "unknown device nvme9")
+      expect_refusal(one_disk.merge("mounts" => {"/wal" => "nowhere", "/dat" => "dat"}), "unknown device nowhere")
+    end
+
+    it "refuses unsupported kinds and missing inputs" do
+      lvs = one_disk["logical_volumes"]
+      expect_refusal(one_disk.merge("logical_volumes" => [lvs.first.merge("kind" => "raid5")]), "unsupported logical volume kind raid5")
+      expect_refusal(one_disk.merge("logical_volumes" => [lvs.first.except("backing")]), "dat lacks backing")
+    end
+
+    it "refuses inputs a kind cannot take" do
+      lvs = one_disk["logical_volumes"]
+      expect_refusal(one_disk.merge("logical_volumes" => [lvs.first.merge("backing" => "nvme0")]), "dat cannot take nvme0 as backing")
+      expect_refusal(one_disk.merge("logical_volumes" => [lvs.first.merge("cache" => "data-0")]), "dat cannot take data-0 as cache")
+    end
+
+    it "refuses devices built in a cycle" do
+      cyclic = one_disk.merge(
+        "partitions" => [{"id" => "wal", "on" => "nvme0", "size" => "rest"}, {"id" => "part", "on" => "raid", "size" => "rest"}],
+        "logical_volumes" => [{"id" => "raid", "kind" => "md_raid0", "members" => ["part"]}, one_disk["logical_volumes"].first.merge("cache" => "raid")],
+      )
+      expect { StorageConfigurationGrammar.validate!(cyclic) }.to raise_error(ArgumentError, /devices form a cycle through/)
+    end
+
+    it "requires /wal and /dat mounts" do
+      expect_refusal(one_disk.merge("mounts" => {"/dat" => "dat"}), "mounts must be /wal and /dat")
+    end
+  end
+end

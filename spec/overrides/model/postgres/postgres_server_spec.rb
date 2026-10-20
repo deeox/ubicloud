@@ -39,7 +39,7 @@ RSpec.describe PostgresServer::PrependMethods do # rubocop:disable RSpec/SpecFil
   end
 
   describe "network-backed storage" do
-    let(:gp3) { PostgresResource.build_storage_configuration("gp3", 4096, nil, nil) }
+    let(:gp3) { PostgresResource.build_storage_configuration("gp3", 4096, nil, nil, vm_size: "m8gd.large") }
 
     def network_backed!(frame = {})
       resource.update(target_storage_configuration: gp3)

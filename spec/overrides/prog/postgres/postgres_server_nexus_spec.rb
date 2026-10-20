@@ -22,7 +22,7 @@ RSpec.describe Prog::Postgres::PostgresServerNexus::PrependMethods do # rubocop:
   end
 
   describe "network-backed storage" do
-    let(:gp3) { PostgresResource.build_storage_configuration("gp3", 4096, 16_000, 500) }
+    let(:gp3) { PostgresResource.build_storage_configuration("gp3", 4096, 16_000, 500, vm_size: "m8gd.large") }
 
     describe ".storage_volumes" do
       it "leaves a local request alone" do
@@ -41,6 +41,7 @@ RSpec.describe Prog::Postgres::PostgresServerNexus::PrependMethods do # rubocop:
         expect(volumes.last).to include(
           size_gib: 4096, network_volume_type: "gp3",
           provisioned_iops: 16_000, provisioned_throughput_mibps: 500,
+          storage_configuration_id: gp3["id"], storage_configuration_volume: "data-0",
         )
       end
     end

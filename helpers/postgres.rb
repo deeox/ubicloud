@@ -46,7 +46,7 @@ class Clover
         target_storage_size_gib: storage_size,
         target_version: version,
         ha_type:,
-        target_storage_configuration: NetworkStorage.storage_configuration(typecast_params, location: @location, project: @project, flavor:), # Fork-only: network storage
+        target_storage_configuration: NetworkStorage.storage_configuration(typecast_params, location: @location, project: @project, flavor:, size:), # Fork-only: network storage
         with_firewall_rules:,
         flavor:,
         private_subnet_name:,

@@ -32,6 +32,17 @@ RSpec.describe Prog::Vm::Nexus::PrependClassMethods do # rubocop:disable RSpec/S
     expect(volume.network_volume.strand.label).to eq "start"
   end
 
+  it "records the configuration and volume id the volume was provisioned for" do
+    configuration = PostgresResource.build_storage_configuration("gp3", 64, nil, nil, vm_size: "m8gd.large")
+    create_postgres_resource(project:, location_id: aws_location.id).update(target_storage_configuration: configuration)
+    configuration = PostgresStorageConfiguration[configuration["id"]]
+    vm = assemble(aws_location, "m6gd.large", network_volume_type: "gp3", storage_configuration_id: configuration.id, storage_configuration_volume: "data-0")
+    network_volume = vm.vm_storage_volumes.find { !it.boot }.network_volume
+
+    expect(network_volume.storage_configuration_id).to eq configuration.id
+    expect(network_volume.storage_configuration_volume).to eq "data-0"
+  end
+
   it "creates and attaches a GCP volume when one is requested" do
     vm = assemble(gcp_location, "c4a-standard-8", network_volume_type: "hyperdisk-balanced")
     volume = vm.vm_storage_volumes.find { !it.boot }
