@@ -4616,7 +4616,7 @@ components:
               example: 125
             min_size_gib:
               type: integer
-              example: 236
+              example: 118
             max_size_gib:
               type: integer
               example: 1888
