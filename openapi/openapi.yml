@@ -4617,7 +4617,7 @@ components:
               example: 236
             max_size_gib:
               type: integer
-              example: 65536
+              example: 1888
           required:
             - volume_type
             - iops

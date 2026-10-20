@@ -31,12 +31,12 @@ RSpec.describe NetworkStorage do
       ).transform_values { [it.iops, it.throughput_mibps, it.min_size_gib, it.max_size_gib] }
 
       expect(profiles).to eq(
-        "m8gd.large" => [3600, 125, 236, 65_536],
-        "m8gd.xlarge" => [6000, 149, 474, 65_536],
-        "c6gd.4xlarge" => [20_000, 566, 1900, 65_536],
-        "i8g.large" => [3000, 125, 936, 65_536],
+        "m8gd.large" => [3600, 125, 236, 1888],
+        "m8gd.xlarge" => [6000, 149, 474, 3792],
+        "c6gd.4xlarge" => [20_000, 566, 1900, 15_200],
+        "i8g.large" => [3000, 125, 936, 7488],
         "i8ge.12xlarge" => [60_000, 1788, 60_000, 65_536],
-        "r8gd.16xlarge" => [80_000, 2000, 7600, 65_536],
+        "r8gd.16xlarge" => [80_000, 2000, 7600, 60_800],
         "i8ge.48xlarge" => [80_000, 2000, 65_536, 65_536],
       )
     end
@@ -70,7 +70,7 @@ RSpec.describe NetworkStorage do
 
     it "lists the profile per volume type with the flag" do
       project.set_ff_postgres_network_backed_storage(true)
-      expect(described_class.size_metadata(project, aws_location, "m8gd.large")).to eq(network_storage: {volume_type: "gp3", iops: 3600, throughput_mibps: 125, min_size_gib: 236, max_size_gib: 65_536})
+      expect(described_class.size_metadata(project, aws_location, "m8gd.large")).to eq(network_storage: {volume_type: "gp3", iops: 3600, throughput_mibps: 125, min_size_gib: 236, max_size_gib: 1888})
     end
   end
 
