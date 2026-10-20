@@ -322,8 +322,8 @@ class Prog::Postgres::Aws::VpcEndpointNexus < Prog::Base
   end
 
   def ensure_hosted_zone(zone)
-    aws = zone.aws_resource
-    return aws.hosted_zone_id if aws.hosted_zone_id
+    aws_zone_resource = zone.aws_resource
+    return aws_zone_resource.hosted_zone_id if aws_zone_resource.hosted_zone_id
 
     existing = route53.list_hosted_zones_by_vpc(vpc_id: ps_aws.vpc_id, vpc_region: location.name).hosted_zone_summaries.find { it.name == "#{zone.name}." }
     hosted_zone_id = existing&.hosted_zone_id || route53.create_hosted_zone(
@@ -332,7 +332,7 @@ class Prog::Postgres::Aws::VpcEndpointNexus < Prog::Base
       vpc: {vpc_region: location.name, vpc_id: ps_aws.vpc_id},
       hosted_zone_config: {private_zone: true, comment: "PostgreSQL #{postgres_resource.ubid} private endpoints"},
     ).hosted_zone.id.delete_prefix("/hostedzone/")
-    aws.update(hosted_zone_id:)
+    aws_zone_resource.update(hosted_zone_id:)
     log(existing ? "Adopted private hosted zone already on the VPC" : "Created private hosted zone", zone: zone.name, hosted_zone_id:, vpc_id: ps_aws.vpc_id)
     hosted_zone_id
   end

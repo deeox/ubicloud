@@ -545,8 +545,8 @@ class Prog::Postgres::Gcp::VpcEndpointNexus < Prog::Base
   # Adopts a private zone of the same name already bound to the VPC
   # (Terraform-created, or left by a run that crashed before recording it).
   def ensure_managed_zone(zone)
-    gcp = zone.gcp_resource
-    return gcp.managed_zone if gcp.managed_zone
+    gcp_zone_resource = zone.gcp_resource
+    return gcp_zone_resource.managed_zone if gcp_zone_resource.managed_zone
 
     dns = credential.dns_client
     existing = dns.list_managed_zones(gcp_project_id, dns_name: "#{zone.name}.").managed_zones&.find do |mz|
@@ -566,7 +566,7 @@ class Prog::Postgres::Gcp::VpcEndpointNexus < Prog::Base
         labels: gcp_labels,
       )).name
     end
-    gcp.update(managed_zone:)
+    gcp_zone_resource.update(managed_zone:)
     log(existing ? "Adopted private managed zone already on the VPC" : "Created private managed zone", zone: zone.name, managed_zone:)
     managed_zone
   end

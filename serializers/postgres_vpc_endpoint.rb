@@ -18,25 +18,25 @@ class Serializers::PostgresVpcEndpoint < Serializers::Base
     }
   end
 
-  def self.serialize_aws(aws, zone)
+  def self.serialize_aws(aws_resource, zone)
     {
-      service_region: aws.service_region,
-      vpc_endpoint_id: aws.vpc_endpoint_id,
-      vpc_endpoint_state: aws.vpc_endpoint_state,
-      dns_name: aws.dns_name,
-      subnet_ids: aws.subnet_ids.to_a,
-      security_group_id: aws.security_group_id,
+      service_region: aws_resource.service_region,
+      vpc_endpoint_id: aws_resource.vpc_endpoint_id,
+      vpc_endpoint_state: aws_resource.vpc_endpoint_state,
+      dns_name: aws_resource.dns_name,
+      subnet_ids: aws_resource.subnet_ids.to_a,
+      security_group_id: aws_resource.security_group_id,
       hosted_zone_id: zone&.aws_resource&.hosted_zone_id,
     }
   end
 
-  def self.serialize_gcp(gcp, zone)
+  def self.serialize_gcp(gcp_resource, zone)
     {
-      region: gcp.region,
-      address: gcp.address,
-      psc_connection_id: gcp.psc_connection_id,
-      psc_connection_status: gcp.psc_connection_status,
-      subnet_cidr: gcp.gcp_subnet&.cidr&.to_s,
+      region: gcp_resource.region,
+      address: gcp_resource.address,
+      psc_connection_id: gcp_resource.psc_connection_id,
+      psc_connection_status: gcp_resource.psc_connection_status,
+      subnet_cidr: gcp_resource.gcp_subnet&.cidr&.to_s,
       managed_zone: zone&.gcp_resource&.managed_zone,
     }
   end
