@@ -315,8 +315,51 @@ WantedBy=timers.target
 TIMER
       vm.sshable.write_file("/etc/systemd/system/pg-write-availability.timer", write_availability_timer)
 
+      vm.sshable.write_file("/etc/systemd/system/pg-sample@.service", <<SERVICE)
+[Unit]
+Description=Postgres sample %i
+After=postgresql.service
+
+[Service]
+Type=oneshot
+User=ubi_monitoring
+Group=otelcol
+AmbientCapabilities=CAP_DAC_READ_SEARCH
+NoNewPrivileges=true
+StateDirectory=pg-samples/%i
+StateDirectoryMode=0750
+UMask=0027
+Environment="PGOPTIONS=-c statement_timeout=3000 -c lock_timeout=100"
+TimeoutStartSec=20s
+SyslogLevel=notice
+LogLevelMax=notice
+ExecStart=/usr/bin/env ruby /home/ubi/postgres/bin/pg-sample %i
+SERVICE
+
+      vm.sshable.write_file("/etc/systemd/system/pg-sample@.timer", <<TIMER)
+[Unit]
+Description=Run Postgres sample %i periodically
+
+[Timer]
+OnBootSec=30s
+OnUnitActiveSec=30s
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target
+TIMER
+
       vm.sshable.cmd("sudo systemctl daemon-reload")
       vm.sshable.cmd("sudo systemctl enable --now pg-write-availability.timer")
+      if Config.postgres_otel_otlp_export_enabled && Config.postgres_pg_blocking_sampling_enabled && postgres_server.resource.blocking_queries_enabled?
+        vm.sshable.cmd("sudo systemctl enable --now pg-sample@pg_blocking.timer")
+      else
+        vm.sshable.cmd("sudo systemctl disable --now pg-sample@pg_blocking.timer")
+        # A running sample would recreate the metric removed below.
+        vm.sshable.cmd("sudo systemctl stop pg-sample@pg_blocking.service")
+        # Otherwise node_exporter exports a stale success time forever.
+        vm.sshable.cmd("sudo rm -f /var/lib/node_exporter/pg_sample_pg_blocking.prom")
+      end
     end
 
     def setup_otel
@@ -341,6 +384,29 @@ AUTH
       end
 
       destination = postgres_server.resource.otel_otlp_destination
+
+      pg_samples_receiver = if Config.postgres_pg_blocking_sampling_enabled
+        <<RECEIVER.chomp
+  filelog/pg_samples:
+    include:
+      - /var/lib/pg-samples/*/*.json
+    start_at: beginning
+    storage: file_storage/state
+    retry_on_failure:
+      enabled: true
+      # Retries must end before pg-sample prunes unread files after 1h.
+      max_elapsed_time: 30m
+    include_file_name: false
+    include_file_path: true
+    operators:
+      - type: regex_parser
+        parse_from: attributes["log.file.path"]
+        regex: '^/var/lib/pg-samples/(?P<otel_logs_receiver>[^/]+)/'
+        parse_to: resource
+      - type: remove
+        field: attributes["log.file.path"]
+RECEIVER
+      end
 
       # TODO add on_truncate: read_whole_file on file_log receiver once an applicable version is available
       vm.sshable.write_file("/home/otelcol/otel-config-override.yaml", <<OTEL_CONFIG_OVERRIDE, user: "otelcol")
@@ -435,6 +501,7 @@ receivers:
       - type: add
         field: resource.otel_logs_receiver
         value: postgresql
+#{pg_samples_receiver}
 exporters:
   nop:
   debug:
@@ -522,6 +589,7 @@ service:
       receivers:
         - filelog/postgresql_json
         - journald
+#{"        - filelog/pg_samples" if pg_samples_receiver}
       processors:
         - resource/datagres
         - resourcedetection/ec2

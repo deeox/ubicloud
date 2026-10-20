@@ -191,11 +191,61 @@ RSpec.describe Prog::Postgres::PostgresServerNexus::PrependMethods do # rubocop:
   end
 
   describe "#setup_override_metrics" do
-    it "writes the write-availability units and enables the timer" do
+    before do
       expect(sshable).to receive(:write_file).with("/etc/systemd/system/pg-write-availability.service", include("User=ubi_monitoring", "collect-pg-write-availability"))
       expect(sshable).to receive(:write_file).with("/etc/systemd/system/pg-write-availability.timer", include("OnUnitActiveSec"))
+      expect(sshable).to receive(:write_file).with("/etc/systemd/system/pg-sample@.service", include("User=ubi_monitoring", "Group=otelcol", "StateDirectory=pg-samples/%i", "statement_timeout=3000", "pg-sample %i"))
+      expect(sshable).to receive(:write_file).with("/etc/systemd/system/pg-sample@.timer", include("OnUnitActiveSec=30s"))
       expect(sshable).to receive(:_cmd).with("sudo systemctl daemon-reload")
       expect(sshable).to receive(:_cmd).with("sudo systemctl enable --now pg-write-availability.timer")
+    end
+
+    def expect_pg_blocking_sampling_off
+      expect(sshable).to receive(:_cmd).with("sudo systemctl disable --now pg-sample@pg_blocking.timer").ordered
+      expect(sshable).to receive(:_cmd).with("sudo systemctl stop pg-sample@pg_blocking.service").ordered
+      expect(sshable).to receive(:_cmd).with("sudo rm -f /var/lib/node_exporter/pg_sample_pg_blocking.prom").ordered
+    end
+
+    def enable_sampling(otlp_export: true, sampling: true)
+      allow(Config).to receive_messages(postgres_otel_otlp_export_enabled: otlp_export, postgres_pg_blocking_sampling_enabled: sampling)
+    end
+
+    def opt_in
+      postgres_resource.update(tags: Sequel.pg_jsonb([{"key" => "chc_postgres_blocking_queries_enabled", "value" => "true"}]))
+    end
+
+    it "writes the probe and sample units, enables the write-availability timer, and keeps pg_blocking sampling off" do
+      enable_sampling(sampling: false)
+      opt_in
+      expect_pg_blocking_sampling_off
+      nx.setup_override_metrics
+    end
+
+    it "keeps pg_blocking sampling off without OTLP export" do
+      enable_sampling(otlp_export: false)
+      opt_in
+      expect_pg_blocking_sampling_off
+      nx.setup_override_metrics
+    end
+
+    it "keeps pg_blocking sampling off when the instance has not opted in" do
+      enable_sampling
+      expect_pg_blocking_sampling_off
+      nx.setup_override_metrics
+    end
+
+    it "enables the pg_blocking sample timer on an opted-in read replica" do
+      enable_sampling
+      opt_in
+      postgres_resource.update(parent_id: create_postgres_resource(project:, location_id:).id)
+      expect(sshable).to receive(:_cmd).with("sudo systemctl enable --now pg-sample@pg_blocking.timer")
+      nx.setup_override_metrics
+    end
+
+    it "enables the pg_blocking sample timer when sampling is enabled and the instance opted in" do
+      enable_sampling
+      opt_in
+      expect(sshable).to receive(:_cmd).with("sudo systemctl enable --now pg-sample@pg_blocking.timer")
       nx.setup_override_metrics
     end
   end
@@ -367,30 +417,47 @@ RSpec.describe Prog::Postgres::PostgresServerNexus::PrependMethods do # rubocop:
       end
     end
 
-    it "generates a valid otelcol-contrib config", no_otel_binary: false do
+    it "ships pg sample files through the node logs pipeline when pg_blocking sampling is enabled" do
+      expect(Config).to receive(:postgres_pg_blocking_sampling_enabled).and_return(true)
       OtelOtlpDestination.create_with_id(postgres_server.resource.location, otlp_data_endpoint: "https://otel.example.com:4317", otlp_arrow_endpoint: "https://otel.example.com:4317", logs_endpoint: "https://otel.example.com:4317", metrics_endpoint: "https://otel.example.com:4317", auth_audience: "https://otel.example.com:4317")
 
-      configs = {}
-      allow(sshable).to receive(:write_file) do |path, content, **|
-        configs[path] = content
+      expect(sshable).to receive(:write_file).with("/home/otelcol/otel-config-override.yaml", anything, user: "otelcol") do |_, content, _|
+        config = YAML.safe_load(content)
+        receiver = config.dig("receivers", "filelog/pg_samples")
+        expect(receiver["include"]).to eq(["/var/lib/pg-samples/*/*.json"])
+        expect(receiver["retry_on_failure"]).to eq("enabled" => true, "max_elapsed_time" => "30m")
+        expect(receiver.dig("operators", 0, "parse_to")).to eq("resource")
+        expect(config.dig("service", "pipelines", "logs/from_node_logs", "receivers")).to eq(["filelog/postgresql_json", "journald", "filelog/pg_samples"])
       end
-      expect(nx).to receive(:write_otel_token)
 
       nx.setup_otel
+    end
 
-      Dir.mktmpdir("otel-config-validate") do |tmpdir|
-        configs.each do |path, content|
-          filename = File.basename(path)
-          File.write(File.join(tmpdir, filename), content)
+    [false, true].each do |sampling_enabled|
+      it "generates a valid otelcol-contrib config with pg_blocking sampling #{sampling_enabled ? "enabled" : "disabled"}", no_otel_binary: false do
+        expect(Config).to receive(:postgres_pg_blocking_sampling_enabled).and_return(sampling_enabled)
+        OtelOtlpDestination.create_with_id(postgres_server.resource.location, otlp_data_endpoint: "https://otel.example.com:4317", otlp_arrow_endpoint: "https://otel.example.com:4317", logs_endpoint: "https://otel.example.com:4317", metrics_endpoint: "https://otel.example.com:4317", auth_audience: "https://otel.example.com:4317")
+
+        configs = {}
+        filenames = ["otel-config.yaml", "otel-config-override.yaml"]
+        filenames.each do |filename|
+          expect(sshable).to receive(:write_file).with("/home/otelcol/#{filename}", anything, user: "otelcol") do |_, content, **|
+            configs[filename] = content
+          end
         end
 
-        config_flags = ["otel-config.yaml", "otel-config-override.yaml"]
-          .select { |f| File.exist?(File.join(tmpdir, f)) }
-          .map { |f| "--config=#{File.join(tmpdir, f)}" }
-          .join(" ")
+        nx.setup_otel
 
-        stdout, stderr, status = Open3.capture3("otelcol-contrib validate #{config_flags}")
-        expect(status.success?).to be(true), "otelcol-contrib validate failed:\nstdout: #{stdout}\nstderr: #{stderr}"
+        Dir.mktmpdir("otel-config-validate") do |tmpdir|
+          config_flags = filenames.map do |filename|
+            path = File.join(tmpdir, filename)
+            File.write(path, configs.fetch(filename))
+            "--config=#{path}"
+          end
+
+          stdout, stderr, status = Open3.capture3("otelcol-contrib", "validate", *config_flags)
+          expect(status.success?).to be(true), "otelcol-contrib validate failed:\nstdout: #{stdout}\nstderr: #{stderr}"
+        end
       end
     end
   end

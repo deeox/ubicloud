@@ -327,6 +327,126 @@ RSpec.describe PostgresResource::PrependMethods do # rubocop:disable RSpec/SpecF
     end
   end
 
+  describe "#blocking_queries_enabled?" do
+    it "returns true when the opt-in tag is true" do
+      resource.update(tags: Sequel.pg_jsonb([{"key" => "chc_postgres_blocking_queries_enabled", "value" => "true"}]))
+      expect(resource.blocking_queries_enabled?).to be(true)
+    end
+
+    it "returns false when the opt-in tag is absent" do
+      resource.update(tags: Sequel.pg_jsonb([{"key" => "env", "value" => "true"}]))
+      expect(resource.blocking_queries_enabled?).to be(false)
+    end
+
+    it "returns false when the opt-in tag has another value" do
+      resource.update(tags: Sequel.pg_jsonb([{"key" => "chc_postgres_blocking_queries_enabled", "value" => "on"}]))
+      expect(resource.blocking_queries_enabled?).to be(false)
+    end
+  end
+
+  describe "#around_update" do
+    let(:opt_in) { {"key" => "chc_postgres_blocking_queries_enabled", "value" => "true"} }
+    let(:servers) { [create_postgres_server(resource:), create_postgres_server(resource:, is_representative: false)] }
+
+    def configure_metrics_count
+      Semaphore.where(strand_id: servers.map(&:id), name: "configure_metrics").count
+    end
+
+    before { servers }
+
+    it "reruns configure_metrics on every server when the opt-in tag is added" do
+      resource.update(tags: Sequel.pg_jsonb([opt_in]))
+      expect(configure_metrics_count).to eq(2)
+    end
+
+    it "reruns configure_metrics on every server when the opt-in tag is removed" do
+      PostgresResource.where(id: resource.id).update(tags: Sequel.pg_jsonb([opt_in]))
+      resource.reload.update(tags: Sequel.pg_jsonb([]))
+      expect(configure_metrics_count).to eq(2)
+    end
+
+    it "reruns configure_metrics when the instance update route flips the opt-in tag" do
+      resource.update_target_sizes_with_replicas(target_vm_size: resource.target_vm_size, target_storage_size_gib: resource.target_storage_size_gib, tags: [opt_in])
+      expect(configure_metrics_count).to eq(2)
+    end
+
+    it "does not rerun configure_metrics when only other tags change" do
+      PostgresResource.where(id: resource.id).update(tags: Sequel.pg_jsonb([opt_in]))
+      resource.reload.update(tags: Sequel.pg_jsonb([opt_in, {"key" => "env", "value" => "prod"}]))
+      expect(resource.reload.tags).to include({"key" => "env", "value" => "prod"})
+      expect(configure_metrics_count).to eq(0)
+    end
+
+    it "does not rerun configure_metrics for an update without tags" do
+      resource.update(target_storage_size_gib: 128)
+      expect(resource.reload.target_storage_size_gib).to eq(128)
+      expect(configure_metrics_count).to eq(0)
+    end
+
+    it "keeps a concurrent opt-in when a request resends the tags it read earlier" do
+      stale_tags = resource.tags
+      PostgresResource.where(id: resource.id).update(tags: Sequel.pg_jsonb([opt_in]))
+      resource.update(target_storage_size_gib: 128, tags: stale_tags)
+      expect(resource.reload.tags).to eq([opt_in])
+      expect(configure_metrics_count).to eq(0)
+    end
+
+    it "reruns configure_metrics when a stale tag list drops a concurrent opt-in" do
+      stale_tags = resource.tags
+      PostgresResource.where(id: resource.id).update(tags: Sequel.pg_jsonb([opt_in]))
+      resource.update(tags: Sequel.pg_jsonb(stale_tags + [{"key" => "env", "value" => "prod"}]))
+      expect(resource.reload.blocking_queries_enabled?).to be(false)
+      expect(configure_metrics_count).to eq(2)
+    end
+
+    describe "with a read replica" do
+      let(:env_tag) { {"key" => "env", "value" => "replica"} }
+      let(:replica) { create_postgres_resource(project:, location_id:).update(parent_id: resource.id, tags: Sequel.pg_jsonb([env_tag])) }
+      let(:replica_server) { create_postgres_server(resource: replica) }
+
+      def replica_configure_metrics_count
+        Semaphore.where(strand_id: replica_server.id, name: "configure_metrics").count
+      end
+
+      before { replica_server }
+
+      it "gives the replica the opt-in and reruns configure_metrics on its servers" do
+        resource.update(tags: Sequel.pg_jsonb([opt_in]))
+        expect(replica.reload.tags).to contain_exactly(env_tag, opt_in)
+        expect(replica_configure_metrics_count).to eq(1)
+      end
+
+      it "removes the opt-in from the replica and keeps its other tags" do
+        PostgresResource.where(id: [resource.id, replica.id]).update(tags: Sequel.pg_jsonb([env_tag, opt_in]))
+        resource.reload.update(tags: Sequel.pg_jsonb([env_tag]))
+        expect(replica.reload.tags).to eq([env_tag])
+        expect(replica_configure_metrics_count).to eq(1)
+      end
+
+      it "leaves a replica that already has the opt-in alone" do
+        PostgresResource.where(id: replica.id).update(tags: Sequel.pg_jsonb([env_tag, opt_in]))
+        resource.update(tags: Sequel.pg_jsonb([opt_in]))
+        expect(replica.reload.tags).to eq([env_tag, opt_in])
+        expect(replica_configure_metrics_count).to eq(0)
+      end
+
+      it "keeps tags another writer saved after the replica was loaded" do
+        stale_replica = PostgresResource[replica.id]
+        deactivated = {"key" => "chc_state", "value" => "deactivated"}
+        PostgresResource.where(id: replica.id).update(tags: Sequel.pg_jsonb([env_tag, deactivated]))
+        stale_replica.set_blocking_queries_tag(true)
+        expect(replica.reload.tags).to contain_exactly(env_tag, deactivated, opt_in)
+      end
+
+      it "leaves a promoted replica alone" do
+        replica.update(restore_target: Time.now)
+        resource.update(tags: Sequel.pg_jsonb([opt_in]))
+        expect(replica.reload.blocking_queries_enabled?).to be(false)
+        expect(replica_configure_metrics_count).to eq(0)
+      end
+    end
+  end
+
   describe "#deactivated?" do
     it "returns true when both chc_state and chc_deactivated_at tags are set" do
       resource.update(tags: Sequel.pg_jsonb([

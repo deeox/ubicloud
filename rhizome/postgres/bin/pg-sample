@@ -1,0 +1,6 @@
+#!/bin/env ruby
+# frozen_string_literal: true
+
+require_relative "../lib/pg_sample"
+
+exit 1 unless PgSample.new(ARGV.fetch(0)).run

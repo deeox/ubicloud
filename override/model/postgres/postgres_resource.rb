@@ -19,6 +19,10 @@ class PostgresResource
     REGIONAL = "regional"
   end
 
+  module TagKey
+    BLOCKING_QUERIES_ENABLED = "chc_postgres_blocking_queries_enabled"
+  end
+
   module PrependClassMethods
     # bcache over one network volume, laid out over vm_size's local disks.
     def build_storage_configuration(volume_type, size_gib, iops, throughput_mibps, vm_size:)
@@ -97,6 +101,28 @@ class PostgresResource
       (tags || []).any? { it["key"] == "chc_state" && it["value"] == "deactivated" }
     end
 
+    def blocking_queries_enabled?
+      blocking_queries_tag?(tags)
+    end
+
+    # Compare the locked stored row; callers may save tags read before a toggle.
+    def around_update
+      return super unless changed_columns.include?(:tags)
+      was_enabled = stored_blocking_queries_enabled?
+      super
+      return if blocking_queries_enabled? == was_enabled
+      server_incr("configure_metrics")
+      read_replicas.each { it.set_blocking_queries_tag(!was_enabled) }
+    end
+
+    # Rebuild from the locked row, so a concurrent tag write survives.
+    def set_blocking_queries_tag(enabled)
+      lock!
+      other_tags = tags.reject { it["key"] == TagKey::BLOCKING_QUERIES_ENABLED }
+      opt_in = enabled ? [{"key" => TagKey::BLOCKING_QUERIES_ENABLED, "value" => "true"}] : []
+      update(tags: Sequel.pg_jsonb(other_tags + opt_in))
+    end
+
     # Both chc_state and chc_deactivated_at tags present. Handler ran end-to-end.
     def deactivated?
       ts = tags || []
@@ -136,6 +162,16 @@ class PostgresResource
     # the region has no cluster configured). Mirrors #otel_otlp_destination.
     def wal_listener_cluster
       location.wal_listener_cluster
+    end
+
+    private
+
+    def blocking_queries_tag?(tag_list)
+      tag_list.any? { it["key"] == TagKey::BLOCKING_QUERIES_ENABLED && it["value"] == "true" }
+    end
+
+    def stored_blocking_queries_enabled?
+      blocking_queries_tag?(this.for_update.get(:tags))
     end
   end
 end
