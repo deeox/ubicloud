@@ -31,33 +31,33 @@ gh_api() {
   printf '%s\n' "$body"
 }
 
+find_build_job() {
+  local family="$1" arch="$2" runs run_id jobs job_id
+  runs=$(gh_api "repos/${REPO}/actions/workflows/postgres-vm-image.yml/runs?branch=main&status=success&per_page=20" \
+    --jq '.workflow_runs[].id') || return $?
+  for run_id in $runs; do
+    jobs=$(gh_api "repos/${REPO}/actions/runs/${run_id}/jobs?per_page=50" \
+      --jq ".jobs[] | select(.conclusion == \"success\" and (.name | test(\"Build postgres-${family}-${arch}-\"))) | .id") || return $?
+    job_id=$(printf '%s\n' "$jobs" | head -1)
+    if [[ "$job_id" =~ ^[0-9]+$ ]]; then
+      echo "$run_id $job_id"
+      return 0
+    fi
+  done
+  echo "Error: No successful ${family} ${arch} build found" >&2
+  return 1
+}
+
 # Fetch the latest AMI ID from the CI pipeline.
 # Prints only the AMI ID to stdout; all informational messages go to stderr.
 fetch_ami() {
   local region="$1"
-  local arch="$2"
+  local family="$2"
+  local arch="$3"
 
-  # Fetch the latest successful build run for the PostgreSQL VM Image workflow
-  local runs run_id
-  runs=$(gh_api "repos/${REPO}/actions/runs?branch=main&status=success&per_page=20" \
-    --jq '.workflow_runs[] | select(.name == "Build PostgreSQL VM Image") | .id') || return $?
-  run_id=$(printf '%s\n' "$runs" | head -1)
-
-  if ! [[ "$run_id" =~ ^[0-9]+$ ]]; then
-    echo "Error: No successful build run found" >&2
-    return 1
-  fi
-
-  # Fetch the latest job for the architecture
-  local jobs job_id
-  jobs=$(gh_api "repos/${REPO}/actions/runs/${run_id}/jobs?per_page=50" \
-    --jq ".jobs[] | select(.name | test(\"${arch}\")) | .id") || return $?
-  job_id=$(printf '%s\n' "$jobs" | head -1)
-
-  if ! [[ "$job_id" =~ ^[0-9]+$ ]]; then
-    echo "Error: No job found for arch ${arch} in run ${run_id}" >&2
-    return 1
-  fi
+  local build run_id job_id
+  build=$(find_build_job "$family" "$arch") || return $?
+  read -r run_id job_id <<< "$build"
 
   # Fetch the AMI ID from the job logs
   local logs ami_id
@@ -70,7 +70,7 @@ fetch_ami() {
     return 1
   fi
 
-  echo "AMI: ${ami_id} (region: ${region}, arch: ${arch}, run: ${run_id})" >&2
+  echo "AMI: ${ami_id} (region: ${region}, family: ${family}, arch: ${arch}, run: ${run_id})" >&2
   echo "$ami_id"
 }
 
@@ -113,25 +113,26 @@ RACK_ENV=development bundle exec ruby -r ./loader -e '
 echo ""
 echo "--- Fetching latest PostgreSQL AMIs ---"
 
-AMI_X64=$(fetch_ami "$REGION" x64)
-AMI_ARM64=$(fetch_ami "$REGION" arm64)
+AMIS=()
+for family in ubuntu-2604 ubuntu-2204; do
+  for arch in x64 arm64; do
+    ami=$(fetch_ami "$REGION" "$family" "$arch")
+    AMIS+=("${family}:${arch}:${ami}")
+  done
+done
 
 echo ""
-echo "x64:   ${AMI_X64}"
-echo "arm64: ${AMI_ARM64}"
+printf '%s\n' "${AMIS[@]}"
 
 # Update AMI rows in the database
 echo ""
 echo "--- Updating AMIs in database ---"
 
 RACK_ENV=development bundle exec ruby -r ./loader -e '
-  region = ARGV[0]
-  ami_x64 = ARGV[1]
-  ami_arm64 = ARGV[2]
-
-  updated_x64 = PgAwsAmi.where(aws_location_name: region, arch: "x64").update(aws_ami_id: ami_x64)
-  updated_arm64 = PgAwsAmi.where(aws_location_name: region, arch: "arm64").update(aws_ami_id: ami_arm64)
-
-  puts "Updated x64:   #{updated_x64} row(s) -> #{ami_x64}"
-  puts "Updated arm64: #{updated_arm64} row(s) -> #{ami_arm64}"
-' -- "$REGION" "$AMI_X64" "$AMI_ARM64"
+  region = ARGV.shift
+  ARGV.each do |entry|
+    family, arch, ami = entry.split(":")
+    updated = PgAwsAmi.where(aws_location_name: region, family:, arch:).update(aws_ami_id: ami)
+    puts "Updated #{family} #{arch}: #{updated} row(s) -> #{ami}"
+  end
+' -- "$REGION" "${AMIS[@]}"
