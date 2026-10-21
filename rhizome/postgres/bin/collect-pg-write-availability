@@ -12,9 +12,10 @@ output_path = "/var/lib/node_exporter/pg_write_availability.prom"
 PROBE_TIMEOUT = "3s"
 TIMEOUT_EXIT = 124 # timeout(1) exit code when the deadline fires.
 
+PGOPTIONS = "-c lock_timeout=4s -c statement_timeout=5s"
+
 # monitor.write_probe_check() (from the migration) gates and writes in one round-trip,
-# returning "applicable|xid". timeout(1) bounds the commit, since a synchronous-commit
-# wait cannot be cancelled from SQL. Outcomes:
+# returning "applicable|xid". timeout(1) bounds the commit for the client. Outcomes:
 #   non-empty row    -> parse applicable, and xid if it committed.
 #   empty (exit 124) -> deadline fired mid-write: applicable, did not commit.
 #   raises           -> Postgres down/unreachable: not applicable.
@@ -26,6 +27,7 @@ begin
   # Runs as the low-privilege monitoring user; its peer pg_hba rule survives lockout.
   row = r(
     "timeout", PROBE_TIMEOUT,
+    "env", "PGOPTIONS=#{PGOPTIONS}",
     "psql", "-d", "ubi_admin", "-q", "-t", "-A", "-X",
     "-c", "SELECT applicable, xid FROM monitor.write_probe_check()",
     expect: [0, TIMEOUT_EXIT],
