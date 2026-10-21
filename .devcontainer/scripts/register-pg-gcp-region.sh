@@ -40,50 +40,56 @@ echo "=== Registering GCP region ${REGION} ==="
 # Prints the newest GCE image name for an arch, from the build logs. The build
 # emits "Creating GCE image: <name>" once per arch job.
 fetch_gce_image() {
-  local arch="$1" runs run_id jobs job_id logs image
+  local family="$1" arch="$2" runs run_id jobs job_id="" logs image
 
-  runs=$(gh api "repos/${REPO}/actions/runs?branch=main&status=success&per_page=20" \
-    --jq '.workflow_runs[] | select(.name == "Build PostgreSQL VM Image") | .id') || return "$GH_UNAVAILABLE"
-  run_id=$(printf '%s\n' "$runs" | head -1)
-  if ! [[ "$run_id" =~ ^[0-9]+$ ]]; then
-    echo "Error: no successful build run found" >&2
-    return 1
-  fi
-
-  jobs=$(gh api "repos/${REPO}/actions/runs/${run_id}/jobs?per_page=50" \
-    --jq ".jobs[] | select(.name | test(\"${arch}\")) | .id") || return "$GH_UNAVAILABLE"
-  job_id=$(printf '%s\n' "$jobs" | head -1)
+  runs=$(gh api "repos/${REPO}/actions/workflows/postgres-vm-image.yml/runs?branch=main&status=success&per_page=20" \
+    --jq '.workflow_runs[].id') || return "$GH_UNAVAILABLE"
+  for run_id in $runs; do
+    jobs=$(gh api "repos/${REPO}/actions/runs/${run_id}/jobs?per_page=50" \
+      --jq ".jobs[] | select(.conclusion == \"success\" and (.name | test(\"Build postgres-${family}-${arch}-\"))) | .id") || return "$GH_UNAVAILABLE"
+    job_id=$(printf '%s\n' "$jobs" | head -1)
+    [[ "$job_id" =~ ^[0-9]+$ ]] && break
+  done
   if ! [[ "$job_id" =~ ^[0-9]+$ ]]; then
-    echo "Error: no ${arch} job in run ${run_id}" >&2
+    echo "Error: no successful ${family} ${arch} build found" >&2
     return 1
   fi
 
   logs=$(gh api "repos/${REPO}/actions/jobs/${job_id}/logs") || return "$GH_UNAVAILABLE"
   image=$(printf '%s\n' "$logs" | grep -oP "Creating GCE image: \K[a-z0-9-]+" | head -1)
   if [ -z "$image" ]; then
-    echo "Error: no GCE image logged for ${arch} in job ${job_id}" >&2
+    echo "Error: no GCE image logged for ${family} ${arch} in job ${job_id}" >&2
     return 1
   fi
 
-  echo "Image: ${image} (arch: ${arch}, run: ${run_id})" >&2
+  echo "Image: ${image} (family: ${family}, arch: ${arch}, run: ${run_id})" >&2
   echo "$image"
 }
 
 # --- 1. Resolve image names ------------------------------------------------
 
+IMAGES=()
 IMAGES_RC=0
-if [ -z "$IMAGE_X64" ] || [ -z "$IMAGE_ARM64" ]; then
-  echo ""
-  echo "--- Fetching latest PostgreSQL GCE images ---"
-  [ -n "$IMAGE_X64" ] || IMAGE_X64=$(fetch_gce_image x64) || IMAGES_RC=$?
-  [ -n "$IMAGE_ARM64" ] || IMAGE_ARM64=$(fetch_gce_image arm64) || IMAGES_RC=$?
-fi
+echo ""
+echo "--- Fetching latest PostgreSQL GCE images ---"
+for family in ubuntu-2604 ubuntu-2204; do
+  for arch in x64 arm64; do
+    image=""
+    if [ "$family" = ubuntu-2604 ] && [ "$arch" = x64 ]; then image="$IMAGE_X64"; fi
+    if [ "$family" = ubuntu-2604 ] && [ "$arch" = arm64 ]; then image="$IMAGE_ARM64"; fi
+    [ -n "$image" ] || image=$(fetch_gce_image "$family" "$arch") || IMAGES_RC=$?
+    IMAGES+=("${family}:${arch}:${image}")
+  done
+done
 
 if [ "$IMAGES_RC" -eq "$GH_UNAVAILABLE" ]; then
-  echo "WARNING: GitHub unreachable — pg_gce_image left unchanged." >&2
-  echo "Pass --image-x64/--image-arm64 to set them without GitHub." >&2
-  IMAGE_X64=""
-  IMAGE_ARM64=""
+  echo "WARNING: GitHub unreachable — unresolved pg_gce_image rows left unchanged." >&2
+  echo "Pass --image-x64/--image-arm64 to set the ubuntu-2604 images without GitHub." >&2
+  resolved=()
+  for entry in "${IMAGES[@]}"; do
+    [ -n "${entry##*:}" ] && resolved+=("$entry")
+  done
+  IMAGES=("${resolved[@]}")
 elif [ "$IMAGES_RC" -ne 0 ]; then
   exit "$IMAGES_RC"
 fi
@@ -105,11 +111,12 @@ verify_image() {
   fi
 }
 
-if [ -n "$IMAGE_X64" ] && [ -n "$IMAGE_ARM64" ]; then
+if [ "${#IMAGES[@]}" -gt 0 ]; then
   echo ""
   echo "--- Verifying image access ---"
-  verify_image "$IMAGE_X64"
-  verify_image "$IMAGE_ARM64"
+  for entry in "${IMAGES[@]}"; do
+    verify_image "${entry##*:}"
+  done
 fi
 
 # --- 3. Location, credential, feature flags, pg_gce_image ------------------
@@ -119,7 +126,7 @@ echo "--- Creating location and credentials ---"
 
 RACK_ENV=development bundle exec ruby -r ./loader -e '
   $stdout.sync = true
-  region, gcp_project, service_account, image_x64, image_arm64, pg_versions_csv = ARGV
+  region, gcp_project, service_account, pg_versions_csv, *images = ARGV
   location_name = "gcp-#{region}"
   display_name = "#{location_name}-cell-0"
 
@@ -168,27 +175,28 @@ RACK_ENV=development bundle exec ruby -r ./loader -e '
     puts "Enabled gcp_dedicated_subnet_vpcs"
   end
 
-  if image_x64.to_s.empty? || image_arm64.to_s.empty?
+  if images.empty?
     puts "Skipping pg_gce_image (no image names resolved)"
   else
     pg_versions = Sequel.pg_array(pg_versions_csv.split(","), :text)
     DB.transaction do
       DB.run "SET LOCAL clickgres.bypass_dml_blocker__pg_gce_image = %s" % DB.literal("true")
-      {"x64" => image_x64, "arm64" => image_arm64}.each do |arch, name|
+      images.each do |entry|
+        family, arch, name = entry.split(":")
         # Drop the other rows for this arch rather than leaving them alongside.
         # Location::Gcp#pg_gce_image picks .order(:gce_image_name).first, so a
         # stale upstream row -- whose image does not exist in our hosting
         # project -- could win on name ordering alone.
-        stale = DB[:pg_gce_image].where(arch:).exclude(gce_image_name: name)
+        stale = DB[:pg_gce_image].where(family:, arch:).exclude(gce_image_name: name)
         removed = stale.all.map { it[:gce_image_name] }
         stale.delete
-        puts "Removed stale #{arch} image row(s): #{removed.join(", ")}" unless removed.empty?
+        puts "Removed stale #{family} #{arch} image row(s): #{removed.join(", ")}" unless removed.empty?
 
         DB[:pg_gce_image].insert_conflict(
           target: [:arch, :gce_image_name],
-          update: {pg_versions:},
-        ).insert(gce_image_name: name, arch:, pg_versions:)
-        puts "pg_gce_image #{arch}: #{name} (pg #{pg_versions_csv})"
+          update: {pg_versions:, family:},
+        ).insert(gce_image_name: name, arch:, family:, pg_versions:)
+        puts "pg_gce_image #{family} #{arch}: #{name} (pg #{pg_versions_csv})"
       end
     end
   end
@@ -198,7 +206,7 @@ RACK_ENV=development bundle exec ruby -r ./loader -e '
   location = Location.first(project_id: project.id, name: location_name)
   zones = location.azs.map(&:az)
   puts "Zones discovered for #{location_name}: #{zones.sort.join(", ")}"
-' -- "$REGION" "$GCP_PROJECT_ID" "$GCP_CELL_SERVICE_ACCOUNT" "$IMAGE_X64" "$IMAGE_ARM64" "$PG_VERSIONS"
+' -- "$REGION" "$GCP_PROJECT_ID" "$GCP_CELL_SERVICE_ACCOUNT" "$PG_VERSIONS" "${IMAGES[@]}"
 
 echo ""
 echo "=== Done: gcp-${REGION}-cell-0 ==="
