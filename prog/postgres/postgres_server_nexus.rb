@@ -388,6 +388,7 @@ User=ubi_monitoring
 AmbientCapabilities=CAP_DAC_READ_SEARCH
 NoNewPrivileges=true
 ExecStart=/usr/bin/env ruby /home/ubi/postgres/bin/collect-pg-metrics #{postgres_server.version}
+TimeoutStartSec=60
 StandardOutput=journal
 StandardError=journal
 SERVICE
