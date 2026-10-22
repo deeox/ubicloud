@@ -1,6 +1,8 @@
 # Deploy-time values shared by the clickgres-api and clickgres-workers charts
 # (symlinked into each chart dir as common.yaml). Billing rates are baked into
 # the ubicloud image (config/billing_rates/overrides), so they no longer live here.
+# env entries are defaults: a key set in a chart's config.env (e.g. per cluster in
+# data-plane-configuration) overrides the value here.
 env:
   AWS_POSTGRES_IAM_ACCESS: true
   AWS_POSTGRES_BLOB_STORAGE_IAM_SWEEP: false

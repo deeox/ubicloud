@@ -64,4 +64,6 @@ View coverage at via `open coverage/index.html`
 `shared/common.yaml` (deploy-only env + default quotas). They are packaged and pushed by
 `.github/workflows/ch-internal-build-ubicloud.yml` at the same version as the
 `clickgres-ubicloud` image; the api/workers images are that image under other names.
+The `common.yaml` env is a default: a key also set in a chart's `config.env` (per cluster
+in data-plane-configuration) overrides it, and each name is rendered once.
 Render locally with `helm template . -f values.yaml -f values.test.yaml` inside a chart dir.

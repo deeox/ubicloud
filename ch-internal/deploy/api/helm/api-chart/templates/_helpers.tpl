@@ -60,8 +60,13 @@ clickgres-api-setup
 {{- end -}}
 {{- end -}}
 
-{{- define "clickgres-api.commonEnv" -}}
-{{- range $key, $value :=  index (.Files.Get "common.yaml" | fromYaml  ) "env" }}
+{{/*
+merge common.yaml with clickgresApi.config.env, clickgresApi.config.env
+wins on conflict.
+*/}}
+{{- define "clickgres-api.env" -}}
+{{- $common := index (.Files.Get "common.yaml" | fromYaml) "env" }}
+{{- range $key, $value := merge (deepCopy (.Values.clickgresApi.config.env | default dict)) $common }}
 - name: {{ $key }}
   value: {{ $value | quote }}
 {{- end }}
