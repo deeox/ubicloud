@@ -348,6 +348,7 @@ After=postgresql.service
 Type=oneshot
 User=ubi
 ExecStart=/home/ubi/common/bin/metrics-collector #{metrics_dir}
+TimeoutStartSec=60
 StandardOutput=journal
 StandardError=journal
 SERVICE
