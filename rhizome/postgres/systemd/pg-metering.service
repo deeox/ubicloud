@@ -6,6 +6,7 @@ After=network-pre.target
 Type=oneshot
 RemainAfterExit=yes
 ExecStart=/home/ubi/postgres/bin/apply-metering-config
+TimeoutStartSec=30
 
 [Install]
 WantedBy=multi-user.target
