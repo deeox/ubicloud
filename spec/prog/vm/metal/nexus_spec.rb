@@ -33,7 +33,7 @@ RSpec.describe Prog::Vm::Metal::Nexus do
       project_id: project.id,
       vm_host_id: vm_host.id,
     )
-    Strand.create_with_id(vm.id, prog: "Vm::Metal::Nexus", label: "start")
+    Strand.create_with_id(vm, prog: "Vm::Metal::Nexus", label: "start")
     vm
   }
   let(:project) { Project.create(name: "default") }
@@ -580,8 +580,25 @@ RSpec.describe Prog::Vm::Metal::Nexus do
       # Second run does not generate another page
       vm.created_at = Time.now - 11 * 60
       expect(nx).not_to receive(:incr_waiting_for_capacity)
+      expect(Prog::PageNexus).not_to receive(:assemble)
       expect { nx.start }.to nap(5)
       expect(Page.active.count).to eq(1)
+    end
+
+    it "waits for capacity without paging if the best eligible hosts are busy, napping briefly only the first time" do
+      expect(Scheduling::Allocator).to receive(:allocate).and_raise(Scheduling::Allocator::HostsBusy.new("the best eligible hosts are busy")).exactly(3).times
+      expect(Clog).to receive(:emit).with("Hosts busy", {hosts_busy: {location: Location[vm.location_id].name, arch: vm.arch, family: vm.family}}).exactly(3).times
+      vm.created_at = Time.now + 10
+      expect { nx.start }.to nap(1..3)
+      expect(vm.reload.waiting_for_capacity_set?).to be(true)
+
+      expect(nx).not_to receive(:incr_waiting_for_capacity)
+      vm.created_at = Time.now + 10
+      expect { nx.start }.to nap(30)
+
+      vm.created_at = Time.now - 7 * 60 * 60
+      expect { nx.start }.to nap(5)
+      expect(Page.count).to eq(0)
     end
 
     it "does not create a page if VM has been waiting less than 10 minutes" do
@@ -691,7 +708,7 @@ RSpec.describe Prog::Vm::Metal::Nexus do
       expect { nx.start }.to hop("create_unix_user")
     end
 
-    it "requires an ubuntu-24.04 host when allocating a vm with a pinned CloudHypervisor version" do
+    it "requires an ubuntu-24.04 or later host when allocating a vm with a pinned CloudHypervisor version" do
       st.stack = [{
         "ch_version" => "53.0",
         "storage_volumes" => storage_volumes,
@@ -708,7 +725,7 @@ RSpec.describe Prog::Vm::Metal::Nexus do
         location_preference: [],
         gpu_count: 0,
         gpu_device: nil,
-        os_filter: "ubuntu-24.04",
+        os_filter: ["ubuntu-24.04", "ubuntu-26.04"],
         family_filter: ["standard"],
       )
       expect { nx.start }.to hop("create_unix_user")
@@ -1154,7 +1171,7 @@ RSpec.describe Prog::Vm::Metal::Nexus do
       sv = vm.vm_storage_volumes_dataset.first(boot: false)
       sv.update(machine_image_version_id: miv.id)
       rvm = create_vm(vm_host_id: vm.vm_host_id)
-      Strand.create_with_id(rvm.id, prog: "Vm::Metal::Nexus", label: "stopped_by_admin")
+      Strand.create_with_id(rvm, prog: "Vm::Metal::Nexus", label: "stopped_by_admin")
       VhostBlockBackend.create(version: "0.5.1", allocation_weight: 100, vm_host_id: vm.vm_host_id)
       rsv = VmStorageVolume.create(vm_id: rvm.id, boot: false, size_gib: 15, disk_index: 0, use_bdev_ubi: false, storage_device_id: sv.storage_device_id, key_encryption_key_1_id: StorageKeyEncryptionKey.create_random(auth_data: "abcdef1234567890").id)
       rss = Prog::Storage::RemoteStorageServer::Nexus.assemble(rsv.id).subject
@@ -1293,7 +1310,7 @@ RSpec.describe Prog::Vm::Metal::Nexus do
       target_host = create_vm_host
       rss_source_vm = create_vm(vm_host_id: target_host.id, name: "rss-source-vm")
       sd = StorageDevice.create(vm_host_id: target_host.id, name: "rss-sd", total_storage_gib: 10, available_storage_gib: 10)
-      Strand.create_with_id(rss_source_vm.id, prog: "Vm::Metal::Nexus", label: "stopped_by_admin")
+      Strand.create_with_id(rss_source_vm, prog: "Vm::Metal::Nexus", label: "stopped_by_admin")
       VhostBlockBackend.create(version: "0.5.1", allocation_weight: 100, vm_host_id: target_host.id)
       rss_source_volume = VmStorageVolume.create(vm_id: rss_source_vm.id, boot: true, size_gib: 5, disk_index: 0, storage_device_id: sd.id,
         key_encryption_key_1_id: StorageKeyEncryptionKey.create_random(auth_data: "rss-src").id)
@@ -1342,8 +1359,8 @@ RSpec.describe Prog::Vm::Metal::Nexus do
       vol1 = create_stale_kek_volume(disk_index: 0)
       vol2 = create_stale_kek_volume(disk_index: 1)
       expect { nx.rotate_storage_keys }.to hop("wait_rotate_storage_keys")
-      children = Strand.where(parent_id: st.id, prog: "Storage::RotateKek").select_map(:id)
-      expect(children).to contain_exactly(vol1.id, vol2.id)
+      subjects = Strand.where(parent_id: st.id, prog: "Storage::RotateKek").select_map(Sequel.pg_jsonb_op(:stack)[0].get_text("subject_id"))
+      expect(subjects).to contain_exactly(vol1.id, vol2.id)
     end
   end
 
@@ -1776,7 +1793,7 @@ RSpec.describe Prog::Vm::Metal::Nexus do
 
     it "#destroy_slice with a slice" do
       vm_host_slice = VmHostSlice.create(vm_host_id: vm_host.id, enabled: true, name: "standard", family: "standard", cores: 1, total_cpu_percent: 200, used_cpu_percent: 0, total_memory_gib: 8, used_memory_gib: 0)
-      Strand.create_with_id(vm_host_slice.id, prog: "Vm::VmHostSliceNexus", label: "prep")
+      Strand.create_with_id(vm_host_slice, prog: "Vm::VmHostSliceNexus", label: "prep")
       vm.update(vm_host_slice_id: vm_host_slice.id)
 
       expect { nx.destroy_slice }.to exit({"msg" => "vm deleted"})
@@ -1787,7 +1804,7 @@ RSpec.describe Prog::Vm::Metal::Nexus do
 
     it "skips destroy slice when slice already disabled" do
       vm_host_slice = VmHostSlice.create(vm_host_id: vm_host.id, enabled: false, name: "standard", family: "standard", cores: 1, total_cpu_percent: 200, used_cpu_percent: 0, total_memory_gib: 8, used_memory_gib: 0)
-      Strand.create_with_id(vm_host_slice.id, prog: "Vm::VmHostSliceNexus", label: "prep")
+      Strand.create_with_id(vm_host_slice, prog: "Vm::VmHostSliceNexus", label: "prep")
       vm.update(vm_host_slice_id: vm_host_slice.id)
 
       expect { nx.destroy_slice }.to exit({"msg" => "vm deleted"})
@@ -1800,7 +1817,7 @@ RSpec.describe Prog::Vm::Metal::Nexus do
   describe "#final_clean_up" do
     it "detaches from nic" do
       nic.update(vm_id: vm.id)
-      Strand.create_with_id(nic.id, prog: "Vnet::NicNexus", label: "start")
+      Strand.create_with_id(nic, prog: "Vnet::NicNexus", label: "start")
 
       expect { nx.destroy_slice }.to exit({"msg" => "vm deleted"})
         .and change { nic.reload.destroy_set? }.from(false).to(true)

@@ -470,6 +470,8 @@ class CloverAdmin < Roda
 
   MAX_PAGE_SNOOZE_MINUTES = 2 * 24 * 60
 
+  INVOICE_STATUSES = %w[unpaid paid fraud doubtful waiting_transfer below_minimum_threshold].freeze
+
   BILLING_COUNTRY_OPTIONS = ISO3166::Country.all.reject { Config.sanctioned_countries.include?(it.alpha2) }.sort_by!(&:common_name).map! { [it.common_name, it.alpha2].freeze }.freeze
 
   Object.new.instance_exec do
@@ -522,6 +524,14 @@ class CloverAdmin < Roda
         run do |obj|
           obj.update(activated_at: nil)
         end
+      end
+    end
+
+    model Cert do
+      action "restart", "Restart ACME Order" do
+        flash "Restart scheduled for Cert"
+        allow_if { Prog::Vnet::CertNexus::ACME_ORDER_LABELS.include?(it.strand&.label) }
+        run(&:incr_restarted)
       end
     end
 
@@ -613,6 +623,26 @@ class CloverAdmin < Roda
         type :direct
         run do |obj|
           obj.generate_download_link
+        end
+      end
+
+      action "charge", "Charge" do
+        flash "Invoice charged"
+        pass_request!
+        allow_if { it.status == "unpaid" }
+        run do |obj, request:|
+          unless obj.charge
+            request.scope.flash["error"] = "Invoice couldn't be charged"
+            request.redirect("/model/Invoice/#{obj.ubid}")
+          end
+        end
+      end
+
+      action "update_status", "Update Status" do
+        flash "Invoice status updated"
+        param :status, typecast: :nonempty_str!, type: "select", options: INVOICE_STATUSES, value: :status.to_proc
+        run do |obj, status|
+          obj.update(status:)
         end
       end
     end
@@ -815,7 +845,7 @@ class CloverAdmin < Roda
           now = Time.now.utc
           DB.transaction do
             obj.add_active_resource_credit(name: "Prepaid Credit", amount:, active_from: Time.utc(now.year, now.month))
-            obj.update(reputation: "verified")
+            obj.verify_by_payment(amount)
           end
         end
       end
@@ -1343,7 +1373,7 @@ class CloverAdmin < Roda
           [:invoice_number, :project, :status, :subtotal, :cost]
         end
       end
-      column_options status: {type: "select", options: %w[unpaid paid fraud waiting_transfer below_minimum_threshold].freeze, add_blank: true},
+      column_options status: {type: "select", options: INVOICE_STATUSES, add_blank: true},
         project: ubid_input.call("Project")
 
       column_search_filter do |ds, column, value|
@@ -1446,7 +1476,7 @@ class CloverAdmin < Roda
 
     model Project do
       order [Sequel.desc(:created_at), Sequel.desc(:id)]
-      columns [:name, :reputation, :billing_info_id, :credit, :created_at]
+      columns [:name, :reputation, :billing_info_id, :created_at]
       column_options reputation: {type: "select", options: %w[new verified limited].freeze, add_blank: true},
         created_at: {type: "text"}
     end
@@ -2028,14 +2058,23 @@ class CloverAdmin < Roda
             fail CloverError.new(400, "InvalidRequest", "invalid IPv4 address: #{host}")
           end
 
-          [server_identifier, host]
+          [server_identifier, host, VmHost.generate_uuid]
+        end
+
+        hosts.each do |server_identifier, _, id|
+          HostProvider.new do |hp|
+            hp.id = id
+            hp.provider_name = provider_name
+            hp.server_identifier = server_identifier
+          end.api.set_server_name(UBID.to_ubid(id))
         end
 
         started = DB.ignore_duplicate_queries do
           DB.transaction do
-            hosts.map do |server_identifier, host|
+            hosts.map do |server_identifier, host, id|
               st = Prog::Vm::HostNexus.assemble(host, location_id:, family:, provider_name:,
-                server_identifier:, vhost_block_backend_version:, default_boot_images:, install_os:)
+                server_identifier:, vhost_block_backend_version:, default_boot_images:, install_os:,
+                id:, set_server_name: false)
               "#{st.ubid} (#{provider_name} #{server_identifier})"
             end
           end
@@ -2372,6 +2411,38 @@ class CloverAdmin < Roda
       view("customer_usage")
     end
 
+    r.get "unpaid-invoices" do
+      unpaid = DB[:invoice].where(status: "unpaid")
+      month = Sequel.function(:to_char, Sequel.function(:timezone, "UTC", :begin_time), "YYYY-MM")
+      @months = unpaid.distinct.reverse(month).select_map(month)
+      if (@month = typecast_params.str("month"))&.match?(/\A\d{4}-(0[1-9]|1[0-2])\z/)
+        @months = (@months << @month).uniq.sort.reverse
+      else
+        @month = @months.first
+      end
+
+      unpaid_counts = unpaid.group_and_count(:project_id)
+      cost = Sequel.cast(Sequel.pg_jsonb_op(:content).get_text("cost"), :numeric)
+      @data = Invoice
+        .where(status: "unpaid").where(month => @month)
+        .join(unpaid_counts.as(:uc), project_id: :project_id)
+        .select_all(:invoice)
+        .select_append(Sequel[:uc][:count].as(:unpaid_count))
+        .reverse(cost, Sequel[:invoice][:id])
+        .map do |invoice|
+          {
+            "Invoice" => table_link(invoice.invoice_number, "/model/Invoice/#{invoice.ubid}"),
+            "Name" => invoice.content.dig("billing_info", "name"),
+            "Email" => invoice.content.dig("billing_info", "email"),
+            "Amount" => table_cost(invoice.cost),
+            "Unpaid Invoices" => invoice[:unpaid_count],
+            "Charge" => table_form_button("Charge", action: "/model/Invoice/#{invoice.ubid}/charge", method: "post"),
+          }
+        end
+
+      view("unpaid_invoices")
+    end
+
     r.on "accounts-by-ip" do
       @days = (typecast_params.pos_int("days") || 30).clamp(1, 365)
       audit_logs = DB[:account_authentication_audit_log].where(at: (Time.now - @days * 24 * 60 * 60)..)
@@ -2464,6 +2535,7 @@ class CloverAdmin < Roda
 
         {table:, **row}
       end
+      @bucket_rows = [{table: :github_repository_bucket_pool, count: GithubRepositoryBucketPool.count}]
 
       view("presigned_certs")
     end

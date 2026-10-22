@@ -16,7 +16,7 @@ class Prog::Github::GithubRunnerNexus < Prog::Base
   SHOW_RUNNER_SCRIPT_SUBSTATE = "systemctl show -p SubState --value runner-script"
   RUNNER_SCRIPT_SUBSTATE_COMMAND = "sudo #{SHOW_RUNNER_SCRIPT_SUBSTATE} 2>/dev/null || #{SHOW_RUNNER_SCRIPT_SUBSTATE}".freeze
 
-  def self.assemble(installation, repository_name:, label:, actual_label: nil, default_branch: nil)
+  def self.assemble(installation, repository_name:, label:, actual_label: nil, default_branch: nil, schedule: nil)
     unless Github.runner_labels[label]
       fail "Invalid GitHub runner label: #{label}"
     end
@@ -31,7 +31,7 @@ class Prog::Github::GithubRunnerNexus < Prog::Base
         actual_label: actual_label || label,
       )
 
-      Strand.create_with_id(github_runner, prog: "Github::GithubRunnerNexus", label: "start")
+      Strand.create_with_id(github_runner, prog: "Github::GithubRunnerNexus", label: "start", **({schedule:} if schedule))
     end
   end
 
@@ -39,7 +39,7 @@ class Prog::Github::GithubRunnerNexus < Prog::Base
     # Pool VMs are provisioned without installation context, so they cannot
     # honor per-installation location preferences; allocate a fresh VM instead.
     has_location_preferences = installation.allocator_preferences.values_at("location_filter", "location_preference").any?
-    skip_pool = project.get_ff_skip_runner_pool || github_runner.spill_over_set? || has_location_preferences
+    skip_pool = project.get_ff_skip_runner_pool || (alien_allowed? && github_runner.spill_over_set?) || has_location_preferences
 
     vm_size = if installation.premium_runner_enabled? || installation.free_runner_upgrade?
       "premium-#{label_data["vcpus"]}"
@@ -65,7 +65,7 @@ class Prog::Github::GithubRunnerNexus < Prog::Base
     size = label_data["vm_size"]
     alternative_families = []
     alien_ratio = project.get_ff_aws_alien_runners_ratio || 0
-    if github_runner.spill_over_set? || (support_alien? && rand < alien_ratio)
+    if alien_allowed? && (github_runner.spill_over_set? || (support_alien? && rand < alien_ratio))
       boot_image = Config.send(:"#{boot_image.tr("-", "_")}_#{arch}_aws_ami_version")
       location_id = Config.github_runner_aws_location_id
       # AWS has no 30 vCPU instance size, so 30 vCPU runners get a 32 vCPU
@@ -84,7 +84,7 @@ class Prog::Github::GithubRunnerNexus < Prog::Base
       ch_version = "53.0"
     end
 
-    if location_id != Location::GITHUB_RUNNERS_ID && project.get_ff_aws_alien_runners_shared_vpc
+    if location_id != Location::GITHUB_RUNNERS_ID
       unless (ps = installation_private_subnet(location_id))
         # Only the first runner of the installation creates the subnet. FOR NO KEY UPDATE lets webhooks keep
         # inserting runners, and the lock lasts until the label commits, so keep network requests out of it.
@@ -350,6 +350,10 @@ class Prog::Github::GithubRunnerNexus < Prog::Base
     label_data["vcpus"] <= 30
   end
 
+  def alien_allowed?
+    !project.get_ff_no_alien_runners
+  end
+
   def before_destroy
     register_deadline(nil, 15 * 60)
     update_billing_record
@@ -390,11 +394,12 @@ class Prog::Github::GithubRunnerNexus < Prog::Base
   # Large runners may not fit on a fragmented metal fleet even at low
   # utilization, so spill them over to AWS once, after a short wait.
   def spill_unallocated_vm?
-    [16, 30].include?(label_data["vcpus"]) &&
+    [8, 16, 30].include?(label_data["vcpus"]) &&
       vm.location_id == Location::GITHUB_RUNNERS_ID &&
       !vm.allocated_at &&
       vm.waiting_for_capacity_set? &&
       Time.now - vm.created_at > 60 &&
+      alien_allowed? &&
       project.get_ff_spill_to_alien_runners &&
       aws_quota_available? &&
       aws_spill_capacity_available?
@@ -411,7 +416,7 @@ class Prog::Github::GithubRunnerNexus < Prog::Base
 
   label def wait_concurrency_limit
     # An operator can set the spill over semaphore by hand to override the checks below.
-    hop_allocate_vm if spill_over_set?
+    hop_allocate_vm if spill_over_set? && alien_allowed?
 
     if quota_available?
       hop_apply_custom_label_quota if github_runner.custom_label
@@ -420,6 +425,11 @@ class Prog::Github::GithubRunnerNexus < Prog::Base
 
     if project.reputation == "limited"
       Clog.emit("not allowed because of limited reputation", {limited_reputation: {label: github_runner.label, repository_name: github_runner.repository_name}})
+      nap rand(5..15)
+    end
+
+    if project.get_ff_hard_runner_concurrency_limit
+      Clog.emit("not allowed because of hard concurrency limit", {hard_concurrency_limit: {label: github_runner.label, repository_name: github_runner.repository_name}})
       nap rand(5..15)
     end
 
@@ -447,6 +457,7 @@ class Prog::Github::GithubRunnerNexus < Prog::Base
 
     if is_high_util
       should_spill_over = support_alien? &&
+        alien_allowed? &&
         project.get_ff_spill_to_alien_runners &&
         Time.now - github_runner.created_at > Config.github_runner_aws_spill_threshold_seconds &&
         aws_quota_available?
@@ -660,6 +671,10 @@ class Prog::Github::GithubRunnerNexus < Prog::Base
     Clog.emit("The runner already exists but the runner script is started too", [github_runner, {existing_runner: {runner_id:}}])
     github_runner.update(runner_id:, ready_at: Time.now)
     hop_wait
+  rescue Octokit::NotFound
+    Clog.emit("Repository not found", {repository_not_found: {installation_ubid: github_runner.installation.ubid, label: github_runner.label, repository_name: github_runner.repository_name}})
+    github_runner.incr_destroy
+    nap 0
   end
 
   def generate_jit_config(regenerate: false)

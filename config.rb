@@ -227,6 +227,7 @@ module Config
   optional :chc_notification_queue_url, string
   optional :chc_notification_aws_role_arn, string
   optional :chc_notification_gcp_audience, string
+  override :postgres_unplanned_failover_notification_enabled, false, bool
   override :aws_postgres_iam_access, false, bool
   override :aws_vm_attach_ssm_permissions, false, bool
   optional :aws_s3_custom_builds_bucket_names, array(string)
@@ -292,6 +293,7 @@ module Config
   override :allocator_target_host_utilization, 0.72, float
   override :allocator_target_premium_host_utilization, 0.85, float
   override :allocator_max_random_score, 0.1, float
+  override :allocator_max_host_attempts, 5, int
   override :allocator_large_storage_device_gib, 4096, int
   override :allocator_protected_large_storage_location_ids, "caa7a807-36c5-8420-a75c-f906839dad71", array(uuid)
   # Percentage of GitHub Action VMs to run with CloudHypervisor 53.0, while it is being gradually rolled out

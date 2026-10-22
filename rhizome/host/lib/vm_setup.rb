@@ -14,6 +14,7 @@ require "shellwords"
 require_relative "vm_path"
 require_relative "cloud_hypervisor"
 require_relative "storage_volume"
+require_relative "csum_guard_setup"
 
 class VmSetup
   Nic = Struct.new(:net6, :net4, :tap, :mac, :private_ipv4_gateway)
@@ -277,6 +278,11 @@ add element inet drop_unused_ip_packets allowed_ipv4_addresses { #{ip_net} }
       r(*cmd)
       r "ip", "-n", @vm_name, "addr", "replace", nic.private_ipv4_gateway, "dev", nic.tap
     end
+
+    # A no-op unless setup-csum-guard install has run on this host. Once it
+    # has, every tap gets the guard, not only the multiqueue ones created
+    # with vnet_hdr: the VMM enables vnet_hdr itself when it opens a tap.
+    CsumGuardSetup.maybe_attach_vm(@vm_name, nics.map(&:tap))
   end
 
   def subdivide_network(net)
@@ -521,7 +527,12 @@ DHCP
     end
     ip_config = if ipv6_disabled
       <<~IP6_CONFIG
-dhcp-option=6,8.8.8.8
+all-servers
+server=8.8.8.8
+server=1.1.1.1
+dhcp-option=6,#{dns_ipv4}
+listen-address=#{dns_ipv4}
+dhcp-option=54,#{dns_ipv4}
       IP6_CONFIG
     else
       # all-servers: forward each query to every listed upstream and use
@@ -879,9 +890,11 @@ DNSMASQ_SERVICE
       "-machine accel=kvm,type=q35",
     ]
 
+    # QEMU's queues counts queue pairs, and tap devices allow at most 256 queues
+    net_queue_pairs = [max_vcpus, 256].min
     net_parts = nics.each_with_index.flat_map { |nic, i|
       [
-        "-netdev tap,id=net#{i},ifname=#{nic.tap},script=no,downscript=no,queues=#{max_vcpus * 2 + 1},vhost=on",
+        "-netdev tap,id=net#{i},ifname=#{nic.tap},script=no,downscript=no,queues=#{net_queue_pairs},vhost=on",
         "-device virtio-net-pci,mac=#{nic.mac},netdev=net#{i},mq=on,romfile=",
       ]
     }
