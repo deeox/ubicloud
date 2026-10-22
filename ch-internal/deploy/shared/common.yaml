@@ -11,7 +11,7 @@ env:
   MAIL_FROM: postgres-team@clickhouse.com
   POSTGRES_BOOT_DISK_SIZE_GIB: 32
   IPV4_SUBNET_COLLISION_CHECK_DISABLED: true
-  POSTGRES_DEFAULT_IMAGE_FAMILY: ubuntu-2604
+  POSTGRES_DEFAULT_IMAGE_FAMILY: ubuntu-2204
 quotas:
   defaultQuotas:
     - {id: c088f732-0a30-454b-aa6b-542ce1d67bfb, resource_type: VmVCpu, limited_value: 4096, new_value: 4096, verified_value: 256}
