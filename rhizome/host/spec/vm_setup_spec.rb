@@ -540,7 +540,7 @@ RSpec.describe VmSetup do
           -machine accel=kvm,type=q35
           -drive if=none,file=/vm/test/cloudinit.img,format=raw,readonly=on,id=cidrive
           -device virtio-blk-pci,drive=cidrive,romfile=
-          -netdev tap,id=net0,ifname=tap0,script=no,downscript=no,queues=5,vhost=on
+          -netdev tap,id=net0,ifname=tap0,script=no,downscript=no,queues=2,vhost=on
           -device virtio-net-pci,mac=02:aa:bb:cc:dd:01,netdev=net0,mq=on,romfile=
           -serial file:/vm/test/serial.log
           -display none
@@ -558,6 +558,28 @@ RSpec.describe VmSetup do
 
     it "raises BUG when cpu_topology contains special characters" do
       expect { vs.send(:install_systemd_unit, 2, '"1:1:1:2"', 2, [], [], [], "system.slice", 0, "ubuntu-noble") }.to raise_error("BUG")
+    end
+
+    it "limits the queue pairs of a QEMU VM's tap device to 256" do
+      vs.instance_variable_set(:@hypervisor, "qemu")
+
+      vps = instance_spy(VmPath,
+        serial_log: "/vm/test/serial.log",
+        cloudinit_img: "/vm/test/cloudinit.img")
+      expect(vs).to receive(:vp).and_return(vps).at_least(:once)
+
+      vs.instance_variable_set(:@firmware_version,
+        CloudHypervisor::Firmware.new("202311", "sha256"))
+
+      expect(vs).to receive(:_run_command).with("systemctl daemon-reload")
+      expect(vs).to receive(:cpu_vendor).and_return("GenuineIntel")
+
+      vs.send(:install_systemd_unit, 384, "2:96:1:2", *args[2..])
+
+      expect(vps).to have_received(:write_systemd_service) { |content|
+        expect(content).to include("-smp cpus=384,maxcpus=384,threads=2,cores=96,dies=1,sockets=2")
+        expect(content).to include("-netdev tap,id=net0,ifname=tap0,script=no,downscript=no,queues=256,vhost=on")
+      }
     end
 
     it "adds topoext when CPU vendor is AMD" do
@@ -1394,12 +1416,17 @@ NFTABLES_CONF
       expect(dnsmasq_conf).to include("address=/.docker.io/::")
     end
 
-    it "uses dhcp-option=6 dns config when ipv6 is disabled" do
+    it "serves dns from dnsmasq with ipv4 upstreams when ipv6 is disabled" do
       vs.cloudinit("user", ["key"], "fddf:53d2:4c89:2305:46a0::/79", nics, nil, "ubuntu-noble", "10.0.0.2", ipv6_disabled: true)
-      dnsmasq_conf = vps.writes["dnsmasq.conf"]
-      expect(dnsmasq_conf).to include("dhcp-option=6,8.8.8.8")
-      expect(dnsmasq_conf).not_to include("server=")
-      expect(dnsmasq_conf).not_to include("all-servers")
+      expect(vps.writes["dnsmasq.conf"]).to end_with(<<~DNS)
+        all-servers
+        server=8.8.8.8
+        server=1.1.1.1
+        dhcp-option=6,10.0.0.2
+        listen-address=10.0.0.2
+        dhcp-option=54,10.0.0.2
+
+      DNS
     end
   end
 
@@ -1592,6 +1619,7 @@ NFTABLES_CONF
       nics = [VmSetup::Nic.new(nil, nil, "nctest", nil, "1.1.1.1")]
       expect(vs).to receive(:_run_command).with("ip", "-n", "test", "tuntap", "add", "dev", "nctest", "mode", "tap", "user", "test")
       expect(vs).to receive(:_run_command).with("ip", "-n", "test", "addr", "replace", "1.1.1.1", "dev", "nctest")
+      expect(CsumGuardSetup).to receive(:maybe_attach_vm).with("test", ["nctest"])
       vs.interfaces(nics, false)
     end
 
@@ -1606,6 +1634,7 @@ NFTABLES_CONF
       nics = [VmSetup::Nic.new(nil, nil, "nctest", nil, "1.1.1.1")]
       expect(vs).to receive(:_run_command).with("ip", "-n", "test", "tuntap", "add", "dev", "nctest", "mode", "tap", "user", "test", "multi_queue", "vnet_hdr")
       expect(vs).to receive(:_run_command).with("ip", "-n", "test", "addr", "replace", "1.1.1.1", "dev", "nctest")
+      expect(CsumGuardSetup).to receive(:maybe_attach_vm).with("test", ["nctest"])
       vs.interfaces(nics, true)
     end
 
@@ -1623,6 +1652,7 @@ NFTABLES_CONF
       expect(vs).to receive(:_run_command).with("ip", "-n", "test", "link", "set", "lo", "up")
       expect(vs).to receive(:gen_mac).and_return("00:00:00:00:00:00").at_least(:once)
       expect(vs).to receive(:_run_command).with("ip", "link", "add", "vethotest", "addr", "00:00:00:00:00:00", "type", "veth", "peer", "name", "vethitest", "addr", "00:00:00:00:00:00", "netns", "test")
+      expect(CsumGuardSetup).to receive(:maybe_attach_vm).with("test", [])
       vs.interfaces([], false)
     end
   end

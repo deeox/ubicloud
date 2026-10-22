@@ -5,13 +5,12 @@ class Prog::Vm::HostNexus < Prog::Base
   frame_reader :vhost_block_backend_version, :default_boot_images, :install_os
   frame_accessor :accepting_before_patch
 
-  def self.assemble(sshable_hostname, location_id: Location::HETZNER_FSN1_ID, family: "standard", net6: nil, ndp_needed: false, provider_name: nil, server_identifier: nil, vhost_block_backend_version: Config.vhost_block_backend_version, default_boot_images: [], install_os: false)
+  def self.assemble(sshable_hostname, location_id: Location::HETZNER_FSN1_ID, family: "standard", net6: nil, ndp_needed: false, provider_name: nil, server_identifier: nil, vhost_block_backend_version: Config.vhost_block_backend_version, default_boot_images: [], install_os: false, id: VmHost.generate_uuid, set_server_name: true)
     DB.transaction do
       unless Location[location_id]
         raise "No existing Location"
       end
 
-      id = VmHost.generate_uuid
       Sshable.create_with_id(id, host: sshable_hostname)
       vmh = VmHost.create_with_id(id, location_id:, family:, net6:, ndp_needed:)
 
@@ -24,13 +23,13 @@ class Prog::Vm::HostNexus < Prog::Base
 
         # Renaming here fails the assemble for an unknown server identifier.
         # Avoid overriding custom server names for development hosts.
-        vmh.set_server_name unless Config.development?
+        vmh.set_server_name if set_server_name && !Config.development?
       else
         Address.create_with_id(id, cidr: sshable_hostname, routed_to_host_id: id)
         AssignedHostAddress.create(ip: sshable_hostname, address_id: id, host_id: id)
       end
 
-      Strand.create_with_id(id,
+      Strand.create_with_id(vmh,
         prog: "Vm::HostNexus",
         label: "start",
         stack: [{"vhost_block_backend_version" => vhost_block_backend_version, "default_boot_images" => default_boot_images, "install_os" => install_os}])
@@ -110,11 +109,12 @@ class Prog::Vm::HostNexus < Prog::Base
     bud Prog::SetupNftables
     bud Prog::SetupNdpProxy if vm_host.ndp_needed
     bud Prog::SetupNodeExporter
+    bud Prog::SetupCsumGuard, {"enable" => true}
     hop_wait_prep
   end
 
   def os_supports_slices?(os_version)
-    os_version == "ubuntu-24.04"
+    ["ubuntu-24.04", "ubuntu-26.04"].include?(os_version)
   end
 
   label def wait_prep
@@ -408,6 +408,16 @@ TIMER
       hop_configure_metrics
     end
 
+    when_enable_csum_guard_set? do
+      hop_enable_csum_guard
+    end
+
+    # Checked after enable, so a host with both set ends up without the
+    # guard.
+    when_disable_csum_guard_set? do
+      hop_disable_csum_guard
+    end
+
     when_patch_set? do
       unless vm_host.allocation_state == "draining"
         vm_host.update(allocation_state: "draining")
@@ -429,6 +439,26 @@ TIMER
     end
 
     nap 6 * 60 * 60
+  end
+
+  # Decremented even when the setup paged, so a rollout moves past a
+  # failing host.
+  label def enable_csum_guard
+    if retval
+      decr_enable_csum_guard
+      hop_wait
+    end
+
+    push Prog::SetupCsumGuard, {"enable" => true}
+  end
+
+  label def disable_csum_guard
+    if retval
+      decr_disable_csum_guard
+      hop_wait
+    end
+
+    push Prog::SetupCsumGuard, {"enable" => false}
   end
 
   label def unavailable

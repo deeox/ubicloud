@@ -585,7 +585,16 @@ SQL
     query = DB["SELECT sync_state FROM pg_stat_replication WHERE application_name = :ubid", ubid: postgres_server.ubid]
     sync_state = resource.representative_server.run_query(query).chomp
     hop_wait if ["quorum", "sync"].include?(sync_state)
-    hop_wait_catch_up if sync_state == "async"
+
+    if sync_state == "async"
+      if postgres_server.synchronization_status != "ready"
+        # wait for the standby to catch up and mark ready
+        hop_wait_catch_up
+      else
+        # wait for the primary to reconfigure the standby to sync or quorum.
+        nap 5
+      end
+    end
 
     nap 30
   end
@@ -804,9 +813,33 @@ SQL
     postgres_server.run_query("CHECKPOINT; CHECKPOINT; CHECKPOINT;")
     postgres_server.vm.sshable.cmd("sudo postgres/bin/lockout :version", version:)
     postgres_server.vm.sshable.cmd("sudo systemctl stop postgres-metrics.timer")
-    postgres_server.vm.sshable.cmd("sudo pg_ctlcluster :version main stop -m fast", version:)
 
-    hop_wait_in_fence
+    hop_wait_fence_stop
+  end
+
+  label def wait_fence_stop
+    when_lockout_set? do
+      hop_lockout
+    end
+
+    case vm.sshable.d_check("stop_postgres")
+    when "Succeeded"
+      vm.sshable.d_clean("stop_postgres")
+      hop_wait_in_fence
+    when "Failed"
+      vm.sshable.d_clean("stop_postgres")
+      begin
+        vm.sshable.cmd("sudo pg_ctlcluster :version main status", version:)
+      rescue Sshable::SshError => ex
+        # exit_code = 3 => Postgres already stopped. proceed to the next step.
+        raise unless ex.exit_code == 3
+        hop_wait_in_fence
+      end
+    when "NotStarted"
+      vm.sshable.d_run("stop_postgres", "sudo", "pg_ctlcluster", version, "main", "stop", "-m", "fast")
+    end
+
+    nap 5
   end
 
   label def wait_in_fence

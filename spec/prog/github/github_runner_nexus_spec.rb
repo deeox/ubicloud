@@ -48,6 +48,12 @@ RSpec.describe Prog::Github::GithubRunnerNexus do
       expect(runner.label).to eq("ubicloud-standard-8")
     end
 
+    it "schedules the runner strand at the given time" do
+      runner = described_class.assemble(installation, repository_name: "test-repo", label: "ubicloud", schedule: now + 30).subject
+
+      expect(runner.strand.schedule).to eq(now + 30)
+    end
+
     it "fails if label is not valid" do
       expect {
         described_class.assemble(installation, repository_name: "test-repo", label: "ubicloud-standard-1")
@@ -210,20 +216,26 @@ RSpec.describe Prog::Github::GithubRunnerNexus do
       expect(picked_vm.boot_image).to eq(Config.github_ubuntu_2404_arm64_aws_ami_version)
     end
 
-    it "creates a private subnet for each alien vm unless the project shares a VPC between them" do
+    it "uses metal vms if alien runners are disabled for the project" do
+      project.set_ff_no_alien_runners(true)
+      project.set_ff_aws_alien_runners_ratio(1.0)
       runner.incr_spill_over
-      location = Location.create(name: "eu-central-1", provider: "aws", project_id: vm.project_id, display_name: "aws-eu-central-1", ui_name: "AWS Frankfurt", visible: true)
-      LocationCredentialAws.create(access_key: "test-access-key", secret_key: "test-secret-key") { it.id = location.id }
-      LocationAz.create(location_id: location.id, az: "b", zone_id: "euc1-az1")
-      expect(Config).to receive(:github_runner_aws_location_id).and_return(location.id)
+      picked_vm = nx.pick_vm
+      expect(picked_vm.family).to eq("standard")
+      expect(picked_vm.location_id).to eq(Location::GITHUB_RUNNERS_ID)
+    end
 
-      ps = nx.pick_vm.private_subnets.first
-      expect(installation.private_subnets_dataset.all).to eq []
-      expect(ps.net4.netmask.prefix_len).to eq(28)
+    it "uses the pool vm if spilled over by hand and alien runners are disabled for the project" do
+      installation.update(allocator_preferences: {})
+      pool = VmPool.create(size: 2, vm_size: "standard-4", boot_image: "github-ubuntu-2404", location_id: Location::GITHUB_RUNNERS_ID, storage_size_gib: 150, arch: "x64")
+      vm = create_vm(pool_id: pool.id, display_state: "running")
+      project.set_ff_no_alien_runners(true)
+      runner.incr_spill_over
+      picked_vm = nx.pick_vm
+      expect(picked_vm.id).to eq(vm.id)
     end
 
     it "creates a private subnet for the alien vms of the installation" do
-      project.set_ff_aws_alien_runners_shared_vpc(true)
       runner.incr_spill_over
       location = Location.create(name: "eu-central-1", provider: "aws", project_id: vm.project_id, display_name: "aws-eu-central-1", ui_name: "AWS Frankfurt", visible: true)
       LocationCredentialAws.create(access_key: "test-access-key", secret_key: "test-secret-key") { it.id = location.id }
@@ -244,7 +256,6 @@ RSpec.describe Prog::Github::GithubRunnerNexus do
     end
 
     it "places alien vms in the private subnet of the installation in the location" do
-      project.set_ff_aws_alien_runners_shared_vpc(true)
       runner.incr_spill_over
       location = Location.create(name: "eu-central-1", provider: "aws", project_id: vm.project_id, display_name: "aws-eu-central-1", ui_name: "AWS Frankfurt", visible: true)
       LocationCredentialAws.create(access_key: "test-access-key", secret_key: "test-secret-key") { it.id = location.id }
@@ -263,7 +274,6 @@ RSpec.describe Prog::Github::GithubRunnerNexus do
     end
 
     it "places alien vms in the private subnet another runner of the installation created while waiting for the lock" do
-      project.set_ff_aws_alien_runners_shared_vpc(true)
       runner.incr_spill_over
       location = Location.create(name: "eu-central-1", provider: "aws", project_id: vm.project_id, display_name: "aws-eu-central-1", ui_name: "AWS Frankfurt", visible: true)
       LocationCredentialAws.create(access_key: "test-access-key", secret_key: "test-secret-key") { it.id = location.id }
@@ -289,7 +299,6 @@ RSpec.describe Prog::Github::GithubRunnerNexus do
       end
 
       before do
-        project.set_ff_aws_alien_runners_shared_vpc(true)
         runner.incr_spill_over
         installation.add_private_subnet(installation_ps)
         expect(Config).to receive(:github_runner_aws_location_id).and_return(installation_ps.location_id)
@@ -529,6 +538,13 @@ RSpec.describe Prog::Github::GithubRunnerNexus do
       expect { nx.wait_concurrency_limit }.to hop("allocate_vm")
     end
 
+    it "waits if the spill over semaphore is set manually and alien runners are disabled for the project" do
+      runner.incr_spill_over
+      project.set_ff_no_alien_runners(true)
+      expect(project).to receive(:quota_available?).with("GithubRunnerVCpu", 0).and_return(false)
+      expect { nx.wait_concurrency_limit }.to nap
+    end
+
     it "hops to allocate_vm when customer concurrency limit frees up" do
       expect(project).to receive(:quota_available?).with("GithubRunnerVCpu", 0).and_return(true)
       expect { nx.wait_concurrency_limit }.to hop("allocate_vm")
@@ -552,6 +568,13 @@ RSpec.describe Prog::Github::GithubRunnerNexus do
         expect(project).to receive(:quota_available?).with("GithubRunnerVCpu", 0).and_return(false)
         VmHost[arch: "x64", family: "standard"].update(used_cores: 8)
         project.update(reputation: "limited")
+        expect { nx.wait_concurrency_limit }.to nap
+      end
+
+      it "waits if the project has a hard concurrency limit" do
+        expect(project).to receive(:quota_available?).with("GithubRunnerVCpu", 0).and_return(false)
+        VmHost[arch: "x64", family: "standard"].update(used_cores: 8)
+        project.set_ff_hard_runner_concurrency_limit(true)
         expect { nx.wait_concurrency_limit }.to nap
       end
 
@@ -621,6 +644,16 @@ RSpec.describe Prog::Github::GithubRunnerNexus do
         expect(project).to receive(:quota_available?).with("GithubRunnerVCpu", 0).and_return(false)
         project.set_ff_spill_to_alien_runners(true)
         runner.update(label: "ubicloud-standard-60", created_at: now - 40)
+
+        expect { nx.wait_concurrency_limit }.to nap
+        expect(runner.spill_over_set?).to be(false)
+      end
+
+      it "waits if utilization is high and alien runners are disabled for the project" do
+        expect(project).to receive(:quota_available?).with("GithubRunnerVCpu", 0).and_return(false)
+        project.set_ff_spill_to_alien_runners(true)
+        project.set_ff_no_alien_runners(true)
+        runner.update(created_at: now - 40)
 
         expect { nx.wait_concurrency_limit }.to nap
         expect(runner.spill_over_set?).to be(false)
@@ -814,7 +847,7 @@ RSpec.describe Prog::Github::GithubRunnerNexus do
       end
 
       it "does not spill over smaller runners" do
-        runner.update(label: "ubicloud-standard-8")
+        runner.update(label: "ubicloud-standard-2")
         expect { nx.wait_vm }.to nap(10)
         expect(runner.spill_over_set?).to be(false)
       end
@@ -845,6 +878,12 @@ RSpec.describe Prog::Github::GithubRunnerNexus do
 
       it "does not spill over if the feature flag is disabled" do
         project.set_ff_spill_to_alien_runners(false)
+        expect { nx.wait_vm }.to nap(10)
+        expect(runner.spill_over_set?).to be(false)
+      end
+
+      it "keeps waiting for metal capacity if alien runners are disabled for the project" do
+        project.set_ff_no_alien_runners(true)
         expect { nx.wait_vm }.to nap(10)
         expect(runner.spill_over_set?).to be(false)
       end
@@ -1198,6 +1237,13 @@ RSpec.describe Prog::Github::GithubRunnerNexus do
         .with(/.*generate-jitconfig/, hash_including(name: runner.ubid.to_s, labels: [runner.label]))
         .and_raise(Octokit::Conflict.new({body: "409 - Another issue"}))
       expect { nx.register_runner }.to raise_error Octokit::Conflict
+    end
+
+    it "destroys the runner if the generate request fails due to 'Octokit::NotFound'" do
+      expect(client).to receive(:post).with(/.*generate-jitconfig/, hash_including(name: runner.ubid.to_s)).and_raise(Octokit::NotFound)
+      expect(Clog).to receive(:emit).with("Repository not found", {repository_not_found: {installation_ubid: runner.installation.ubid, label: runner.label, repository_name: runner.repository_name}}).and_call_original
+      expect { nx.register_runner }.to nap(0)
+      expect(runner.destroy_set?).to be(true)
     end
 
     it "fails without a log if the ssh error doesn't match" do

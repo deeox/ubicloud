@@ -260,8 +260,8 @@ RSpec.describe PostgresResource::PrependMethods do # rubocop:disable RSpec/SpecF
 
     it "falls back to the upstream email when the queue is not configured" do
       allow(Config).to receive(:chc_notification_queue_url).and_return(nil)
-      expect(Util).to receive(:send_email).with(anything, "PostgreSQL Failover: #{resource.name}", hash_including(greeting: "Hello,"))
-      resource.send_failover_notification(mode: "unplanned")
+      expect(Util).to receive(:send_email).with(anything, "PostgreSQL Planned Maintenance: #{resource.name}", hash_including(greeting: "Hello,"))
+      resource.send_failover_notification(mode: "planned")
       expect(notification_strands).to be_empty
     end
   end

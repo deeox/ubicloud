@@ -44,7 +44,7 @@ RSpec.describe CloverAdmin do
     project = account.projects.first
     click_link project.name
     expect(page.title).to eq "Ubicloud Admin - Project #{project.ubid}"
-    expect(object_data).to eq(billable: "true", billing_info_id: "", credit: "0.0", discount: "0", feature_flags: "{}", gcp_dedicated_subnet_vpcs: "false", name: "Default", reputation: "new", visible: "true")
+    expect(object_data).to eq(billable: "true", billing_info_id: "", feature_flags: "{}", gcp_dedicated_subnet_vpcs: "false", name: "Default", reputation: "new", visible: "true")
 
     subject_tag = project.subject_tags.first
     click_link subject_tag.name
@@ -403,7 +403,7 @@ RSpec.describe CloverAdmin do
     fill_in "Name", with: "Def"
     fill_in "Created at", with: project.created_at.strftime("%Y-%m")
     click_button "Search"
-    expect(page.all("#autoforme_content td").map(&:text)).to eq ["Default", "new", "", "0.0", project.created_at.to_s]
+    expect(page.all("#autoforme_content td").map(&:text)).to eq ["Default", "new", "", project.created_at.to_s]
 
     invoice = Invoice.create(
       project_id: project.id,
@@ -520,13 +520,21 @@ RSpec.describe CloverAdmin do
     within(".association", text: "ssh_public_keys") do
       expect(find("h3").text).to eq "ssh_public_keys (2)"
       expect(page.all("ul li").length).to eq 2
+      expect(page).to have_no_css("details")
     end
 
-    Array.new(100) { |i| SshPublicKey.create(name: "key-#{i + 2}", public_key: "k v", project_id: project.id) }
+    Array.new(9) { |i| SshPublicKey.create(name: "key-#{i + 2}", public_key: "k v", project_id: project.id) }
     page.refresh
     within(".association", text: "ssh_public_keys") do
-      expect(find("h3").text).to eq "ssh_public_keys (100+)"
-      expect(page.all("ul li").length).to eq 101
+      expect(find("details summary h3").text).to eq "ssh_public_keys (11)"
+      expect(page.all("details:not([open]) ul li", visible: false).length).to eq 11
+    end
+
+    Array.new(90) { |i| SshPublicKey.create(name: "key-#{i + 11}", public_key: "k v", project_id: project.id) }
+    page.refresh
+    within(".association", text: "ssh_public_keys") do
+      expect(find("details summary h3").text).to eq "ssh_public_keys (100+)"
+      expect(page.all("details ul li", visible: false).length).to eq 101
     end
   end
 
@@ -802,6 +810,60 @@ RSpec.describe CloverAdmin do
     # Raises error when download link generation fails
     expect(Invoice).to receive(:blob_storage_client).and_raise("Simulated failure")
     expect { visit "/model/Invoice/#{invoice.ubid}/download_pdf" }.to raise_error(CloverError, "Action link is not available")
+  end
+
+  it "supports charging an unpaid invoice" do
+    billing_info = BillingInfo.create(stripe_id: "cus_123")
+    PaymentMethod.create(billing_info_id: billing_info.id, stripe_id: "pm_1")
+    invoice = Invoice.create(
+      project: Project.create(name: "stuff"),
+      invoice_number: "2411-charge-01",
+      content: {cost: 10, subtotal: 10, credit: 0, discount: 0, resources: [], billing_info: {id: billing_info.id, name: "ACME", email: "billing@example.com", country: "NL"}},
+      begin_time: "2024-11-01 00:00:00",
+      end_time: "2024-12-01 00:00:00",
+    )
+    expect(Config).to receive(:stripe_secret_key).and_return("secret_key").at_least(:once)
+    payment_intents_service = instance_double(Stripe::PaymentIntentService)
+    expect(StripeClient).to receive(:payment_intents).and_return(payment_intents_service).at_least(:once)
+
+    visit "/model/Invoice/#{invoice.ubid}"
+    expect(payment_intents_service).to receive(:create).and_raise(Stripe::CardError.new("Your card was declined.", {}))
+    click_link "Charge"
+    path = page.current_path
+    click_button "Charge"
+    expect(page).to have_flash_error("Invoice couldn't be charged")
+    expect(page.title).to eq "Ubicloud Admin - Invoice #{invoice.ubid}"
+    expect(invoice.reload.status).to eq "unpaid"
+
+    expect(payment_intents_service).to receive(:create).and_return(Stripe::PaymentIntent.construct_from(id: "pi_123", status: "succeeded", created: Time.now.to_i))
+    client = instance_double(Aws::S3::Client)
+    expect(Invoice).to receive(:blob_storage_client).and_return(client)
+    expect(client).to receive(:put_object).with(hash_including(key: invoice.blob_key))
+    click_link "Charge"
+    click_button "Charge"
+    expect(page).to have_flash_notice("Invoice charged")
+    expect(invoice.reload.status).to eq "paid"
+
+    # Action is unavailable once the invoice is no longer unpaid
+    expect { visit path }.to raise_error(RuntimeError, "admin route not handled: #{path}")
+  end
+
+  it "supports updating invoice status" do
+    invoice = Invoice.create(
+      project: Project.create(name: "stuff"),
+      invoice_number: "2411-status-01",
+      content: {cost: 10},
+      begin_time: "2024-11-01 00:00:00",
+      end_time: "2024-12-01 00:00:00",
+    )
+
+    visit "/model/Invoice/#{invoice.ubid}"
+    click_link "Update Status"
+    expect(page).to have_select("status", selected: "unpaid")
+    select "doubtful", from: "status"
+    click_button "Update Status"
+    expect(page).to have_flash_notice("Invoice status updated")
+    expect(invoice.reload.status).to eq "doubtful"
   end
 
   it "shows quotas for project as extra" do
@@ -1352,7 +1414,7 @@ RSpec.describe CloverAdmin do
   it "supports adding DNS records to zones and deleteing DNS records" do
     project = Project.create(name: "dns-test")
     dns_zone = DnsZone.create(name: "test.example.com", project_id: project.id)
-    Strand.create_with_id(dns_zone.id, prog: "DnsZone::DnsZoneNexus", label: "start")
+    Strand.create_with_id(dns_zone, prog: "DnsZone::DnsZoneNexus", label: "start")
 
     visit "/model/DnsZone/#{dns_zone.ubid}"
     expect(page.title).to eq "Ubicloud Admin - DnsZone #{dns_zone.ubid}"
@@ -1729,6 +1791,15 @@ RSpec.describe CloverAdmin do
       "presigned_postgres_cert", "2", t1.strftime("%F %T"), t2.strftime("%F %T"),
       "presigned_load_balancer_cert", "0", "", "",
     ]
+  end
+
+  it "shows count of precreated github repository buckets on presigned certs page" do
+    click_link "Presigned Certs Info"
+    expect(page.all("table.github-repository-buckets tbody td").map(&:text)).to eq ["github_repository_bucket_pool", "0"]
+
+    2.times { GithubRepositoryBucketPool.create(access_key: "ak-#{it}", secret_key: "sk-#{it}") }
+    page.refresh
+    expect(page.all("table.github-repository-buckets tbody td").map(&:text)).to eq ["github_repository_bucket_pool", "2"]
   end
 
   it "supports force creating a VM on a VmHost" do
@@ -2635,8 +2706,8 @@ RSpec.describe CloverAdmin do
       fsn1_vm = create_vm
       hel1_vm = create_vm(location_id: Location::HETZNER_HEL1_ID)
 
-      Strand.create_with_id(fsn1_vm.id, prog: "Vm::Metal::Nexus", label: "start")
-      Strand.create_with_id(hel1_vm.id, prog: "Vm::Metal::Nexus", label: "start")
+      Strand.create_with_id(fsn1_vm, prog: "Vm::Metal::Nexus", label: "start")
+      Strand.create_with_id(hel1_vm, prog: "Vm::Metal::Nexus", label: "start")
 
       select "Vm - update_firewall_rules", from: "Class - Semaphore"
       select "hetzner-fsn1"
@@ -4333,6 +4404,54 @@ RSpec.describe CloverAdmin do
 
     expect(page).to have_no_content("empty-customer")
     expect(page).to have_no_content("internal-service")
+  end
+
+  it "lists unpaid invoices by month and supports charging them" do
+    rows = -> { page.all(".unpaid-invoice-table tbody tr").map { it.all("td").map(&:text) } }
+
+    click_link "Unpaid Invoices"
+    expect(page.title).to eq "Ubicloud Admin - Unpaid Invoices"
+    expect(page).to have_content("No data available")
+
+    acme = Project.create(name: "acme")
+    other = Project.create(name: "other")
+    create_invoice = lambda do |project, number, month, cost, status: "unpaid", name: "ACME", email: "billing@acme.com"|
+      Invoice.create(project:, invoice_number: number, status:, begin_time: Time.utc(2026, month), end_time: Time.utc(2026, month + 1),
+        content: {cost:, subtotal: cost, credit: 0, discount: 0, resources: [], billing_info: {name:, email:, country: "NL"}})
+    end
+    create_invoice.call(acme, "2609-acme", 9, 10.5)
+    create_invoice.call(acme, "2608-acme", 8, 7)
+    create_invoice.call(acme, "2607-acme", 7, 3, status: "paid")
+    other_sep = create_invoice.call(other, "2609-other", 9, 1250, name: "Other", email: "billing@other.com")
+    create_invoice.call(other, "2608-other", 8, 20, status: "paid")
+
+    visit "/unpaid-invoices"
+    expect(page.all("#unpaid-invoices-search option").map(&:text)).to eq ["2026-09", "2026-08"]
+    expect(page.all(".unpaid-invoice-table thead th").map(&:text)).to eq ["Invoice", "Name", "Email", "Amount", "Unpaid Invoices", "Charge"]
+    expect(rows.call).to eq [
+      ["2609-other", "Other", "billing@other.com", "$1,250.00", "1", ""],
+      ["2609-acme", "ACME", "billing@acme.com", "$10.50", "2", ""],
+    ]
+
+    select "2026-08", from: "Month"
+    click_button "Search"
+    expect(rows.call).to eq [["2608-acme", "ACME", "billing@acme.com", "$7.00", "2", ""]]
+
+    # A valid month without unpaid invoices shows no data
+    visit "/unpaid-invoices?month=2026-07"
+    expect(page.all("#unpaid-invoices-search option").map(&:text)).to eq ["2026-09", "2026-08", "2026-07"]
+    expect(page).to have_select("Month", selected: "2026-07")
+    expect(page).to have_content("No data available")
+
+    # An invalid month falls back to the latest month with unpaid invoices
+    visit "/unpaid-invoices?month=2026-13"
+    expect(page).to have_select("Month", selected: "2026-09")
+    expect(rows.call.map(&:first)).to eq ["2609-other", "2609-acme"]
+
+    expect(Config).to receive(:stripe_secret_key).and_return(nil)
+    within(".unpaid-invoice-table tbody tr:first-child") { click_button "Charge" }
+    expect(page).to have_flash_notice("Invoice charged")
+    expect(page.title).to eq "Ubicloud Admin - Invoice #{other_sep.ubid}"
   end
 
   it "shows accounts grouped by IP address, ordered by last account creation" do

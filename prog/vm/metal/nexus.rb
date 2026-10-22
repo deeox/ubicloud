@@ -6,9 +6,9 @@ class Prog::Vm::Metal::Nexus < Prog::Base
   DEFAULT_SIZE = "standard-2"
 
   # Hosts running CloudHypervisor versions newer than the Ubuntu 22.04 default
-  # are only available on Ubuntu 24.04, so a VM pinned to one of these versions
-  # must be allocated to a matching host.
-  CH_VERSION_OS_VERSIONS = {"46.0" => "ubuntu-24.04", "53.0" => "ubuntu-24.04"}.freeze
+  # are only available on Ubuntu 24.04 and later, so a VM pinned to one of these
+  # versions must be allocated to a matching host.
+  CH_VERSION_OS_VERSIONS = ["46.0", "53.0"].to_h { [it, ["ubuntu-24.04", "ubuntu-26.04"].freeze] }.freeze
 
   subject_is :vm
   frame_reader :distinct_storage_devices, :exclude_host_ids, :exclude_data_centers, :gpu_count, :gpu_device,
@@ -46,6 +46,15 @@ class Prog::Vm::Metal::Nexus < Prog::Base
     !!project_id && !Project.service_project?(project_id)
   end
 
+  def capacity_wait_seconds
+    waiting_seconds = Time.now - vm.created_at
+    (30.0 / (1 + waiting_seconds / 120.0)).clamp(5, 30)
+  end
+
+  def queued_vms
+    Vm.join(:strand, id: :id).where(:location_id => vm.location_id, :arch => vm.arch, Sequel[:strand][:label] => "start")
+  end
+
   def before_destroy
     register_deadline(nil, 5 * 60)
     vm.active_billing_records.each(&:finalize)
@@ -54,7 +63,6 @@ class Prog::Vm::Metal::Nexus < Prog::Base
   end
 
   label def start
-    queued_vms = Vm.join(:strand, id: :id).where(:location_id => vm.location_id, :arch => vm.arch, Sequel[:strand][:label] => "start")
     begin
       distinct_storage_devices = self.distinct_storage_devices || false
       host_exclusion_filter = exclude_host_ids || []
@@ -106,10 +114,17 @@ class Prog::Vm::Metal::Nexus < Prog::Base
         os_filter:,
         family_filter:,
       )
+    rescue Scheduling::Allocator::HostsBusy
+      Clog.emit("Hosts busy", {hosts_busy: {location: Location[vm.location_id].name, arch: vm.arch, family: vm.family}})
+
+      nap capacity_wait_seconds if vm.waiting_for_capacity_set?
+
+      incr_waiting_for_capacity
+      nap rand(1..3)
     rescue Scheduling::Allocator::NoSpaceLeft
       incr_waiting_for_capacity unless vm.waiting_for_capacity_set?
 
-      Clog.emit("No capacity left", {lack_of_capacity: {location: Location[vm.location_id].name, arch: vm.arch, family: vm.family, queue_size: queued_vms.count}})
+      Clog.emit("No capacity left", {lack_of_capacity: {location: Location[vm.location_id].name, arch: vm.arch, family: vm.family}})
 
       waiting_seconds = Time.now - vm.created_at
       page_after_minutes = if vm.location_id == Location::GITHUB_RUNNERS_ID
@@ -117,18 +132,19 @@ class Prog::Vm::Metal::Nexus < Prog::Base
       else
         10
       end
-      if waiting_seconds >= page_after_minutes * 60
+      page_tag_parts = ["NoCapacity", Location[vm.location_id].display_name, vm.arch, vm.family]
+      if waiting_seconds >= page_after_minutes * 60 && !Page.from_tag_parts(*page_tag_parts)
         utilization = VmHost.where(allocation_state: "accepting", arch: vm.arch).select_map { sum(:used_cores) * 100.0 / sum(:total_cores) }.first.to_f
-        Prog::PageNexus.assemble("No capacity left at #{Location[vm.location_id].display_name} for #{vm.family} family of #{vm.arch}", ["NoCapacity", Location[vm.location_id].display_name, vm.arch, vm.family], queued_vms.limit(25).select_map(Sequel[:vm][:id]).map { UBID.to_ubid(it) }, resource_id: nil, extra_data: {queue_size: queued_vms.count, utilization:})
+        Prog::PageNexus.assemble("No capacity left at #{Location[vm.location_id].display_name} for #{vm.family} family of #{vm.arch}", page_tag_parts, queued_vms.limit(25).select_map(Sequel[:vm][:id]).map { UBID.to_ubid(it) }, resource_id: nil, extra_data: {queue_size: queued_vms.count, utilization:})
       end
 
-      nap (30.0 / (1 + waiting_seconds / 120.0)).clamp(5, 30)
+      nap capacity_wait_seconds
     end
 
     vm.nics.each(&:incr_vm_allocated)
     decr_waiting_for_capacity
     wakeup_waiting_strand("allocated_waiting_strand_id")
-    if (page = Page.from_tag_parts("NoCapacity", vm.location.display_name, vm.arch, vm.family)) && page.created_at < Time.now - 15 * 60 && queued_vms.count <= 1
+    if (page = Page.from_tag_parts("NoCapacity", vm.location.display_name, vm.arch, vm.family)) && page.created_at < Time.now - 15 * 60 && queued_vms.limit(2).count <= 1
       page.incr_resolve
     end
 

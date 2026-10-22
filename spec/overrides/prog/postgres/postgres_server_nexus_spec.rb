@@ -911,7 +911,7 @@ RSpec.describe Prog::Postgres::PostgresServerNexus::PrependMethods do # rubocop:
     it "does not reconcile when the standby falls back to async" do
       listener
       sync_state("async")
-      expect { nx.wait_synchronization }.to hop("wait_catch_up")
+      expect { nx.wait_synchronization }.to nap(5)
       expect(listener.reload.reconcile_cr_set?).to be false
     end
 
