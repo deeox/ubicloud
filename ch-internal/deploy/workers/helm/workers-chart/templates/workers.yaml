@@ -76,11 +76,7 @@ spec:
           {{- end }}
           {{- end }}
           env:
-            {{- include "clickgres-workers.commonEnv" $ | nindent 12 }}
-            {{- range $key, $value := $.Values.clickgresWorkers.config.env }}
-            - name: {{ $key }}
-              value: {{ $value | quote }}
-            {{- end }}
+            {{- include "clickgres-workers.env" $ | nindent 12 }}
             - name: GIT_COMMIT_HASH
               value: "{{ $.Values.buildInfo.ubicloudVersionTag }}-pgAmiRun+{{ $.Values.buildInfo.pgAmisRunNumber }}"
             {{- if $isStatefulSet }}

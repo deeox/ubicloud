@@ -53,8 +53,12 @@ clickgres-workers-quotas
 {{- end -}}
 
 
-{{- define "clickgres-workers.commonEnv" -}}
-{{- range $key, $value :=  index ( .Files.Get "common.yaml" | fromYaml  ) "env" }}
+{{/*
+merge common.yaml with clickgresWorkers.config.env, clickgresWorkers.config.env wins on conflict.
+*/}}
+{{- define "clickgres-workers.env" -}}
+{{- $common := index (.Files.Get "common.yaml" | fromYaml) "env" }}
+{{- range $key, $value := merge (deepCopy (.Values.clickgresWorkers.config.env | default dict)) $common }}
 - name: {{ $key }}
   value: {{ $value | quote }}
 {{- end }}
