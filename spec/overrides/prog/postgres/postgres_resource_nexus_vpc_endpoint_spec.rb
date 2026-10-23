@@ -43,4 +43,20 @@ RSpec.describe Prog::Postgres::PostgresResourceNexus::PrependMethods do # ruboco
     expect(Semaphore.where(strand_id: ve.id, name: "destroy").count).to eq 0
     expect(Semaphore.where(strand_id: late.id, name: "destroy").count).to eq 1
   end
+
+  it "widens the destroy deadline to the endpoints' teardown budget once, without pushing it on later passes" do
+    ve
+    st.update(label: "destroy")
+    expect { nx.destroy }.to hop("wait_children_destroyed")
+    expect(Time.new(st.stack.first["deadline_at"])).to be_within(5).of(Time.now + 5 * 60)
+
+    st.update(label: "wait_children_destroyed")
+    expect { nx.wait_children_destroyed }.to nap(5)
+    widened = Time.new(st.stack.first["deadline_at"])
+    expect(widened).to be_within(5).of(Time.now + 20 * 60)
+
+    expect { nx.wait_children_destroyed }.to nap(5)
+    expect(Time.new(st.stack.first["deadline_at"])).to eq widened
+    expect(st.stack.first["deadline_target"]).to be_nil
+  end
 end

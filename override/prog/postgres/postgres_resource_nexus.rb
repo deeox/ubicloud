@@ -172,6 +172,11 @@ class Prog::Postgres::PostgresResourceNexus
       super
     end
 
+    # The listener (10 minute budget) and the endpoints (15 on GCP) take
+    # longer to tear down than the 5 minutes destroy registers for the
+    # resource, so a hold on them runs on a capped 20 minute budget instead.
+    CHILD_TEARDOWN_DEADLINE_SECONDS = 20 * 60
+
     # The listener and the endpoints reference this resource; hold here until
     # they have torn down. Endpoints are signaled on every pass rather than
     # once in destroy, since one can be committed after that label ran; one
@@ -179,7 +184,10 @@ class Prog::Postgres::PostgresResourceNexus
     def wait_children_destroyed
       endpoints = postgres_resource.vpc_endpoints_dataset
       PostgresVpcEndpoint.incr_destroy(endpoints.exclude(id: Semaphore.where(name: %w[destroy destroying]).select(:strand_id)).select(:id))
-      nap 5 if postgres_resource.wal_listener || !endpoints.empty?
+      if postgres_resource.wal_listener || !endpoints.empty?
+        register_deadline(nil, CHILD_TEARDOWN_DEADLINE_SECONDS, allow_extension: CHILD_TEARDOWN_DEADLINE_SECONDS)
+        nap 5
+      end
       super
     end
   end
