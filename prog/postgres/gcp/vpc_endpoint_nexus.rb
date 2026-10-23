@@ -543,8 +543,8 @@ class Prog::Postgres::Gcp::VpcEndpointNexus < Prog::Base
   end
 
   # Adopts a private zone of the same name already bound to the VPC
-  # (Terraform-created, or left by a run that crashed before recording it).
   def ensure_managed_zone(zone)
+    zone.lock!
     gcp_zone_resource = zone.gcp_resource
     return gcp_zone_resource.managed_zone if gcp_zone_resource.managed_zone
 

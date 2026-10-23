@@ -321,7 +321,9 @@ class Prog::Postgres::Aws::VpcEndpointNexus < Prog::Base
     Page.from_tag_parts(PAGE_TAG, postgres_vpc_endpoint.ubid)&.incr_resolve
   end
 
+  # Adopts a private zone of the same name already bound to the VPC
   def ensure_hosted_zone(zone)
+    zone.lock!
     aws_zone_resource = zone.aws_resource
     return aws_zone_resource.hosted_zone_id if aws_zone_resource.hosted_zone_id
 

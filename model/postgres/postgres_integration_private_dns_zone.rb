@@ -14,9 +14,10 @@ class PostgresIntegrationPrivateDnsZone < Sequel::Model
   plugin :association_dependencies, aws_resource: :destroy, gcp_resource: :destroy
   plugin ResourceMethods, etc_type: true
 
-  # Callers hold the PostgresResource row lock, which serializes creation.
+  # An existing zone is returned locked, so the rest of the caller's
+  # transaction is ordered against the release path
   def self.find_or_create(postgres_resource, name)
-    where(postgres_resource_id: postgres_resource.id, name:).first || create(postgres_resource_id: postgres_resource.id, name:)
+    where(postgres_resource_id: postgres_resource.id, name:).for_update.first || create(postgres_resource_id: postgres_resource.id, name:)
   end
 
   def used_by_other_endpoints?(vpc_endpoint)

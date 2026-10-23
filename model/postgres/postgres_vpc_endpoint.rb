@@ -88,8 +88,9 @@ class PostgresVpcEndpoint < Sequel::Model
     fqdns = Validation::VpcEndpoint.validate_postgres_private_dns_records(fqdns, private_dns_zone.name)
 
     DB.transaction do
-      postgres_resource.lock!
+      private_dns_zone.lock!
       refuse_dns_change_in_flight
+      # make sure new FQDNs are not conflicting with other endpoints of the zone
       PostgresVpcEndpoint.refuse_taken_dns_records(private_dns_zone, fqdns, except: self)
       update(dns_records: Sequel.pg_array(fqdns, :text))
       incr_update_dns_records
