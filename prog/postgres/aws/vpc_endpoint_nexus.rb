@@ -158,7 +158,12 @@ class Prog::Postgres::Aws::VpcEndpointNexus < Prog::Base
 
     hosted_zone_id = ensure_hosted_zone(zone)
     desired = postgres_vpc_endpoint.dns_record_names
-    stale = endpoint_records(hosted_zone_id).except(*desired)
+    rrsets = zone_rrsets(hosted_zone_id)
+    unless (conflicts = unreconcilable_records(rrsets, desired)).empty?
+      fail_with("Private DNS zone #{zone.name} already holds records this endpoint cannot take over: #{conflicts.join(", ")}")
+    end
+
+    stale = endpoint_records(rrsets).except(*desired)
     changes = desired.map { upsert_change(it) }
     changes.concat(stale.map { |name, ttl| delete_change(name, ttl) })
     route53.change_resource_record_sets(hosted_zone_id:, change_batch: {changes:})
@@ -339,17 +344,25 @@ class Prog::Postgres::Aws::VpcEndpointNexus < Prog::Base
     hosted_zone_id
   end
 
-  def endpoint_records(hosted_zone_id)
-    target = aws_resource.dns_name
-    records = {}
-    route53.list_resource_record_sets(hosted_zone_id:).each do |page|
-      page.resource_record_sets.each do |rrset|
-        next unless rrset.type == "CNAME" && rrset.resource_records.any? { it.value == target }
+  def zone_rrsets(hosted_zone_id)
+    route53.list_resource_record_sets(hosted_zone_id:).flat_map(&:resource_record_sets)
+  end
 
-        records[rrset.name.delete_suffix(".")] = rrset.ttl
-      end
+  # Records at a desired name that this endpoint will not take over: anything
+  # but a CNAME, since a CNAME excludes all other data at its name. Only an
+  # adopted zone can hold them, since this code writes CNAMEs.
+  def unreconcilable_records(rrsets, desired)
+    rrsets.filter_map do |rrset|
+      name = rrset.name.delete_suffix(".")
+      "#{name} (#{rrset.type})" if desired.include?(name) && rrset.type != "CNAME"
     end
-    records
+  end
+
+  # CNAMEs that point at this endpoint, by value rather than by the row's
+  # list, so names left behind by an earlier run are found too.
+  def endpoint_records(rrsets)
+    target = aws_resource.dns_name
+    rrsets.select { it.type == "CNAME" && it.resource_records.any? { |rr| rr.value == target } }.to_h { [it.name.delete_suffix("."), it.ttl] }
   end
 
   def upsert_change(name)
@@ -367,7 +380,7 @@ class Prog::Postgres::Aws::VpcEndpointNexus < Prog::Base
     last = !zone.used_by_other_endpoints?(postgres_vpc_endpoint)
 
     if hosted_zone_id
-      records = endpoint_records(hosted_zone_id)
+      records = endpoint_records(zone_rrsets(hosted_zone_id))
       unless records.empty?
         route53.change_resource_record_sets(hosted_zone_id:, change_batch: {changes: records.map { |name, ttl| delete_change(name, ttl) }})
         log("Removed private DNS records", zone: zone.name, hosted_zone_id:, deleted: records.keys)

@@ -288,14 +288,25 @@ class Prog::Postgres::Gcp::VpcEndpointNexus < Prog::Base
 
     managed_zone = ensure_managed_zone(zone)
     desired = postgres_vpc_endpoint.dns_record_names
-    current = zone_a_records(managed_zone)
+    rrsets = zone_rrsets(managed_zone)
+    unless (conflicts = unreconcilable_records(rrsets, desired)).empty?
+      fail_with("Private DNS zone #{zone.name} already holds records this endpoint cannot take over: #{conflicts.join(", ")}")
+    end
+
+    current = a_records(rrsets)
     additions = desired.reject { current[it]&.rrdatas == [gcp_resource.address] }.map { record_set(it) }
     # Cloud DNS replaces an rrset only as a deletion plus an addition, so a
-    # desired name that points elsewhere is deleted first; a name of ours
-    # that is no longer desired is deleted outright.
-    deletions = current.filter_map do |name, rrset|
-      ours = rrset.rrdatas == [gcp_resource.address]
-      rrset if desired.include?(name) ? !ours : rrset.rrdatas.include?(gcp_resource.address)
+    # desired name that points elsewhere is deleted first. A name of ours
+    # that is no longer desired is deleted, or trimmed to its other values
+    # when it is shared.
+    deletions = []
+    current.each do |name, rrset|
+      if desired.include?(name)
+        deletions << rrset unless rrset.rrdatas == [gcp_resource.address]
+      elsif rrset.rrdatas.include?(gcp_resource.address)
+        deletions << rrset
+        additions << without_address(rrset) if rrset.rrdatas.length > 1
+      end
     end
     unless additions.empty? && deletions.empty?
       credential.dns_client.create_change(gcp_project_id, managed_zone, Google::Apis::DnsV1::Change.new(additions:, deletions:))
@@ -573,20 +584,45 @@ class Prog::Postgres::Gcp::VpcEndpointNexus < Prog::Base
 
   # The zone's A rrsets by name. The objects are reused as deletions, which
   # Cloud DNS matches on every field including the TTL.
-  def zone_a_records(managed_zone)
+  def zone_rrsets(managed_zone)
     dns = credential.dns_client
-    rrsets = dns.fetch_all(items: :rrsets) { |token| dns.list_resource_record_sets(gcp_project_id, managed_zone, page_token: token) }
+    dns.fetch_all(items: :rrsets) { |token| dns.list_resource_record_sets(gcp_project_id, managed_zone, page_token: token) }.to_a
+  end
+
+  def a_records(rrsets)
     rrsets.select { it.type == "A" }.to_h { [it.name.delete_suffix("."), it] }
+  end
+
+  # Records at a desired name that this endpoint will not take over: a
+  # CNAME, which excludes any other data at its name, or an A rrset with
+  # several values, which belongs to more than one owner. Only an adopted
+  # zone can hold them, since this code writes single-value A records.
+  def unreconcilable_records(rrsets, desired)
+    rrsets.filter_map do |rrset|
+      name = rrset.name.delete_suffix(".")
+      next unless desired.include?(name)
+
+      if rrset.type == "CNAME"
+        "#{name} (CNAME)"
+      elsif rrset.type == "A" && rrset.rrdatas.length > 1
+        "#{name} (A with #{rrset.rrdatas.length} values)"
+      end
+    end
   end
 
   # A records in the zone that point at this endpoint, by value rather than
   # by the row's list, so names left behind by an earlier run are found too.
   def endpoint_records(managed_zone)
-    zone_a_records(managed_zone).select { |_, rrset| rrset.rrdatas.include?(gcp_resource.address) }
+    a_records(zone_rrsets(managed_zone)).select { |_, rrset| rrset.rrdatas.include?(gcp_resource.address) }
   end
 
   def record_set(name)
     Google::Apis::DnsV1::ResourceRecordSet.new(name: "#{name}.", type: "A", ttl: RECORD_TTL, rrdatas: [gcp_resource.address])
+  end
+
+  # The rrset as it should read without this endpoint's address.
+  def without_address(rrset)
+    Google::Apis::DnsV1::ResourceRecordSet.new(name: rrset.name, type: "A", ttl: rrset.ttl, rrdatas: rrset.rrdatas - [gcp_resource.address])
   end
 
   # Removes this endpoint's A records and, when no other endpoint references
@@ -601,8 +637,10 @@ class Prog::Postgres::Gcp::VpcEndpointNexus < Prog::Base
     if managed_zone
       records = endpoint_records(managed_zone)
       unless records.empty?
-        credential.dns_client.create_change(gcp_project_id, managed_zone, Google::Apis::DnsV1::Change.new(deletions: records.values))
-        log("Removed private DNS records", zone: zone.name, managed_zone:, deleted: records.keys)
+        # A shared record keeps its other values.
+        trimmed = records.values.select { it.rrdatas.length > 1 }.map { without_address(it) }
+        credential.dns_client.create_change(gcp_project_id, managed_zone, Google::Apis::DnsV1::Change.new(additions: trimmed, deletions: records.values))
+        log("Removed private DNS records", zone: zone.name, managed_zone:, deleted: records.keys, trimmed: trimmed.map(&:name))
       end
       delete_managed_zone(managed_zone) if last
     end

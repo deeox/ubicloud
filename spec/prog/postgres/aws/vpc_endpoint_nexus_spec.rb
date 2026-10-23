@@ -300,6 +300,19 @@ RSpec.describe Prog::Postgres::Aws::VpcEndpointNexus do
       expect(zone.aws_resource.reload.hosted_zone_id).to eq "ZADOPT"
     end
 
+    it "refuses a zone whose record at a desired name is not a CNAME" do
+      zone.aws_resource.update(hosted_zone_id: "ZADOPT")
+      route53.stub_responses(:list_resource_record_sets, is_truncated: false, max_items: 100, resource_record_sets: [
+        {name: "a.vpce.clickhouse-dev.com.", type: "A", ttl: 300, resource_records: [{value: "10.0.0.1"}]},
+        cname("01.b.vpce.clickhouse-dev.com", 300, "elsewhere.example.net"),
+      ])
+      expect(route53).not_to receive(:change_resource_record_sets)
+      error = "Private DNS zone #{zone_name} already holds records this endpoint cannot take over: a.vpce.clickhouse-dev.com (A)"
+      expect_log("VPC endpoint failed", error:)
+      expect { nx.ensure_private_dns }.to hop("failed")
+      expect(ve.reload.error).to eq error
+    end
+
     it "creates the zone when the VPC has none of that name" do
       route53.stub_responses(:list_hosted_zones_by_vpc, hosted_zone_summaries: [], max_items: 100)
       route53.stub_responses(:create_hosted_zone,

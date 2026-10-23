@@ -461,6 +461,31 @@ RSpec.describe Prog::Postgres::Gcp::VpcEndpointNexus do
       expect(dns_client).to receive(:create_change).with("test-gcp-project", "recorded", anything)
       expect { nx.ensure_private_dns }.to hop("wait")
     end
+
+    it "refuses a zone whose records at a desired name it cannot take over" do
+      zone.gcp_resource.update(managed_zone: "adopted")
+      expect(dns_client).to receive(:fetch_all).and_return([
+        rrset("a.us-east1.p.gcp.clickhouse-dev.com", ["elsewhere.example."], type: "CNAME"),
+        rrset("01.b.us-east1.p.gcp.clickhouse-dev.com", ["10.1.1.1", "10.2.2.2"]),
+        rrset("foreign.us-east1.p.gcp.clickhouse-dev.com", ["10.3.3.3", "10.4.4.4"]),
+      ])
+      expect(dns_client).not_to receive(:create_change)
+      error = "Private DNS zone #{zone_name} already holds records this endpoint cannot take over: a.us-east1.p.gcp.clickhouse-dev.com (CNAME), 01.b.us-east1.p.gcp.clickhouse-dev.com (A with 2 values)"
+      expect_log("PSC endpoint failed", error:)
+      expect { nx.ensure_private_dns }.to hop("failed")
+      expect(ve.reload.error).to eq error
+    end
+
+    it "trims its address out of a shared record it no longer wants instead of deleting it" do
+      zone.gcp_resource.update(managed_zone: "recorded")
+      shared = rrset("shared.us-east1.p.gcp.clickhouse-dev.com", ["100.65.0.18", "10.1.1.1"], ttl: 60)
+      expect(dns_client).to receive(:fetch_all).and_return(records.map { rrset(it, ["100.65.0.18"]) } + [shared])
+      expect(dns_client).to receive(:create_change) do |_, _, change|
+        expect(change.deletions).to eq [shared]
+        expect(change.additions.map { [it.name, it.rrdatas, it.ttl] }).to eq [["shared.us-east1.p.gcp.clickhouse-dev.com.", ["10.1.1.1"], 60]]
+      end
+      expect { nx.ensure_private_dns }.to hop("wait")
+    end
   end
 
   describe "#wait" do
@@ -762,14 +787,16 @@ RSpec.describe Prog::Postgres::Gcp::VpcEndpointNexus do
       Google::Apis::DnsV1::ResourceRecordSet.new(name: "#{name}.", type: "A", ttl: 300, rrdatas:)
     end
 
-    it "removes the endpoint's records and the zone when it was the last user" do
+    it "removes the endpoint's records, trims shared ones, and deletes the zone when it was the last user" do
       zone.gcp_resource.update(managed_zone: "mz")
-      expect(dns_client).to receive(:fetch_all).and_return([rrset("a.us-east1.p.gcp.clickhouse-dev.com", ["100.65.0.18"]), rrset("foreign.us-east1.p.gcp.clickhouse-dev.com", ["10.1.1.1"])])
+      shared = rrset("shared.us-east1.p.gcp.clickhouse-dev.com", ["100.65.0.18", "10.2.2.2"])
+      expect(dns_client).to receive(:fetch_all).and_return([rrset("a.us-east1.p.gcp.clickhouse-dev.com", ["100.65.0.18"]), shared, rrset("foreign.us-east1.p.gcp.clickhouse-dev.com", ["10.1.1.1"])])
       expect(dns_client).to receive(:create_change) do |_, managed_zone, change|
         expect(managed_zone).to eq "mz"
-        expect(change.additions).to be_nil
-        expect(change.deletions.map(&:name)).to eq ["a.us-east1.p.gcp.clickhouse-dev.com."]
+        expect(change.additions.map { [it.name, it.rrdatas] }).to eq [["shared.us-east1.p.gcp.clickhouse-dev.com.", ["10.2.2.2"]]]
+        expect(change.deletions.map(&:name)).to eq ["a.us-east1.p.gcp.clickhouse-dev.com.", "shared.us-east1.p.gcp.clickhouse-dev.com."]
       end
+      expect_log("Removed private DNS records", managed_zone: "mz", deleted: ["a.us-east1.p.gcp.clickhouse-dev.com", "shared.us-east1.p.gcp.clickhouse-dev.com"], trimmed: ["shared.us-east1.p.gcp.clickhouse-dev.com."])
       expect(dns_client).to receive(:delete_managed_zone).with("test-gcp-project", "mz")
       expect_log("Deleted private managed zone", managed_zone: "mz")
       expect_log("Released private DNS zone", zone: zone_name, managed_zone: "mz", zone_deleted: true)
