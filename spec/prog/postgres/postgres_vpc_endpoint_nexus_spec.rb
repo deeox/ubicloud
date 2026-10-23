@@ -49,7 +49,7 @@ RSpec.describe Prog::Postgres::PostgresVpcEndpointNexus do
 
     second = assemble(service_name: service_name.sub("0", "1"), private_dns_zone: "vpce.clickhouse-dev.com", dns_records: ["b.vpce.clickhouse-dev.com"]).subject
     expect(second.private_dns_zone_id).to eq zone.id
-    expect(PostgresPrivateDnsZoneAwsResource.count).to eq 1
+    expect(PostgresIntegrationPrivateDnsZoneAwsResource.count).to eq 1
   end
 
   it "refuses a record another endpoint of the zone owns" do

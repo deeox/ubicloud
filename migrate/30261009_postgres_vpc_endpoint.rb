@@ -2,7 +2,7 @@
 
 Sequel.migration do
   change do
-    create_table(:postgres_private_dns_zone) do
+    create_table(:postgres_integration_private_dns_zone) do
       # UBID.to_base32_n("et") => 474; the zone is only reached through its resource
       column :id, :uuid, primary_key: true, default: Sequel.function(:gen_random_ubid_uuid, 474)
       column :created_at, :timestamptz, null: false, default: Sequel::CURRENT_TIMESTAMP
@@ -12,13 +12,13 @@ Sequel.migration do
       unique [:postgres_resource_id, :name]
     end
 
-    create_table(:postgres_private_dns_zone_aws_resource) do
-      foreign_key :id, :postgres_private_dns_zone, type: :uuid, primary_key: true, on_delete: :cascade
+    create_table(:postgres_integration_private_dns_zone_aws_resource) do
+      foreign_key :id, :postgres_integration_private_dns_zone, type: :uuid, primary_key: true, on_delete: :cascade
       column :hosted_zone_id, :text, collate: '"C"'
     end
 
-    create_table(:postgres_private_dns_zone_gcp_resource) do
-      foreign_key :id, :postgres_private_dns_zone, type: :uuid, primary_key: true, on_delete: :cascade
+    create_table(:postgres_integration_private_dns_zone_gcp_resource) do
+      foreign_key :id, :postgres_integration_private_dns_zone, type: :uuid, primary_key: true, on_delete: :cascade
       column :managed_zone, :text, collate: '"C"'
     end
 
@@ -40,7 +40,7 @@ Sequel.migration do
       column :id, :uuid, primary_key: true, default: Sequel.function(:gen_random_ubid_uuid, 878) # UBID.to_base32_n("ve") => 878
       column :created_at, :timestamptz, null: false, default: Sequel::CURRENT_TIMESTAMP
       foreign_key :postgres_resource_id, :postgres_resource, type: :uuid, null: false
-      foreign_key :private_dns_zone_id, :postgres_private_dns_zone, type: :uuid
+      foreign_key :private_dns_zone_id, :postgres_integration_private_dns_zone, type: :uuid
       column :service_name, :text, collate: '"C"', null: false
       column :dns_records, "text[]", collate: '"C"', null: false, default: Sequel.lit("'{}'::text[]")
       column :state, :text, collate: '"C"', null: false, default: "creating"

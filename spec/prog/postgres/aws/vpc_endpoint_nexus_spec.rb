@@ -59,7 +59,7 @@ RSpec.describe Prog::Postgres::Aws::VpcEndpointNexus do
       nx.before_run
       expect(ve.reload.private_dns_zone_id).to be_nil
       expect(ve.dns_record_names).to eq []
-      expect(PostgresPrivateDnsZone.count).to eq 0
+      expect(PostgresIntegrationPrivateDnsZone.count).to eq 0
       expect(semaphore_count("detach_private_dns_zone")).to eq 0
     end
 
@@ -455,7 +455,7 @@ RSpec.describe Prog::Postgres::Aws::VpcEndpointNexus do
     it "releases the zone and moves on" do
       expect { nx.delete_dns_records }.to hop("delete_endpoint")
       expect(ve.reload.private_dns_zone_id).to be_nil
-      expect(PostgresPrivateDnsZone.count).to eq 0
+      expect(PostgresIntegrationPrivateDnsZone.count).to eq 0
     end
 
     it "moves on without a zone" do
@@ -557,7 +557,7 @@ RSpec.describe Prog::Postgres::Aws::VpcEndpointNexus do
       ve.reload
       expect(ve.private_dns_zone_id).to be_nil
       expect(ve.dns_record_names).to eq []
-      expect(PostgresPrivateDnsZone.count).to eq 0
+      expect(PostgresIntegrationPrivateDnsZone.count).to eq 0
     end
 
     it "keeps the zone while another endpoint uses it" do
@@ -579,7 +579,7 @@ RSpec.describe Prog::Postgres::Aws::VpcEndpointNexus do
       route53.stub_responses(:delete_hosted_zone, "HostedZoneNotEmpty")
       expect_log("Leaving private hosted zone with records of another owner", hosted_zone_id: "Z1")
       nx.release_private_dns_zone
-      expect(PostgresPrivateDnsZone.count).to eq 0
+      expect(PostgresIntegrationPrivateDnsZone.count).to eq 0
     end
 
     it "tolerates a hosted zone AWS already deleted" do
@@ -587,14 +587,14 @@ RSpec.describe Prog::Postgres::Aws::VpcEndpointNexus do
       route53.stub_responses(:list_resource_record_sets, resource_record_sets: [], is_truncated: false, max_items: 100)
       route53.stub_responses(:delete_hosted_zone, "NoSuchHostedZone")
       nx.release_private_dns_zone
-      expect(PostgresPrivateDnsZone.count).to eq 0
+      expect(PostgresIntegrationPrivateDnsZone.count).to eq 0
     end
 
     it "needs no AWS calls when the hosted zone was never created" do
       expect(route53).not_to receive(:list_resource_record_sets)
       expect(route53).not_to receive(:delete_hosted_zone)
       nx.release_private_dns_zone
-      expect(PostgresPrivateDnsZone.count).to eq 0
+      expect(PostgresIntegrationPrivateDnsZone.count).to eq 0
     end
   end
 end

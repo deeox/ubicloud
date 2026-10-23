@@ -106,7 +106,7 @@ RSpec.describe PostgresVpcEndpoint do
       expect { bare.attach_private_dns_zone(zone_name, ["a.vpce.clickhouse-dev.com"]) }.to raise_error(Validation::ValidationFailed) { expect(it.details[:dns_records]).to include("Already used") }
       bare.attach_private_dns_zone(zone_name, ["b.vpce.clickhouse-dev.com"])
       expect(bare.reload.private_dns_zone_id).to eq ve.private_dns_zone_id
-      expect(PostgresPrivateDnsZone.count).to eq 1
+      expect(PostgresIntegrationPrivateDnsZone.count).to eq 1
     end
 
     it "replaces the records when the zone is the endpoint's own and refuses another zone" do
@@ -161,7 +161,7 @@ RSpec.describe PostgresVpcEndpoint do
       expect(zone.gcp_resource).not_to be_nil
       expect(zone.aws_resource).to be_nil
       gcp.attach_private_dns_zone("us-east1.p.gcp.clickhouse-dev.com", ["b.us-east1.p.gcp.clickhouse-dev.com"])
-      expect(PostgresPrivateDnsZoneGcpResource.count).to eq 1
+      expect(PostgresIntegrationPrivateDnsZoneGcpResource.count).to eq 1
     end
 
     it "has no provider behaviour on metal" do

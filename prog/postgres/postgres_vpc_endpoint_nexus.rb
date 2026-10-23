@@ -34,7 +34,7 @@ class Prog::Postgres::PostgresVpcEndpointNexus
 
       zone = nil
       if zone_name
-        zone = PostgresPrivateDnsZone.find_or_create(postgres_resource, zone_name)
+        zone = PostgresIntegrationPrivateDnsZone.find_or_create(postgres_resource, zone_name)
         PostgresVpcEndpoint.refuse_taken_dns_records(zone, fqdns)
       end
 

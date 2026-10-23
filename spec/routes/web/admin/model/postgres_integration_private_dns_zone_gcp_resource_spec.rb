@@ -3,7 +3,7 @@
 require_relative "spec_helper"
 require_relative "../../../../common/postgres_vpc_endpoint"
 
-RSpec.describe CloverAdmin, "PostgresPrivateDnsZoneGcpResource" do
+RSpec.describe CloverAdmin, "PostgresIntegrationPrivateDnsZoneGcpResource" do
   include AdminModelSpecHelper
 
   before do
@@ -12,13 +12,13 @@ RSpec.describe CloverAdmin, "PostgresPrivateDnsZoneGcpResource" do
     admin_account_setup_and_login
   end
 
-  it "displays the PostgresPrivateDnsZoneGcpResource instance page correctly" do
-    click_link "PostgresPrivateDnsZoneGcpResource"
+  it "displays the PostgresIntegrationPrivateDnsZoneGcpResource instance page correctly" do
+    click_link "PostgresIntegrationPrivateDnsZoneGcpResource"
     expect(page.status_code).to eq 200
-    expect(page.title).to eq "Ubicloud Admin - PostgresPrivateDnsZoneGcpResource"
+    expect(page.title).to eq "Ubicloud Admin - PostgresIntegrationPrivateDnsZoneGcpResource"
 
     click_link @instance.admin_label
     expect(page.status_code).to eq 200
-    expect(page.title).to eq "Ubicloud Admin - PostgresPrivateDnsZoneGcpResource #{@instance.ubid}"
+    expect(page.title).to eq "Ubicloud Admin - PostgresIntegrationPrivateDnsZoneGcpResource #{@instance.ubid}"
   end
 end

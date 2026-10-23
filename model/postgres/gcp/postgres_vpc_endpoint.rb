@@ -5,7 +5,7 @@ class PostgresVpcEndpoint < Sequel::Model
     private
 
     def gcp_ensure_private_dns_zone_provider_resource(zone)
-      PostgresPrivateDnsZoneGcpResource.create_with_id(zone) unless zone.gcp_resource
+      PostgresIntegrationPrivateDnsZoneGcpResource.create_with_id(zone) unless zone.gcp_resource
     end
 
     def gcp_provider_region

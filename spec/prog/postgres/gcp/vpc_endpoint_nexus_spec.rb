@@ -105,7 +105,7 @@ RSpec.describe Prog::Postgres::Gcp::VpcEndpointNexus do
       ve.incr_detach_private_dns_zone
       nx.before_run
       expect(ve.reload.private_dns_zone_id).to be_nil
-      expect(PostgresPrivateDnsZone.count).to eq 0
+      expect(PostgresIntegrationPrivateDnsZone.count).to eq 0
       expect(semaphore_count("detach_private_dns_zone")).to eq 0
     end
 
@@ -541,7 +541,7 @@ RSpec.describe Prog::Postgres::Gcp::VpcEndpointNexus do
     it "releases the zone and moves on" do
       expect { nx.delete_dns_records }.to hop("delete_forwarding_rule")
       expect(ve.reload.private_dns_zone_id).to be_nil
-      expect(PostgresPrivateDnsZone.count).to eq 0
+      expect(PostgresIntegrationPrivateDnsZone.count).to eq 0
     end
 
     it "moves on without a zone" do
@@ -776,7 +776,7 @@ RSpec.describe Prog::Postgres::Gcp::VpcEndpointNexus do
       nx.release_private_dns_zone
       expect(ve.reload.private_dns_zone_id).to be_nil
       expect(ve.dns_record_names).to eq []
-      expect(PostgresPrivateDnsZone.count).to eq 0
+      expect(PostgresIntegrationPrivateDnsZone.count).to eq 0
     end
 
     it "keeps the zone while another endpoint uses it" do
@@ -795,14 +795,14 @@ RSpec.describe Prog::Postgres::Gcp::VpcEndpointNexus do
       expect(dns_client).to receive(:delete_managed_zone).and_raise(Google::Apis::ClientError.new("not empty", status_code: 400))
       expect_log("Leaving private managed zone with records of another owner", managed_zone: "mz")
       nx.release_private_dns_zone
-      expect(PostgresPrivateDnsZone.count).to eq 0
+      expect(PostgresIntegrationPrivateDnsZone.count).to eq 0
 
       ve2 = Prog::Postgres::PostgresVpcEndpointNexus.assemble(pg.id, service_name: service_name.sub("cell1", "cell3"), private_dns_zone: zone_name, dns_records: ["d.us-east1.p.gcp.clickhouse-dev.com"]).subject
       ve2.private_dns_zone.gcp_resource.update(managed_zone: "mz2")
       ve2.gcp_resource.update(address: "100.65.0.19")
       expect(dns_client).to receive(:delete_managed_zone).and_raise(Google::Apis::ClientError.new("gone", status_code: 404))
       described_class.new(ve2.strand).release_private_dns_zone
-      expect(PostgresPrivateDnsZone.count).to eq 0
+      expect(PostgresIntegrationPrivateDnsZone.count).to eq 0
 
       ve3 = Prog::Postgres::PostgresVpcEndpointNexus.assemble(pg.id, service_name: service_name.sub("cell1", "cell4"), private_dns_zone: zone_name, dns_records: ["e.us-east1.p.gcp.clickhouse-dev.com"]).subject
       ve3.private_dns_zone.gcp_resource.update(managed_zone: "mz3")
@@ -813,7 +813,7 @@ RSpec.describe Prog::Postgres::Gcp::VpcEndpointNexus do
     it "needs no DNS calls when the managed zone was never created" do
       expect(dns_client).not_to receive(:fetch_all)
       nx.release_private_dns_zone
-      expect(PostgresPrivateDnsZone.count).to eq 0
+      expect(PostgresIntegrationPrivateDnsZone.count).to eq 0
     end
   end
 end

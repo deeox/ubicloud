@@ -3,7 +3,7 @@
 require_relative "../spec_helper"
 require_relative "../../common/postgres_vpc_endpoint"
 
-RSpec.describe PostgresPrivateDnsZone do
+RSpec.describe PostgresIntegrationPrivateDnsZone do
   let(:project) { Project.create(name: "test-project") }
   let(:pg) { create_aws_postgres_resource(project:) }
   let(:service_name) { "com.amazonaws.vpce.us-west-2.vpce-svc-0123456789abcdef0" }
@@ -39,9 +39,9 @@ RSpec.describe PostgresPrivateDnsZone do
 
   it "destroys its aws resource with it" do
     zone = described_class.find_or_create(pg, "vpce.clickhouse-dev.com")
-    PostgresPrivateDnsZoneAwsResource.create_with_id(zone, hosted_zone_id: "Z123")
+    PostgresIntegrationPrivateDnsZoneAwsResource.create_with_id(zone, hosted_zone_id: "Z123")
     expect(zone.aws_resource.zone.id).to eq zone.id
     zone.destroy
-    expect(PostgresPrivateDnsZoneAwsResource.count).to eq 0
+    expect(PostgresIntegrationPrivateDnsZoneAwsResource.count).to eq 0
   end
 end

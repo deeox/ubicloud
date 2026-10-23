@@ -9,7 +9,7 @@ require_relative "../../model"
 class PostgresVpcEndpoint < Sequel::Model
   one_to_one :strand, key: :id, read_only: true
   many_to_one :postgres_resource, read_only: true
-  many_to_one :private_dns_zone, class: :PostgresPrivateDnsZone, read_only: true
+  many_to_one :private_dns_zone, class: :PostgresIntegrationPrivateDnsZone, read_only: true
   one_to_one :aws_resource, class: :PostgresVpcEndpointAwsResource, key: :id, read_only: true
   one_to_one :gcp_resource, class: :PostgresVpcEndpointGcpResource, key: :id, read_only: true
 
@@ -110,7 +110,7 @@ class PostgresVpcEndpoint < Sequel::Model
     DB.transaction do
       postgres_resource.lock!
       refuse_dns_change_in_flight
-      zone = PostgresPrivateDnsZone.find_or_create(postgres_resource, zone_name)
+      zone = PostgresIntegrationPrivateDnsZone.find_or_create(postgres_resource, zone_name)
       ensure_private_dns_zone_provider_resource(zone)
       PostgresVpcEndpoint.refuse_taken_dns_records(zone, fqdns)
       update(private_dns_zone_id: zone.id, dns_records: Sequel.pg_array(fqdns, :text))
@@ -161,7 +161,7 @@ end
 #  postgres_vpc_endpoint_state_check | (state = ANY (ARRAY['creating'::text, 'pending_acceptance'::text, 'available'::text, 'failed'::text, 'deleting'::text]))
 # Foreign key constraints:
 #  postgres_vpc_endpoint_postgres_resource_id_fkey | (postgres_resource_id) REFERENCES postgres_resource(id)
-#  postgres_vpc_endpoint_private_dns_zone_id_fkey  | (private_dns_zone_id) REFERENCES postgres_private_dns_zone(id)
+#  postgres_vpc_endpoint_private_dns_zone_id_fkey  | (private_dns_zone_id) REFERENCES postgres_integration_private_dns_zone(id)
 # Referenced By:
 #  postgres_vpc_endpoint_aws_resource | postgres_vpc_endpoint_aws_resource_id_fkey | (id) REFERENCES postgres_vpc_endpoint(id) ON DELETE CASCADE
 #  postgres_vpc_endpoint_gcp_resource | postgres_vpc_endpoint_gcp_resource_id_fkey | (id) REFERENCES postgres_vpc_endpoint(id) ON DELETE CASCADE

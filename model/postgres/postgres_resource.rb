@@ -24,7 +24,7 @@ class PostgresResource < Sequel::Model
   # END: FORK ONLY: sync_wal_listener HA #
   # START: FORK ONLY: VPC endpoints #
   one_to_many :vpc_endpoints, class: :PostgresVpcEndpoint, read_only: true
-  one_to_many :private_dns_zones, class: :PostgresPrivateDnsZone, read_only: true
+  one_to_many :private_dns_zones, class: :PostgresIntegrationPrivateDnsZone, read_only: true
   # END: FORK ONLY: VPC endpoints #
 
   plugin :association_dependencies, metric_destinations: :destroy, log_destinations: :destroy, init_script: :destroy
