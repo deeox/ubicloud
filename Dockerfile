@@ -29,9 +29,10 @@ FROM docker.io/library/ruby:4.0.7-alpine3.23
 # - foreman: Helps to start different parts of app based on Procfile
 # - coreutils: to have same base binaries as local
 # - jemalloc: Reduces memory fragmentation; arch-independent path on Alpine
+# - brotli-libs: Pulled in by curl; floor at 1.2.1 for CVE-2026-111497
 ENV JEMALLOC_PATH=/usr/lib/libjemalloc.so.2
 RUN apk update --no-cache && \
-    apk add tzdata curl postgresql-client gcompat libffi coreutils jemalloc --no-cache && \
+    apk add tzdata curl postgresql-client gcompat libffi coreutils jemalloc 'brotli-libs>=1.2.1' --no-cache && \
     test -f "$JEMALLOC_PATH" && \
     gem install foreman
 
