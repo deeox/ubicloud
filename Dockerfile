@@ -8,7 +8,7 @@ RUN npm ci
 RUN npm run prod
 
 
-FROM docker.io/library/ruby:4.0.7-alpine3.23 AS bundler
+FROM docker.io/library/ruby:4.0.9-alpine3.23 AS bundler
 # Install build dependencies
 # - build-base, git, curl: To ensure certain gems can be compiled
 # - postgresql-dev: Required for postgresql gem
@@ -20,7 +20,7 @@ COPY Gemfile Gemfile.lock ./
 RUN bundle install
 
 
-FROM docker.io/library/ruby:4.0.7-alpine3.23
+FROM docker.io/library/ruby:4.0.9-alpine3.23
 # Install runtime dependencies
 # - tzdata: The public-domain time zone database
 # - curl: Required for healthcheck and some basic operations
@@ -30,9 +30,10 @@ FROM docker.io/library/ruby:4.0.7-alpine3.23
 # - coreutils: to have same base binaries as local
 # - jemalloc: Reduces memory fragmentation; arch-independent path on Alpine
 # - brotli-libs: Pulled in by curl; floor at 1.2.1 for CVE-2026-111497
+# - libcurl: floor at 8.23.0 for CVE-2026-92392
 ENV JEMALLOC_PATH=/usr/lib/libjemalloc.so.2
 RUN apk update --no-cache && \
-    apk add tzdata curl postgresql-client gcompat libffi coreutils jemalloc 'brotli-libs>=1.2.1' --no-cache && \
+    apk add tzdata curl postgresql-client gcompat libffi coreutils jemalloc 'brotli-libs>=1.2.1' 'libcurl>=8.23.0' --no-cache && \
     test -f "$JEMALLOC_PATH" && \
     gem install foreman
 
