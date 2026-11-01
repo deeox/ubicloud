@@ -246,7 +246,6 @@ module Config
   override :postgres_internal_firewall_cidrs, "", array(string)
   optional :postgres_timeseries_match_name_export_regex, string
   override :walshadow_release_base_url, "https://github.com/ClickHouse/walshadow/releases/download", string
-  optional :archil_api_key, string, clear: true
 
   # Logging
   optional :database_logger_level, string
