@@ -77,7 +77,7 @@ Primary + streaming standby + a wal-listener hosted on the location's regional E
 | Endpoint and CA | `eks:DescribeCluster`, cached per process | `container.projects.locations.clusters.get`, cached per process |
 | Kubernetes RBAC | Access entry maps the role to group `ubicloud-control-plane` | RoleBinding subject `User: <SA email>`; SA needs `container.clusters.get` |
 | Listener object store identity | Node role (IMDS) | Workload Identity Federation: the pod runs as the KSA the operator is given with `--listener-service-account` (chart value `listener.sharedServiceAccount.name`), whose principal (`gcs_principal`) is granted directly, with no GSA or `iam.gke.io` annotation. A GSA-bound KSA (`serviceAccount:<gsa>`) works too |
-| Timeline bucket grant | Bucket policy for `s3_principal_arn` | Bucket IAM `roles/storage.objectUser` for `gcs_principal` (not `objectAdmin`: no object ACL/IAM permissions), at bucket creation and at listener provisioning |
+| Timeline bucket grant | Bucket policy for `s3_principal_arn`: create-only `wal_005/*` (`If-None-Match` required), put `dr-tail/*`, get/put/delete `listener-state.json`; no list or other read/delete | Bucket IAM `roles/storage.objectUser` for `gcs_principal` (not `objectAdmin`: no object ACL/IAM permissions), at bucket creation and at listener provisioning |
 | CR `objectStore` | `provider: s3` + region, endpoint, path-style | `provider: gcs`, prefix only (setting an endpoint puts the GCS client in emulator mode, which skips auth) |
 | Failover dr-tail restore | `WALG_S3_PREFIX` rooted at `<prefix>/dr-tail` | `WALG_GS_PREFIX` rooted at `<prefix>/dr-tail` |
 | Zone labels (`zones`, `zoneDenyList`) | Physical zone IDs (`usw2-az1`) | Zone names (`us-east1-b`) |

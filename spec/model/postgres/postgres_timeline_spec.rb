@@ -421,15 +421,15 @@ PGDATA=/dat/17/data
     it "grants the wal-listener principal cross-account access to the bucket when configured (override)" do
       expect(postgres_timeline).to receive(:location).and_return(instance_double(Location, aws?: true, provider_dispatcher_group_name: "aws", name: "us-east-2", location_credential_aws: instance_double(LocationCredentialAws, credentials: nil), wal_listener_cluster: instance_double(PostgresWalListenerCluster, aws: instance_double(PostgresWalListenerClusterAws, s3_principal_arn: "arn:aws:iam::794075227955:root")))).at_least(:once)
       s3_client.stub_responses(:create_bucket)
+      principal = {AWS: "arn:aws:iam::794075227955:root"}
+      bucket = "arn:aws:s3:::#{postgres_timeline.ubid}"
       expected_policy = {
         Version: "2012-10-17",
-        Statement: [{
-          Sid: "WalListenerDRTail",
-          Effect: "Allow",
-          Principal: {AWS: "arn:aws:iam::794075227955:root"},
-          Action: ["s3:GetObject", "s3:PutObject", "s3:ListBucket", "s3:GetBucketLocation"],
-          Resource: ["arn:aws:s3:::#{postgres_timeline.ubid}", "arn:aws:s3:::#{postgres_timeline.ubid}/*"],
-        }],
+        Statement: [
+          {Sid: "WalListenerCreateArchiveSegments", Effect: "Allow", Principal: principal, Action: "s3:PutObject", Resource: "#{bucket}/wal_005/*", Condition: {Null: {"s3:if-none-match": "false"}}},
+          {Sid: "WalListenerWriteDRTail", Effect: "Allow", Principal: principal, Action: "s3:PutObject", Resource: "#{bucket}/dr-tail/*"},
+          {Sid: "WalListenerManageStamp", Effect: "Allow", Principal: principal, Action: ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"], Resource: "#{bucket}/listener-state.json"},
+        ],
       }.to_json
       expect(s3_client).to receive(:put_bucket_policy).with({bucket: postgres_timeline.ubid, policy: expected_policy})
       postgres_timeline.create_bucket
