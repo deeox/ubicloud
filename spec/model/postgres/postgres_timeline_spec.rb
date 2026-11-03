@@ -841,6 +841,11 @@ PGDATA=/dat/17/data
     expect(members_of("roles/storage.objectUser", tail_and_stamp_condition)).to match_array(members)
   end
 
+  # Checked as the policy is written: GCS rejects conditions below version 3.
+  def expect_policy_write
+    expect(bucket).to receive(:policy=).with(policy) { expect(it.version).to eq(3) }
+  end
+
   describe "#grant_listener_s3_bucket_access (override)" do
     # postgres_timeline.location_id is nullable, unlike postgres_resource's, so a
     # timeline can outlive its location. There is no cluster to look a principal
@@ -861,8 +866,8 @@ PGDATA=/dat/17/data
       let(:member) { "serviceAccount:wal-listener@cell-project.iam.gserviceaccount.com" }
       let(:storage_client) { instance_double(Google::Cloud::Storage::Project) }
       let(:bucket) { instance_double(Google::Cloud::Storage::Bucket) }
-      let(:policy) { instance_double(Google::Cloud::Storage::PolicyV3) }
-      let(:bindings) { Google::Cloud::Storage::Policy::Bindings.new }
+      let(:policy) { Google::Cloud::Storage::PolicyV3.new("etag", 1, []) }
+      let(:bindings) { policy.bindings }
 
       def listener_cluster(gcs_principal:)
         PostgresWalListenerCluster.create(cluster_name: "dev-us-central1-cell0-datagres") { it.id = location.id }
@@ -874,8 +879,6 @@ PGDATA=/dat/17/data
         allow(Google::Auth::ServiceAccountCredentials).to receive(:make_creds).and_return(instance_double(Google::Auth::ServiceAccountCredentials))
         allow(Google::Cloud::Storage).to receive(:new).and_return(storage_client)
         allow(bucket).to receive(:policy).with(requested_policy_version: 3).and_return(policy)
-        allow(policy).to receive(:bindings).and_return(bindings)
-        allow(policy).to receive(:version=).with(3)
       end
 
       it "is a no-op when the location has no wal-listener GCS principal" do
@@ -897,8 +900,7 @@ PGDATA=/dat/17/data
         listener_cluster(gcs_principal: member)
         bindings.insert(role: "roles/storage.objectUser", members: ["serviceAccount:scoped@x.iam.gserviceaccount.com"], condition: {title: "dr", expression: "true"})
         expect(storage_client).to receive(:bucket).with(postgres_timeline.ubid).and_return(bucket)
-        expect(policy).to receive(:version=).with(3).ordered
-        expect(bucket).to receive(:policy=).with(policy).ordered
+        expect_policy_write
 
         postgres_timeline.grant_listener_s3_bucket_access
 
@@ -912,7 +914,7 @@ PGDATA=/dat/17/data
         other = "serviceAccount:other@cell-project.iam.gserviceaccount.com"
         bind_scoped(other)
         expect(storage_client).to receive(:bucket).with(postgres_timeline.ubid).and_return(bucket)
-        expect(bucket).to receive(:policy=).with(policy)
+        expect_policy_write
 
         postgres_timeline.grant_listener_s3_bucket_access
 
@@ -925,7 +927,7 @@ PGDATA=/dat/17/data
         other = "serviceAccount:other@cell-project.iam.gserviceaccount.com"
         bindings.insert(role: "roles/storage.objectUser", members: [other, member])
         expect(storage_client).to receive(:bucket).with(postgres_timeline.ubid).and_return(bucket)
-        expect(bucket).to receive(:policy=).with(policy)
+        expect_policy_write
 
         postgres_timeline.grant_listener_s3_bucket_access
 
@@ -938,7 +940,7 @@ PGDATA=/dat/17/data
         bind_scoped(member)
         bindings.insert(role: "roles/storage.objectUser", members: [member])
         expect(storage_client).to receive(:bucket).with(postgres_timeline.ubid).and_return(bucket)
-        expect(bucket).to receive(:policy=).with(policy)
+        expect_policy_write
 
         postgres_timeline.grant_listener_s3_bucket_access
 
@@ -951,7 +953,7 @@ PGDATA=/dat/17/data
         vm = "serviceAccount:vm@cell-project.iam.gserviceaccount.com"
         bindings.insert(role: "roles/storage.objectAdmin", members: [vm])
         expect(storage_client).to receive(:bucket).with(postgres_timeline.ubid).and_return(bucket)
-        expect(bucket).to receive(:policy=).with(policy)
+        expect_policy_write
 
         postgres_timeline.grant_listener_s3_bucket_access
 
@@ -972,7 +974,7 @@ PGDATA=/dat/17/data
         listener_cluster(gcs_principal: member)
         expect(storage_client).to receive(:create_bucket).with(postgres_timeline.ubid, location: "us-central1").ordered
         expect(storage_client).to receive(:bucket).with(postgres_timeline.ubid).and_return(bucket).ordered
-        expect(bucket).to receive(:policy=).with(policy).ordered
+        expect_policy_write.ordered
 
         postgres_timeline.create_bucket
 
@@ -1013,8 +1015,8 @@ PGDATA=/dat/17/data
       let(:other) { "serviceAccount:other@cell-project.iam.gserviceaccount.com" }
       let(:storage_client) { instance_double(Google::Cloud::Storage::Project) }
       let(:bucket) { instance_double(Google::Cloud::Storage::Bucket) }
-      let(:policy) { instance_double(Google::Cloud::Storage::PolicyV3) }
-      let(:bindings) { Google::Cloud::Storage::Policy::Bindings.new }
+      let(:policy) { Google::Cloud::Storage::PolicyV3.new("etag", 1, []) }
+      let(:bindings) { policy.bindings }
 
       def listener_cluster(gcs_principal:)
         PostgresWalListenerCluster.create(cluster_name: "dev-us-central1-cell0-datagres") { it.id = location.id }
@@ -1026,8 +1028,6 @@ PGDATA=/dat/17/data
         allow(Google::Auth::ServiceAccountCredentials).to receive(:make_creds).and_return(instance_double(Google::Auth::ServiceAccountCredentials))
         allow(Google::Cloud::Storage).to receive(:new).and_return(storage_client)
         allow(bucket).to receive(:policy).with(requested_policy_version: 3).and_return(policy)
-        allow(policy).to receive(:bindings).and_return(bindings)
-        allow(policy).to receive(:version=).with(3)
       end
 
       it "is a no-op when the location has no wal-listener GCS principal" do
@@ -1049,7 +1049,7 @@ PGDATA=/dat/17/data
         listener_cluster(gcs_principal: member)
         bind_scoped(other, member)
         expect(storage_client).to receive(:bucket).with(postgres_timeline.ubid).and_return(bucket)
-        expect(bucket).to receive(:policy=).with(policy)
+        expect_policy_write
 
         postgres_timeline.revoke_listener_s3_bucket_access
 
@@ -1062,7 +1062,7 @@ PGDATA=/dat/17/data
         bindings.insert(role: "roles/storage.objectAdmin", members: [vm])
         bind_scoped(member)
         expect(storage_client).to receive(:bucket).with(postgres_timeline.ubid).and_return(bucket)
-        expect(bucket).to receive(:policy=).with(policy)
+        expect_policy_write
 
         postgres_timeline.revoke_listener_s3_bucket_access
 
@@ -1074,7 +1074,7 @@ PGDATA=/dat/17/data
         listener_cluster(gcs_principal: member)
         bindings.insert(role: "roles/storage.objectUser", members: [other, member])
         expect(storage_client).to receive(:bucket).with(postgres_timeline.ubid).and_return(bucket)
-        expect(bucket).to receive(:policy=).with(policy)
+        expect_policy_write
 
         postgres_timeline.revoke_listener_s3_bucket_access
 
