@@ -143,7 +143,6 @@ RSpec.describe Clover, "postgres" do
         expect(response_body["pg_config"]).to eq({"wal_level" => "logical"})
       end
 
-<<<<<<< HEAD
       # sync_wal_listener stays in the advertised option list either way; only the create
       # and modify paths are gated, so an un-flagged project sees it offered and
       # is refused when it asks for it.
@@ -205,12 +204,8 @@ RSpec.describe Clover, "postgres" do
         expect(PostgresResource[name: "test-pg-sync-wal-listener"]).to be_nil
       end
 
-      it "fails if invalid flavor is used" do
-        post "/project/#{project.ubid}/location/eu-central-h1/postgres/test-postgres-invalid", {
-=======
       it "ignores submitted flavor" do
         post "/project/#{project.ubid}/location/eu-central-h1/postgres/test-postgres-config", {
->>>>>>> 5d1a0b58bac374e83b11de28371177d54911bac5
           size: "standard-2",
           storage_size: 64,
           flavor: "invalid",
@@ -256,7 +251,7 @@ RSpec.describe Clover, "postgres" do
           storage_type: "gp3",
           network_volume_size_gib: 64,
         }.to_json
-        expect(last_response).to have_api_error(400, "Validation failed for following fields: storage_type", {"storage_type" => "Network storage is not available for this flavor or project"})
+        expect(last_response).to have_api_error(400, "Validation failed for following fields: storage_type", {"storage_type" => "Network storage is not available for this project"})
       end
 
       it "requires a network volume size for network storage" do

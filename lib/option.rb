@@ -69,19 +69,17 @@ module Option
     "#{config[:gce_prefix]}-#{vcpu_count}#{"-#{config[:gce_suffix]}" if lssd && config[:gce_suffix]}"
   end
 
-<<<<<<< HEAD
-  # Local SSDs the VM nexus attaches itself: none when the suffixed machine
-  # type bundles them, shapes[vcpu] otherwise.
-  def self.gcp_local_ssd_count(family, vcpu_count)
-    config = GCP_FAMILY_VM_CONFIG.fetch(family)
-    config[:gce_suffix] ? 0 : config[:shapes].fetch(vcpu_count)
-=======
   # Local SSDs the VM nexus attaches itself: none when the machine type
-  # bundles them, otherwise one per ssd_gib of data volume.
-  def self.gcp_local_ssd_count(family, data_gib)
+  # bundles them or there is no data volume. A fixed shape (n2 <k>xssd)
+  # attaches shapes[vcpu], whatever the data volume is (it is the network
+  # volume under network-backed storage); a shape with counts to pick from
+  # (n2d) attaches one per ssd_gib of data volume.
+  def self.gcp_local_ssd_count(family, vcpu_count, data_gib)
     config = GCP_FAMILY_VM_CONFIG.fetch(family)
-    config[:gce_suffix] ? 0 : data_gib / config[:ssd_gib]
->>>>>>> 5d1a0b58bac374e83b11de28371177d54911bac5
+    return 0 if config[:gce_suffix] || data_gib.zero?
+
+    disk_counts = config[:shapes].fetch(vcpu_count)
+    disk_counts.is_a?(Array) ? data_gib / config[:ssd_gib] : disk_counts
   end
 
   # Whole GiB, since vm.memory_gib is an integer column: c4 ratios are
@@ -147,7 +145,6 @@ module Option
   # boot disk to pd-standard.
   n2d_shapes = {2 => [2, 4], 4 => [4, 8], 8 => [8, 16], 16 => [16, 24], 32 => [24], 48 => [24], 64 => [24], 80 => [24], 96 => [24]}
 
-<<<<<<< HEAD
   # n2 has no lssd machine types; a nil gce_suffix makes the VM nexus attach
   # shapes[vcpu] SCRATCH local SSDs explicitly. The <k>xssd suffix is the storage
   # multiple of 93.75 GiB/vCPU (1 disk per 4 vCPUs). 1xssd skips 2 vCPUs (would
@@ -161,13 +158,9 @@ module Option
   n2_4xssd_shapes = {2 => 2, 4 => 4, 8 => 8, 16 => 16, 32 => 24}
   n2_8xssd_shapes = {2 => 4, 4 => 8, 8 => 16, 16 => 24}
 
-  # shapes maps a vcpu count to the number of bundled local SSDs, not to a
-  # storage size: the size is that count times ssd_gib.
-=======
   # shapes maps a vcpu count to the number of bundled local SSDs, or to the
   # counts a customer can pick, not to a storage size: the size is a count
   # times ssd_gib.
->>>>>>> 5d1a0b58bac374e83b11de28371177d54911bac5
   GCP_FAMILY_VM_CONFIG = {
     "c4a-standard" => {gce_prefix: "c4a-standard", gce_suffix: "lssd", arch: "arm64", mem_ratio: 4, ssd_gib: 375, shapes: c4a_shapes},
     "c4a-highmem" => {gce_prefix: "c4a-highmem", gce_suffix: "lssd", arch: "arm64", mem_ratio: 8, ssd_gib: 375, shapes: c4a_shapes},
@@ -187,16 +180,13 @@ module Option
                           memory_gib_overrides: {176 => 1406}},
     "z3-highlssd" => {gce_prefix: "z3-highmem", gce_suffix: "highlssd", arch: "x64", mem_ratio: 8, ssd_gib: 3000,
                       shapes: {8 => 1, 16 => 2, 22 => 3, 32 => 4, 44 => 6, 88 => 12}},
-<<<<<<< HEAD
     "n2-standard-1xssd" => {gce_prefix: "n2-standard", gce_suffix: nil, arch: "x64", mem_ratio: 4, ssd_gib: 375, shapes: n2_1xssd_shapes},
     "n2-highmem-1xssd" => {gce_prefix: "n2-highmem", gce_suffix: nil, arch: "x64", mem_ratio: 8, ssd_gib: 375, shapes: n2_1xssd_shapes},
     "n2-highmem-2xssd" => {gce_prefix: "n2-highmem", gce_suffix: nil, arch: "x64", mem_ratio: 8, ssd_gib: 375, shapes: n2_2xssd_shapes},
     "n2-highmem-4xssd" => {gce_prefix: "n2-highmem", gce_suffix: nil, arch: "x64", mem_ratio: 8, ssd_gib: 375, shapes: n2_4xssd_shapes},
     "n2-highmem-8xssd" => {gce_prefix: "n2-highmem", gce_suffix: nil, arch: "x64", mem_ratio: 8, ssd_gib: 375, shapes: n2_8xssd_shapes},
-=======
     "n2d-standard" => {gce_prefix: "n2d-standard", gce_suffix: nil, arch: "x64", mem_ratio: 4, ssd_gib: 375, shapes: n2d_shapes.merge(128 => [24], 224 => [24]), boot_disk_type: "pd-balanced"},
     "n2d-highmem" => {gce_prefix: "n2d-highmem", gce_suffix: nil, arch: "x64", mem_ratio: 8, ssd_gib: 375, shapes: n2d_shapes, boot_disk_type: "pd-balanced"},
->>>>>>> 5d1a0b58bac374e83b11de28371177d54911bac5
   }.freeze
 
   # GCE can live migrate a VM with at most this much attached local SSD.
@@ -326,16 +316,13 @@ module Option
     ["c3d-highmem", "Memory Optimized, AMD EPYC", "memory-optimized"],
     ["z3-standardlssd", "Storage Optimized, Intel Xeon", "storage-optimized"],
     ["z3-highlssd", "Storage Optimized, Intel Xeon, double storage per vCPU", "storage-optimized"],
-<<<<<<< HEAD
     ["n2-standard-1xssd", "General Purpose, Intel Xeon", "general-purpose"],
     ["n2-highmem-1xssd", "Memory Optimized, Intel Xeon", "memory-optimized"],
     ["n2-highmem-2xssd", "Storage Optimized, Intel Xeon, 2x storage per vCPU", "storage-optimized"],
     ["n2-highmem-4xssd", "Storage Optimized, Intel Xeon, 4x storage per vCPU", "storage-optimized"],
     ["n2-highmem-8xssd", "Storage Optimized, Intel Xeon, 8x storage per vCPU", "storage-optimized"],
-=======
     ["n2d-standard", "General Purpose, AMD EPYC, configurable storage", "general-purpose"],
     ["n2d-highmem", "Memory Optimized, AMD EPYC, configurable storage", "memory-optimized"],
->>>>>>> 5d1a0b58bac374e83b11de28371177d54911bac5
   ].to_h { |args| [args[0], PostgresFamilyOption.new(*args)] }.freeze
 
   PostgresSizeOption = Data.define(:name, :family, :vcpu_count, :memory_gib)

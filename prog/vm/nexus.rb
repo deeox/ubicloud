@@ -159,13 +159,8 @@ class Prog::Vm::Nexus < Prog::Base
         end
         "Vm::Aws::Nexus"
       elsif location.gcp?
-<<<<<<< HEAD
-        # As above, but the GCP nexus gets the local SSDs either bundled with the
-        # -lssd machine type or declared as SCRATCH disks at instance creation.
-=======
         # As above, but the disks come bundled with the -lssd machine type or
         # are attached by Vm::Gcp::Nexus.
->>>>>>> 5d1a0b58bac374e83b11de28371177d54911bac5
         disk_index = 0
         storage_volumes.each do |volume|
           next unless volume[:boot] || volume[:size_gib] > 0

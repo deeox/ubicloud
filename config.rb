@@ -137,11 +137,8 @@ module Config
   override :allow_unspread_servers, !production?, bool
   override :control_plane_outbound_cidrs, "0.0.0.0/0,::/0", array(string)
   override :pg_network_metering_enabled, false, bool
-<<<<<<< HEAD
   optional :pg_network_metering_gcp_tier_map_path, string
-=======
   override :private_link_service_enabled, false, bool
->>>>>>> 5d1a0b58bac374e83b11de28371177d54911bac5
   optional :git_commit_hash, string
   optional :ip_from_header, string
   optional :ubid_routing_stamp, match?(/\A[0-9a-hj-km-np-tv-z]{2}\z/)

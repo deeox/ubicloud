@@ -362,13 +362,14 @@ RSpec.describe Prog::Vm::Gcp::Nexus do
       expect { nx.start }.to hop("wait_create_op")
     end
 
-<<<<<<< HEAD
-    it "declares SCRATCH local SSDs for families without a bundled lssd machine type" do
+    # The data volume is the network volume under network-backed storage, so a
+    # fixed shape attaches its own count, not one per 375 GiB of data volume.
+    it "declares a fixed shape's SCRATCH local SSDs whatever the data volume size" do
       nic.strand.update(label: "wait")
       ensure_nic_gcp_resource(nic)
 
       nx.vm.update(family: "n2-highmem-4xssd", vcpus: 4)
-      VmStorageVolume.create(vm_id: vm.id, boot: false, size_gib: 1500, disk_index: 1)
+      VmStorageVolume.create(vm_id: vm.id, boot: false, size_gib: 64, disk_index: 1)
 
       op = instance_double(Gapic::GenericLRO::Operation, name: "op-scratch-1")
       expect(compute_client).to receive(:insert) do |args|
@@ -381,7 +382,12 @@ RSpec.describe Prog::Vm::Gcp::Nexus do
         expect(scratch.map(&:interface)).to all(eq("NVME"))
         expect(scratch.map(&:device_name)).to eq(["local-nvme-ssd-0", "local-nvme-ssd-1", "local-nvme-ssd-2", "local-nvme-ssd-3"])
         expect(scratch.map { it.initialize_params.disk_type }).to all(end_with("diskTypes/local-ssd"))
-=======
+        op
+      end
+
+      expect { nx.start }.to hop("wait_create_op")
+    end
+
     it "attaches the local SSDs itself for a family without an -lssd machine type" do
       nic.strand.update(label: "wait")
       ensure_nic_gcp_resource(nic)
@@ -398,14 +404,12 @@ RSpec.describe Prog::Vm::Gcp::Nexus do
         expect(disks[1..].map(&:interface).uniq).to eq(["NVME"])
         expect(disks[1..].map { it.initialize_params.disk_type }.uniq).to eq(["zones/us-central1-#{nx.send(:gcp_zone_suffix)}/diskTypes/local-ssd"])
         expect(disks[0].initialize_params.disk_type).to end_with("/diskTypes/pd-balanced")
->>>>>>> 5d1a0b58bac374e83b11de28371177d54911bac5
         op
       end
 
       expect { nx.start }.to hop("wait_create_op")
     end
 
-<<<<<<< HEAD
     it "declares no SCRATCH disks for a suffix-less family with only a boot volume" do
       nic.strand.update(label: "wait")
       ensure_nic_gcp_resource(nic)
@@ -418,7 +422,12 @@ RSpec.describe Prog::Vm::Gcp::Nexus do
         disks = args[:instance_resource].disks
         expect(disks.length).to eq(1)
         expect(disks[0].boot).to be true
-=======
+        op
+      end
+
+      expect { nx.start }.to hop("wait_create_op")
+    end
+
     it "attaches no local SSD to a family without an -lssd machine type when only a boot volume exists" do
       nic.strand.update(label: "wait")
       ensure_nic_gcp_resource(nic)
@@ -428,7 +437,6 @@ RSpec.describe Prog::Vm::Gcp::Nexus do
       expect(compute_client).to receive(:insert) do |args|
         expect(args[:instance_resource].machine_type).to end_with("machineTypes/n2d-highmem-8")
         expect(args[:instance_resource].disks.length).to eq(1)
->>>>>>> 5d1a0b58bac374e83b11de28371177d54911bac5
         op
       end
 

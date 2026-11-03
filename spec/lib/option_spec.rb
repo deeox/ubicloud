@@ -48,11 +48,8 @@ RSpec.describe Option do
         "c3-standard",
         "c3d-standard", "c3d-highmem",
         "z3-standardlssd", "z3-highlssd",
-<<<<<<< HEAD
         "n2-standard-1xssd", "n2-highmem-1xssd", "n2-highmem-2xssd", "n2-highmem-4xssd", "n2-highmem-8xssd",
-=======
         "n2d-standard", "n2d-highmem",
->>>>>>> 5d1a0b58bac374e83b11de28371177d54911bac5
       ])
     end
 
@@ -86,9 +83,9 @@ RSpec.describe Option do
     end
 
     it "counts the local SSDs the VM nexus attaches from the data volume size" do
-      expect(described_class.gcp_local_ssd_count("n2d-highmem", 6000)).to eq(16)
-      expect(described_class.gcp_local_ssd_count("n2d-highmem", 0)).to eq(0)
-      expect(described_class.gcp_local_ssd_count("c4a-standard", 750)).to eq(0)
+      expect(described_class.gcp_local_ssd_count("n2d-highmem", 16, 6000)).to eq(16)
+      expect(described_class.gcp_local_ssd_count("n2d-highmem", 16, 0)).to eq(0)
+      expect(described_class.gcp_local_ssd_count("c4a-standard", 8, 750)).to eq(0)
     end
 
     it "has matching size options for each GCP family and vcpu" do
@@ -135,8 +132,9 @@ RSpec.describe Option do
       expect(described_class.gcp_instance_type_name("c3d-highmem", 360)).to eq("c3d-highmem-360-lssd")
       expect(described_class.gcp_instance_type_name("z3-standardlssd", 44)).to eq("z3-highmem-44-standardlssd")
       expect(described_class.gcp_instance_type_name("z3-highlssd", 32)).to eq("z3-highmem-32-highlssd")
-<<<<<<< HEAD
       expect(described_class.gcp_instance_type_name("c4a-highmem", 72)).to eq("c4a-highmem-72-lssd")
+      expect(described_class.gcp_instance_type_name("n2d-highmem", 8)).to eq("n2d-highmem-8")
+      expect(described_class.gcp_instance_type_name("n2d-standard", 224, lssd: false)).to eq("n2d-standard-224")
     end
 
     it "omits the suffix for families whose local SSDs are attached explicitly" do
@@ -145,15 +143,13 @@ RSpec.describe Option do
       expect(described_class.gcp_instance_type_name("n2-highmem-2xssd", 2, lssd: false)).to eq("n2-highmem-2")
     end
 
-    it "counts the local SSDs to attach explicitly, none for bundled lssd machine types" do
-      expect(described_class.gcp_local_ssd_count("n2-highmem-4xssd", 4)).to eq(4)
-      expect(described_class.gcp_local_ssd_count("n2-standard-1xssd", 96)).to eq(24)
-      expect(described_class.gcp_local_ssd_count("c4a-standard", 8)).to eq(0)
-      expect(described_class.gcp_local_ssd_count("z3-highlssd", 88)).to eq(0)
-=======
-      expect(described_class.gcp_instance_type_name("n2d-highmem", 8)).to eq("n2d-highmem-8")
-      expect(described_class.gcp_instance_type_name("n2d-standard", 224, lssd: false)).to eq("n2d-standard-224")
->>>>>>> 5d1a0b58bac374e83b11de28371177d54911bac5
+    it "counts a fixed shape's local SSDs whatever the data volume size, none for bundled lssd machine types" do
+      expect(described_class.gcp_local_ssd_count("n2-highmem-4xssd", 4, 1500)).to eq(4)
+      expect(described_class.gcp_local_ssd_count("n2-highmem-4xssd", 4, 64)).to eq(4)
+      expect(described_class.gcp_local_ssd_count("n2-standard-1xssd", 96, 9000)).to eq(24)
+      expect(described_class.gcp_local_ssd_count("n2-standard-1xssd", 96, 0)).to eq(0)
+      expect(described_class.gcp_local_ssd_count("c4a-standard", 8, 750)).to eq(0)
+      expect(described_class.gcp_local_ssd_count("z3-highlssd", 88, 36000)).to eq(0)
     end
 
     it "terminates rather than live migrates above the local SSD migration limit" do
@@ -161,11 +157,8 @@ RSpec.describe Option do
       expect(described_class.gcp_on_host_maintenance("z3-highlssd", 88)).to eq("TERMINATE")
       expect(described_class.gcp_on_host_maintenance("z3-standardlssd", 176)).to eq("TERMINATE")
       expect(described_class.gcp_on_host_maintenance("c4-standard", 288)).to eq("MIGRATE")
-<<<<<<< HEAD
       expect(described_class.gcp_on_host_maintenance("n2-highmem-8xssd", 16)).to eq("MIGRATE")
-=======
       expect(described_class.gcp_on_host_maintenance("n2d-highmem", 96)).to eq("MIGRATE")
->>>>>>> 5d1a0b58bac374e83b11de28371177d54911bac5
     end
 
     it "raises rather than building a machine type for an unknown family" do
@@ -185,16 +178,13 @@ RSpec.describe Option do
         "c3d-highmem" => {8 => [375], 16 => [375], 30 => [750], 60 => [1500], 90 => [3000], 180 => [6000], 360 => [12000]},
         "z3-standardlssd" => {14 => [3000], 22 => [6000], 44 => [9000], 88 => [18000], 176 => [36000]},
         "z3-highlssd" => {8 => [3000], 16 => [6000], 22 => [9000], 32 => [12000], 44 => [18000], 88 => [36000]},
-<<<<<<< HEAD
         "n2-standard-1xssd" => {4 => [375], 8 => [750], 16 => [1500], 32 => [3000], 48 => [6000], 64 => [6000], 96 => [9000]},
         "n2-highmem-1xssd" => {4 => [375], 8 => [750], 16 => [1500], 32 => [3000], 48 => [6000], 64 => [6000], 96 => [9000]},
         "n2-highmem-2xssd" => {2 => [375], 4 => [750], 8 => [1500], 16 => [3000], 32 => [6000], 48 => [9000]},
         "n2-highmem-4xssd" => {2 => [750], 4 => [1500], 8 => [3000], 16 => [6000], 32 => [9000]},
         "n2-highmem-8xssd" => {2 => [1500], 4 => [3000], 8 => [6000], 16 => [9000]},
-=======
         "n2d-standard" => {2 => [750, 1500], 4 => [1500, 3000], 8 => [3000, 6000], 16 => [6000, 9000], 32 => [9000], 48 => [9000], 64 => [9000], 80 => [9000], 96 => [9000], 128 => [9000], 224 => [9000]},
         "n2d-highmem" => {2 => [750, 1500], 4 => [1500, 3000], 8 => [3000, 6000], 16 => [6000, 9000], 32 => [9000], 48 => [9000], 64 => [9000], 80 => [9000], 96 => [9000]},
->>>>>>> 5d1a0b58bac374e83b11de28371177d54911bac5
       })
     end
 

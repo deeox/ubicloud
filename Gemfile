@@ -18,11 +18,7 @@ source "https://rubygems.org"
 # Then update BUNDLED WITH version in Gemfile.lock to match bundler version that
 # ships with the new Ruby version.
 #
-<<<<<<< HEAD
-# Then run `mise install`, `mise lock`, and `bundle install`.
-=======
 # Then run, `mise self-update`, `mise install`, `mise lock --upgrade`, and `bundle install`.
->>>>>>> 5d1a0b58bac374e83b11de28371177d54911bac5
 ruby "4.0.9"
 
 gem "acme-client"
@@ -31,11 +27,8 @@ gem "argon2-kdf"
 gem "autoforme", ">= 1.15"
 gem "aws-sdk-cloudwatch", "~> 1.146.0"
 gem "aws-sdk-ec2", "~> 1.512"
-<<<<<<< HEAD
 gem "aws-sdk-eks"
-=======
 gem "aws-sdk-elasticloadbalancingv2"
->>>>>>> 5d1a0b58bac374e83b11de28371177d54911bac5
 gem "aws-sdk-iam"
 gem "aws-sdk-s3"
 gem "cgi" # google-cloud-storage requires it; cgi is removed from Ruby 4.0 stdlib

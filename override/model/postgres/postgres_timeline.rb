@@ -152,22 +152,33 @@ class PostgresTimeline
 
       # Keys follow the listener's layout (wal-listener uploader.rs). A wal_005/
       # PUT without If-None-Match is denied, so existing segments can't be overwritten.
-      policy = {
-        Version: "2012-10-17",
-        Statement: [
-          {Sid: "WalListenerCreateArchiveSegments", Effect: "Allow", Principal: {AWS: principal}, Action: "s3:PutObject", Resource: "arn:aws:s3:::#{ubid}/wal_005/*", Condition: {Null: {"s3:if-none-match": "false"}}},
-          {Sid: "WalListenerWriteDRTail", Effect: "Allow", Principal: {AWS: principal}, Action: "s3:PutObject", Resource: "arn:aws:s3:::#{ubid}/dr-tail/*"},
-          {Sid: "WalListenerManageStamp", Effect: "Allow", Principal: {AWS: principal}, Action: ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"], Resource: "arn:aws:s3:::#{ubid}/listener-state.json"},
-        ],
-      }
-      blob_storage_client.put_bucket_policy(bucket: ubid, policy: policy.to_json)
+      put_aws_bucket_policy(
+        {Sid: "WalListenerCreateArchiveSegments", Effect: "Allow", Principal: {AWS: principal}, Action: "s3:PutObject", Resource: "arn:aws:s3:::#{ubid}/wal_005/*", Condition: {Null: {"s3:if-none-match": "false"}}},
+        {Sid: "WalListenerWriteDRTail", Effect: "Allow", Principal: {AWS: principal}, Action: "s3:PutObject", Resource: "arn:aws:s3:::#{ubid}/dr-tail/*"},
+        {Sid: "WalListenerManageStamp", Effect: "Allow", Principal: {AWS: principal}, Action: ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"], Resource: "arn:aws:s3:::#{ubid}/listener-state.json"},
+      )
     end
 
-    # The listener's statements are the bucket's only policy.
     def aws_revoke_listener_s3_bucket_access
       return if location.wal_listener_cluster&.aws&.s3_principal_arn.to_s.empty?
 
-      blob_storage_client.delete_bucket_policy(bucket: ubid)
+      put_aws_bucket_policy
+    end
+
+    # A bucket has a single policy, so the listener's statements replace the
+    # one aws_create_bucket puts, and must carry its DenyInsecureTransport
+    # statement along.
+    def put_aws_bucket_policy(*statements)
+      deny_insecure_transport = {
+        Sid: "DenyInsecureTransport",
+        Effect: "Deny",
+        Principal: "*",
+        Action: "s3:*",
+        Resource: ["arn:aws:s3:::#{ubid}", "arn:aws:s3:::#{ubid}/*"],
+        Condition: {Bool: {"aws:SecureTransport": "false"}},
+      }
+      policy = {Version: "2012-10-17", Statement: [deny_insecure_transport, *statements]}
+      blob_storage_client.put_bucket_policy(bucket: ubid, policy: policy.to_json)
     end
 
     def gcp_create_bucket

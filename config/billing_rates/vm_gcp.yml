@@ -35,7 +35,6 @@
 - { id: 718fa0bd-e67d-4d15-b54b-c35ba1bd5ca8, resource_type: VmVCpu,                      resource_family: c3d-highmem,                location: gcp-europe-west3, unit_price: 0.0000000000, billed_by: duration, active_from: 2025-01-01T00:00:00Z, byoc: false }
 - { id: e2369223-dc84-81da-8ca3-e5e722e4364d, resource_type: VmVCpu,                      resource_family: z3-standardlssd,            location: gcp-europe-west3, unit_price: 0.0000000000, billed_by: duration, active_from: 2025-01-01T00:00:00Z, byoc: false }
 - { id: f05a0f61-0bff-85da-b851-1086714e9185, resource_type: VmVCpu,                      resource_family: z3-highlssd,                location: gcp-europe-west3, unit_price: 0.0000000000, billed_by: duration, active_from: 2025-01-01T00:00:00Z, byoc: false }
-<<<<<<< HEAD
 - { id: 0beb3918-5bca-4533-a709-c77d6b969028, resource_type: VmVCpu,                      resource_family: n2-standard-1xssd,          location: gcp-us-central1, unit_price: 0.0000000000, billed_by: duration, active_from: 2025-01-01T00:00:00Z, byoc: false }
 - { id: 412150e0-1d0b-4aae-802e-914502b79f7f, resource_type: VmVCpu,                      resource_family: n2-highmem-1xssd,           location: gcp-us-central1, unit_price: 0.0000000000, billed_by: duration, active_from: 2025-01-01T00:00:00Z, byoc: false }
 - { id: 1b4e0fba-4c5f-43cf-8241-35f53987613a, resource_type: VmVCpu,                      resource_family: n2-highmem-2xssd,           location: gcp-us-central1, unit_price: 0.0000000000, billed_by: duration, active_from: 2025-01-01T00:00:00Z, byoc: false }
@@ -56,10 +55,8 @@
 - { id: 2ed187fc-1d5b-434c-b67f-bc7d5bced81c, resource_type: VmVCpu,                      resource_family: n2-highmem-2xssd,           location: gcp-europe-west1, unit_price: 0.0000000000, billed_by: duration, active_from: 2025-01-01T00:00:00Z, byoc: false }
 - { id: 313eac7a-5c77-4d00-a5ef-89129218df93, resource_type: VmVCpu,                      resource_family: n2-highmem-4xssd,           location: gcp-europe-west1, unit_price: 0.0000000000, billed_by: duration, active_from: 2025-01-01T00:00:00Z, byoc: false }
 - { id: 1644e104-d673-4677-b4ca-93652e84d839, resource_type: VmVCpu,                      resource_family: n2-highmem-8xssd,           location: gcp-europe-west1, unit_price: 0.0000000000, billed_by: duration, active_from: 2025-01-01T00:00:00Z, byoc: false }
-=======
 - { id: 5d300b03-756f-8978-b8a5-cad5a64937b2, resource_type: VmVCpu,                      resource_family: n2d-standard,               location: gcp-europe-west3, unit_price: 0.0000000000, billed_by: duration, active_from: 2025-01-01T00:00:00Z, byoc: false }
 - { id: 3b0eea71-f01c-8578-a04b-3fa66e2b7f74, resource_type: VmVCpu,                      resource_family: n2d-highmem,                location: gcp-europe-west3, unit_price: 0.0000000000, billed_by: duration, active_from: 2025-01-01T00:00:00Z, byoc: false }
->>>>>>> 5d1a0b58bac374e83b11de28371177d54911bac5
 - { id: 98439b7f-8342-8d78-8baa-226724b5d87e, resource_type: VmVCpu,                      resource_family: c4a-standard,               location: gcp-europe-west1, unit_price: 0.0000000000, billed_by: duration, active_from: 2025-01-01T00:00:00Z, byoc: false }
 - { id: bf2bd04e-5b3e-8d78-8e62-891a2e8ceea1, resource_type: VmVCpu,                      resource_family: c4a-highmem,                location: gcp-europe-west1, unit_price: 0.0000000000, billed_by: duration, active_from: 2025-01-01T00:00:00Z, byoc: false }
 - { id: 4b7524e0-634b-8d78-9e43-b7ff4ba2e418, resource_type: VmVCpu,                      resource_family: c4-standard,                location: gcp-europe-west1, unit_price: 0.0000000000, billed_by: duration, active_from: 2025-01-01T00:00:00Z, byoc: false }

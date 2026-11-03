@@ -39,11 +39,7 @@ class PostgresResource < Sequel::Model
     :destroy, :refresh_certificates, :use_different_az, :check_disk_usage,
     :storage_auto_scale_action_performed_80, :storage_auto_scale_action_performed_85, :storage_auto_scale_action_performed_90,
     :storage_auto_scale_canceled, :storage_auto_scale_not_cancellable, :skip_strict_memory_overcommit,
-<<<<<<< HEAD
-    :billing_deactivate, :mark_billing_deactivated, :mark_billing_activated, :bypass_maintenance_window
-=======
-    :bypass_maintenance_window, :cert_renewed
->>>>>>> 5d1a0b58bac374e83b11de28371177d54911bac5
+    :billing_deactivate, :mark_billing_deactivated, :mark_billing_activated, :bypass_maintenance_window, :cert_renewed
   include ObjectTag::Cleanup
 
   ServerExclusionFilters = Struct.new(:exclude_host_ids, :exclude_data_centers, :exclude_availability_zones, :availability_zone, :availability_zone_required)
@@ -860,7 +856,7 @@ class PostgresResource < Sequel::Model
     locations.map do |location|
       PostgresLocation.new(
         location:,
-        available_postgres_versions: Option::POSTGRES_VERSION_OPTIONS[Flavor::STANDARD],
+        available_postgres_versions: Option::POSTGRES_VERSION_OPTIONS,
         available_vm_families: vm_families_for_location(project, location),
       )
     end
@@ -868,7 +864,7 @@ class PostgresResource < Sequel::Model
 
   def self.vm_families_for_location(project, location)
     # Generate option tree for this location
-    option_tree, parents = generate_postgres_options(project, flavor: Flavor::STANDARD, location:)
+    option_tree, parents = generate_postgres_options(project, location:)
 
     # Extract all valid family+size+storage combinations for this location
     allowed_options = OptionTreeGenerator.generate_allowed_options("storage_size", option_tree, parents)
@@ -913,21 +909,11 @@ class PostgresResource < Sequel::Model
     HaType::NONE
   end
 
-<<<<<<< HEAD
   def self.ha_type_sync_wal_listener
     HaType::SYNC_WAL_LISTENER
   end
 
-  module Flavor
-    STANDARD = "standard"
-  end
-
-  def self.default_flavor
-    Flavor::STANDARD
-  end
-=======
   STANDARD_FLAVOR = "standard"
->>>>>>> 5d1a0b58bac374e83b11de28371177d54911bac5
 
   # Bumped on its own schedule: a version is offered in POSTGRES_VERSION_OPTIONS
   # for a while before new databases are created with it by default.
@@ -1039,18 +1025,12 @@ end
 #  postgres_resource_location_id_fkey       | (location_id) REFERENCES location(id)
 #  postgres_resource_private_subnet_id_fkey | (private_subnet_id) REFERENCES private_subnet(id)
 # Referenced By:
-<<<<<<< HEAD
 #  postgres_init_script           | postgres_init_script_id_fkey                          | (id) REFERENCES postgres_resource(id)
 #  postgres_log_destination       | postgres_log_destination_postgres_resource_id_fkey    | (postgres_resource_id) REFERENCES postgres_resource(id)
 #  postgres_metric_destination    | postgres_metric_destination_postgres_resource_id_fkey | (postgres_resource_id) REFERENCES postgres_resource(id)
 #  postgres_storage_configuration | postgres_storage_configuration_owner_id_fkey          | (owner_id) REFERENCES postgres_resource(id) ON DELETE CASCADE
 #  postgres_wal_listener          | postgres_wal_listener_postgres_resource_id_fkey       | (postgres_resource_id) REFERENCES postgres_resource(id)
 #  postgres_wal_shadow            | postgres_wal_shadow_postgres_resource_id_fkey         | (postgres_resource_id) REFERENCES postgres_resource(id)
+#  private_link_service           | private_link_service_postgres_resource_fkey           | (postgres_resource_id, private_subnet_id) REFERENCES postgres_resource(id, private_subnet_id)
 # Triggers:
 #  record_postgres_storage_configuration | AFTER INSERT OR UPDATE OF target_storage_configuration ON postgres_resource FOR EACH ROW EXECUTE FUNCTION record_postgres_storage_configuration()
-=======
-#  postgres_init_script        | postgres_init_script_id_fkey                          | (id) REFERENCES postgres_resource(id)
-#  postgres_log_destination    | postgres_log_destination_postgres_resource_id_fkey    | (postgres_resource_id) REFERENCES postgres_resource(id)
-#  postgres_metric_destination | postgres_metric_destination_postgres_resource_id_fkey | (postgres_resource_id) REFERENCES postgres_resource(id)
-#  private_link_service        | private_link_service_postgres_resource_fkey           | (postgres_resource_id, private_subnet_id) REFERENCES postgres_resource(id, private_subnet_id)
->>>>>>> 5d1a0b58bac374e83b11de28371177d54911bac5

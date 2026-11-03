@@ -140,9 +140,9 @@ module AmiRecycle
     version = (sv.is_representative || pg.read_replica?) ? pg.target_version : pg.version
     arch = sv.vm.arch
     # Identical for every server sharing these, and boot_image hits pg_aws_ami /
-    # pg_gce_image each call. flavor and target_version are in the key because
-    # metal and GCP branch on them.
-    key = [pg.location_id, arch, version, pg.target_version, pg.flavor]
+    # pg_gce_image each call. target_version is in the key because metal and
+    # GCP branch on it.
+    key = [pg.location_id, arch, version, pg.target_version]
     image_cache.fetch(key) { image_cache[key] = pg.boot_image(version, arch) }
   end
 

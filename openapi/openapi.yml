@@ -2325,14 +2325,12 @@ paths:
           $ref: '#/components/responses/Error'
       tags:
         - Postgres Database
-<<<<<<< HEAD
   /project/{project_id}/location/{location}/postgres/{postgres_database_reference}/wal-shadow:
     $ref: './openapi-clickgres.yml#/paths/~1project~1{project_id}~1location~1{location}~1postgres~1{postgres_database_reference}~1wal-shadow'
   /project/{project_id}/location/{location}/postgres/{postgres_database_reference}/wal-shadow/config:
     $ref: './openapi-clickgres.yml#/paths/~1project~1{project_id}~1location~1{location}~1postgres~1{postgres_database_reference}~1wal-shadow~1config'
   /project/{project_id}/location/{location}/postgres/{postgres_database_reference}/wal-shadow/status:
     $ref: './openapi-clickgres.yml#/paths/~1project~1{project_id}~1location~1{location}~1postgres~1{postgres_database_reference}~1wal-shadow~1status'
-=======
   /project/{project_id}/location/{location}/private-link-service:
     parameters:
       - $ref: '#/components/parameters/project_id'
@@ -2427,7 +2425,6 @@ paths:
           $ref: '#/components/responses/Error'
       tags:
         - Private Link Service
->>>>>>> 5d1a0b58bac374e83b11de28371177d54911bac5
   /project/{project_id}/location/{location}/private-subnet:
     get:
       operationId: listLocationPrivateSubnets
@@ -2838,7 +2835,6 @@ paths:
           $ref: '#/components/responses/Error'
       tags:
         - Postgres Database
-<<<<<<< HEAD
   /project/{project_id}/postgres-location:
     parameters:
       - $ref: '#/components/parameters/project_id'
@@ -2873,7 +2869,6 @@ paths:
           $ref: '#/components/responses/Error'
       tags:
         - Postgres Location
-=======
   /project/{project_id}/private-link-service:
     get:
       operationId: listPrivateLinkServices
@@ -2890,7 +2885,6 @@ paths:
           $ref: '#/components/responses/Error'
       tags:
         - Private Link Service
->>>>>>> 5d1a0b58bac374e83b11de28371177d54911bac5
   /project/{project_id}/private-location:
     parameters:
       - $ref: '#/components/parameters/project_id'
@@ -5822,13 +5816,10 @@ tags:
     name: Postgres Metric Destination
   - description: Postgres Log Destination
     name: Postgres Log Destination
-<<<<<<< HEAD
   - description: Postgres Walshadow CDC Operations
     name: Postgres Walshadow
-=======
   - description: Private Link Service Operations
     name: Private Link Service
->>>>>>> 5d1a0b58bac374e83b11de28371177d54911bac5
   - description: Private Subnet Operations
     name: Private Subnet
   - description: Project Operations

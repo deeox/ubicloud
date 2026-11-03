@@ -321,16 +321,13 @@ class Project < Sequel::Model
     :enable_m6gd,
     :enable_m7gd,
     :enable_m8id,
-<<<<<<< HEAD
     :enable_n2_highmem_1xssd,
     :enable_n2_highmem_2xssd,
     :enable_n2_highmem_4xssd,
     :enable_n2_highmem_8xssd,
     :enable_n2_standard_1xssd,
-=======
     :enable_n2d_highmem,
     :enable_n2d_standard,
->>>>>>> 5d1a0b58bac374e83b11de28371177d54911bac5
     :enable_r6gd,
     :enable_r6id,
     :enable_r7gd,
@@ -366,14 +363,11 @@ class Project < Sequel::Model
     :postgres_network_backed_storage,
     :cache_proxy_download_url,
     :postgres_aws_ssh_ipv6,
-<<<<<<< HEAD
     :chc_postgres_deactivate_lockout,
     :ipsec_esn,
     :chc_postgres_sync_wal_listener,
-=======
     :private_link_service_aws,
     :private_link_service_gcp,
->>>>>>> 5d1a0b58bac374e83b11de28371177d54911bac5
   )
 end
 

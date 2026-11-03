@@ -128,7 +128,7 @@ module NetworkStorage
 
   # The target_storage_configuration a PostgreSQL create request asks for, or
   # nil for local storage.
-  def self.storage_configuration(params, location:, project:, flavor:, size:)
+  def self.storage_configuration(params, location:, project:, size:)
     storage_type = params.nonempty_str("storage_type", LOCAL_NVME)
     size_gib = params.pos_int("network_volume_size_gib")
     iops = params.pos_int("network_volume_iops")
@@ -145,8 +145,13 @@ module NetworkStorage
     unless available_types.include?(storage_type)
       fail Validation::ValidationFailed.new({storage_type: "Invalid storage type. Available options: #{[LOCAL_NVME, *available_types].join(", ")}"})
     end
-    unless flavor == PostgresResource.default_flavor && project.get_ff_postgres_network_backed_storage
-      fail Validation::ValidationFailed.new({storage_type: "Network storage is not available for this flavor or project"})
+    unless project.get_ff_postgres_network_backed_storage
+      fail Validation::ValidationFailed.new({storage_type: "Network storage is not available for this project"})
+    end
+    # The local cache is sized by the family's fixed local disk count, which a
+    # family whose local disk count is the customer's pick (n2d) does not have.
+    if Option::GCP_FAMILY_VM_CONFIG.dig(Option::POSTGRES_SIZE_OPTIONS.fetch(size).family, :shapes)&.values&.any?(Array)
+      fail Validation::ValidationFailed.new({storage_type: "Network storage is not available for this VM family"})
     end
     fail Validation::ValidationFailed.new({network_volume_size_gib: "network_volume_size_gib is required for #{storage_type} storage"}) unless size_gib
 

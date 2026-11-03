@@ -2177,7 +2177,6 @@ RSpec.describe PostgresResource do
     end
   end
 
-<<<<<<< HEAD
   describe ".available_families_and_sizes" do
     let(:aws_location) { instance_double(Location, name: "us-east-1") }
 
@@ -2190,13 +2189,13 @@ RSpec.describe PostgresResource do
       expect(result).not_to include(["m7i", "m7i.large"])
       expect(result).to include(["i8g", "i8g.large"])
     end
-=======
+  end
+
   it "without_private_link_service excludes resources that already have one" do
     postgres_resource.update(private_subnet_id: private_subnet.id)
     expect(described_class.without_private_link_service.select_map(:id)).to eq [postgres_resource.id]
 
     PrivateLinkService.create(name: "pl", project_id: project.id, location_id:, private_subnet_id: private_subnet.id, postgres_resource_id: postgres_resource.id)
     expect(described_class.without_private_link_service).to be_empty
->>>>>>> 5d1a0b58bac374e83b11de28371177d54911bac5
   end
 end

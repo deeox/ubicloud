@@ -46,16 +46,9 @@ class Prog::Vm::Gcp::Nexus < Prog::Base
       ],
     }.to_yaml.delete_prefix("---\n")
 
-<<<<<<< HEAD
-    # GCE attaches the local SSDs bundled with an -lssd machine type itself;
-    # suffix-less families (n2) get them declared below. Either way the guest
-    # sees /dev/disk/by-id/google-local-nvme-ssd-N (see
-=======
     # An -lssd machine type bundles its local SSDs, so only the boot disk is
-    # declared for it; a family without one gets them attached here. GCE
-    # names local SSDs itself, so either way the guest sees
-    # /dev/disk/by-id/google-local-nvme-ssd-N (see
->>>>>>> 5d1a0b58bac374e83b11de28371177d54911bac5
+    # declared for it; a family without one gets them attached here. Either
+    # way the guest sees /dev/disk/by-id/google-local-nvme-ssd-N (see
     # PostgresServer::Gcp#gcp_storage_device_paths).
     boot_volume = vm.vm_storage_volumes_dataset.order(:disk_index).first(boot: true)
     boot_params = {source_image: gce_source_image, disk_size_gb: boot_volume.size_gib}
@@ -69,29 +62,16 @@ class Prog::Vm::Gcp::Nexus < Prog::Base
         initialize_params: Google::Cloud::Compute::V1::AttachedDiskInitializeParams.new(**boot_params),
       ),
     ]
-    Option.gcp_local_ssd_count(vm.family, data_volume_gib).times do
+    Option.gcp_local_ssd_count(vm.family, vm.vcpus, data_volume_gib).times do |i|
       disks << Google::Cloud::Compute::V1::AttachedDisk.new(
         auto_delete: true,
         type: "SCRATCH",
         interface: "NVME",
+        device_name: "local-nvme-ssd-#{i}",
         initialize_params: Google::Cloud::Compute::V1::AttachedDiskInitializeParams.new(
           disk_type: "zones/#{gcp_zone}/diskTypes/local-ssd",
         ),
       )
-    end
-
-    if data_volumes?
-      Option.gcp_local_ssd_count(vm.family, vm.vcpus).times do |i|
-        disks << Google::Cloud::Compute::V1::AttachedDisk.new(
-          auto_delete: true,
-          type: "SCRATCH",
-          interface: "NVME",
-          device_name: "local-nvme-ssd-#{i}",
-          initialize_params: Google::Cloud::Compute::V1::AttachedDiskInitializeParams.new(
-            disk_type: "zones/#{gcp_zone}/diskTypes/local-ssd",
-          ),
-        )
-      end
     end
 
     gcp_res = user_nic.nic_gcp_resource
@@ -379,17 +359,6 @@ class Prog::Vm::Gcp::Nexus < Prog::Base
     @gcp_region ||= vm.location.name.delete_prefix("gcp-")
   end
 
-<<<<<<< HEAD
-  # Non-boot (data) volumes select the -lssd machine type for suffixed
-  # families and the explicit SCRATCH disks for suffix-less ones.
-  def data_volumes?
-    return @data_volumes if defined?(@data_volumes)
-    @data_volumes = !vm.vm_storage_volumes_dataset.where(boot: false).empty?
-  end
-
-  def gce_machine_type
-    @gce_machine_type ||= Option.gcp_instance_type_name(vm.family, vm.vcpus, lssd: data_volumes?)
-=======
   def data_volume_gib
     @data_volume_gib ||= vm.vm_storage_volumes_dataset.exclude(boot: true).sum(:size_gib).to_i
   end
@@ -397,7 +366,6 @@ class Prog::Vm::Gcp::Nexus < Prog::Base
   def gce_machine_type
     # -lssd is needed only when there are non-boot (data) volumes
     @gce_machine_type ||= Option.gcp_instance_type_name(vm.family, vm.vcpus, lssd: data_volume_gib > 0)
->>>>>>> 5d1a0b58bac374e83b11de28371177d54911bac5
   end
 
   GCE_BOOT_IMAGE_FAMILIES = {

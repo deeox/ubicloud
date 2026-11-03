@@ -1160,7 +1160,6 @@ RSpec.describe Prog::Postgres::PostgresResourceNexus do
       expect(Semaphore.where(name: "destroy").select_order_map(:strand_id)).to eq [child_st.id]
     end
 
-<<<<<<< HEAD
     it "explicitly triggers wal-listener teardown (independent strand) when present" do
       postgres_server
       listener = Prog::Postgres::PostgresWalListenerNexus.assemble(postgres_resource_id: postgres_resource.id).subject
@@ -1168,7 +1167,8 @@ RSpec.describe Prog::Postgres::PostgresResourceNexus do
       nx.incr_destroy
       expect { nx.destroy }.to hop("wait_children_destroyed")
       expect(listener.reload.destroy_set?).to be true
-=======
+    end
+
     it "destroys the private link service exposing the resource and allows for its teardown" do
       postgres_server
       postgres_resource.update(private_subnet_id: private_subnet.id)
@@ -1180,7 +1180,6 @@ RSpec.describe Prog::Postgres::PostgresResourceNexus do
       expect { nx.destroy }.to hop("wait_children_destroyed")
       expect(pls.destroy_set?).to be true
       expect(pls.reload.postgres_resource_id).to eq postgres_resource.id
->>>>>>> 5d1a0b58bac374e83b11de28371177d54911bac5
     end
   end
 

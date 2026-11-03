@@ -45,7 +45,7 @@ class Prog::Postgres::PostgresResourceNexus
           region: location.name,
           size: postgres_resource.target_vm_size,
           ha_type: postgres_resource.ha_type,
-          flavor: postgres_resource.flavor,
+          flavor: PostgresResource::STANDARD_FLAVOR,
           server_count: postgres_resource.target_server_count,
           storage_size_gib: representative_server.storage_size_gib,
           slot:,

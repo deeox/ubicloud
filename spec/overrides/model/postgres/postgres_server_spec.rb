@@ -31,7 +31,7 @@ RSpec.describe PostgresServer::PrependMethods do # rubocop:disable RSpec/SpecFil
 
   before do
     allow(Config).to receive(:postgres_service_project_id).and_return(project_service.id)
-    resource.update(flavor: PostgresResource::Flavor::STANDARD, cert_auth_users: [])
+    resource.update(cert_auth_users: [])
     MinioCluster.create(
       project_id: Config.postgres_service_project_id, location:, name: "pgminio",
       admin_user: "root", admin_password: "root",
@@ -210,16 +210,8 @@ RSpec.describe PostgresServer::PrependMethods do # rubocop:disable RSpec/SpecFil
       expect(postgres_server.configure_hash[:configs]).not_to have_key("pg_stat_ch.otel_log_queue_size")
     end
 
-    it "appends pg_stat_ch to shared_preload_libraries for standard flavor" do
+    it "appends pg_stat_ch to shared_preload_libraries" do
       expect(postgres_server.configure_hash[:configs]["shared_preload_libraries"]).to eq("'pg_cron,pg_stat_statements,pg_stat_ch'")
-    end
-
-    it "leaves shared_preload_libraries untouched for non-standard flavors" do
-      resource.update(flavor: "lantern")
-      base_method = postgres_server.method(:configure_hash).super_method
-      base_libs = base_method.call[:configs]["shared_preload_libraries"]
-      expect(postgres_server.configure_hash[:configs]["shared_preload_libraries"]).to eq(base_libs)
-      expect(postgres_server.configure_hash[:configs]["shared_preload_libraries"]).not_to include("pg_stat_ch")
     end
 
     it "overrides the base configure_hash" do
