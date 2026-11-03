@@ -129,7 +129,7 @@ class PostgresTimeline
       grant_listener_s3_bucket_access
     end
 
-    # Give the listener's cluster principal read/write on this timeline's bucket.
+    # Give the listener's cluster principal access to this timeline's bucket.
     # Dispatched per provider.
     def grant_listener_s3_bucket_access
       # postgres_timeline.location_id is nullable, unlike postgres_resource's,
@@ -150,20 +150,20 @@ class PostgresTimeline
       principal = location.wal_listener_cluster&.aws&.s3_principal_arn
       return if principal.to_s.empty?
 
+      # Keys follow the listener's layout (wal-listener uploader.rs). A wal_005/
+      # PUT without If-None-Match is denied, so existing segments can't be overwritten.
       policy = {
         Version: "2012-10-17",
-        Statement: [{
-          Sid: "WalListenerDRTail",
-          Effect: "Allow",
-          Principal: {AWS: principal},
-          Action: ["s3:GetObject", "s3:PutObject", "s3:ListBucket", "s3:GetBucketLocation"],
-          Resource: ["arn:aws:s3:::#{ubid}", "arn:aws:s3:::#{ubid}/*"],
-        }],
+        Statement: [
+          {Sid: "WalListenerCreateArchiveSegments", Effect: "Allow", Principal: {AWS: principal}, Action: "s3:PutObject", Resource: "arn:aws:s3:::#{ubid}/wal_005/*", Condition: {Null: {"s3:if-none-match": "false"}}},
+          {Sid: "WalListenerWriteDRTail", Effect: "Allow", Principal: {AWS: principal}, Action: "s3:PutObject", Resource: "arn:aws:s3:::#{ubid}/dr-tail/*"},
+          {Sid: "WalListenerManageStamp", Effect: "Allow", Principal: {AWS: principal}, Action: ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"], Resource: "arn:aws:s3:::#{ubid}/listener-state.json"},
+        ],
       }
       blob_storage_client.put_bucket_policy(bucket: ubid, policy: policy.to_json)
     end
 
-    # The listener statement is the bucket's only policy.
+    # The listener's statements are the bucket's only policy.
     def aws_revoke_listener_s3_bucket_access
       return if location.wal_listener_cluster&.aws&.s3_principal_arn.to_s.empty?
 
