@@ -10,6 +10,20 @@ RSpec.describe PostgresStorageConfiguration do
 
   let(:one_disk) { bcache(1, 950) }
 
+  describe ".data_device_spec" do
+    it "finds the logical volume /dat is mounted on" do
+      expect(described_class.data_device_spec(one_disk).slice("kind", "profile")).to eq("kind" => "bcache", "profile" => "writethrough")
+    end
+
+    it "finds none when /dat is mounted on no logical volume" do
+      expect(described_class.data_device_spec(one_disk.merge("mounts" => {"/wal" => "wal", "/dat" => "data-0"}))).to be_nil
+    end
+
+    it "finds none without a configuration" do
+      expect(described_class.data_device_spec(nil)).to be_nil
+    end
+  end
+
   describe ".bcache_spec" do
     it "splits a single local disk into /wal and the cache" do
       expect(one_disk.slice("kind", "version", "partitions", "mounts")).to eq(

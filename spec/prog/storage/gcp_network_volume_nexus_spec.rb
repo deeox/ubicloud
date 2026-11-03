@@ -97,8 +97,9 @@ RSpec.describe Prog::Storage::GcpNetworkVolumeNexus do
       expect { nx.create }.to hop("attach")
     end
 
-    it "idles once attached" do
-      expect { nx.wait }.to nap(30)
+    it "idles once attached, consistent or not" do
+      expect { nx.wait_consistent }.to nap(30)
+      expect { nx.wait_inconsistent }.to nap(30)
     end
 
     it "reuses the disk an earlier attempt of the label created" do
@@ -148,7 +149,16 @@ RSpec.describe Prog::Storage::GcpNetworkVolumeNexus do
     it "proceeds once the disk reports a user" do
       gcp_network_volume.update(provider_id: "testvm-1")
       expect(disks_client).to receive(:get).and_return(Google::Cloud::Compute::V1::Disk.new(users: ["instances/testvm"], self_link: "x"))
-      expect { nx.attach }.to hop("wait")
+      expect { nx.attach }.to hop("wait_consistent")
+    end
+
+    it "proceeds as inconsistent behind a cache that may hold writes the disk lacks" do
+      configuration = PostgresStorageConfiguration.bcache_spec(PostgresStorageConfiguration::LocalDisks.new(1, 375), volume_type: "hyperdisk-balanced", size_gib: 64, iops: 3000, throughput_mibps: 140)
+      configuration[PostgresStorageConfiguration::LOGICAL_VOLUMES].last[PostgresStorageConfiguration::KIND] = "jolt"
+      create_postgres_resource(project:, location_id: gcp_location.id).update(target_storage_configuration: configuration)
+      gcp_network_volume.update(provider_id: "testvm-1", storage_configuration_id: configuration["id"])
+      expect(disks_client).to receive(:get).and_return(Google::Cloud::Compute::V1::Disk.new(users: ["instances/testvm"], self_link: "x"))
+      expect { nx.attach }.to hop("wait_inconsistent")
     end
 
     it "waits while the attachment still references the volume" do

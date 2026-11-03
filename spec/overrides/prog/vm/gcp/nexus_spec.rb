@@ -30,7 +30,7 @@ RSpec.describe Prog::Vm::Gcp::Nexus::PrependMethods do # rubocop:disable RSpec/S
     end
 
     it "runs upstream once the disk is attached" do
-      data_volume.strand.update(label: "wait")
+      data_volume.strand.update(label: "wait_consistent")
 
       expect { nx.wait_sshable }.to hop("create_billing_record")
     end
