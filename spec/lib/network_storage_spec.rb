@@ -89,17 +89,7 @@ RSpec.describe NetworkStorage do
 
     it "counts GCP local SSDs by shape" do
       expect(described_class.local_disks("c4a-standard-16").to_a).to eq([4, 375 * 1.073741824])
-    end
-  end
-
-  describe ".storage_configuration" do
-    it "refuses network storage on a family whose local disk count is the customer's pick" do
-      project.set_ff_postgres_network_backed_storage(true)
-      params = Roda::RodaPlugins::TypecastParams::Params.new("storage_type" => "hyperdisk-balanced", "network_volume_size_gib" => 64)
-
-      expect {
-        described_class.storage_configuration(params, location: Location[name: "gcp-us-central1"], project:, size: "n2d-standard-2")
-      }.to raise_error(Validation::ValidationFailed) { expect(it.details).to eq(storage_type: "Network storage is not available for this VM family") }
+      expect(described_class.local_disks("n2-highmem-4xssd-8").to_a).to eq([8, 375 * 1.073741824])
     end
   end
 

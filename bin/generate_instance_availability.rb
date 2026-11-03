@@ -108,8 +108,9 @@ class InstanceAvailabilityGenerator
       type_name = instance_type.instance_type
       family = extract_family(type_name)
 
-      # Skip if not in our interested families
-      next unless INSTANCE_FAMILIES.include?(family)
+      # Option sizes every AWS family from the instance_types facts, but
+      # locations list only the families offered for PostgreSQL.
+      next unless Option::AWS_FAMILY_OPTIONS.include?(family)
 
       # The file records a type once, so a region that reports it differently
       # needs a per-location override before it can be written.
@@ -118,6 +119,8 @@ class InstanceAvailabilityGenerator
         known = (@instance_types[type_name] ||= facts)
         fail "#{type_name} in #{region} differs from another region: #{facts} vs #{known}" unless known == facts
       end
+      next unless INSTANCE_FAMILIES.include?(family)
+
       families[family] ||= []
       families[family] << type_name
     end

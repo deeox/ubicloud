@@ -148,11 +148,6 @@ module NetworkStorage
     unless project.get_ff_postgres_network_backed_storage
       fail Validation::ValidationFailed.new({storage_type: "Network storage is not available for this project"})
     end
-    # The local cache is sized by the family's fixed local disk count, which a
-    # family whose local disk count is the customer's pick (n2d) does not have.
-    if Option::GCP_FAMILY_VM_CONFIG.dig(Option::POSTGRES_SIZE_OPTIONS.fetch(size).family, :shapes)&.values&.any?(Array)
-      fail Validation::ValidationFailed.new({storage_type: "Network storage is not available for this VM family"})
-    end
     fail Validation::ValidationFailed.new({network_volume_size_gib: "network_volume_size_gib is required for #{storage_type} storage"}) unless size_gib
 
     # PostgreSQL's own floor, above whatever the provider allows.

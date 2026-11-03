@@ -326,8 +326,6 @@ class Project < Sequel::Model
     :enable_n2_highmem_4xssd,
     :enable_n2_highmem_8xssd,
     :enable_n2_standard_1xssd,
-    :enable_n2d_highmem,
-    :enable_n2d_standard,
     :enable_r6gd,
     :enable_r6id,
     :enable_r7gd,
