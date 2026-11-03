@@ -89,6 +89,7 @@ RSpec.describe NetworkStorage do
 
     it "counts GCP local SSDs by shape" do
       expect(described_class.local_disks("c4a-standard-16").to_a).to eq([4, 375 * 1.073741824])
+      expect(described_class.local_disks("n2-highmem-4xssd-8").to_a).to eq([8, 375 * 1.073741824])
     end
   end
 

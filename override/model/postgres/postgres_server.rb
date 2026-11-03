@@ -130,10 +130,8 @@ class PostgresServer
         "pg_stat_ch.use_otel" => "on",
         "pg_stat_ch.otel_arrow_passthrough" => "on",
       }
-      if resource.flavor == PostgresResource::Flavor::STANDARD
-        base_libs = result[:configs]["shared_preload_libraries"].tr("'", "")
-        extra_configs["shared_preload_libraries"] = "'#{base_libs},pg_stat_ch'"
-      end
+      base_libs = result[:configs]["shared_preload_libraries"].tr("'", "")
+      extra_configs["shared_preload_libraries"] = "'#{base_libs},pg_stat_ch'"
       configs = result[:configs].merge(extra_configs)
       # SYNC_WAL_LISTENER: the wal-listener listener joins the `ANY 1` synchronous quorum as a
       # second acker once it is caught up (base already lists the streaming standbys).

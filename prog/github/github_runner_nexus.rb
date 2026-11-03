@@ -11,10 +11,18 @@ class Prog::Github::GithubRunnerNexus < Prog::Base
   def_delegators :github_runner, :installation, :vm, :label_data
   def_delegators :installation, :project
 
-  frame_accessor :boot_race_checked
+  frame_accessor :boot_bug_checked
 
   SHOW_RUNNER_SCRIPT_SUBSTATE = "systemctl show -p SubState --value runner-script"
   RUNNER_SCRIPT_SUBSTATE_COMMAND = "sudo #{SHOW_RUNNER_SCRIPT_SUBSTATE} 2>/dev/null || #{SHOW_RUNNER_SCRIPT_SUBSTATE}".freeze
+
+  KNOWN_KERNEL_BOOT_BUG_SIGNATURES = [
+    "EXT4-fs error.*ext4_mb_generate_buddy.*block bitmap and bg descriptor inconsistent",
+    "kernel BUG at arch/x86/kernel/alternative.c:[0-9]+",
+    "GRUB_FORCE_PARTUUID set, attempting initrdless boot\\.\\s*$",
+    "EFI stub: WARNING: Decompression failed: ZSTD-compressed data is corrupt",
+    "EFI stub: ERROR: Failed to decompress kernel",
+  ].freeze
 
   def self.assemble(installation, repository_name:, label:, actual_label: nil, default_branch: nil, schedule: nil)
     unless Github.runner_labels[label]
@@ -351,7 +359,7 @@ class Prog::Github::GithubRunnerNexus < Prog::Base
   end
 
   def alien_allowed?
-    !project.get_ff_no_alien_runners
+    !installation.us_only? && !project.get_ff_no_alien_runners && !project.get_ff_no_alien_runner_repositories&.any? { it.casecmp?(github_runner.repository_name) }
   end
 
   def before_destroy
@@ -366,7 +374,7 @@ class Prog::Github::GithubRunnerNexus < Prog::Base
     end
     hop_wait_concurrency_limit unless quota_available?
     hop_apply_custom_label_quota if github_runner.custom_label
-    hop_allocate_vm
+    hop_wait_allocation_slot
   end
 
   def quota_available?
@@ -394,7 +402,7 @@ class Prog::Github::GithubRunnerNexus < Prog::Base
   # Large runners may not fit on a fragmented metal fleet even at low
   # utilization, so spill them over to AWS once, after a short wait.
   def spill_unallocated_vm?
-    [8, 16, 30].include?(label_data["vcpus"]) &&
+    ([8, 16, 30].include?(label_data["vcpus"]) || !x64?) &&
       vm.location_id == Location::GITHUB_RUNNERS_ID &&
       !vm.allocated_at &&
       vm.waiting_for_capacity_set? &&
@@ -420,7 +428,7 @@ class Prog::Github::GithubRunnerNexus < Prog::Base
 
     if quota_available?
       hop_apply_custom_label_quota if github_runner.custom_label
-      hop_allocate_vm
+      hop_wait_allocation_slot
     end
 
     if project.reputation == "limited"
@@ -435,7 +443,8 @@ class Prog::Github::GithubRunnerNexus < Prog::Base
 
     # check utilization, if it's high, wait for it to go down. Some hosts run
     # out of hugepages before cores, so use the more utilized resource.
-    family_utilization = VmHost.where(allocation_state: "accepting", location_id: [Location::GITHUB_RUNNERS_ID, Location::HETZNER_FSN1_ID, Location::HETZNER_HEL1_ID], arch:)
+    location_filter = installation.allocator_preferences["location_filter"] || [Location::GITHUB_RUNNERS_ID, Location::HETZNER_FSN1_ID, Location::HETZNER_HEL1_ID]
+    family_utilization = VmHost.where(allocation_state: "accepting", location_id: location_filter, arch:)
       .where { (total_cores > 0) & (total_hugepages_1g > 0) }
       .select_group(:family)
       .select_append {
@@ -484,12 +493,12 @@ class Prog::Github::GithubRunnerNexus < Prog::Base
     Clog.emit("allowed because of low utilization", {exceeded_concurrency_limit: {family_utilization:, label: github_runner.label, repository_name: github_runner.repository_name}})
 
     hop_apply_custom_label_quota if github_runner.custom_label
-    hop_allocate_vm
+    hop_wait_allocation_slot
   end
 
   label def apply_custom_label_quota
     custom_label = github_runner.custom_label
-    hop_allocate_vm unless custom_label.concurrent_runner_count_limit
+    hop_wait_allocation_slot unless custom_label.concurrent_runner_count_limit
 
     new_allocated_runner_count = Sequel[:allocated_runner_count] + 1
     updated_rows = GithubCustomLabel
@@ -501,7 +510,18 @@ class Prog::Github::GithubRunnerNexus < Prog::Base
       Clog.emit("hit custom label concurrency limit", {custom_label_concurrency_limit: {actual_label: github_runner.actual_label, label: github_runner.label, installation_id: github_runner.installation_id, repository_name: github_runner.repository_name}})
       nap rand(5..15)
     end
-    hop_allocate_vm
+    hop_wait_allocation_slot
+  end
+
+  label def wait_allocation_slot
+    slots = Config.github_runner_allocation_slots
+    hop_allocate_vm if slots == 0
+
+    waited = Time.now - github_runner.created_at
+    usable_slots = slots * (0.5 + 0.5 * [waited / 3600, 1].min)
+    hop_allocate_vm if Vm.where(location_id: Location::GITHUB_RUNNERS_ID, arch:, vm_host_id: nil).count < usable_slots
+
+    nap rand(10..20)
   end
 
   label def allocate_vm
@@ -531,9 +551,9 @@ class Prog::Github::GithubRunnerNexus < Prog::Base
     # again when the vm is ready, so the nap is only a fallback for signals
     # we never receive.
     unless vm.provisioned_at
-      if vm.vm_host && !boot_race_checked && Time.now > vm.allocated_at + 5 * 60
-        self.boot_race_checked = true
-        replace_runner_on_known_kernel_boot_race
+      if vm.vm_host && !boot_bug_checked && Time.now > vm.allocated_at + 5 * 60
+        self.boot_bug_checked = true
+        replace_runner_on_known_kernel_boot_bug
       end
       nap 10
     end
@@ -603,22 +623,22 @@ class Prog::Github::GithubRunnerNexus < Prog::Base
     begin
       vm.sshable.cmd("bash", stdin: NetSsh.combine(*command, joiner: "").gsub(/^(\s*# .*)?\n/, ""), log: :on_error)
     rescue Errno::ECONNREFUSED, Errno::EHOSTUNREACH
-      replace_runner_on_known_kernel_boot_race
+      replace_runner_on_known_kernel_boot_bug
       raise
     end
     github_runner.encoded_jit_config ? hop_start_runner : hop_register_runner
   end
 
-  def known_kernel_boot_race?
+  def known_kernel_boot_bug?
     return false unless (host = vm.vm_host)
 
-    host.sshable.cmd("sudo grep -qsE :re /vm/:name/serial.log && echo match || true", re: "EXT4-fs error.*ext4_mb_generate_buddy.*block bitmap and bg descriptor inconsistent", name: vm.inhost_name).include?("match")
+    host.sshable.cmd("sudo grep -qszE :re /vm/:name/serial.log && echo match || true", re: KNOWN_KERNEL_BOOT_BUG_SIGNATURES.join("|"), name: vm.inhost_name).include?("match")
   end
 
-  def replace_runner_on_known_kernel_boot_race
-    return unless known_kernel_boot_race?
+  def replace_runner_on_known_kernel_boot_bug
+    return unless known_kernel_boot_bug?
 
-    Clog.emit("replacing runner vm on known kernel boot race", {known_kernel_boot_race: {github_runner_ubid: github_runner.ubid, repository_name: github_runner.repository_name, vm_ubid: vm.ubid}})
+    Clog.emit("replacing runner vm on known kernel boot bug", {known_kernel_boot_bug: {github_runner_ubid: github_runner.ubid, repository_name: github_runner.repository_name, vm_ubid: vm.ubid}})
     github_runner.provision_spare_runner
     github_runner.incr_destroy
     nap 0

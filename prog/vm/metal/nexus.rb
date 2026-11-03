@@ -38,6 +38,10 @@ class Prog::Vm::Metal::Nexus < Prog::Base
     strand.save_changes
   end
 
+  def moving?
+    !vm.vm_storage_volumes_dataset.where(boot: true).exclude(remote_storage_server_id: nil).empty?
+  end
+
   def boots_from_customer_machine_image?
     project_id = vm.vm_storage_volumes_dataset
       .where(boot: true)
@@ -52,7 +56,7 @@ class Prog::Vm::Metal::Nexus < Prog::Base
   end
 
   def queued_vms
-    Vm.join(:strand, id: :id).where(:location_id => vm.location_id, :arch => vm.arch, Sequel[:strand][:label] => "start")
+    Vm.where(location_id: vm.location_id, arch: vm.arch, vm_host_id: nil)
   end
 
   def before_destroy
@@ -135,7 +139,7 @@ class Prog::Vm::Metal::Nexus < Prog::Base
       page_tag_parts = ["NoCapacity", Location[vm.location_id].display_name, vm.arch, vm.family]
       if waiting_seconds >= page_after_minutes * 60 && !Page.from_tag_parts(*page_tag_parts)
         utilization = VmHost.where(allocation_state: "accepting", arch: vm.arch).select_map { sum(:used_cores) * 100.0 / sum(:total_cores) }.first.to_f
-        Prog::PageNexus.assemble("No capacity left at #{Location[vm.location_id].display_name} for #{vm.family} family of #{vm.arch}", page_tag_parts, queued_vms.limit(25).select_map(Sequel[:vm][:id]).map { UBID.to_ubid(it) }, resource_id: nil, extra_data: {queue_size: queued_vms.count, utilization:})
+        Prog::PageNexus.assemble("No capacity left at #{Location[vm.location_id].display_name} for #{vm.family} family of #{vm.arch}", page_tag_parts, queued_vms.limit(25).select_map(:id).map { UBID.to_ubid(it) }, resource_id: nil, extra_data: {queue_size: queued_vms.count, utilization:})
       end
 
       nap capacity_wait_seconds
@@ -195,7 +199,8 @@ class Prog::Vm::Metal::Nexus < Prog::Base
       # since nothing here depends on its outcome.
       Prog::LearnHypervisor.assemble(vm.id)
 
-      hop_wait_sshable
+      Semaphore.incr(vm.id, :update_firewall_rules, wake: false)
+      nap_hop(3, :wait_sshable)
     when "NotStarted", "Failed"
       secrets_json = JSON.generate({
         storage: vm.storage_secrets,
@@ -216,17 +221,9 @@ class Prog::Vm::Metal::Nexus < Prog::Base
   end
 
   label def wait_sshable
-    unless vm.update_firewall_rules_set?
-      # vm.incr rewrites schedule and strand rerun immediately instead of napping
-      Semaphore.incr(vm.id, :update_firewall_rules, wake: false)
-      # This is the first time we get into this state and we know that
-      # wait_sshable will take at least 3 seconds on the fastest boot images.
-      # So, we nap here to reduce the amount of load on the control plane
-      # unnecessarily.
-      nap 3
-    end
-
-    if (addr = vm.ip4_string)
+    # A moved VM runs whatever the customer had on it, which may block ssh, so
+    # don't wait for ssh to come up.
+    if (addr = vm.ip4_string) && !moving?
       begin
         Socket.tcp(addr.to_s, 22, connect_timeout: 1) {}
       rescue SystemCallError
@@ -373,12 +370,8 @@ class Prog::Vm::Metal::Nexus < Prog::Base
   end
 
   label def update_firewall_rules
-    if retval&.dig("msg") == "firewall rule is added"
-      hop_wait
-    end
-
     decr_update_firewall_rules
-    push vm.update_firewall_rules_prog, {}, :update_firewall_rules
+    hop_push :wait, vm.update_firewall_rules_prog, label: :update_firewall_rules
   end
 
   label def update_spdk_dependency
@@ -718,9 +711,9 @@ class Prog::Vm::Metal::Nexus < Prog::Base
   # balancer rules the namespace was serving, so they have to be reinstalled.
   label def restore_load_balancer
     load_balancer = vm.load_balancer
-    hop_wait if retval || load_balancer.nil?
+    hop_wait unless load_balancer
 
-    push Prog::Vnet::UpdateLoadBalancerNode, {"load_balancer_id" => load_balancer.id}, :update_load_balancer
+    hop_push :wait, Prog::Vnet::UpdateLoadBalancerNode, new_frame: {"load_balancer_id" => load_balancer.id}, label: :update_load_balancer
   end
 
   def available?

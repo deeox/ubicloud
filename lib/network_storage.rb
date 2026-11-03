@@ -128,7 +128,7 @@ module NetworkStorage
 
   # The target_storage_configuration a PostgreSQL create request asks for, or
   # nil for local storage.
-  def self.storage_configuration(params, location:, project:, flavor:, size:)
+  def self.storage_configuration(params, location:, project:, size:)
     storage_type = params.nonempty_str("storage_type", LOCAL_NVME)
     size_gib = params.pos_int("network_volume_size_gib")
     iops = params.pos_int("network_volume_iops")
@@ -145,8 +145,8 @@ module NetworkStorage
     unless available_types.include?(storage_type)
       fail Validation::ValidationFailed.new({storage_type: "Invalid storage type. Available options: #{[LOCAL_NVME, *available_types].join(", ")}"})
     end
-    unless flavor == PostgresResource.default_flavor && project.get_ff_postgres_network_backed_storage
-      fail Validation::ValidationFailed.new({storage_type: "Network storage is not available for this flavor or project"})
+    unless project.get_ff_postgres_network_backed_storage
+      fail Validation::ValidationFailed.new({storage_type: "Network storage is not available for this project"})
     end
     fail Validation::ValidationFailed.new({network_volume_size_gib: "network_volume_size_gib is required for #{storage_type} storage"}) unless size_gib
 

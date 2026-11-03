@@ -204,13 +204,15 @@ RSpec.describe Clover, "postgres" do
         expect(PostgresResource[name: "test-pg-sync-wal-listener"]).to be_nil
       end
 
-      it "fails if invalid flavor is used" do
-        post "/project/#{project.ubid}/location/eu-central-h1/postgres/test-postgres-invalid", {
+      it "ignores submitted flavor" do
+        post "/project/#{project.ubid}/location/eu-central-h1/postgres/test-postgres-config", {
           size: "standard-2",
           storage_size: 64,
           flavor: "invalid",
         }.to_json
-        expect(last_response.status).to eq(400)
+        expect(last_response.status).to eq(200)
+        expect(JSON.parse(last_response.body)["name"]).to eq("test-postgres-config")
+        expect(JSON.parse(last_response.body)["flavor"]).to eq("standard")
       end
 
       it "fails for a network storage type when not available" do
@@ -249,7 +251,7 @@ RSpec.describe Clover, "postgres" do
           storage_type: "gp3",
           network_volume_size_gib: 64,
         }.to_json
-        expect(last_response).to have_api_error(400, "Validation failed for following fields: storage_type", {"storage_type" => "Network storage is not available for this flavor or project"})
+        expect(last_response).to have_api_error(400, "Validation failed for following fields: storage_type", {"storage_type" => "Network storage is not available for this project"})
       end
 
       it "requires a network volume size for network storage" do

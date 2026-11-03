@@ -109,19 +109,15 @@ RSpec.describe Strand do
   end
 
   it "can hop" do
-    st.save_changes
-    st.label = "hop_entry"
-    expect(st).to receive(:load).and_return Prog::Test.new(st)
+    st.update(label: "hop_entry")
     expect {
-      st.unsynchronized_run
+      st.run
     }.to change(st, :label).from("hop_entry").to("hop_exit")
   end
 
   it "records the label transition time with subsecond precision on hop" do
-    st.save_changes
-    st.label = "hop_entry"
-    expect(st).to receive(:load).and_return Prog::Test.new(st)
-    st.unsynchronized_run
+    st.update(label: "hop_entry")
+    st.run
     expect(st.stack[0]["last_label_changed_at"]).to match(/\.\d{6} /)
   end
 
@@ -161,6 +157,26 @@ RSpec.describe Strand do
       # signal's value (~NOW), NOT set to 123 seconds in the future.
       expect(st.schedule).to be < Time.now + 60
     end
+  end
+
+  it "raises if the strand is not valid when napping" do
+    st.update(label: "napper")
+    st.lease = nil
+    expect { st.unsynchronized_run }.to raise_error(Strand::RunError) { expect(it.cause).to be_a(Sequel::ValidationFailed) }
+  end
+
+  it "raises if the strand is not valid when hopping" do
+    st.update(label: "hop_entry")
+    st.lease = nil
+    expect { st.unsynchronized_run }.to raise_error(Strand::RunError) { expect(it.cause).to be_a(Sequel::ValidationFailed) }
+    expect(st.reload.label).to eq "hop_entry"
+  end
+
+  it "raises if the strand is not valid when exiting" do
+    st.update(label: "hop_exit", parent_id: st.id)
+    st.lease = nil
+    expect { st.unsynchronized_run }.to raise_error(Strand::RunError) { expect(it.cause).to be_a(Sequel::ValidationFailed) }
+    expect(st.reload.exitval).to be_nil
   end
 
   it "keeps the nap when the prog increments its own semaphore through the snap" do
@@ -206,6 +222,16 @@ RSpec.describe Strand do
     st.wakeup_waiting_strand
 
     expect(st.reload.schedule).to be_within(1).of(schedule)
+  end
+
+  it "increments the given semaphore on the waiting strand, waking it up" do
+    st.update(schedule: Time.now + 10000, stack: [{"waiting_strand_id" => st.id}])
+
+    st.wakeup_waiting_strand(semaphore: "cert_renewed")
+
+    expect(st.stack[0]).to eq({})
+    expect(Semaphore.where(strand_id: st.id).select_map(:name)).to eq ["cert_renewed"]
+    expect(st.reload.schedule).to be_within(10).of(Time.now)
   end
 
   it "does nothing when there is no strand waiting" do

@@ -18,7 +18,7 @@ source "https://rubygems.org"
 # Then update BUNDLED WITH version in Gemfile.lock to match bundler version that
 # ships with the new Ruby version.
 #
-# Then run `mise install`, `mise lock`, and `bundle install`.
+# Then run, `mise self-update`, `mise install`, `mise lock --upgrade`, and `bundle install`.
 ruby "4.0.9"
 
 gem "acme-client"
@@ -28,6 +28,7 @@ gem "autoforme", ">= 1.15"
 gem "aws-sdk-cloudwatch", "~> 1.146.0"
 gem "aws-sdk-ec2", "~> 1.512"
 gem "aws-sdk-eks"
+gem "aws-sdk-elasticloadbalancingv2"
 gem "aws-sdk-iam"
 gem "aws-sdk-s3"
 gem "cgi" # google-cloud-storage requires it; cgi is removed from Ruby 4.0 stdlib
@@ -68,7 +69,7 @@ gem "rodauth-omniauth", ">= 0.6.2"
 gem "rodish", ">= 2.0.1"
 gem "rotp"
 gem "rqrcode"
-gem "sequel", github: "jeremyevans/sequel", ref: "9d5b67466bb3a172176925eb8a18c82a193af643"
+gem "sequel", ">= 5.110"
 gem "sequel_pg", ">= 1.8", require: "sequel"
 gem "shellwords"
 gem "stripe", ">= 13"

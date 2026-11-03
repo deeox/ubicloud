@@ -404,41 +404,94 @@ PGDATA=/dat/17/data
       expect(Aws::S3::Client).to receive(:new).and_return(s3_client).at_least(:once)
     end
 
-    it "creates bucket" do
-      expect(postgres_timeline).to receive(:location).and_return(instance_double(Location, aws?: true, provider_dispatcher_group_name: "aws", name: "us-east-2", location_credential_aws: instance_double(LocationCredentialAws, credentials: nil), wal_listener_cluster: nil)).at_least(:once)
-      s3_client.stub_responses(:create_bucket)
-      expect(s3_client).to receive(:create_bucket).with({bucket: postgres_timeline.ubid, create_bucket_configuration: {tags: Util.aws_tags(postgres_timeline.ubid), location_constraint: "us-east-2"}})
-      postgres_timeline.create_bucket
+    describe "#create_bucket" do
+      let(:bucket_policy) {
+        {Version: "2012-10-17", Statement: [{
+          Sid: "DenyInsecureTransport",
+          Effect: "Deny",
+          Principal: "*",
+          Action: "s3:*",
+          Resource: ["arn:aws:s3:::#{postgres_timeline.ubid}", "arn:aws:s3:::#{postgres_timeline.ubid}/*"],
+          Condition: {Bool: {"aws:SecureTransport": "false"}},
+        }]}.to_json
+      }
+
+      before do
+        postgres_timeline.update(location_id: create_aws_location(name: "us-east-2").id)
+      end
+
+      it "creates bucket and denies insecure requests" do
+        expect(s3_client).to receive(:create_bucket).with({bucket: postgres_timeline.ubid, create_bucket_configuration: {tags: Util.aws_tags(postgres_timeline.ubid), location_constraint: "us-east-2"}}).ordered
+        expect(s3_client).to receive(:put_bucket_policy).with(bucket: postgres_timeline.ubid, policy: bucket_policy).ordered
+
+        postgres_timeline.create_bucket
+      end
+
+      it "creates bucket in us-east-1" do
+        postgres_timeline.update(location_id: create_aws_location(name: "us-east-1").id)
+        expect(s3_client).to receive(:create_bucket).with({bucket: postgres_timeline.ubid, create_bucket_configuration: {tags: Util.aws_tags(postgres_timeline.ubid)}}).ordered
+        expect(s3_client).to receive(:put_bucket_policy).with(bucket: postgres_timeline.ubid, policy: bucket_policy).ordered
+
+        postgres_timeline.create_bucket
+      end
+
+      it "retries policy installation after bucket creation succeeds" do
+        s3_client.stub_responses(:create_bucket, [{}, "BucketAlreadyOwnedByYou"])
+        s3_client.stub_responses(:put_bucket_policy, ["AccessDenied", {}])
+        expect(s3_client).to receive(:create_bucket).twice.and_call_original
+        expect(s3_client).to receive(:put_bucket_policy).with(bucket: postgres_timeline.ubid, policy: bucket_policy).twice.and_call_original
+
+        expect { postgres_timeline.create_bucket }.to raise_error(Aws::S3::Errors::AccessDenied)
+        expect { postgres_timeline.create_bucket }.not_to raise_error
+      end
+
+      it "propagates other bucket creation failures" do
+        s3_client.stub_responses(:create_bucket, "BucketAlreadyExists")
+        expect(s3_client).not_to receive(:put_bucket_policy)
+
+        expect { postgres_timeline.create_bucket }.to raise_error(Aws::S3::Errors::BucketAlreadyExists)
+      end
     end
 
-    it "creates bucket in us-east-1" do
-      expect(postgres_timeline).to receive(:location).and_return(instance_double(Location, aws?: true, provider_dispatcher_group_name: "aws", name: "us-east-1", location_credential_aws: instance_double(LocationCredentialAws, credentials: nil), wal_listener_cluster: nil)).at_least(:once)
-      s3_client.stub_responses(:create_bucket)
-      expect(s3_client).to receive(:create_bucket).with({bucket: postgres_timeline.ubid, create_bucket_configuration: {tags: Util.aws_tags(postgres_timeline.ubid)}})
-      postgres_timeline.create_bucket
-    end
+    describe "wal-listener bucket access (override)" do
+      let(:bucket) { "arn:aws:s3:::#{postgres_timeline.ubid}" }
+      let(:principal) { "arn:aws:iam::794075227955:root" }
+      let(:policies) { [] }
 
-    it "grants the wal-listener principal cross-account access to the bucket when configured (override)" do
-      expect(postgres_timeline).to receive(:location).and_return(instance_double(Location, aws?: true, provider_dispatcher_group_name: "aws", name: "us-east-2", location_credential_aws: instance_double(LocationCredentialAws, credentials: nil), wal_listener_cluster: instance_double(PostgresWalListenerCluster, aws: instance_double(PostgresWalListenerClusterAws, s3_principal_arn: "arn:aws:iam::794075227955:root")))).at_least(:once)
-      s3_client.stub_responses(:create_bucket)
-      principal = {AWS: "arn:aws:iam::794075227955:root"}
-      bucket = "arn:aws:s3:::#{postgres_timeline.ubid}"
-      expected_policy = {
-        Version: "2012-10-17",
-        Statement: [
-          {Sid: "WalListenerCreateArchiveSegments", Effect: "Allow", Principal: principal, Action: "s3:PutObject", Resource: "#{bucket}/wal_005/*", Condition: {Null: {"s3:if-none-match": "false"}}},
-          {Sid: "WalListenerWriteDRTail", Effect: "Allow", Principal: principal, Action: "s3:PutObject", Resource: "#{bucket}/dr-tail/*"},
-          {Sid: "WalListenerManageStamp", Effect: "Allow", Principal: principal, Action: ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"], Resource: "#{bucket}/listener-state.json"},
-        ],
-      }.to_json
-      expect(s3_client).to receive(:put_bucket_policy).with({bucket: postgres_timeline.ubid, policy: expected_policy})
-      postgres_timeline.create_bucket
-    end
+      before do
+        location = create_aws_location(name: "us-east-2")
+        PostgresWalListenerCluster.create(cluster_name: "cell-cluster") { it.id = location.id }
+        PostgresWalListenerClusterAws.create(s3_principal_arn: principal) { it.id = location.id }
+        postgres_timeline.update(location_id: location.id)
+        allow(s3_client).to receive(:put_bucket_policy) { |args| policies << JSON.parse(args.fetch(:policy)) }
+      end
 
-    it "revokes the wal-listener principal by deleting the bucket policy (override)" do
-      expect(postgres_timeline).to receive(:location).and_return(instance_double(Location, provider_dispatcher_group_name: "aws", name: "us-east-2", location_credential_aws: instance_double(LocationCredentialAws, credentials: nil), wal_listener_cluster: instance_double(PostgresWalListenerCluster, aws: instance_double(PostgresWalListenerClusterAws, s3_principal_arn: "arn:aws:iam::794075227955:root")))).at_least(:once)
-      expect(s3_client).to receive(:delete_bucket_policy).with({bucket: postgres_timeline.ubid})
-      postgres_timeline.revoke_listener_s3_bucket_access
+      # upstream_policy is what upstream's aws_create_bucket puts. Comparing
+      # against it, rather than a copy of its statement, fails here if upstream
+      # changes the statement and put_aws_bucket_policy drifts from it.
+      it "grants the wal-listener principal cross-account access to the bucket, keeping upstream's statements" do
+        postgres_timeline.create_bucket
+
+        expect(policies.size).to eq(2)
+        upstream_policy, granted_policy = policies
+        expect(upstream_policy["Statement"].map { it["Sid"] }).to eq(["DenyInsecureTransport"])
+        expect(granted_policy["Statement"].first(upstream_policy["Statement"].size)).to eq(upstream_policy["Statement"])
+        expect(granted_policy["Statement"].drop(upstream_policy["Statement"].size)).to eq(JSON.parse([
+          {Sid: "WalListenerCreateArchiveSegments", Effect: "Allow", Principal: {AWS: principal}, Action: "s3:PutObject", Resource: "#{bucket}/wal_005/*", Condition: {Null: {"s3:if-none-match": "false"}}},
+          {Sid: "WalListenerWriteDRTail", Effect: "Allow", Principal: {AWS: principal}, Action: "s3:PutObject", Resource: "#{bucket}/dr-tail/*"},
+          {Sid: "WalListenerManageStamp", Effect: "Allow", Principal: {AWS: principal}, Action: ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"], Resource: "#{bucket}/listener-state.json"},
+        ].to_json))
+      end
+
+      it "revokes the wal-listener principal, restoring upstream's policy" do
+        expect(s3_client).not_to receive(:delete_bucket_policy)
+        postgres_timeline.create_bucket
+        postgres_timeline.revoke_listener_s3_bucket_access
+
+        expect(policies.size).to eq(3)
+        upstream_policy, _, revoked_policy = policies
+        expect(revoked_policy).to eq(upstream_policy)
+      end
     end
 
     describe "#set_lifecycle_policy" do

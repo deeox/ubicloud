@@ -333,6 +333,7 @@ RSpec.describe Prog::Vm::Gcp::Nexus do
         expect(disks.length).to eq(1)
         expect(disks[0].boot).to be true
         expect(disks[0].initialize_params.source_image).to eq(vm.boot_image)
+        expect(disks[0].initialize_params.has_disk_type?).to be false
         op
       end
 
@@ -361,12 +362,14 @@ RSpec.describe Prog::Vm::Gcp::Nexus do
       expect { nx.start }.to hop("wait_create_op")
     end
 
-    it "declares SCRATCH local SSDs for families without a bundled lssd machine type" do
+    # The data volume is the network volume under network-backed storage, so a
+    # fixed shape attaches its own count, not one per 375 GiB of data volume.
+    it "declares a fixed shape's SCRATCH local SSDs whatever the data volume size" do
       nic.strand.update(label: "wait")
       ensure_nic_gcp_resource(nic)
 
       nx.vm.update(family: "n2-highmem-4xssd", vcpus: 4)
-      VmStorageVolume.create(vm_id: vm.id, boot: false, size_gib: 1500, disk_index: 1)
+      VmStorageVolume.create(vm_id: vm.id, boot: false, size_gib: 64, disk_index: 1)
 
       op = instance_double(Gapic::GenericLRO::Operation, name: "op-scratch-1")
       expect(compute_client).to receive(:insert) do |args|
@@ -703,6 +706,38 @@ RSpec.describe Prog::Vm::Gcp::Nexus do
       expect { nx.wait_create_op }.to raise_error(RuntimeError, /GCE instance creation failed.*operation failed/)
     end
 
+    it "reallocates the NIC private IP and resubmits when the IP is in use by another resource" do
+      refresh_frame(nx, new_values: {"create_vm" => {"name" => "op-123", "scope" => "zone", "scope_value" => "us-central1-a"}, "gcp_zone_suffix" => "a"})
+      ensure_vm_gcp_resource(vm, "a")
+      old_ip = nic.private_ipv4.network.to_s
+
+      error_entry = Google::Cloud::Compute::V1::Errors.new(code: "IP_IN_USE_BY_ANOTHER_RESOURCE", message: "IP '#{old_ip}' is already being used by another resource.")
+      op = Google::Cloud::Compute::V1::Operation.new(
+        status: :DONE,
+        http_error_status_code: 409,
+        http_error_message: "CONFLICT",
+        error: Google::Cloud::Compute::V1::Error.new(errors: [error_entry]),
+      )
+      expect(zone_ops_client).to receive(:get).and_return(op)
+      logged = nil
+      expect(Clog).to receive(:emit).with("GCE VM private IP is in use by another resource, reallocating", instance_of(Hash)).and_wrap_original do |original, message, metadata|
+        logged = metadata.dup
+        original.call(message, metadata)
+      end
+
+      expect { nx.wait_create_op }.to hop("start")
+      new_ip = nic.reload.private_ipv4
+      expect(new_ip.network.to_s).not_to eq(old_ip)
+      expect(new_ip.netmask.prefix_len).to eq(32)
+      expect(nic.private_subnet.net4.contains(new_ip.network)).to be(true)
+      expect(logged).to eq({nic_ip_reallocated: {nic: nic.ubid, from: old_ip, to: new_ip.network.to_s, error: "CONFLICT (HTTP 409); IP '#{old_ip}' is already being used by another resource. (code: IP_IN_USE_BY_ANOTHER_RESOURCE)"}})
+      stack = st.stack.first
+      expect(stack["create_vm"]).to be_nil
+      # The zone is not at fault, so it is kept and not excluded.
+      expect(stack["gcp_zone_suffix"]).to eq("a")
+      expect(stack["exclude_zones"]).to be_nil
+    end
+
     %w[ZONE_RESOURCE_POOL_EXHAUSTED ZONE_RESOURCE_POOL_EXHAUSTED_WITH_DETAILS QUOTA_EXCEEDED INTERNAL_ERROR].freeze.each do |code|
       it "retries in a different zone on #{code} operation error" do
         refresh_frame(nx, new_values: {"create_vm" => {"name" => "op-123", "scope" => "zone", "scope_value" => "us-central1-a"}, "gcp_zone_suffix" => "a"})
@@ -997,16 +1032,10 @@ RSpec.describe Prog::Vm::Gcp::Nexus do
   end
 
   describe "#update_firewall_rules" do
-    it "pushes firewall rules prog" do
+    it "pushes firewall rules prog, returning to wait" do
       nx.incr_update_firewall_rules
-      expect(nx).to receive(:push).with(Prog::Vnet::Gcp::UpdateFirewallRules, {}, :update_firewall_rules)
-      nx.update_firewall_rules
+      expect { nx.update_firewall_rules }.to hop(:update_firewall_rules, "Vnet::Gcp::UpdateFirewallRules") { it.strand_update_args[:stack].first["link"] == [st.prog, "wait"] }
       expect(Semaphore.where(strand_id: st.id, name: "update_firewall_rules").all).to be_empty
-    end
-
-    it "hops to wait if firewall rules are applied" do
-      expect(nx).to receive(:retval).and_return({"msg" => "firewall rule is added"})
-      expect { nx.update_firewall_rules }.to hop("wait")
     end
   end
 
@@ -1202,6 +1231,12 @@ RSpec.describe Prog::Vm::Gcp::Nexus do
     it "picks a plain machine type when the VM only has a boot volume" do
       nx.vm.update(family: "c4a-standard", vcpus: 8)
       expect(nx.send(:gce_machine_type)).to eq("c4a-standard-8")
+    end
+
+    it "never suffixes a family without an -lssd machine type" do
+      nx.vm.update(family: "n2-highmem-4xssd", vcpus: 16)
+      VmStorageVolume.create(vm_id: vm.id, size_gib: 6000, boot: false, use_bdev_ubi: false, disk_index: 1)
+      expect(nx.send(:gce_machine_type)).to eq("n2-highmem-16")
     end
 
     it "reads GCP zone suffix from VM strand frame" do

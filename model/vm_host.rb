@@ -27,7 +27,7 @@ class VmHost < Sequel::Model
 
   plugin ResourceMethods
   plugin SemaphoreMethods, :checkup, :reboot, :hardware_reset, :destroy, :graceful_reboot, :configure_metrics, :patch,
-    :enable_csum_guard, :disable_csum_guard
+    :enable_csum_guard, :disable_csum_guard, :upgrade_ubiblk
   include HealthMonitorMethods
   include MetricsTargetMethods
 
@@ -466,7 +466,7 @@ class VmHost < Sequel::Model
     end
 
     pulse.merge!(dns_egress_pulse(session, previous_pulse, "4"))
-    pulse.merge!(dns_egress_pulse(session, previous_pulse, "6")) if net6
+    pulse.merge!(dns_egress_pulse(session, previous_pulse, "6")) if net6 && !ipv6_disabled
 
     pulse
   end
@@ -514,6 +514,7 @@ class VmHost < Sequel::Model
       max_file_retention: 120,
       interval: "15s",
       additional_labels: {ubicloud_resource_id: ubid},
+      exclude_metrics: ["[{,]device=\"vetho"],
       metrics_dir: "/home/rhizome/host/metrics",
       project_id: Config.monitoring_service_project_id,
     }
@@ -582,6 +583,7 @@ end
 #  address               | address_routed_to_host_id_fkey        | (routed_to_host_id) REFERENCES vm_host(id)
 #  assigned_host_address | assigned_host_address_host_id_fkey    | (host_id) REFERENCES vm_host(id)
 #  boot_image            | boot_image_vm_host_id_fkey            | (vm_host_id) REFERENCES vm_host(id)
+#  detachable_volume     | detachable_volume_vm_host_id_fkey     | (vm_host_id) REFERENCES vm_host(id)
 #  gpu_partition         | gpu_partition_vm_host_id_fkey         | (vm_host_id) REFERENCES vm_host(id)
 #  host_provider         | host_provider_id_fkey                 | (id) REFERENCES vm_host(id)
 #  pci_device            | pci_device_vm_host_id_fkey            | (vm_host_id) REFERENCES vm_host(id)

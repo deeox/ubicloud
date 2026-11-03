@@ -64,8 +64,9 @@ RSpec.describe Option do
       end
     end
 
-    it "has a single fixed storage value per GCP family and vcpu" do
+    it "has a single fixed storage value per bundled GCP family and vcpu" do
       Option::GCP_STORAGE_SIZE_OPTIONS.each do |family, vcpu_map|
+        next unless Option::GCP_FAMILY_VM_CONFIG[family][:gce_suffix]
         vcpu_map.each do |vcpu, storage_options|
           expect(storage_options.length).to eq(1), "Expected 1 storage option for #{family} #{vcpu} vCPUs, got #{storage_options.length}"
         end
@@ -125,11 +126,13 @@ RSpec.describe Option do
       expect(described_class.gcp_instance_type_name("n2-highmem-2xssd", 2, lssd: false)).to eq("n2-highmem-2")
     end
 
-    it "counts the local SSDs to attach explicitly, none for bundled lssd machine types" do
-      expect(described_class.gcp_local_ssd_count("n2-highmem-4xssd", 4)).to eq(4)
-      expect(described_class.gcp_local_ssd_count("n2-standard-1xssd", 96)).to eq(24)
-      expect(described_class.gcp_local_ssd_count("c4a-standard", 8)).to eq(0)
-      expect(described_class.gcp_local_ssd_count("z3-highlssd", 88)).to eq(0)
+    it "counts a fixed shape's local SSDs whatever the data volume size, none for bundled lssd machine types" do
+      expect(described_class.gcp_local_ssd_count("n2-highmem-4xssd", 4, 1500)).to eq(4)
+      expect(described_class.gcp_local_ssd_count("n2-highmem-4xssd", 4, 64)).to eq(4)
+      expect(described_class.gcp_local_ssd_count("n2-standard-1xssd", 96, 9000)).to eq(24)
+      expect(described_class.gcp_local_ssd_count("n2-standard-1xssd", 96, 0)).to eq(0)
+      expect(described_class.gcp_local_ssd_count("c4a-standard", 8, 750)).to eq(0)
+      expect(described_class.gcp_local_ssd_count("z3-highlssd", 88, 36000)).to eq(0)
     end
 
     it "terminates rather than live migrates above the local SSD migration limit" do
@@ -190,6 +193,22 @@ RSpec.describe Option do
         expect(available).not_to be_nil, "#{family}.48xlarge missing from instance_availability.yml"
         expect(Option::AWS_STORAGE_SIZE_OPTIONS[family][192]).to eq(available["storage_size_options"])
       end
+    end
+  end
+
+  describe "AWS_INSTANCE_TYPES" do
+    it "gives each instance type the storage its local disks add up to" do
+      described_class::AWS_INSTANCE_TYPES.each do |name, facts|
+        disks = facts["local_disks"]
+        expect(facts["storage_size_options"]).to eq(disks ? [disks.inject(:*)] : []), name
+      end
+    end
+
+    it "sizes local-disk families from their disks and the others from the EBS ladder" do
+      expect(described_class::AWS_INSTANCE_TYPES["m8gd.12xlarge"]["local_disks"]).to eq([3, 950])
+      expect(described_class::AWS_STORAGE_SIZE_OPTIONS["m8gd"][48]).to eq([2850])
+      expect(described_class::AWS_STORAGE_SIZE_OPTIONS["m8g"][48]).to eq([2850])
+      expect(described_class::AWS_INSTANCE_TYPES["m8g.12xlarge"]).not_to have_key("local_disks")
     end
   end
 

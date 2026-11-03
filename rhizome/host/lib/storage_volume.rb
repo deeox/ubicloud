@@ -47,6 +47,7 @@ class StorageVolume
     @allowed_cpus = params["allowed_cpus"]
     @archive_source = params["archive_source"]
     @remote_source = params["remote_source"]
+    @boost_io_until_caught_up = params.fetch("boost_io_until_caught_up", false)
   end
 
   def vp
@@ -170,7 +171,7 @@ class StorageVolume
       "--kek #{sp.kek_pipe}"
     end
 
-    if @archive_source || @remote_source
+    if needs_network?
       # An archive (S3) or remote stripe source needs outbound network access.
       restrict_address_families = "AF_UNIX AF_INET AF_INET6"
       private_network = "no"
@@ -187,7 +188,7 @@ class StorageVolume
     service_file_path = "/etc/systemd/system/#{vhost_user_block_service}"
     File.write(service_file_path, <<~SERVICE)
         [Unit]
-        Description=Vhost Block Backend Service for #{@vm_name}
+        Description=#{service_description}
         After=network.target
 
         [Service]
@@ -245,15 +246,37 @@ class StorageVolume
     SERVICE
   end
 
-  def systemd_io_rate_limits
+  def needs_network?
+    !!(@archive_source || @remote_source)
+  end
+
+  def service_description
+    "Vhost Block Backend Service for #{@vm_name}"
+  end
+
+  def io_rate_limit_properties
     limits = {IOReadBandwidthMax: @max_read_mbytes_per_sec,
               IOWriteBandwidthMax: @max_write_mbytes_per_sec}.compact
-    return "" if limits.empty?
+    return [] if limits.empty?
 
     dev = persistent_device_id(storage_dir)
-    limits
-      .map { |(key, mb)| "#{key}=#{dev} #{mb * 1024 * 1024}" }
-      .join("\n")
+    limits.map { |(key, mb)| "#{key}=#{dev} #{mb * 1024 * 1024}" }
+  end
+
+  def systemd_io_rate_limits
+    # Uncapped during warm-up; apply_io_limits reapplies the cap afterward.
+    return "" if @boost_io_until_caught_up
+
+    io_rate_limit_properties.join("\n")
+  end
+
+  def apply_io_limits
+    return unless vhost_user_block_service
+
+    props = io_rate_limit_properties
+    return if props.empty?
+
+    r "systemctl", "set-property", vhost_user_block_service, *props
   end
 
   def vhost_backend_config(encryption_key, key_wrapping_secrets)
@@ -476,12 +499,16 @@ class StorageVolume
     raise unless e.stderr.include?("not loaded")
   end
 
+  def purge_vhost_backend
+    stop_service_if_loaded(sp.vhost_backend_service)
+    rm_if_exists("/etc/systemd/system/#{sp.vhost_backend_service}")
+    rm_if_exists("/etc/systemd/system.control/#{sp.vhost_backend_service}.d")
+    rm_if_exists(vhost_sock)
+  end
+
   def purge_spdk_artifacts
     if @vhost_backend_version
-      service_file_path = "/etc/systemd/system/#{vhost_user_block_service}"
-      stop_service_if_loaded(vhost_user_block_service)
-      rm_if_exists(service_file_path)
-      rm_if_exists(vhost_sock)
+      purge_vhost_backend
       return
     end
 
@@ -699,7 +726,7 @@ class StorageVolume
   end
 
   def vhost_user_block_service
-    @vhost_user_block_service ||= "#{@vm_name}-#{@disk_index}-storage.service" if @vhost_backend_version
+    @vhost_user_block_service ||= sp.vhost_backend_service if @vhost_backend_version
   end
 
   def sp

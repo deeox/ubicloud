@@ -262,10 +262,9 @@ RSpec.describe Prog::Vm::HostNexus do
       expect { described_class.new(st).install_host_os }.to hop("setup_ssh_keys")
     end
 
-    it "hops to setup_ssh_keys once the OS is installed" do
+    it "returns to setup_ssh_keys once the OS is installed" do
       nx = described_class.new(assemble_hetzner_host(install_os: true))
-      nx.strand.retval = {"msg" => "operating system installed"}
-      expect { nx.install_host_os }.to hop("setup_ssh_keys")
+      expect { nx.install_host_os }.to hop("start", "Hetzner::InstallOs") { it.strand_update_args[:stack].first["link"] == ["Vm::HostNexus", "setup_ssh_keys"] }
     end
   end
 
@@ -327,15 +326,10 @@ RSpec.describe Prog::Vm::HostNexus do
   end
 
   describe "#bootstrap_rhizome" do
-    it "pushes a bootstrap rhizome process" do
+    it "pushes a bootstrap rhizome process, returning to check_ip_reachability" do
       expect { nx.bootstrap_rhizome }.to hop("start", "BootstrapRhizome") { |hop|
-        expect(hop.strand_update_args[:stack].first).to include("target_folder" => "host")
+        expect(hop.strand_update_args[:stack].first).to include("target_folder" => "host", "link" => ["Vm::HostNexus", "check_ip_reachability"])
       }
-    end
-
-    it "hops to check_ip_reachability once BootstrapRhizome has returned" do
-      nx.strand.retval = {"msg" => "rhizome user bootstrapped and source installed"}
-      expect { nx.bootstrap_rhizome }.to hop("check_ip_reachability")
     end
   end
 
@@ -376,14 +370,46 @@ RSpec.describe Prog::Vm::HostNexus do
     end
   end
 
-  describe "#check_ip_reachability" do
-    it "pushes the ip reachability program" do
-      expect { nx.check_ip_reachability }.to hop("start", "CheckIpReachability")
+  describe "#upgrade_ubiblk" do
+    let(:version) { Config.vhost_block_backend_version }
+
+    before do
+      vm_host.update(arch: "x64")
+      nx.incr_upgrade_ubiblk
     end
 
-    it "hops to prep once CheckIpReachability has returned" do
-      nx.strand.retval = {"msg" => "all ip addresses are reachable"}
-      expect { nx.check_ip_reachability }.to hop("prep")
+    it "buds the setup of the latest version when the host doesn't have it" do
+      VhostBlockBackend.create(version: "v0.2.2", allocation_weight: 100, vm_host_id: vm_host.id)
+      expect { nx.upgrade_ubiblk }.to hop("wait_upgrade_ubiblk")
+      child = Strand.first(parent_id: st.id, prog: "Storage::SetupVhostBlockBackend")
+      expect(child.stack.first).to include("version" => version, "allocation_weight" => 100, "disable_others" => true)
+      expect(vm_host.upgrade_ubiblk_set?).to be false
+    end
+
+    it "logs and hops to wait when the host already has the latest version" do
+      latest = VhostBlockBackend.create(version:, allocation_weight: 0, vm_host_id: vm_host.id)
+      expect(Clog).to receive(:emit).with("Skipping ubiblk upgrade, version already installed", ubiblk_upgrade_skipped: {vm_host_ubid: vm_host.ubid, version:})
+      expect { nx.upgrade_ubiblk }.to hop("wait")
+      expect(latest.reload.allocation_weight).to eq(0)
+      expect(Strand.where(parent_id: st.id)).to be_empty
+      expect(vm_host.upgrade_ubiblk_set?).to be false
+    end
+  end
+
+  describe "#wait_upgrade_ubiblk" do
+    it "hops to wait once the setup is done" do
+      expect { nx.wait_upgrade_ubiblk }.to hop("wait")
+    end
+
+    it "donates its time while the setup is running" do
+      Strand.create(parent_id: st.id, prog: "Storage::SetupVhostBlockBackend", label: "start", lease: Time.now + 10)
+      expect { nx.wait_upgrade_ubiblk }.to nap(120)
+    end
+  end
+
+  describe "#check_ip_reachability" do
+    it "pushes the ip reachability program, returning to prep" do
+      expect { nx.check_ip_reachability }.to hop("start", "CheckIpReachability") { it.strand_update_args[:stack].first["link"] == ["Vm::HostNexus", "prep"] }
     end
   end
 
@@ -461,7 +487,7 @@ RSpec.describe Prog::Vm::HostNexus do
     it "updates the vm_host record from the finished programs" do
       Strand.create(parent_id: st.id, prog: "LearnMemory", label: "start", exitval: {"mem_gib" => 1})
       Strand.create(parent_id: st.id, prog: "LearnOs", label: "start", exitval: {"os_version" => "ubuntu-24.04"})
-      Strand.create(parent_id: st.id, prog: "LearnCpu", label: "start", exitval: {"arch" => "arm64", "total_sockets" => 2, "total_dies" => 3, "total_cores" => 4, "total_cpus" => 5, "cpu_numa_nodes" => [0, 0, 1, 1, nil]})
+      Strand.create(parent_id: st.id, prog: "LearnCpu", label: "start", exitval: {"arch" => "arm64", "total_sockets" => 2, "total_dies" => 3, "total_cores" => 4, "total_cpus" => 5, "cpu_numa_nodes" => [0, 0, 1, 1, nil], "cpu_cores" => [0, 1, 2, 3, 0]})
       Strand.create(parent_id: st.id, prog: "ArbitraryOtherProg", label: "start", exitval: {})
 
       expect { nx.wait_prep }.to hop("setup_hugepages")
@@ -474,7 +500,7 @@ RSpec.describe Prog::Vm::HostNexus do
       expect(vm_host.total_cpus).to eq 5
       expect(vm_host.total_dies).to eq 3
       expect(vm_host.total_sockets).to eq 2
-      expect(VmHostCpu.where(vm_host_id: vm_host.id).select_order_map([:cpu_number, :io, :numa_node])).to eq [[0, true, 0], [1, true, 0], [2, false, 1], [3, false, 1], [4, false, nil]]
+      expect(VmHostCpu.where(vm_host_id: vm_host.id).select_order_map([:cpu_number, :io, :numa_node, :core_number])).to eq [[0, true, 0, 0], [1, true, 0, 1], [2, false, 1, 2], [3, false, 1, 3], [4, false, nil, 0]]
       expect(vm_host.used_cores).to eq 1
     end
 
@@ -495,27 +521,29 @@ RSpec.describe Prog::Vm::HostNexus do
   end
 
   describe "#setup_hugepages" do
-    it "pushes the hugepage program" do
-      expect { nx.setup_hugepages }.to hop("start", "SetupHugepages")
-    end
-
-    it "hops once SetupHugepages has returned" do
-      nx.strand.retval = {"msg" => "hugepages installed"}
-      expect { nx.setup_hugepages }.to hop("setup_storage_backend")
+    it "pushes the hugepage program, returning to setup_storage_backend" do
+      expect { nx.setup_hugepages }.to hop("start", "SetupHugepages") { it.strand_update_args[:stack].first["link"] == ["Vm::HostNexus", "setup_storage_backend"] }
     end
   end
 
   describe "#setup_storage_backend" do
-    it "pushes the vhost_block_backend program by default" do
+    it "buds the vhost_block_backend program" do
       vm_host.update(arch: "x64")
-      expect { nx.setup_storage_backend }.to hop("start", "Storage::SetupVhostBlockBackend") { |hop|
-        expect(hop.strand_update_args[:stack].first).to include("allocation_weight" => 100)
-      }
+      expect { nx.setup_storage_backend }.to hop("wait_storage_backend")
+      child = Strand.where(parent_id: st.id, prog: "Storage::SetupVhostBlockBackend").first
+      expect(child.stack.first).to include("version" => Config.vhost_block_backend_version, "allocation_weight" => 100)
+      expect(VhostBlockBackend.where(vm_host_id: vm_host.id).all.map(&:allocation_weight)).to eq([0])
+    end
+  end
+
+  describe "#wait_storage_backend" do
+    it "hops to download_boot_images once the backend is set up" do
+      expect { nx.wait_storage_backend }.to hop("download_boot_images")
     end
 
-    it "hops once SetupVhostBlockBackend has returned" do
-      nx.strand.retval = {"msg" => "VhostBlockBackend was setup"}
-      expect { nx.setup_storage_backend }.to hop("download_boot_images")
+    it "donates its time while the backend is being set up" do
+      Strand.create(parent_id: st.id, prog: "Storage::SetupVhostBlockBackend", label: "start", lease: Time.now + 10)
+      expect { nx.wait_storage_backend }.to nap(120)
     end
   end
 
@@ -597,6 +625,11 @@ RSpec.describe Prog::Vm::HostNexus do
     it "hops to disable_csum_guard when needed" do
       nx.incr_disable_csum_guard
       expect { nx.wait }.to hop("disable_csum_guard")
+    end
+
+    it "hops to upgrade_ubiblk when needed" do
+      nx.incr_upgrade_ubiblk
+      expect { nx.wait }.to hop("upgrade_ubiblk")
     end
 
     it "enables the checksum guard before disabling it when both are set" do

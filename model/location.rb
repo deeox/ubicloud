@@ -14,6 +14,7 @@ class Location < Sequel::Model
   one_to_one :wal_listener_cluster, class: :PostgresWalListenerCluster, key: :id, read_only: true
   many_to_one :project
   one_to_many :postgres_resources, read_only: true
+  one_to_many :private_link_services, read_only: true
   one_to_many :provider_ip_ranges, read_only: true
 
   plugin :association_dependencies, location_credential_aws: :destroy, location_credential_gcp: :destroy, otel_otlp_destination: :destroy, wal_listener_cluster: :destroy
@@ -54,9 +55,12 @@ class Location < Sequel::Model
     "/private-location/#{ui_name}"
   end
 
-  # Private Locations only support Postgres resources for now
+  # Private locations hold only PostgreSQL resources and the private link
+  # services exposing them.
   def has_resources?
-    !postgres_resources_dataset.empty?
+    return true unless postgres_resources_dataset.empty?
+
+    !private_link_services_dataset.empty?
   end
 
   def aws?
@@ -108,6 +112,7 @@ end
 #  location_project_id_fkey | (project_id) REFERENCES project(id)
 #  location_provider_fkey   | (provider) REFERENCES provider(name)
 # Referenced By:
+#  detachable_volume                  | detachable_volume_location_id_fkey                  | (location_id) REFERENCES location(id)
 #  firewall                           | firewall_location_id_fkey                           | (location_id) REFERENCES location(id)
 #  gcp_vpc                            | gcp_vpc_location_id_fkey                            | (location_id) REFERENCES location(id)
 #  github_installation_private_subnet | github_installation_private_subnet_location_id_fkey | (location_id) REFERENCES location(id)

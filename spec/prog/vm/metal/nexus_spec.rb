@@ -73,6 +73,18 @@ RSpec.describe Prog::Vm::Metal::Nexus do
     strand
   end
 
+  def add_moving_boot_volume
+    source_host = create_vm_host
+    source_vm = create_vm(vm_host_id: source_host.id, name: "rss-source-vm")
+    sd = StorageDevice.create(vm_host_id: source_host.id, name: "rss-sd", total_storage_gib: 10, available_storage_gib: 10)
+    Strand.create_with_id(source_vm, prog: "Vm::Metal::Nexus", label: "stopped_by_admin")
+    VhostBlockBackend.create(version: "0.5.1", allocation_weight: 100, vm_host_id: source_host.id)
+    source_volume = VmStorageVolume.create(vm_id: source_vm.id, boot: true, size_gib: 5, disk_index: 0, storage_device_id: sd.id,
+      key_encryption_key_1_id: StorageKeyEncryptionKey.create_random(auth_data: "rss-src").id)
+    rss = Prog::Storage::RemoteStorageServer::Nexus.assemble(source_volume.id).subject
+    VmStorageVolume.create(vm_id: vm.id, boot: true, size_gib: 20, disk_index: 0, use_bdev_ubi: false, remote_storage_server_id: rss.id)
+  end
+
   describe ".assemble" do
     it "fails if there is no project" do
       expect {
@@ -469,8 +481,9 @@ RSpec.describe Prog::Vm::Metal::Nexus do
   describe "#prep" do
     it "hops to wait_sshable if prep command succeeds" do
       expect(sshable).to receive(:_cmd).with("common/bin/daemonizer --check prep_#{nx.vm_name}").and_return("Succeeded")
-      expect { nx.prep }.to hop("wait_sshable")
+      expect { nx.prep }.to hop("wait_sshable", nap: 3)
         .and change { vm.clean_prep_set?(cached: false) }.from(false).to(true)
+        .and change { vm.update_firewall_rules_set?(cached: false) }.from(false).to(true)
       expect(Strand.where(prog: "LearnHypervisor").count).to eq(1)
     end
 
@@ -1100,23 +1113,14 @@ RSpec.describe Prog::Vm::Metal::Nexus do
   end
 
   describe "#wait_sshable" do
-    it "naps 3 seconds if it's the first time we execute wait_sshable" do
-      schedule = st.schedule
-      expect { nx.wait_sshable }.to nap(3)
-        .and change { vm.update_firewall_rules_set?(cached: false) }.from(false).to(true)
-      expect(st.reload.schedule).to eq(schedule)
-    end
-
     it "naps if not sshable" do
       expect(vm).to receive(:ip4).and_return(NetAddr::IPv4.parse("10.0.0.1"))
-      vm.incr_update_firewall_rules
       expect(Socket).to receive(:tcp).with("10.0.0.1", 22, connect_timeout: 1).and_raise Errno::ECONNREFUSED
       expect { nx.wait_sshable }.to nap(1)
     end
 
     it "hops to wait if sshable and billing record created" do
       vm.update(allocated_at: Time.now - 100)
-      vm.incr_update_firewall_rules
       adr = Address.create(cidr: "10.0.0.0/24", routed_to_host_id: vm_host.id)
       AssignedVmAddress.create(ip: "10.0.0.1", address_id: adr.id, dst_vm_id: vm.id)
       expect(Socket).to receive(:tcp).with("10.0.0.1", 22, connect_timeout: 1)
@@ -1128,8 +1132,19 @@ RSpec.describe Prog::Vm::Metal::Nexus do
 
     it "skips a check if ipv4 is not enabled" do
       vm.update(allocated_at: Time.now - 100)
-      vm.incr_update_firewall_rules
       expect(vm.ip4).to be_nil
+      expect(Clog).to receive(:emit).with("vm provisioned", instance_of(Array)).and_call_original
+      expect { nx.wait_sshable }.to hop("wait")
+      expect(vm.reload.display_state).to eq("running")
+      expect(vm.provisioned_at).to be_within(10).of(Time.now)
+    end
+
+    it "skips the check for a VM being moved, whose customer may block ssh" do
+      vm.update(allocated_at: Time.now - 100)
+      adr = Address.create(cidr: "10.0.0.0/24", routed_to_host_id: vm_host.id)
+      AssignedVmAddress.create(ip: "10.0.0.1", address_id: adr.id, dst_vm_id: vm.id)
+      add_moving_boot_volume
+      expect(Socket).not_to receive(:tcp)
       expect(Clog).to receive(:emit).with("vm provisioned", instance_of(Array)).and_call_original
       expect { nx.wait_sshable }.to hop("wait")
       expect(vm.reload.display_state).to eq("running")
@@ -1138,7 +1153,6 @@ RSpec.describe Prog::Vm::Metal::Nexus do
 
     it "schedules the waiting strand if the frame has one" do
       vm.update(allocated_at: Time.now - 100)
-      vm.incr_update_firewall_rules
       waiting_strand = Strand.create(prog: "Test", label: "start", schedule: Time.now + 10000)
       refresh_frame(nx, new_values: {"waiting_strand_id" => waiting_strand.id})
 
@@ -1307,15 +1321,7 @@ RSpec.describe Prog::Vm::Metal::Nexus do
     end
 
     it "hops to wait_storage_catchup when storage volume has remote_storage_server_id" do
-      target_host = create_vm_host
-      rss_source_vm = create_vm(vm_host_id: target_host.id, name: "rss-source-vm")
-      sd = StorageDevice.create(vm_host_id: target_host.id, name: "rss-sd", total_storage_gib: 10, available_storage_gib: 10)
-      Strand.create_with_id(rss_source_vm, prog: "Vm::Metal::Nexus", label: "stopped_by_admin")
-      VhostBlockBackend.create(version: "0.5.1", allocation_weight: 100, vm_host_id: target_host.id)
-      rss_source_volume = VmStorageVolume.create(vm_id: rss_source_vm.id, boot: true, size_gib: 5, disk_index: 0, storage_device_id: sd.id,
-        key_encryption_key_1_id: StorageKeyEncryptionKey.create_random(auth_data: "rss-src").id)
-      rss = Prog::Storage::RemoteStorageServer::Nexus.assemble(rss_source_volume.id).subject
-      VmStorageVolume.create(vm_id: vm.id, boot: true, size_gib: 20, disk_index: 0, use_bdev_ubi: false, remote_storage_server_id: rss.id)
+      add_moving_boot_volume
       expect { nx.wait }.to hop("wait_storage_catchup")
     end
 
@@ -1378,16 +1384,10 @@ RSpec.describe Prog::Vm::Metal::Nexus do
   end
 
   describe "#update_firewall_rules" do
-    it "hops to wait_firewall_rules" do
+    it "pushes firewall rules prog, returning to wait" do
       vm.incr_update_firewall_rules
-      expect(nx).to receive(:push).with(Prog::Vnet::Metal::UpdateFirewallRules, {}, :update_firewall_rules)
-      expect { nx.update_firewall_rules }
-        .to change { vm.update_firewall_rules_set?(cached: false) }.from(true).to(false)
-    end
-
-    it "hops to wait if firewall rules are applied" do
-      expect(nx).to receive(:retval).and_return({"msg" => "firewall rule is added"})
-      expect { nx.update_firewall_rules }.to hop("wait")
+      expect { nx.update_firewall_rules }.to hop(:update_firewall_rules, "Vnet::Metal::UpdateFirewallRules") { it.strand_update_args[:stack].first["link"] == [st.prog, "wait"] }
+      expect(vm.update_firewall_rules_set?(cached: false)).to be false
     end
   end
 
@@ -1895,15 +1895,9 @@ RSpec.describe Prog::Vm::Metal::Nexus do
   end
 
   describe "#restore_load_balancer" do
-    it "reinstalls the load balancer rules in the recreated network namespace" do
+    it "reinstalls the load balancer rules in the recreated network namespace, returning to wait" do
       lb = create_load_balancer
-      expect { nx.restore_load_balancer }.to hop(:update_load_balancer, "Vnet::UpdateLoadBalancerNode") { it.strand_update_args[:stack].first["load_balancer_id"] == lb.id }
-    end
-
-    it "hops to wait after the rules are reinstalled" do
-      create_load_balancer
-      st.update(retval: {"msg" => "load balancer is updated"})
-      expect { nx.restore_load_balancer }.to hop("wait")
+      expect { nx.restore_load_balancer }.to hop(:update_load_balancer, "Vnet::UpdateLoadBalancerNode") { it.strand_update_args[:stack].first.values_at("load_balancer_id", "link") == [lb.id, [st.prog, "wait"]] }
     end
 
     it "hops to wait if the vm is no longer part of a load balancer" do

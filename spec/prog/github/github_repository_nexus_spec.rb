@@ -68,7 +68,7 @@ RSpec.describe Prog::Github::GithubRepositoryNexus do
         GithubRunner.create(installation_id: installation.id, repository_id: repository.id, repository_name: "ubicloud/ubicloud", label:, actual_label: actual_label || label)
       end
 
-      expect { nx.check_queued_jobs }
+      expect { expect { nx.check_queued_jobs(nap_seconds: nil) }.to nap(5 * 60) }
         .to change(GithubRunner, :count).from(3).to(7)
         .and change { GithubRunner.where(label: "ubicloud").count }.from(1).to(3)
         .and change { GithubRunner.where(label: "ubicloud-standard-4").count }.from(1).to(2)
@@ -82,7 +82,8 @@ RSpec.describe Prog::Github::GithubRepositoryNexus do
       expect(client).to receive(:rate_limit).and_return(instance_double(Octokit::RateLimit, remaining: 100, limit: 100)).at_least(:once)
       expect(client).to receive(:workflow_run_attempt_jobs).with("ubicloud/ubicloud", 1, 1).and_return({jobs: Array.new(120) { {status: "queued", labels: ["ubicloud"]} }})
 
-      expect { nx.check_queued_jobs }.to change(GithubRunner, :count).from(0).to(120)
+      expect { nx.check_queued_jobs(nap_seconds: nil) }.to nap(5 * 60)
+        .and change(GithubRunner, :count).from(0).to(120)
       schedules = Strand.where(prog: "Github::GithubRunnerNexus").select_order_map(:schedule)
       expect(schedules.first).to eq(now)
       expect(schedules.last).to eq(now + 59.5)
@@ -94,7 +95,7 @@ RSpec.describe Prog::Github::GithubRepositoryNexus do
         {id: 1, run_attempt: 2, status: "queued", created_at: now},
       ]})
       expect(client).to receive(:rate_limit).and_return(instance_double(Octokit::RateLimit, remaining: 100, limit: 100)).at_least(:once)
-      expect { nx.check_queued_jobs }.to raise_error(RuntimeError)
+      expect { nx.check_queued_jobs(nap_seconds: nil) }.to raise_error(RuntimeError)
     end
 
     it "asks GitHub only for runs created in the last 7 days" do
@@ -111,26 +112,31 @@ RSpec.describe Prog::Github::GithubRepositoryNexus do
       expect(Clog).to receive(:emit).with("polled queued runs", {polled_queued_runs: {repository_name: "ubicloud/ubicloud", count: 2, oldest_run_at: now - 6 * 24 * 60 * 60}}).and_call_original
       expect(Clog).to receive(:emit).with("extra runner needed", {needed_extra_runner: {repository_name: "ubicloud/ubicloud", label: "ubicloud", actual_label: "ubicloud", count: 1}}).and_call_original
 
-      expect { nx.check_queued_jobs }.to change(GithubRunner, :count).from(0).to(1)
+      expect { expect { nx.check_queued_jobs(nap_seconds: nil) }.to nap(5 * 60) }.to change(GithubRunner, :count).from(0).to(1)
     end
 
     it "naps until the resets_at if remaining quota is low" do
       expect(client).to receive(:repository_workflow_runs).and_return({workflow_runs: []})
       expect(client).to receive(:rate_limit).and_return(instance_double(Octokit::RateLimit, remaining: 8, limit: 100, resets_at: now + 8 * 60)).at_least(:once)
-      nx.check_queued_jobs
+      expect(nx.check_queued_jobs(nap_seconds: nil)).to be_nil
       expect(nx.polling_interval).to eq(8 * 60)
     end
 
     it "increases polling interval if remaining quota is lower than 0.5" do
       expect(client).to receive(:repository_workflow_runs).and_return({workflow_runs: []})
       expect(client).to receive(:rate_limit).and_return(instance_double(Octokit::RateLimit, remaining: 40, limit: 100)).at_least(:once)
-      nx.check_queued_jobs
-      expect(nx.polling_interval).to eq(15 * 60)
+      expect { nx.check_queued_jobs(nap_seconds: nil) }.to nap(15 * 60)
+    end
+
+    it "naps for the given number of seconds if provided" do
+      expect(client).to receive(:repository_workflow_runs).and_return({workflow_runs: []})
+      expect(client).to receive(:rate_limit).and_return(instance_double(Octokit::RateLimit, remaining: 40, limit: 100)).at_least(:once)
+      expect { nx.check_queued_jobs(nap_seconds: 0) }.to nap(0)
     end
 
     it "does not poll jobs if the project is not active" do
       project.update(visible: false)
-      nx.check_queued_jobs
+      expect(nx.check_queued_jobs(nap_seconds: nil)).to be_nil
       expect(nx.polling_interval).to eq(24 * 60 * 60)
     end
   end
@@ -152,7 +158,7 @@ RSpec.describe Prog::Github::GithubRepositoryNexus do
       cache_entry = create_cache_entry(last_accessed_at: now - 6 * 24 * 60 * 60)
       ten_days_old = create_cache_entry(last_accessed_at: now - 10 * 24 * 60 * 60)
       expect(blob_storage_client).to receive(:delete_object).with(bucket:, key: ten_days_old.blob_key)
-      nx.cleanup_cache
+      expect { nx.cleanup_cache }.to nap(5 * 60)
       expect(cache_entry).to exist
       expect(ten_days_old).not_to exist
     end
@@ -162,7 +168,7 @@ RSpec.describe Prog::Github::GithubRepositoryNexus do
       thirty_five_minutes_old = create_cache_entry(created_at: now - 35 * 60, committed_at: nil)
       expect(blob_storage_client).to receive(:delete_object).with(bucket:, key: thirty_five_minutes_old.blob_key)
       expect(blob_storage_client).to receive(:abort_multipart_upload).with(bucket:, key: thirty_five_minutes_old.blob_key, upload_id: thirty_five_minutes_old.upload_id)
-      nx.cleanup_cache
+      expect { nx.cleanup_cache }.to nap(5 * 60)
       expect(cache_entry).to exist
       expect(thirty_five_minutes_old).not_to exist
     end
@@ -172,7 +178,7 @@ RSpec.describe Prog::Github::GithubRepositoryNexus do
       ten_days_old = create_cache_entry(last_accessed_at: nil, created_at: now - 10 * 24 * 60 * 60)
       expect(blob_storage_client).not_to receive(:delete_object).with(bucket:, key: six_days_old.blob_key)
       expect(blob_storage_client).to receive(:delete_object).with(bucket:, key: ten_days_old.blob_key)
-      nx.cleanup_cache
+      expect { nx.cleanup_cache }.to nap(5 * 60)
       expect(six_days_old).to exist
       expect(ten_days_old).not_to exist
     end
@@ -184,14 +190,14 @@ RSpec.describe Prog::Github::GithubRepositoryNexus do
       expect(blob_storage_client).not_to receive(:delete_object).with(bucket:, key: ninety_nine_gib_cache.blob_key)
       expect(blob_storage_client).to receive(:delete_object).with(bucket:, key: two_gib_cache.blob_key)
       expect(blob_storage_client).to receive(:delete_object).with(bucket:, key: three_gib_cache.blob_key)
-      nx.cleanup_cache
+      expect { nx.cleanup_cache }.to nap(5 * 60)
     end
 
     it "excludes uncommitted cache entries" do
       hundred_two_gib_cache = create_cache_entry(created_at: now - 10 * 60, size: 102 * 1024 * 1024 * 1024)
       create_cache_entry(created_at: now - 13 * 60, size: nil)
       expect(blob_storage_client).to receive(:delete_object).with(bucket:, key: hundred_two_gib_cache.blob_key)
-      nx.cleanup_cache
+      expect { nx.cleanup_cache }.to nap(5 * 60)
     end
 
     it "deletes oldest cache entries if the total usage exceeds the custom limit" do
@@ -203,54 +209,113 @@ RSpec.describe Prog::Github::GithubRepositoryNexus do
       expect(blob_storage_client).not_to receive(:delete_object).with(bucket:, key: nineteen_gib_cache.blob_key)
       expect(blob_storage_client).to receive(:delete_object).with(bucket:, key: two_gib_cache.blob_key)
       expect(blob_storage_client).to receive(:delete_object).with(bucket:, key: three_gib_cache.blob_key)
-      nx.cleanup_cache
+      expect { nx.cleanup_cache }.to nap(5 * 60)
     end
 
     it "sets no_cache_since when cache entries become empty" do
-      nx.cleanup_cache
+      expect { nx.cleanup_cache }.to nap(5 * 60)
       expect(repository.reload.no_cache_since).to eq(now)
     end
 
     it "does not overwrite no_cache_since if already set" do
       purged_at = now - 3 * 24 * 60 * 60
       repository.update(no_cache_since: purged_at)
-      nx.cleanup_cache
+      expect { nx.cleanup_cache }.to nap(5 * 60)
       expect(repository.reload.no_cache_since).to eq(purged_at)
     end
 
     it "deletes blob storage if cache has been empty for more than 7 days" do
       repository.update(no_cache_since: now - 8 * 24 * 60 * 60)
       expect(nx.github_repository).to receive(:destroy_blob_storage)
-      nx.cleanup_cache
+      expect { nx.cleanup_cache }.to nap(5 * 60)
     end
 
     it "does not delete blob storage if cache has been empty for less than 7 days" do
       repository.update(no_cache_since: now - 3 * 24 * 60 * 60)
       expect(nx.github_repository).not_to receive(:destroy_blob_storage)
-      nx.cleanup_cache
+      expect { nx.cleanup_cache }.to nap(5 * 60)
+    end
+
+    it "naps for the given polling interval" do
+      expect { nx.cleanup_cache(polling_interval: 15 * 60) }.to nap(15 * 60)
     end
 
     it "clears no_cache_since when cache entries exist" do
       repository.update(no_cache_since: now - 1 * 24 * 60 * 60)
       create_cache_entry
-      nx.cleanup_cache
+      expect { nx.cleanup_cache }.to nap(5 * 60)
       expect(repository.reload.no_cache_since).to be_nil
     end
   end
 
   describe "#wait" do
-    it "checks queued jobs and cache usage then naps" do
+    it "runs through the strand, using a transaction only around the start_transaction block" do
       repository.update(access_key: "key")
-      expect(nx).to receive(:check_queued_jobs)
-      expect(nx).to receive(:cleanup_cache)
+      expect(Config).to receive(:enable_github_workflow_poller).and_return(false)
+      transaction_started = false
+      allow(DB).to receive(:transaction).and_wrap_original do |m, *args, **kwargs, &block|
+        transaction_started = true if kwargs == {savepoint: true}
+        m.call(*args, **kwargs, &block)
+      end
+      st = nx.strand
+      expect(st).to receive(:prog_class).and_return(class_double(nx.class, new: nx))
+      expect(nx.github_repository).to receive(:cache_entries_dataset).and_wrap_original do |m|
+        expect(transaction_started).to be false
+        m.call
+      end.at_least(:once)
+      expect(nx.github_repository).to receive(:update).and_wrap_original do |m, **kwargs|
+        expect(transaction_started).to be true
+        m.call(**kwargs)
+      end
+      expect(st.unsynchronized_run).to be_a Prog::Base::Nap
+      expect(transaction_started).to be true
+      expect(repository.reload.no_cache_since).to eq(now)
+      expect(st.reload.schedule).to be_within(5).of(now + 5 * 60)
+    end
+
+    it "alternates between checking queued jobs and cache usage" do
+      repository.update(access_key: "key")
+      called = []
+      expect(nx).to receive(:check_queued_jobs).with(nap_seconds: 0).twice do |nap_seconds:|
+        called << :check_queued_jobs
+        nx.nap(nap_seconds)
+      end
+      expect(nx).to receive(:cleanup_cache).with(no_args) do
+        called << :cleanup_cache
+        nx.nap(nx.polling_interval)
+      end
+      expect { nx.wait }.to nap(0)
+      expect(nx.strand.stack[0]["skip_check_queued_jobs"]).to be true
       expect { nx.wait }.to nap(5 * 60)
+      expect(nx.strand.stack[0]["skip_check_queued_jobs"]).to be false
+      expect { nx.wait }.to nap(0)
+      expect(called).to eq [:check_queued_jobs, :cleanup_cache, :check_queued_jobs]
+    end
+
+    it "hops to reset_blob_storage if the semaphore is set" do
+      nx.incr_reset_blob_storage
+      expect { nx.wait }.to hop("reset_blob_storage")
     end
 
     it "does not check queued jobs but check cache usage if 6 hours passed from the last job" do
       repository.update(access_key: "key", last_job_at: now - 7 * 60 * 60)
       expect(nx).not_to receive(:check_queued_jobs)
-      expect(nx).to receive(:cleanup_cache)
+      expect(nx).to receive(:cleanup_cache).with(polling_interval: 15 * 60)
       expect { nx.wait }.to nap(15 * 60)
+    end
+
+    it "does not check queued jobs or cache usage if 6 hours passed from the last job and there is no access key" do
+      repository.update(last_job_at: now - 7 * 60 * 60)
+      expect(nx).not_to receive(:check_queued_jobs)
+      expect(nx).not_to receive(:cleanup_cache)
+      expect { nx.wait }.to nap(15 * 60)
+    end
+
+    it "checks queued jobs every call if there is no access key" do
+      expect(nx).to receive(:check_queued_jobs).with(nap_seconds: nil).twice
+      expect(nx).not_to receive(:cleanup_cache)
+      expect { nx.wait }.to nap(5 * 60)
+      expect { nx.wait }.to nap(5 * 60)
     end
 
     it "does not destroys repository and if not found but has active runners" do
@@ -272,6 +337,62 @@ RSpec.describe Prog::Github::GithubRepositoryNexus do
 
       expect { nx.wait }.to nap(5 * 60)
     end
+
+    it "checks cache usage without polling if polling is disabled and there is an access key" do
+      repository.update(access_key: "key")
+      expect(Config).to receive(:enable_github_workflow_poller).and_return(false)
+      expect(nx).not_to receive(:check_queued_jobs)
+      expect(nx).to receive(:cleanup_cache)
+
+      expect { nx.wait }.to nap(5 * 60)
+    end
+  end
+
+  describe "#reset_blob_storage" do
+    let(:blob_storage_client) { instance_double(Aws::S3::Client) }
+    let(:cloudflare_client) { instance_double(CloudflareClient) }
+    let(:no_uploads) { instance_double(Aws::S3::Types::ListMultipartUploadsOutput, uploads: []) }
+
+    before do
+      allow(Aws::S3::Client).to receive(:new).and_return(blob_storage_client)
+      allow(CloudflareClient).to receive(:new).and_return(cloudflare_client)
+    end
+
+    it "destroys cache entries one at a time, then the blob storage, creates a new one, and hops to wait" do
+      installation.update(allocator_preferences: {"location_filter" => [Location::LEASEWEB_WDC02_ID]})
+      repository.update(access_key: "access-key")
+      nx.incr_reset_blob_storage
+      entry = GithubCacheEntry.create(repository_id: repository.id, key: "k1", version: "v1", scope: "main", upload_id: "upload-1", committed_at: Time.now, created_by: "3c9a861c-ab14-8218-a175-875ebb652f7b")
+      expect(blob_storage_client).to receive(:delete_object).with(bucket: repository.bucket_name, key: entry.blob_key)
+      expect { nx.reset_blob_storage }.to nap(0)
+      expect(entry.exists?).to be(false)
+
+      expect(blob_storage_client).to receive(:list_multipart_uploads).and_return(no_uploads)
+      expect(blob_storage_client).to receive(:delete_bucket).with(bucket: repository.bucket_name)
+      expect(cloudflare_client).to receive(:delete_token).with("access-key")
+      new_bucket_name = "#{repository.ubid}-enam"
+      expect(blob_storage_client).to receive(:create_bucket).with({bucket: new_bucket_name, create_bucket_configuration: {location_constraint: "enam"}})
+      expect(cloudflare_client).to receive(:create_token).with("#{new_bucket_name}-token", instance_of(Array)).and_return(["new-key", "new-secret"])
+      expect { nx.reset_blob_storage }.to hop("wait")
+      repository.reload
+      expect(repository.bucket_name).to eq(new_bucket_name)
+      expect(repository.access_key).to eq("new-key")
+      expect(Semaphore.where(strand_id: repository.id, name: "reset_blob_storage").count).to eq(0)
+    end
+
+    it "naps if a cache entry is saved before the bucket is deleted" do
+      repository.update(access_key: "access-key")
+      expect(blob_storage_client).to receive(:list_multipart_uploads).and_return(no_uploads)
+      expect(blob_storage_client).to receive(:delete_bucket).and_raise(Aws::S3::Errors::BucketNotEmpty.new(nil, nil))
+      expect { nx.reset_blob_storage }.to nap(5)
+      expect(repository.reload.access_key).to eq("access-key")
+    end
+
+    it "hops to wait if the repository has no blob storage" do
+      nx.incr_reset_blob_storage
+      expect { nx.reset_blob_storage }.to hop("wait")
+      expect(Semaphore.where(strand_id: repository.id, name: "reset_blob_storage").count).to eq(0)
+    end
   end
 
   describe "#destroy" do
@@ -280,15 +401,63 @@ RSpec.describe Prog::Github::GithubRepositoryNexus do
       expect { nx.destroy }.to nap(2 * 60)
     end
 
-    it "destroys blob storage if has one" do
+    it "destroys cache entries one at a time, then blob storage if has one" do
       repository.update(access_key: "access_key")
-      GithubCacheEntry.create(repository_id: repository.id, key: "k1", version: "v1", scope: "main", upload_id: "upload-123", committed_at: Time.now, created_by: "3c9a861c-ab14-8218-a175-875ebb652f7b")
+      entries = Array.new(2) do
+        GithubCacheEntry.create(repository_id: repository.id, key: "k#{it}", version: "v#{it}", scope: "main", upload_id: "upload-#{it}", committed_at: Time.now, created_by: "3c9a861c-ab14-8218-a175-875ebb652f7b")
+      end
       blob_storage_client = instance_double(Aws::S3::Client)
-      expect(Aws::S3::Client).to receive(:new).and_return(blob_storage_client)
-      expect(blob_storage_client).to receive(:delete_object)
+      allow(Aws::S3::Client).to receive(:new).and_return(blob_storage_client)
+      entries.each do |entry|
+        expect(blob_storage_client).to receive(:delete_object).with(bucket: repository.bucket_name, key: entry.blob_key)
+      end
       expect(nx.github_repository).to receive(:destroy_blob_storage)
 
+      expect { nx.destroy }.to nap(0)
+      expect(repository.cache_entries_dataset.count).to eq 1
+      expect { nx.destroy }.to nap(0)
+      expect(repository.cache_entries_dataset.count).to eq 0
       expect { nx.destroy }.to exit({"msg" => "github repository destroyed"})
+      expect(repository).not_to exist
+    end
+
+    it "deletes blob storage outside of the transaction and destroys records inside the transaction" do
+      entry = GithubCacheEntry.create(repository_id: repository.id, key: "k1", version: "v1", scope: "main", upload_id: "upload-123", committed_at: Time.now, created_by: "3c9a861c-ab14-8218-a175-875ebb652f7b")
+      st = nx.strand
+      st.update(label: "destroy")
+      repository.incr_destroying
+      in_transaction = false
+      allow(DB).to receive(:transaction).and_wrap_original do |m, *args, **kwargs, &block|
+        if kwargs == {savepoint: true}
+          begin
+            in_transaction = true
+            m.call(*args, **kwargs, &block)
+          ensure
+            in_transaction = false
+          end
+        else
+          m.call(*args, **kwargs, &block)
+        end
+      end
+      blob_storage_client = instance_double(Aws::S3::Client)
+      allow(Aws::S3::Client).to receive(:new).and_return(blob_storage_client)
+      expect(blob_storage_client).to receive(:delete_object) do
+        expect(in_transaction).to be false
+      end
+      destroyed = []
+      expect(DeletedRecord).to receive(:create).twice.and_wrap_original do |m, **kwargs|
+        expect(in_transaction).to be true
+        destroyed << kwargs[:model_name]
+        m.call(**kwargs)
+      end
+
+      expect(st.unsynchronized_run).to be_a Prog::Base::Nap
+      expect(entry).not_to exist
+      expect(repository).to exist
+
+      st.unsynchronized_run
+      expect(repository).not_to exist
+      expect(destroyed).to eq ["GithubCacheEntry", "GithubRepository"]
     end
 
     it "deletes resource and pops" do

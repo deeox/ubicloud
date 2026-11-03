@@ -182,21 +182,29 @@ RSpec.configure do |config|
   # as the one that triggered the failure.
   Kernel.srand config.seed
 
+  # Handle start_transaction usage inside prog labels
+  catch_prog_return = lambda do |block|
+    ret = catch(:prog_return) do
+      block.call
+      nil
+    end
+    ret = catch(:prog_return, &ret) if ret.is_a?(Proc)
+    ret
+  end
+
   # Custom matcher to expect Progs to hop new label
   # If expected_label is not provided, it expects to hop any label.
   # If expected_prog is not provided, it expects to hop to label at old prog.
-  RSpec::Matchers.define :hop do |expected_label, expected_prog|
+  RSpec::Matchers.define :hop do |expected_label, expected_prog, nap: nil|
     supports_block_expectations
 
     match do |block|
-      @hop = hop = catch(:prog_return) do
-        block.call
-        nil
-      end
+      @hop = hop = catch_prog_return.call(block)
 
       if hop.is_a?(Prog::Base::Hop)
         (expected_label.nil? || hop.new_label == expected_label) &&
           ((expected_prog.nil? && hop.old_prog == hop.new_prog) || hop.new_prog == expected_prog) &&
+          (nap == hop.nap) &&
           (block_arg.nil? || block_arg.call(hop))
       else
         false
@@ -211,13 +219,13 @@ RSpec.configure do |config|
     expected_value_message = ->(hop, prefix) do
       got = case hop
       when Prog::Base::Hop
-        "hop to #{default_prog.call(hop, hop.new_prog) + hop.new_label}"
+        "hop to #{default_prog.call(hop, hop.new_prog) + hop.new_label} (#{hop.nap} nap)"
       when nil
         "no prog action returned"
       else
         hop.class.name
       end
-      "#{prefix}expected: ".rjust(16) + "hop to " + default_prog.call(hop, expected_prog) + (expected_label || "any_label") + "\n" +
+      "#{prefix}expected: ".rjust(16) + "hop to " + default_prog.call(hop, expected_prog) + (expected_label || "any_label") + " (#{nap} nap)\n" +
         "got: ".rjust(16) + got
     end
 
@@ -236,10 +244,7 @@ RSpec.configure do |config|
     supports_block_expectations
 
     match do |block|
-      @ext = ext = catch(:prog_return) do
-        block.call
-        nil
-      end
+      @ext = ext = catch_prog_return.call(block)
 
       if ext.is_a?(Prog::Base::Exit)
         expected_exitval.nil? || ext.exitval == expected_exitval
@@ -276,10 +281,7 @@ RSpec.configure do |config|
     supports_block_expectations
 
     match do |block|
-      @nap = nap = catch(:prog_return) do
-        block.call
-        nil
-      end
+      @nap = nap = catch_prog_return.call(block)
 
       if nap.is_a?(Prog::Base::Nap)
         expected_seconds.nil? || expected_seconds === nap.seconds
@@ -376,6 +378,17 @@ RSpec.configure do |config|
         MachineImage[machine_image_id].update(latest_version_id: miv.id)
       end
       metal
+    end
+
+    def create_detachable_volume(**args)
+      kek = StorageKeyEncryptionKey.create_random(auth_data: "detachable-volume")
+      defaults = {location_id: Location::HETZNER_FSN1_ID, source_image: "ubuntu-noble", size_gib: 2,
+                  key_encryption_key_1_id: kek.id}
+      args = defaults.merge(args)
+      args[:project_id] ||= Project.create(name: "detachable-volume-project").id
+      volume = DetachableVolume.create(**args)
+      Strand.create_with_id(volume, prog: "Storage::DetachableVolumeNexus", label: "wait")
+      volume
     end
 
     def create_vm_host_slice(**args)

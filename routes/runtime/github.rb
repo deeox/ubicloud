@@ -131,7 +131,7 @@ class Clover
           retries = 0
           begin
             upload_id = blob_storage_client.create_multipart_upload(bucket:, key: blob_key).upload_id
-          rescue Aws::S3::Errors::Unauthorized, Aws::S3::Errors::InternalError, Aws::S3::Errors::NoSuchBucket, Seahorse::Client::NetworkingError => ex
+          rescue Aws::S3::Errors::Unauthorized, Aws::S3::Errors::InternalError, Aws::S3::Errors::NoSuchBucket, Seahorse::Client::NetworkingError, Aws::S3::Errors::Http409Error => ex
             retries += 1
             if retries < 3
               # simplecov:disable
@@ -189,7 +189,7 @@ class Clover
         rescue Aws::S3::Errors::InvalidPart, Aws::S3::Errors::NoSuchUpload, Aws::S3::Errors::EntityTooSmall => ex
           Clog.emit("could not complete multipart upload", {failed_multipart_upload: Util.exception_to_hash(ex, into: {ubid: runner.ubid, repository_ubid: repository.ubid})})
           fail CloverError.new(400, "InvalidRequest", "Wrong parameters")
-        rescue Aws::S3::Errors::ServiceUnavailable, Aws::S3::Errors::InternalError, Aws::S3::Errors::Unauthorized, Seahorse::Client::NetworkingError => ex
+        rescue Aws::S3::Errors::ServiceUnavailable, Aws::S3::Errors::InternalError, Aws::S3::Errors::Unauthorized, Seahorse::Client::NetworkingError, Aws::S3::Errors::Http409Error => ex
           Clog.emit("s3 service unavailable", {failed_multipart_upload: Util.exception_to_hash(ex, into: {ubid: runner.ubid, repository_ubid: repository.ubid})})
           fail CloverError.new(503, "ServiceUnavailable", "Service unavailable")
         end
