@@ -11,11 +11,13 @@ class Prog::Vnet::Gcp::VpcNexus < Prog::Base
   RFC1918_RANGES = ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"].freeze
   GCE_INTERNAL_IPV6_RANGES = ["fd20::/20"].freeze
   DENY_RULE_BASE_PRIORITY = 65534
+  MANAGEMENT_SSH_ALLOW_PRIORITY = 1000
+  MANAGEMENT_EGRESS_DENY_PRIORITY = 1002
   DENY_RULE_DIRECTIONS = {"INGRESS" => :src_ip_ranges, "EGRESS" => :dest_ip_ranges}.freeze
   VERIFY_ASSOC_MAX_TRIES = 5
   DELETE_TAG_VALUE_MAX_TRIES = 30
 
-  def self.assemble(project_id, location_id, dedicated_for_subnet_id: nil)
+  def self.assemble(project_id, location_id, dedicated_for_subnet_id: nil, is_management: false)
     unless (project = Project[project_id])
       fail "No existing project"
     end
@@ -40,6 +42,7 @@ class Prog::Vnet::Gcp::VpcNexus < Prog::Base
         location_id: location.id,
         name:,
         dedicated_for_subnet_id:,
+        is_management:,
       )
       Strand.create_with_id(vpc, prog: "Vnet::Gcp::VpcNexus", label: "start")
     end
@@ -173,6 +176,8 @@ class Prog::Vnet::Gcp::VpcNexus < Prog::Base
   end
 
   label def create_vpc_deny_rules
+    hop_create_management_rules if gcp_vpc.is_management
+
     # 2 address families x 2 directions = 4 rules. Priorities walk down
     # from DENY_RULE_BASE_PRIORITY in the order emitted (IPv4 ingress,
     # IPv4 egress, IPv6 ingress, IPv6 egress).
@@ -182,6 +187,24 @@ class Prog::Vnet::Gcp::VpcNexus < Prog::Base
         ensure_firewall_policy_rule(priority:, direction:, action: "deny", layer4_configs: [{ip_protocol: "all"}], **{ip_arg => ranges})
         priority -= 1
       end
+    end
+
+    hop_wait
+  end
+
+  label def create_management_rules
+    ipv6_cidrs, ipv4_cidrs = Config.control_plane_outbound_cidrs.partition { it.include?(":") }
+    [ipv4_cidrs, ipv6_cidrs].each_with_index do |cidrs, i|
+      priority = MANAGEMENT_SSH_ALLOW_PRIORITY + i
+      if cidrs.empty?
+        remove_firewall_policy_rule(priority)
+      else
+        ensure_firewall_policy_rule(priority:, direction: "INGRESS", action: "allow", src_ip_ranges: cidrs, layer4_configs: [{ip_protocol: "tcp", ports: ["22"]}])
+      end
+    end
+
+    [["0.0.0.0/0"], ["::/0"]].each_with_index do |ranges, i|
+      ensure_firewall_policy_rule(priority: MANAGEMENT_EGRESS_DENY_PRIORITY + i, direction: "EGRESS", action: "deny", dest_ip_ranges: ranges, layer4_configs: [{ip_protocol: "all"}])
     end
 
     hop_wait
@@ -202,12 +225,9 @@ class Prog::Vnet::Gcp::VpcNexus < Prog::Base
   label def update_firewall_rules
     # Pop returns to wait; firewall-rule sync owns its own frame for
     # CRM LRO pending-op bookkeeping (pending_tag_key_crm_op, etc.).
-    if retval&.dig("msg") == "firewall rules updated"
-      hop_wait
-    end
-
     decr_update_firewall_rules
-    push Prog::Vnet::Gcp::VpcUpdateFirewallRules, {}, "update_firewall_rules"
+    hop_create_management_rules if gcp_vpc.is_management
+    hop_push :wait, Prog::Vnet::Gcp::VpcUpdateFirewallRules, label: "update_firewall_rules"
   end
 
   label def destroy

@@ -385,12 +385,8 @@ class Prog::Vm::Aws::Nexus < Prog::Base
   end
 
   label def update_firewall_rules
-    if retval&.dig("msg") == "firewall rules synced"
-      hop_wait
-    end
-
     decr_update_firewall_rules
-    push vm.update_firewall_rules_prog, {}, :update_firewall_rules
+    hop_push :wait, vm.update_firewall_rules_prog, label: :update_firewall_rules
   end
 
   label def prevent_destroy
@@ -601,7 +597,7 @@ class Prog::Vm::Aws::Nexus < Prog::Base
     candidates = Option.postgres_fallback_candidates(vm.family)
     return false if candidates.empty?
 
-    option_tree, parents = PostgresResource.generate_postgres_options(ps.resource.project, flavor: ps.resource.flavor, location: ps.resource.location)
+    option_tree, parents = PostgresResource.generate_postgres_options(ps.resource.project, location: ps.resource.location)
     allowed_families = OptionTreeGenerator.generate_allowed_options("family", option_tree, parents).map { it["family"] }.uniq
 
     next_family = candidates.find { |f| allowed_families.include?(f) }

@@ -33,8 +33,14 @@ class Clover < Roda
         ::OidcProvider => [:[], :name_for_ubid, :identity_name_hash, :with_pk!],
         ::ParseableResource => [:client_for_project],
         ::PaymentMethod => [:fraud?],
+<<<<<<< HEAD
         ::PostgresResource => [:default_flavor, :default_version, :ha_type_none, :ha_type_sync_wal_listener, :generate_postgres_options, :maintenance_hour_options, :maintenance_window_days_mask, :vm_families_for_project],
+=======
+        ::PostgresLogDestination => [:url_prefix],
+        ::PostgresResource => [:default_version, :ha_type_none, :generate_postgres_options, :maintenance_hour_options, :maintenance_window_days_mask],
+>>>>>>> 5d1a0b58bac374e83b11de28371177d54911bac5
         ::PostgresServer => [:victoria_metrics_client, :restart_sensitive_params],
+        ::PrivateLinkServiceAwsResource => [:supported_regions],
         ::SubjectTag => [:admin_tag?, :options_for_project, :subject_id_map_for_project_and_accounts],
         ::VictoriaMetricsResource => [:client_for_project],
         ::Vm => [:from_runtime_jwt_payload, :maintenance_hour_options],
@@ -53,7 +59,6 @@ class Clover < Roda
         ::MachineImage,
         ::MachineImageVersion,
         ::PostgresInitScript,
-        ::PostgresLogDestination,
         ::PostgresMetricDestination,
         ::PrivateSubnet,
         ::Project,

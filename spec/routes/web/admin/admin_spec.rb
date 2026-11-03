@@ -467,7 +467,7 @@ RSpec.describe CloverAdmin do
     within(".association", text: "postgres_resources") { click_link "(table)" }
     expect(page.title).to eq "Ubicloud Admin - PostgresResource - Search"
     expect(page.all("#autoforme_content td").map(&:text)).to eq [
-      "assoc-table-pg", "assoc-table-test", "hetzner-fsn1", "standard", "standard-2", "64", "none", "18", "", pg.created_at.to_s,
+      "assoc-table-pg", "assoc-table-test", "hetzner-fsn1", "standard-2", "64", "none", "18", "", pg.created_at.to_s,
     ]
 
     server = pg.servers.first
@@ -704,7 +704,7 @@ RSpec.describe CloverAdmin do
     click_link "PostgresResource"
     expect(page.title).to eq "Ubicloud Admin - PostgresResource - Browse"
     expect(page.all("#autoforme_content td").map(&:text)).to eq [
-      "test-pg", "PgTest", "hetzner-fsn1", "standard", "standard-2", "64", "none", "18", "", pg.created_at.to_s,
+      "test-pg", "PgTest", "hetzner-fsn1", "standard-2", "64", "none", "18", "", pg.created_at.to_s,
     ]
 
     click_link pg.name
@@ -714,11 +714,10 @@ RSpec.describe CloverAdmin do
     click_link "PostgresResource"
     click_link "Search"
     fill_in "Project", with: project.ubid
-    select "standard", from: "Flavor"
     fill_in "Created at", with: pg.created_at.strftime("%Y-%m")
     click_button "Search"
     expect(page.all("#autoforme_content td").map(&:text)).to eq [
-      "test-pg", "PgTest", "hetzner-fsn1", "standard", "standard-2", "64", "none", "18", "", pg.created_at.to_s,
+      "test-pg", "PgTest", "hetzner-fsn1", "standard-2", "64", "none", "18", "", pg.created_at.to_s,
     ]
 
     child_pg = Prog::Postgres::PostgresResourceNexus.assemble(
@@ -734,7 +733,7 @@ RSpec.describe CloverAdmin do
     fill_in "Parent", with: pg.ubid
     click_button "Search"
     expect(page.all("#autoforme_content td").map(&:text)).to eq [
-      "test-child-pg", "PgTest", "hetzner-fsn1", "standard", "standard-2", "64", "none", "18", "test-pg", child_pg.created_at.to_s,
+      "test-child-pg", "PgTest", "hetzner-fsn1", "standard-2", "64", "none", "18", "test-pg", child_pg.created_at.to_s,
     ]
   end
 
@@ -1055,15 +1054,16 @@ RSpec.describe CloverAdmin do
   end
 
   it "omits the backtrace from the details of active pages on index page" do
-    page1 = Prog::PageNexus.assemble("some problem", %w[a].freeze, nil, resource_id: nil, extra_data: {"exception_class" => "RuntimeError", "backtrace" => ["clover.rb:1"]}).subject
+    page1 = Prog::PageNexus.assemble("some problem", %w[a].freeze, nil, resource_id: nil, extra_data: {"exception" => {"class" => "RuntimeError", "backtrace" => ["clover.rb:1"]}, "causes" => [{"class" => "KeyError", "backtrace" => ["clover.rb:2"]}]}).subject
     visit "/"
     expect(page_data).to eq [
-      ["", "some problem", "[]", "{\"exception_class\" => \"RuntimeError\"}"],
+      ["", "some problem", "[]", "{\"causes\" => [{\"class\" => \"KeyError\"}], \"exception\" => {\"class\" => \"RuntimeError\"}}"],
     ]
-    expect(page).to have_no_content "clover.rb:1"
+    expect(page).to have_no_content "clover.rb:"
 
     click_link page1.summary
     expect(page).to have_content "clover.rb:1"
+    expect(page).to have_content "clover.rb:2"
   end
 
   it "hides snoozed pages on index page and shows a note about them" do
@@ -2011,6 +2011,20 @@ RSpec.describe CloverAdmin do
     expect(runner.reload.semaphores.map(&:name).sort).to eq ["destroy", "skip_deregistration"]
   end
 
+  it "supports moving GithubInstallation to US" do
+    ins = GithubInstallation.create(installation_id: 123, name: "test-org", type: "Organization")
+    repository = GithubRepository.create(name: "test-org/test-repo", installation_id: ins.id)
+    Strand.create(prog: "Github::GithubRepositoryNexus", label: "wait") { it.id = repository.id }
+
+    visit "/model/GithubInstallation/#{ins.ubid}"
+    click_link "Move to US"
+    click_button "Move to US"
+    expect(page.title).to eq "Ubicloud Admin - GithubInstallation #{ins.ubid}"
+    expect(page).to have_flash_notice "Moved GitHub installation to US and scheduled cache resets for its repositories"
+    expect(ins.reload.allocator_preferences).to eq({"family_filter" => ["premium", "standard"], "location_filter" => [Location::LEASEWEB_WDC02_ID]})
+    expect(repository.reload.semaphores.map(&:name)).to eq ["reset_blob_storage"]
+  end
+
   it "links to GitHub page for GithubRepository" do
     ins = GithubInstallation.create(installation_id: 123, name: "test-org", type: "Organization")
     repo = GithubRepository.create(name: "test-org/test-repo", installation_id: ins.id)
@@ -2125,11 +2139,14 @@ RSpec.describe CloverAdmin do
     expect(page.title).to eq "Ubicloud Admin - Page #{p.ubid}"
 
     expect(p.semaphores_dataset.select_map(:name)).to eq []
+    PageSnooze.create(page_id: p.id, snooze_until: Time.now + 3600, snoozed_by: "admin", note: "flapping")
     click_link "Resolve"
     click_button "Resolve"
     expect(page).to have_flash_notice("Resolve scheduled for Page")
     expect(page.title).to eq "Ubicloud Admin - Page #{p.ubid}"
     expect(p.semaphores_dataset.select_map(:name)).to eq ["resolve"]
+    # A resolve by an operator ends the snooze, else the snooze would hold the page open.
+    expect(Page.active.snoozed.all).to be_empty
   end
 
   it "supports retriggering Pages" do

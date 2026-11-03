@@ -2,6 +2,7 @@
 
 class Prog::Github::GithubRepositoryNexus < Prog::Base
   subject_is :github_repository
+  frame_accessor :skip_check_queued_jobs
 
   RUNNER_START_WINDOW = 60.0
 
@@ -18,6 +19,10 @@ class Prog::Github::GithubRepositoryNexus < Prog::Base
     end
   end
 
+  def transaction_around_run?
+    false
+  end
+
   # We dynamically adjust the polling interval based on the remaining rate
   # limit. It's 5 minutes by default, but it can be increased if the rate limit
   # is low.
@@ -29,7 +34,7 @@ class Prog::Github::GithubRepositoryNexus < Prog::Base
     Process.clock_gettime(Process::CLOCK_MONOTONIC)
   end
 
-  def check_queued_jobs
+  def check_queued_jobs(nap_seconds:)
     unless github_repository.installation.project.active?
       @polling_interval = 24 * 60 * 60
       return
@@ -66,49 +71,50 @@ class Prog::Github::GithubRepositoryNexus < Prog::Base
       end
     end
 
-    required_runners = queued_labels.filter_map do |(actual_label, label), count|
-      idle_runner_count = github_repository.runners_dataset.where(actual_label:, workflow_job: nil).count
-      # The calculation of the required_runner_count isn't atomic because it
-      # requires multiple API calls and database queries. However, it will
-      # eventually settle on the correct value. If we create more runners than
-      # necessary, the excess will be recycled after 5 minutes at no extra cost
-      # to the customer. If fewer runners are created than needed, the system
-      # will generate more in the next cycle.
-      next if (required_runner_count = count - idle_runner_count) <= 0
+    start_transaction do
+      required_runners = queued_labels.filter_map do |(actual_label, label), count|
+        idle_runner_count = github_repository.runners_dataset.where(actual_label:, workflow_job: nil).count
+        # The calculation of the required_runner_count isn't atomic because it
+        # requires multiple API calls and database queries. However, it will
+        # eventually settle on the correct value. If we create more runners than
+        # necessary, the excess will be recycled after 5 minutes at no extra cost
+        # to the customer. If fewer runners are created than needed, the system
+        # will generate more in the next cycle.
+        next if (required_runner_count = count - idle_runner_count) <= 0
 
-      Clog.emit("extra runner needed", {needed_extra_runner: {repository_name: github_repository.name, label:, actual_label:, count: required_runner_count}})
-      [actual_label, label, required_runner_count]
-    end
-
-    # The quota check of runners isn't atomic, so runners starting at the same
-    # time can all pass it together. Spread their start over a time window to
-    # let each runner see the usage of the previous ones.
-    total_runner_count = required_runners.sum { it[2] }
-    start_interval = [1.0, RUNNER_START_WINDOW / total_runner_count].min
-    schedule = Time.now
-    required_runners.each do |actual_label, label, required_runner_count|
-      required_runner_count.times do
-        Prog::Github::GithubRunnerNexus.assemble(
-          github_repository.installation,
-          repository_name: github_repository.name,
-          label:,
-          actual_label:,
-          schedule:,
-        )
-        schedule += start_interval
+        Clog.emit("extra runner needed", {needed_extra_runner: {repository_name: github_repository.name, label:, actual_label:, count: required_runner_count}})
+        [actual_label, label, required_runner_count]
       end
-    end
 
-    @polling_interval = (remaining_quota < 0.5) ? 15 * 60 : 5 * 60
+      # The quota check of runners isn't atomic, so runners starting at the same
+      # time can all pass it together. Spread their start over a time window to
+      # let each runner see the usage of the previous ones.
+      total_runner_count = required_runners.sum { it[2] }
+      start_interval = [1.0, RUNNER_START_WINDOW / total_runner_count].min
+      schedule = Time.now
+      required_runners.each do |actual_label, label, required_runner_count|
+        required_runner_count.times do
+          Prog::Github::GithubRunnerNexus.assemble(
+            github_repository.installation,
+            repository_name: github_repository.name,
+            label:,
+            actual_label:,
+            schedule:,
+          )
+          schedule += start_interval
+        end
+      end
+
+      nap(nap_seconds || ((remaining_quota < 0.5) ? 15 * 60 : 5 * 60))
+    end
   end
 
-  def cleanup_cache
+  def cleanup_cache(polling_interval: self.polling_interval)
     # Destroy cache entries not accessed in last 7 days or
     # created more than 7 days ago and not accessed yet.
     seven_days_ago = Time.now - 7 * 24 * 60 * 60
     cond = Sequel.expr { (last_accessed_at < seven_days_ago) | ((last_accessed_at =~ nil) & (created_at < seven_days_ago)) }
     github_repository.cache_entries_dataset
-      .where(cond)
       .limit(200)
       .destroy_where(cond)
 
@@ -120,7 +126,6 @@ class Prog::Github::GithubRepositoryNexus < Prog::Base
     cond = Sequel.expr(committed_at: nil)
     github_repository.cache_entries_dataset
       .where { created_at < Time.now - 30 * 60 }
-      .where(cond)
       .limit(200)
       .destroy_where(cond)
 
@@ -136,35 +141,68 @@ class Prog::Github::GithubRepositoryNexus < Prog::Base
       end
     end
 
-    if github_repository.cache_entries.empty?
-      if !github_repository.no_cache_since
-        github_repository.update(no_cache_since: Time.now)
-      elsif github_repository.no_cache_since < seven_days_ago
-        Clog.emit("Deleting empty bucket and tokens", {deleting_empty_bucket: {repository_name: github_repository.name}})
-        github_repository.destroy_blob_storage
+    start_transaction do
+      if github_repository.cache_entries.empty?
+        if !github_repository.no_cache_since
+          github_repository.update(no_cache_since: Time.now)
+        elsif github_repository.no_cache_since < seven_days_ago
+          Clog.emit("Deleting empty bucket and tokens", {deleting_empty_bucket: {repository_name: github_repository.name}})
+          github_repository.destroy_blob_storage
+        end
+      elsif github_repository.no_cache_since
+        github_repository.update(no_cache_since: nil)
       end
-    elsif github_repository.no_cache_since
-      github_repository.update(no_cache_since: nil)
+
+      nap polling_interval
     end
   end
 
   label def wait
-    cleanup_cache if github_repository.access_key
-    nap 15 * 60 if Time.now - github_repository.last_job_at > 6 * 60 * 60
+    when_reset_blob_storage_set? { hop_reset_blob_storage }
 
-    begin
-      check_queued_jobs if Config.enable_github_workflow_poller
-    rescue Octokit::NotFound
-      Clog.emit("not found repository", {not_found_repository: {repository_name: github_repository.name}})
-      if github_repository.runners_dataset.empty?
-        github_repository.incr_destroy
-        nap 0
-      end
+    if Time.now - github_repository.last_job_at > 6 * 60 * 60
+      cleanup_cache(polling_interval: 15 * 60) if github_repository.access_key
+      nap(15 * 60)
     end
 
-    # check_queued_jobs may have changed the default polling interval based on
-    # the remaining rate limit.
+    if Config.enable_github_workflow_poller
+      if skip_check_queued_jobs
+        self.skip_check_queued_jobs = false
+        cleanup_cache
+      else
+        self.skip_check_queued_jobs = true if github_repository.access_key
+        begin
+          check_queued_jobs(nap_seconds: (0 if github_repository.access_key))
+        rescue Octokit::NotFound
+          Clog.emit("not found repository", {not_found_repository: {repository_name: github_repository.name}})
+          if github_repository.runners_dataset.empty?
+            github_repository.incr_destroy
+            nap 0
+          end
+        end
+      end
+    elsif github_repository.access_key
+      cleanup_cache
+    end
+
     nap polling_interval
+  end
+
+  label def reset_blob_storage
+    register_deadline("wait", 60 * 60)
+
+    if github_repository.access_key
+      destroy_next_cache_entry_and_nap
+      begin
+        github_repository.destroy_blob_storage
+      rescue Aws::S3::Errors::BucketNotEmpty
+        nap 5
+      end
+      github_repository.setup_blob_storage
+    end
+
+    decr_reset_blob_storage
+    hop_wait
   end
 
   label def destroy
@@ -173,13 +211,25 @@ class Prog::Github::GithubRepositoryNexus < Prog::Base
     register_deadline(nil, 400)
     unless github_repository.runners.empty?
       Clog.emit("Cannot destroy repository with active runners", {not_destroyed_repository: {repository_name: github_repository.name}})
-      nap 2 * 60
+      start_transaction { nap 2 * 60 }
     end
 
-    github_repository.cache_entries_dataset.destroy
+    destroy_next_cache_entry_and_nap
     github_repository.destroy_blob_storage if github_repository.access_key
-    github_repository.destroy
 
-    pop "github repository destroyed"
+    start_transaction do
+      github_repository.destroy
+      pop "github repository destroyed"
+    end
+  end
+
+  def destroy_next_cache_entry_and_nap
+    if (entry = github_repository.cache_entries_dataset.first)
+      entry.delete_blob_storage
+      start_transaction do
+        entry.destroy
+        nap 0
+      end
+    end
   end
 end

@@ -577,6 +577,16 @@ class CloverAdmin < Roda
           end
         end
       end
+
+      action "move_to_us", "Move to US" do
+        flash "Moved GitHub installation to US and scheduled cache resets for its repositories"
+        run do |obj|
+          DB.transaction do
+            obj.update(allocator_preferences: obj.allocator_preferences.merge("location_filter" => [Location::LEASEWEB_WDC02_ID]))
+            GithubRepository.incr_reset_blob_storage(obj.repositories_dataset.select(:id))
+          end
+        end
+      end
     end
 
     model GithubRepository do
@@ -668,7 +678,10 @@ class CloverAdmin < Roda
     model Page do
       action "resolve", "Resolve" do
         flash "Resolve scheduled for Page"
-        run(&:incr_resolve)
+        run do
+          it.unsnooze
+          it.incr_resolve
+        end
       end
 
       action "retrigger", "Retrigger" do
@@ -1428,10 +1441,9 @@ class CloverAdmin < Roda
       eager do |type, _request|
         [:location, :parent, :project] unless type == :association
       end
-      columns [:name, :project, :location, :flavor, :target_vm_size, :target_storage_size_gib, :ha_type, :target_version, :parent, :created_at]
-      column_options flavor: {type: "select", options: %w[standard].freeze, add_blank: true},
-        ha_type: {type: "select", options: %w[none async sync].freeze, add_blank: true},
-        target_version: {type: "select", options: Option::POSTGRES_VERSION_OPTIONS[PostgresResource::Flavor::STANDARD], add_blank: true},
+      columns [:name, :project, :location, :target_vm_size, :target_storage_size_gib, :ha_type, :target_version, :parent, :created_at]
+      column_options ha_type: {type: "select", options: %w[none async sync].freeze, add_blank: true},
+        target_version: {type: "select", options: Option::POSTGRES_VERSION_OPTIONS, add_blank: true},
         target_storage_size_gib: {type: "number"},
         project: ubid_input.call("Project"),
         parent: ubid_input.call("Parent"),
@@ -1461,7 +1473,7 @@ class CloverAdmin < Roda
       column_options resource: ubid_input.call("Resource"),
         timeline_access: {type: "select", options: %w[push fetch].freeze, add_blank: true},
         synchronization_status: {type: "select", options: %w[ready catching_up].freeze, add_blank: true},
-        version: {type: "select", options: Option::POSTGRES_VERSION_OPTIONS[PostgresResource::Flavor::STANDARD], add_blank: true},
+        version: {type: "select", options: Option::POSTGRES_VERSION_OPTIONS, add_blank: true},
         created_at: {type: "text"}
 
       column_search_filter do |ds, column, value|

@@ -13,6 +13,7 @@ class PostgresResource < Sequel::Model
   one_to_many :metric_destinations, class: :PostgresMetricDestination, remover: nil, clearer: nil
   one_to_many :log_destinations, class: :PostgresLogDestination, remover: nil, clearer: nil
   many_to_one :private_subnet, read_only: true
+  one_to_one :private_link_service, read_only: true
   many_to_one :location, read_only: true
   one_to_many :read_replicas, class: :PostgresResource, key: :parent_id, conditions: {restore_target: nil}, read_only: true
   one_to_one :init_script, class: :PostgresInitScript, key: :id, read_only: true
@@ -24,6 +25,12 @@ class PostgresResource < Sequel::Model
 
   plugin :association_dependencies, metric_destinations: :destroy, log_destinations: :destroy, init_script: :destroy
   dataset_module Pagination
+  dataset_module do
+    # Resources a private link service can still be created for or attached to.
+    def without_private_link_service
+      exclude(Sequel[:postgres_resource][:id] => PrivateLinkService.exclude(postgres_resource_id: nil).select(:postgres_resource_id))
+    end
+  end
 
   plugin ResourceMethods, redacted_columns: [:root_cert_1, :root_cert_2, :server_cert, :trusted_ca_certs, :client_root_cert_1, :client_root_cert_2, :client_cert],
     encrypted_columns: [:superuser_password, :root_cert_key_1, :root_cert_key_2, :server_cert_key, :client_root_cert_key_1, :client_root_cert_key_2, :client_cert_key, :parseable_password]
@@ -32,7 +39,11 @@ class PostgresResource < Sequel::Model
     :destroy, :refresh_certificates, :use_different_az, :check_disk_usage,
     :storage_auto_scale_action_performed_80, :storage_auto_scale_action_performed_85, :storage_auto_scale_action_performed_90,
     :storage_auto_scale_canceled, :storage_auto_scale_not_cancellable, :skip_strict_memory_overcommit,
+<<<<<<< HEAD
     :billing_deactivate, :mark_billing_deactivated, :mark_billing_activated, :bypass_maintenance_window
+=======
+    :bypass_maintenance_window, :cert_renewed
+>>>>>>> 5d1a0b58bac374e83b11de28371177d54911bac5
   include ObjectTag::Cleanup
 
   ServerExclusionFilters = Struct.new(:exclude_host_ids, :exclude_data_centers, :exclude_availability_zones, :availability_zone, :availability_zone_required)
@@ -51,6 +62,11 @@ class PostgresResource < Sequel::Model
 
   def path
     "/location/#{display_location}/postgres/#{name}"
+  end
+
+  # The private link service fronting this resource follows its primary.
+  def reconcile_private_link_service
+    Semaphore.incr(private_link_service_dataset.select(:id), "reconcile")
   end
 
   def vm_size
@@ -497,7 +513,7 @@ class PostgresResource < Sequel::Model
   end
 
   def can_upgrade?
-    target_version.to_i < Option::POSTGRES_VERSION_OPTIONS[flavor].map(&:to_i).max
+    target_version.to_i < Option::POSTGRES_VERSION_OPTIONS.map(&:to_i).max
   end
 
   def ready_for_read_replica?
@@ -591,7 +607,7 @@ class PostgresResource < Sequel::Model
   end
 
   def next_storage_auto_scale_option
-    option_tree, parents = PostgresResource.generate_postgres_options(project, flavor:, location:)
+    option_tree, parents = PostgresResource.generate_postgres_options(project, location:)
     all_storage_size_options = OptionTreeGenerator.generate_allowed_options("storage_size", option_tree, parents)
 
     current_vm_size = Option::POSTGRES_SIZE_OPTIONS[vm_size]
@@ -779,21 +795,19 @@ class PostgresResource < Sequel::Model
     Authorization.allowed_accounts_dataset(project.id, "Postgres:view", self).distinct.select_map(:email)
   end
 
-  def self.generate_postgres_options(project, flavor: nil, location: nil)
+  def self.generate_postgres_options(project, location: nil)
     options = OptionTreeGenerator.new
 
     options.add_option(name: "name")
 
-    options.add_option(name: "flavor", values: flavor || Option::POSTGRES_FLAVOR_OPTIONS.keys)
-
     available_families_and_sizes_by_location = {}
-    options.add_option(name: "location", values: location || postgres_locations(project), parent: "flavor")
+    options.add_option(name: "location", values: location || postgres_locations(project))
 
-    options.add_option(name: "family", values: Option::POSTGRES_FAMILY_OPTIONS.keys, parent: "location") do |flavor, location, family|
+    options.add_option(name: "family", values: Option::POSTGRES_FAMILY_OPTIONS.keys, parent: "location") do |location, family|
       (available_families_and_sizes_by_location[location.name] ||= available_families_and_sizes(location, project)).any? { |f, _| f == family }
     end
 
-    options.add_option(name: "size", values: Option::POSTGRES_SIZE_OPTIONS.keys, parent: "family") do |flavor, location, family, size|
+    options.add_option(name: "size", values: Option::POSTGRES_SIZE_OPTIONS.keys, parent: "family") do |location, family, size|
       next false unless Option::POSTGRES_SIZE_OPTIONS[size].family == family
       available_families_and_sizes_by_location[location.name].include?([family, size])
     end
@@ -803,13 +817,14 @@ class PostgresResource < Sequel::Model
         .values
         .flat_map { |h| h.values.flatten }
     storage_size_options.uniq!
-    options.add_option(name: "storage_size", values: storage_size_options, parent: "size") do |flavor, location, family, size, storage_size|
+    storage_size_options.sort!
+    options.add_option(name: "storage_size", values: storage_size_options, parent: "size") do |location, family, size, storage_size|
       vcpu_count = Option::POSTGRES_SIZE_OPTIONS[size].vcpu_count
       storage_sizes(location, family, vcpu_count).include?(storage_size)
     end
 
-    options.add_option(name: "version", values: Option::POSTGRES_VERSION_OPTIONS.values.flatten.uniq, parent: "flavor") do |flavor, version|
-      Option::POSTGRES_VERSION_OPTIONS[flavor].include?(version)
+    options.add_option(name: "version", values: Option::POSTGRES_VERSION_OPTIONS) do |version|
+      Option::POSTGRES_VERSION_OPTIONS.include?(version)
     end
 
     options.add_option(name: "ha_type", values: Option::POSTGRES_HA_OPTIONS.keys, parent: "storage_size")
@@ -898,6 +913,7 @@ class PostgresResource < Sequel::Model
     HaType::NONE
   end
 
+<<<<<<< HEAD
   def self.ha_type_sync_wal_listener
     HaType::SYNC_WAL_LISTENER
   end
@@ -909,6 +925,9 @@ class PostgresResource < Sequel::Model
   def self.default_flavor
     Flavor::STANDARD
   end
+=======
+  STANDARD_FLAVOR = "standard"
+>>>>>>> 5d1a0b58bac374e83b11de28371177d54911bac5
 
   # Bumped on its own schedule: a version is offered in POSTGRES_VERSION_OPTIONS
   # for a while before new databases are created with it by default.
@@ -984,7 +1003,6 @@ end
 #  ha_type                         | ha_type                  | NOT NULL DEFAULT 'none'::ha_type
 #  hostname_version                | text                     | NOT NULL DEFAULT 'v3'::text
 #  private_subnet_id               | uuid                     |
-#  flavor                          | postgres_flavor          | NOT NULL DEFAULT 'standard'::postgres_flavor
 #  location_id                     | uuid                     | NOT NULL
 #  maintenance_window_start_at     | integer                  |
 #  user_config                     | jsonb                    | NOT NULL DEFAULT '{}'::jsonb
@@ -1007,6 +1025,7 @@ end
 #  target_storage_configuration    | jsonb                    |
 # Indexes:
 #  postgres_server_pkey                               | PRIMARY KEY btree (id)
+#  postgres_resource_id_private_subnet_id_uidx        | UNIQUE btree (id, private_subnet_id)
 #  postgres_resource_project_id_location_id_name_uidx | UNIQUE btree (project_id, location_id, name)
 # Check constraints:
 #  at_most_one_availability_zone_request  | (preferred_availability_zone_id IS NULL OR required_availability_zone_id IS NULL)
@@ -1020,6 +1039,7 @@ end
 #  postgres_resource_location_id_fkey       | (location_id) REFERENCES location(id)
 #  postgres_resource_private_subnet_id_fkey | (private_subnet_id) REFERENCES private_subnet(id)
 # Referenced By:
+<<<<<<< HEAD
 #  postgres_init_script           | postgres_init_script_id_fkey                          | (id) REFERENCES postgres_resource(id)
 #  postgres_log_destination       | postgres_log_destination_postgres_resource_id_fkey    | (postgres_resource_id) REFERENCES postgres_resource(id)
 #  postgres_metric_destination    | postgres_metric_destination_postgres_resource_id_fkey | (postgres_resource_id) REFERENCES postgres_resource(id)
@@ -1028,3 +1048,9 @@ end
 #  postgres_wal_shadow            | postgres_wal_shadow_postgres_resource_id_fkey         | (postgres_resource_id) REFERENCES postgres_resource(id)
 # Triggers:
 #  record_postgres_storage_configuration | AFTER INSERT OR UPDATE OF target_storage_configuration ON postgres_resource FOR EACH ROW EXECUTE FUNCTION record_postgres_storage_configuration()
+=======
+#  postgres_init_script        | postgres_init_script_id_fkey                          | (id) REFERENCES postgres_resource(id)
+#  postgres_log_destination    | postgres_log_destination_postgres_resource_id_fkey    | (postgres_resource_id) REFERENCES postgres_resource(id)
+#  postgres_metric_destination | postgres_metric_destination_postgres_resource_id_fkey | (postgres_resource_id) REFERENCES postgres_resource(id)
+#  private_link_service        | private_link_service_postgres_resource_fkey           | (postgres_resource_id, private_subnet_id) REFERENCES postgres_resource(id, private_subnet_id)
+>>>>>>> 5d1a0b58bac374e83b11de28371177d54911bac5

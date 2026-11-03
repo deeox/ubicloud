@@ -9,6 +9,7 @@ class PrivateSubnet < Sequel::Model
   one_to_one :strand, key: :id
   many_to_many :firewalls, remover: nil
   one_to_many :load_balancers, read_only: true
+  one_to_many :private_link_services, read_only: true
   many_to_one :location
   one_to_one :private_subnet_aws_resource, key: :id, read_only: true
   one_through_one :gcp_vpc, join_table: :private_subnet_gcp_vpc, read_only: true
@@ -31,6 +32,8 @@ class PrivateSubnet < Sequel::Model
 
   DEFAULT_AWS_SUBNET_PREFIX_LEN = 16
   DEFAULT_SUBNET_PREFIX_LEN = 26
+
+  GCP_MANAGEMENT_SUBNET_NAME = "ubicloud-pg-mgmt"
 
   dataset_module Pagination
   include ObjectTag::Cleanup
@@ -64,6 +67,10 @@ class PrivateSubnet < Sequel::Model
   def dedicated_mgmt_security_group?
     ps_aws = private_subnet_aws_resource
     !ps_aws.mgmt_security_group_id.nil? && ps_aws.mgmt_security_group_id != ps_aws.user_security_group_id
+  end
+
+  def gcp_management?
+    name == GCP_MANAGEMENT_SUBNET_NAME && project_id == Config.postgres_service_project_id
   end
 
   def before_destroy
@@ -135,6 +142,17 @@ class PrivateSubnet < Sequel::Model
     addr
   end
 
+  def random_host_ipv4
+    Prog::Vnet::SubnetNexus.until_random_ip("Could not find random IPv4 after 1000 iterations") { _random_host_ipv4 }
+  end
+
+  private def _random_host_ipv4
+    leading, trailing = ipv4_reservation
+    addr = net4.nth(SecureRandom.random_number(net4.len - leading - trailing) + leading)
+    host = NetAddr::IPv4Net.new(addr, NetAddr::Mask32.new(32))
+    host if nics_dataset.where(private_ipv4: host.to_s).empty?
+  end
+
   def random_private_ipv6
     addr = net6.nth_subnet(79, SecureRandom.random_number(2**(79 - net6.netmask.prefix_len) - 2).to_i + 1)
     return random_private_ipv6 if nics.any? { |nic| nic.private_ipv6.to_s == addr.to_s }
@@ -183,6 +201,7 @@ end
 #  firewall_priority | integer                  |
 # Indexes:
 #  vm_private_subnet_pkey                                | PRIMARY KEY btree (id)
+#  private_subnet_id_project_id_location_id_uidx         | UNIQUE btree (id, project_id, location_id)
 #  private_subnet_project_id_location_id_name_uidx       | UNIQUE btree (project_id, location_id, name)
 #  private_subnet_project_location_firewall_priority_idx | UNIQUE btree (project_id, location_id, firewall_priority) WHERE firewall_priority IS NOT NULL
 #  private_subnet_location_id_private_idx                | btree (location_id) WHERE location_id <> ALL (ARRAY['caa7a807-36c5-8420-a75c-f906839dad71'::uuid, '1f214853-0bc4-8020-b910-dffb867ef44f'::uuid, '6b9ef786-b842-8420-8c65-c25e3d4bdf3d'::uuid, 'e0865080-9a3d-8020-a812-f5817c7afe7f'::uuid])
@@ -206,6 +225,7 @@ end
 #  nic                                | nic_rekey_coordinator_id_fkey                             | (rekey_coordinator_id) REFERENCES private_subnet(id)
 #  parseable_resource                 | parseable_resource_private_subnet_id_fkey                 | (private_subnet_id) REFERENCES private_subnet(id)
 #  postgres_resource                  | postgres_resource_private_subnet_id_fkey                  | (private_subnet_id) REFERENCES private_subnet(id)
+#  private_link_service               | private_link_service_private_subnet_fkey                  | (private_subnet_id, project_id, location_id) REFERENCES private_subnet(id, project_id, location_id)
 #  private_subnet_aws_resource        | private_subnet_aws_resource_id_fkey                       | (id) REFERENCES private_subnet(id)
 #  private_subnet_gcp_vpc             | private_subnet_gcp_vpc_private_subnet_id_fkey             | (private_subnet_id) REFERENCES private_subnet(id) ON DELETE CASCADE
 #  victoria_metrics_resource          | victoria_metrics_resource_private_subnet_id_fkey          | (private_subnet_id) REFERENCES private_subnet(id)

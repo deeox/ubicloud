@@ -17,6 +17,7 @@ class Project < Sequel::Model
   one_to_many :vms, read_only: true
   one_to_many :minio_clusters, read_only: true
   one_to_many :private_subnets, read_only: true
+  one_to_many :private_link_services, read_only: true
   one_to_many :postgres_resources, read_only: true
   one_to_many :firewalls, read_only: true
   one_to_many :load_balancers, read_only: true
@@ -320,11 +321,16 @@ class Project < Sequel::Model
     :enable_m6gd,
     :enable_m7gd,
     :enable_m8id,
+<<<<<<< HEAD
     :enable_n2_highmem_1xssd,
     :enable_n2_highmem_2xssd,
     :enable_n2_highmem_4xssd,
     :enable_n2_highmem_8xssd,
     :enable_n2_standard_1xssd,
+=======
+    :enable_n2d_highmem,
+    :enable_n2d_standard,
+>>>>>>> 5d1a0b58bac374e83b11de28371177d54911bac5
     :enable_r6gd,
     :enable_r6id,
     :enable_r7gd,
@@ -338,6 +344,7 @@ class Project < Sequel::Model
     :hard_runner_concurrency_limit,
     :invoice_in_eur,
     :ipv6_disabled,
+    :no_alien_runner_repositories,
     :no_alien_runners,
     :postgres_enable_maintenance_window_days,
     :postgres_hostname_override,
@@ -359,9 +366,14 @@ class Project < Sequel::Model
     :postgres_network_backed_storage,
     :cache_proxy_download_url,
     :postgres_aws_ssh_ipv6,
+<<<<<<< HEAD
     :chc_postgres_deactivate_lockout,
     :ipsec_esn,
     :chc_postgres_sync_wal_listener,
+=======
+    :private_link_service_aws,
+    :private_link_service_gcp,
+>>>>>>> 5d1a0b58bac374e83b11de28371177d54911bac5
   )
 end
 
@@ -390,6 +402,7 @@ end
 #  account_default_project   | account_default_project_project_id_fkey   | (project_id) REFERENCES project(id) ON DELETE CASCADE
 #  action_tag                | action_tag_project_id_fkey                | (project_id) REFERENCES project(id)
 #  api_key                   | api_key_project_id_fkey                   | (project_id) REFERENCES project(id)
+#  detachable_volume         | detachable_volume_project_id_fkey         | (project_id) REFERENCES project(id)
 #  dns_zone                  | dns_zone_project_id_fkey                  | (project_id) REFERENCES project(id)
 #  firewall                  | firewall_project_id_fkey                  | (project_id) REFERENCES project(id)
 #  gcp_vpc                   | gcp_vpc_project_id_fkey                   | (project_id) REFERENCES project(id)

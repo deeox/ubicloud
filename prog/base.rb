@@ -12,7 +12,11 @@ class Prog::Base
   # simplecov:enable
 
   def initialize(strand, snap = nil)
-    @snap = snap || SemSnap.new(strand.id)
+    @snap = if snap == false
+      nil
+    else
+      snap || SemSnap.new(strand.id)
+    end
     @strand = strand
     @subject_id = frame.dig("subject_id") || @strand.id
   end
@@ -43,7 +47,7 @@ class Prog::Base
   # Searches the stack for the Prog that caused execution of the code,
   # which can be useful in logging from nested method calls.
   def self.current_prog
-    caller_locations.reverse_each { return it.label if it.label.start_with?("Prog::") }
+    caller_locations.reverse_each { return it.label if it.label.start_with?("Prog::") && it.label != "Prog::Base#run" }
     nil
   end
 
@@ -110,6 +114,51 @@ end
     end
   end
 
+  def run(&)
+    if transaction_around_run?
+      DB.transaction(savepoint: true) do
+        yield SemSnap.use(strand.id) { |snap|
+          @snap = snap
+
+          catch(:prog_return) do
+            before_run
+            public_send(strand.label)
+            nil
+          end
+        }
+      end
+    else
+      @snap = SemSnap.new(strand.id, deferred: true)
+
+      prog_return = catch(:prog_return) do
+        before_run
+        nil
+      end
+
+      prog_return ||= catch(:prog_return) { public_send(strand.label) }
+
+      DB.transaction(savepoint: true) do
+        if prog_return.is_a?(Proc)
+          prog_return = catch(:prog_return) do
+            prog_return.call
+            nil
+          end
+        end
+
+        @snap.apply
+        yield prog_return
+      end
+    end
+  end
+
+  def transaction_around_run?
+    true
+  end
+
+  def start_transaction(&block)
+    throw :prog_return, block
+  end
+
   def before_run
     if defined?(destroy_set?)
       if !destroying_set?
@@ -168,7 +217,7 @@ end
       old_label = strand.label
       prog, label = link
 
-      prog_return Hop.new(old_prog, old_label,
+      prog_return Hop.new(old_prog, old_label, nil,
         {retval: outval,
          stack: Sequel.pg_jsonb_wrap(@strand.stack[1..]),
          prog:, label:})
@@ -189,9 +238,13 @@ end
     def to_s
       "Strand exits from #{strand.prog}##{strand.label} with #{exitval}"
     end
+
+    def allow_another_run?
+      false
+    end
   end
 
-  Hop = Data.define(:old_prog, :old_label, :strand_update_args) do
+  Hop = Data.define(:old_prog, :old_label, :nap, :strand_update_args) do
     def new_label
       strand_update_args[:label] || old_label
     end
@@ -200,8 +253,17 @@ end
       strand_update_args[:prog] || old_prog
     end
 
+    def schedule
+      ts = Sequel::CURRENT_TIMESTAMP
+      nap ? (ts + Sequel.cast("1 seconds", :interval) * nap) : ts
+    end
+
+    def allow_another_run?
+      nap.nil?
+    end
+
     def to_s
-      "hop #{old_prog}##{old_label} -> #{new_prog}##{new_label}"
+      "hop #{old_prog}##{old_label} -> #{new_prog}##{new_label}#{" (nap #{nap})" if nap}"
     end
   end
 
@@ -211,6 +273,10 @@ end
     def initialize(seconds)
       @seconds = seconds
       freeze
+    end
+
+    def allow_another_run?
+      seconds == 0
     end
 
     def to_s
@@ -241,12 +307,20 @@ end
     strand.retval
   end
 
-  def push(prog, new_frame = {}, label = "start")
-    old_prog = strand.prog
-    old_label = strand.label
-    new_frame = {"subject_id" => @subject_id, "link" => [strand.prog, old_label]}.merge(new_frame)
+  def hop_push(next_label, prog, **)
+    next_label = next_label.to_s if Symbol === next_label
+    _push(prog, **, old_label: next_label)
+  end
 
-    prog_return Hop.new(old_prog, old_label,
+  def push(prog, new_frame = {}, label = "start")
+    _push(prog, new_frame:, label:)
+  end
+
+  private def _push(prog, new_frame: {}, label: "start", old_label: strand.label)
+    old_prog = strand.prog
+    new_frame = {"subject_id" => @subject_id, "link" => [old_prog, old_label]}.merge(new_frame)
+
+    prog_return Hop.new(old_prog, old_label, nil,
       {prog: Strand.prog_verify(prog), label:,
        stack: [new_frame] + strand.stack, retval: nil})
   end
@@ -302,7 +376,7 @@ end
       # after exitval is set, though it doesn't do anything) and any
       # such incements will prevent deletion of a Strand via
       # foreign_key
-      child.semaphores_dataset.destroy
+      child.semaphores_dataset.delete
       child.destroy
       reaper&.call(child)
     end
@@ -394,8 +468,8 @@ end
     @frame = nil
   end
 
-  def hop_wait_and_wakeup_waiting_strand
-    strand.wakeup_waiting_strand
+  def hop_wait_and_wakeup_waiting_strand(semaphore: nil)
+    strand.wakeup_waiting_strand(semaphore:)
     hop_wait
   end
 
@@ -407,12 +481,16 @@ end
   end
 
   # A hop is a kind of jump, as in, like a jump instruction.
-  private def dynamic_hop(label)
+  private def dynamic_hop(label, nap: nil)
     raise Strand::InternalError, "BUG: #hop only accepts a symbol" unless label.is_a? Symbol
     raise Strand::InternalError, "BUG: not valid hop target" unless self.class.labels.include? label
 
     label = label.to_s
-    prog_return Hop.new(@strand.prog, @strand.label, {label:, retval: nil})
+    prog_return Hop.new(@strand.prog, @strand.label, nap, {label:, retval: nil})
+  end
+
+  def nap_hop(nap, label)
+    dynamic_hop(label, nap:)
   end
 
   private def time_string(time)

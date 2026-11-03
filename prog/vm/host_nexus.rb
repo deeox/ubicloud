@@ -61,9 +61,7 @@ class Prog::Vm::HostNexus < Prog::Base
     hop_setup_ssh_keys unless vm_host.provider_name == HostProvider::HETZNER_PROVIDER_NAME
 
     register_deadline("setup_ssh_keys", 2 * 60 * 60, allow_extension: true)
-    hop_setup_ssh_keys if retval&.dig("msg") == "operating system installed"
-
-    push Prog::Hetzner::InstallOs
+    hop_push :setup_ssh_keys, Prog::Hetzner::InstallOs
   end
 
   label def setup_ssh_keys
@@ -85,15 +83,11 @@ class Prog::Vm::HostNexus < Prog::Base
 
   label def bootstrap_rhizome
     register_deadline("download_boot_images", 10 * 60)
-    hop_check_ip_reachability if retval&.dig("msg") == "rhizome user bootstrapped and source installed"
-
-    push Prog::BootstrapRhizome, {"target_folder" => "host"}
+    hop_push :check_ip_reachability, Prog::BootstrapRhizome, new_frame: {"target_folder" => "host"}
   end
 
   label def check_ip_reachability
-    hop_prep if retval&.dig("msg") == "all ip addresses are reachable"
-
-    push Prog::CheckIpReachability
+    hop_push :prep, Prog::CheckIpReachability
   end
 
   label def prep
@@ -131,6 +125,7 @@ class Prog::Vm::HostNexus < Prog::Base
         total_cores = st.exitval.fetch("total_cores")
         total_cpus = st.exitval.fetch("total_cpus")
         cpu_numa_nodes = st.exitval.fetch("cpu_numa_nodes")
+        cpu_cores = st.exitval.fetch("cpu_cores")
         kwargs = {
           arch:,
           total_sockets: st.exitval.fetch("total_sockets"),
@@ -139,14 +134,10 @@ class Prog::Vm::HostNexus < Prog::Base
           total_cpus:,
         }
         vm_host.update(**kwargs)
-        (0..total_cpus - 1).each do |cpu|
-          VmHostCpu.create(
-            vm_host_id: vm_host.id,
-            cpu_number: cpu,
-            io: cpu < vm_host.io_cpu_count,
-            numa_node: cpu_numa_nodes[cpu],
-          )
+        cpu_rows = (0..total_cpus - 1).map do |cpu|
+          [vm_host.id, cpu, cpu < vm_host.io_cpu_count, cpu_numa_nodes[cpu], cpu_cores[cpu]]
         end
+        VmHostCpu.import([:vm_host_id, :cpu_number, :io, :numa_node, :core_number], cpu_rows)
         vm_host.update(used_cores: vm_host.io_cpu_count * total_cores / total_cpus)
       end
     end
@@ -155,18 +146,16 @@ class Prog::Vm::HostNexus < Prog::Base
   end
 
   label def setup_hugepages
-    hop_setup_storage_backend if retval&.dig("msg") == "hugepages installed"
-
-    push Prog::SetupHugepages
+    hop_push :setup_storage_backend, Prog::SetupHugepages
   end
 
   label def setup_storage_backend
-    hop_download_boot_images if retval&.dig("msg") == "VhostBlockBackend was setup"
+    Prog::Storage::SetupVhostBlockBackend.assemble(vm_host.id, vhost_block_backend_version, parent_id: strand.id)
+    hop_wait_storage_backend
+  end
 
-    push Prog::Storage::SetupVhostBlockBackend, {
-      "version" => vhost_block_backend_version,
-      "allocation_weight" => 100,
-    }
+  label def wait_storage_backend
+    reap(:download_boot_images)
   end
 
   label def download_boot_images
@@ -418,6 +407,10 @@ TIMER
       hop_disable_csum_guard
     end
 
+    when_upgrade_ubiblk_set? do
+      hop_upgrade_ubiblk
+    end
+
     when_patch_set? do
       unless vm_host.allocation_state == "draining"
         vm_host.update(allocation_state: "draining")
@@ -459,6 +452,23 @@ TIMER
     end
 
     push Prog::SetupCsumGuard, {"enable" => false}
+  end
+
+  label def upgrade_ubiblk
+    decr_upgrade_ubiblk
+    version = Config.vhost_block_backend_version
+    if vm_host.vhost_block_backends.any? { it.version == version }
+      Clog.emit("Skipping ubiblk upgrade, version already installed", ubiblk_upgrade_skipped: {vm_host_ubid: vm_host.ubid, version:})
+      hop_wait
+    end
+
+    register_deadline("wait", 15 * 60)
+    Prog::Storage::SetupVhostBlockBackend.assemble(vm_host.id, version, parent_id: strand.id)
+    hop_wait_upgrade_ubiblk
+  end
+
+  label def wait_upgrade_ubiblk
+    reap(:wait)
   end
 
   label def unavailable

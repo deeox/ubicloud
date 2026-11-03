@@ -69,11 +69,19 @@ module Option
     "#{config[:gce_prefix]}-#{vcpu_count}#{"-#{config[:gce_suffix]}" if lssd && config[:gce_suffix]}"
   end
 
+<<<<<<< HEAD
   # Local SSDs the VM nexus attaches itself: none when the suffixed machine
   # type bundles them, shapes[vcpu] otherwise.
   def self.gcp_local_ssd_count(family, vcpu_count)
     config = GCP_FAMILY_VM_CONFIG.fetch(family)
     config[:gce_suffix] ? 0 : config[:shapes].fetch(vcpu_count)
+=======
+  # Local SSDs the VM nexus attaches itself: none when the machine type
+  # bundles them, otherwise one per ssd_gib of data volume.
+  def self.gcp_local_ssd_count(family, data_gib)
+    config = GCP_FAMILY_VM_CONFIG.fetch(family)
+    config[:gce_suffix] ? 0 : data_gib / config[:ssd_gib]
+>>>>>>> 5d1a0b58bac374e83b11de28371177d54911bac5
   end
 
   # Whole GiB, since vm.memory_gib is an integer column: c4 ratios are
@@ -134,7 +142,12 @@ module Option
   c4_shapes = {4 => 1, 8 => 1, 16 => 2, 24 => 4, 32 => 5, 48 => 8, 96 => 16, 144 => 24, 192 => 32, 288 => 48}
   c4d_shapes = {8 => 1, 16 => 1, 32 => 2, 48 => 4, 64 => 6, 96 => 8, 192 => 16, 384 => 32}
   c3d_shapes = {8 => 1, 16 => 1, 30 => 2, 60 => 4, 90 => 8, 180 => 16, 360 => 32}
+  # n2d has no lssd machine type: the VM nexus attaches the local SSDs itself,
+  # one or two per vcpu within the 24 GCE allows, and GCE would default the
+  # boot disk to pd-standard.
+  n2d_shapes = {2 => [2, 4], 4 => [4, 8], 8 => [8, 16], 16 => [16, 24], 32 => [24], 48 => [24], 64 => [24], 80 => [24], 96 => [24]}
 
+<<<<<<< HEAD
   # n2 has no lssd machine types; a nil gce_suffix makes the VM nexus attach
   # shapes[vcpu] SCRATCH local SSDs explicitly. The <k>xssd suffix is the storage
   # multiple of 93.75 GiB/vCPU (1 disk per 4 vCPUs). 1xssd skips 2 vCPUs (would
@@ -150,6 +163,11 @@ module Option
 
   # shapes maps a vcpu count to the number of bundled local SSDs, not to a
   # storage size: the size is that count times ssd_gib.
+=======
+  # shapes maps a vcpu count to the number of bundled local SSDs, or to the
+  # counts a customer can pick, not to a storage size: the size is a count
+  # times ssd_gib.
+>>>>>>> 5d1a0b58bac374e83b11de28371177d54911bac5
   GCP_FAMILY_VM_CONFIG = {
     "c4a-standard" => {gce_prefix: "c4a-standard", gce_suffix: "lssd", arch: "arm64", mem_ratio: 4, ssd_gib: 375, shapes: c4a_shapes},
     "c4a-highmem" => {gce_prefix: "c4a-highmem", gce_suffix: "lssd", arch: "arm64", mem_ratio: 8, ssd_gib: 375, shapes: c4a_shapes},
@@ -169,11 +187,16 @@ module Option
                           memory_gib_overrides: {176 => 1406}},
     "z3-highlssd" => {gce_prefix: "z3-highmem", gce_suffix: "highlssd", arch: "x64", mem_ratio: 8, ssd_gib: 3000,
                       shapes: {8 => 1, 16 => 2, 22 => 3, 32 => 4, 44 => 6, 88 => 12}},
+<<<<<<< HEAD
     "n2-standard-1xssd" => {gce_prefix: "n2-standard", gce_suffix: nil, arch: "x64", mem_ratio: 4, ssd_gib: 375, shapes: n2_1xssd_shapes},
     "n2-highmem-1xssd" => {gce_prefix: "n2-highmem", gce_suffix: nil, arch: "x64", mem_ratio: 8, ssd_gib: 375, shapes: n2_1xssd_shapes},
     "n2-highmem-2xssd" => {gce_prefix: "n2-highmem", gce_suffix: nil, arch: "x64", mem_ratio: 8, ssd_gib: 375, shapes: n2_2xssd_shapes},
     "n2-highmem-4xssd" => {gce_prefix: "n2-highmem", gce_suffix: nil, arch: "x64", mem_ratio: 8, ssd_gib: 375, shapes: n2_4xssd_shapes},
     "n2-highmem-8xssd" => {gce_prefix: "n2-highmem", gce_suffix: nil, arch: "x64", mem_ratio: 8, ssd_gib: 375, shapes: n2_8xssd_shapes},
+=======
+    "n2d-standard" => {gce_prefix: "n2d-standard", gce_suffix: nil, arch: "x64", mem_ratio: 4, ssd_gib: 375, shapes: n2d_shapes.merge(128 => [24], 224 => [24]), boot_disk_type: "pd-balanced"},
+    "n2d-highmem" => {gce_prefix: "n2d-highmem", gce_suffix: nil, arch: "x64", mem_ratio: 8, ssd_gib: 375, shapes: n2d_shapes, boot_disk_type: "pd-balanced"},
+>>>>>>> 5d1a0b58bac374e83b11de28371177d54911bac5
   }.freeze
 
   # GCE can live migrate a VM with at most this much attached local SSD.
@@ -189,39 +212,20 @@ module Option
 
   GCP_FAMILY_OPTIONS = GCP_FAMILY_VM_CONFIG.keys.freeze
 
-  non_storage_optimized_vm_storage_size_options = {1 => [59], 2 => [118], 4 => [237], 8 => [474], 16 => [950], 32 => [1900], 48 => [2850], 64 => [3800], 96 => [5700], 128 => [7600], 192 => [11400]}
-  AWS_STORAGE_SIZE_OPTIONS = {
-    "c6gd" => non_storage_optimized_vm_storage_size_options,
-    "c6id" => non_storage_optimized_vm_storage_size_options,
-    "c7gd" => non_storage_optimized_vm_storage_size_options,
-    "c8gd" => non_storage_optimized_vm_storage_size_options,
-    "c8id" => non_storage_optimized_vm_storage_size_options,
-    "m6a" => non_storage_optimized_vm_storage_size_options,
-    "m6id" => non_storage_optimized_vm_storage_size_options,
-    "m6gd" => non_storage_optimized_vm_storage_size_options,
-    "m7a" => non_storage_optimized_vm_storage_size_options,
-    "m7i" => non_storage_optimized_vm_storage_size_options,
-    "m8a" => non_storage_optimized_vm_storage_size_options,
-    "m7g" => non_storage_optimized_vm_storage_size_options,
-    "m7gd" => non_storage_optimized_vm_storage_size_options,
-    "m8g" => non_storage_optimized_vm_storage_size_options,
-    "m8gd" => non_storage_optimized_vm_storage_size_options,
-    "m8i" => non_storage_optimized_vm_storage_size_options,
-    "m8id" => non_storage_optimized_vm_storage_size_options,
-    "m9g" => non_storage_optimized_vm_storage_size_options,
-    "i8g" => {2 => [468], 4 => [937], 8 => [1875], 16 => [3750], 32 => [7500], 48 => [11250], 64 => [15000], 96 => [22500], 192 => [45000]},
-    "i8ge" => {2 => [1250], 4 => [2500], 8 => [5000], 12 => [7500], 24 => [15000], 48 => [30000], 72 => [45000], 96 => [60000], 192 => [120000]},
-    "i7i" => {2 => [468], 4 => [937], 8 => [1875], 16 => [3750], 32 => [7500], 48 => [11250], 64 => [15000], 96 => [22500], 192 => [45000]},
-    "i7ie" => {2 => [1250], 4 => [2500], 8 => [5000], 12 => [7500], 24 => [15000], 48 => [30000], 72 => [45000], 96 => [60000], 192 => [120000]},
-    "r6gd" => non_storage_optimized_vm_storage_size_options,
-    "r6id" => non_storage_optimized_vm_storage_size_options,
-    "r7gd" => non_storage_optimized_vm_storage_size_options,
-    "r8gd" => non_storage_optimized_vm_storage_size_options,
-    "r8id" => non_storage_optimized_vm_storage_size_options,
+  # What AWS publishes per instance type: local disks as [count, size_gb]
+  # and EBS limits. bin/generate_instance_availability.rb writes it.
+  AWS_INSTANCE_TYPES = OptionTreeFilter.data.dig("providers", "aws", "instance_types").freeze
+
+  # Families without local disks get a data volume of these sizes, which
+  # match the local disks of same-sized families that have them.
+  ebs_volume_size_options = {1 => [59], 2 => [118], 4 => [237], 8 => [474], 16 => [950], 32 => [1900], 48 => [2850], 64 => [3800], 96 => [5700], 128 => [7600], 192 => [11400]}.freeze
+  AWS_STORAGE_SIZE_OPTIONS = AWS_FAMILY_VM_CONFIG.to_h { |family, config|
+    disks = config[:vcpus].to_h { |vcpu| [vcpu, AWS_INSTANCE_TYPES.fetch(aws_instance_type_name(family, vcpu))["local_disks"]] }
+    [family, disks.values.all? ? disks.transform_values { |count, size_gb| [count * size_gb] }.freeze : ebs_volume_size_options]
   }.freeze
 
   GCP_STORAGE_SIZE_OPTIONS = GCP_FAMILY_VM_CONFIG.transform_values { |config|
-    config[:shapes].transform_values { |disk_count| [disk_count * config[:ssd_gib]] }.freeze
+    config[:shapes].transform_values { |disk_counts| Array(disk_counts).map { it * config[:ssd_gib] } }.freeze
   }.freeze
 
   BootImage = Struct.new(:name, :display_name)
@@ -288,11 +292,6 @@ module Option
   }).freeze
 
   # Postgres Global Options
-  PostgresFlavorOption = Data.define(:name, :title)
-  POSTGRES_FLAVOR_OPTIONS = [
-    [PostgresResource::Flavor::STANDARD, "PostgreSQL Database"],
-  ].to_h { |args| [args[0], PostgresFlavorOption.new(*args)] }.freeze
-
   PostgresFamilyOption = Data.define(:name, :description, :category)
   POSTGRES_FAMILY_OPTIONS = [
     ["standard", "Dedicated CPU", "dedicated"],
@@ -327,11 +326,16 @@ module Option
     ["c3d-highmem", "Memory Optimized, AMD EPYC", "memory-optimized"],
     ["z3-standardlssd", "Storage Optimized, Intel Xeon", "storage-optimized"],
     ["z3-highlssd", "Storage Optimized, Intel Xeon, double storage per vCPU", "storage-optimized"],
+<<<<<<< HEAD
     ["n2-standard-1xssd", "General Purpose, Intel Xeon", "general-purpose"],
     ["n2-highmem-1xssd", "Memory Optimized, Intel Xeon", "memory-optimized"],
     ["n2-highmem-2xssd", "Storage Optimized, Intel Xeon, 2x storage per vCPU", "storage-optimized"],
     ["n2-highmem-4xssd", "Storage Optimized, Intel Xeon, 4x storage per vCPU", "storage-optimized"],
     ["n2-highmem-8xssd", "Storage Optimized, Intel Xeon, 8x storage per vCPU", "storage-optimized"],
+=======
+    ["n2d-standard", "General Purpose, AMD EPYC, configurable storage", "general-purpose"],
+    ["n2d-highmem", "Memory Optimized, AMD EPYC, configurable storage", "memory-optimized"],
+>>>>>>> 5d1a0b58bac374e83b11de28371177d54911bac5
   ].to_h { |args| [args[0], PostgresFamilyOption.new(*args)] }.freeze
 
   PostgresSizeOption = Data.define(:name, :family, :vcpu_count, :memory_gib)
@@ -526,9 +530,7 @@ module Option
 
   POSTGRES_STORAGE_SIZE_OPTIONS = [16, 32, 64, 128, 256, 512, 1024, 2048, 4096].freeze
 
-  POSTGRES_VERSION_OPTIONS = {
-    PostgresResource::Flavor::STANDARD => ["18", "17", "16"],
-  }
+  POSTGRES_VERSION_OPTIONS = %w[18 17 16].freeze
 
   POSTGRES_IMAGE_FAMILIES = %w[ubuntu-2204 ubuntu-2604].freeze
 

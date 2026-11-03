@@ -60,12 +60,28 @@ class Prog::Test < Prog::Base
     pop test_level
   end
 
+  label def hop_pusher
+    hop_push :hop_pushed, Prog::Test, new_frame: {test_level: "2"}, label: :pusher3
+  end
+
+  label def hop_pushed
+    pop "hop_push returned #{retval["msg"]}"
+  end
+
+  label def hop_push_defaults
+    hop_push "hop_pushed", Prog::Test
+  end
+
   label def hop_entry
     hop_hop_exit
   end
 
   label def hop_exit
     pop({msg: "hop finished"})
+  end
+
+  label def nap_hopper
+    nap_hop(123, :hop_exit)
   end
 
   label def reaper
@@ -223,5 +239,31 @@ class Prog::Test < Prog::Base
     # :nocov:
     pop "destroyed"
     # :nocov:
+  end
+
+  def transaction_around_run?
+    !strand.label.start_with?("deferred_transaction_")
+  end
+
+  label def deferred_transaction_napper
+    Clog.emit("deferred_transaction_napper outside transaction")
+    nap(123)
+  end
+
+  label def deferred_transaction_hopper
+    Clog.emit("deferred_transaction_hopper outside transaction")
+    start_transaction do
+      Clog.emit("deferred_transaction_hopper inside transaction")
+      hop_hop_exit
+    end
+  end
+
+  label def deferred_transaction_no_flow_control
+    start_transaction {}
+  end
+
+  label def deferred_transaction_decrement_semaphore
+    decr_test_semaphore
+    nap 1
   end
 end

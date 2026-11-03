@@ -784,13 +784,6 @@ RSpec.describe PostgresResource do
     end
   end
 
-  describe ".default_version" do
-    it "returns the default version, which the standard flavor must offer" do
-      expect(Option::POSTGRES_VERSION_OPTIONS[PostgresResource::Flavor::STANDARD]).to include(PostgresResource::DEFAULT_VERSION)
-      expect(described_class.default_version).to eq(PostgresResource::DEFAULT_VERSION)
-    end
-  end
-
   describe "#boot_image" do
     it "returns the metal image for the image family" do
       expect(postgres_resource.boot_image("16", "x64", "ubuntu-2204")).to eq("postgres-ubuntu-2204")
@@ -1472,12 +1465,12 @@ RSpec.describe PostgresResource do
 
   describe "#can_upgrade?" do
     it "returns true if the postgres resource can be upgraded" do
-      postgres_resource.update(target_version: "16", flavor: PostgresResource::Flavor::STANDARD)
+      postgres_resource.update(target_version: "16")
       expect(postgres_resource.can_upgrade?).to be true
     end
 
     it "returns false if the postgres resource cannot be upgraded" do
-      postgres_resource.update(target_version: PostgresResource::LATEST_VERSION, flavor: PostgresResource::Flavor::STANDARD)
+      postgres_resource.update(target_version: PostgresResource::LATEST_VERSION)
       expect(postgres_resource.can_upgrade?).to be false
     end
   end
@@ -2112,6 +2105,16 @@ RSpec.describe PostgresResource do
       expect(c4a_highmem_72_options.map { it["storage_size"] }).to eq([6000])
     end
 
+    it "offers the two storage rungs of an n2d size" do
+      project.set_ff_enable_n2d_highmem(true)
+      option_tree, parents = described_class.generate_postgres_options(project, location: [gcp_location])
+      allowed_storage = OptionTreeGenerator.generate_allowed_options("storage_size", option_tree, parents)
+
+      n2d_8_options = allowed_storage.select { it["size"] == "n2d-highmem-8" }
+      expect(n2d_8_options.map { it["storage_size"] }).to eq([3000, 6000])
+      expect(allowed_storage.map { it["size"] }).not_to include("n2d-standard-8")
+    end
+
     describe "AWS 48xlarge sizes" do
       let(:aws_location) {
         Location.create(name: "us-east-2", provider: "aws", display_name: "aws-us-east-2", ui_name: "Ohio, US (AWS)", visible: true)
@@ -2174,6 +2177,7 @@ RSpec.describe PostgresResource do
     end
   end
 
+<<<<<<< HEAD
   describe ".available_families_and_sizes" do
     let(:aws_location) { instance_double(Location, name: "us-east-1") }
 
@@ -2186,5 +2190,13 @@ RSpec.describe PostgresResource do
       expect(result).not_to include(["m7i", "m7i.large"])
       expect(result).to include(["i8g", "i8g.large"])
     end
+=======
+  it "without_private_link_service excludes resources that already have one" do
+    postgres_resource.update(private_subnet_id: private_subnet.id)
+    expect(described_class.without_private_link_service.select_map(:id)).to eq [postgres_resource.id]
+
+    PrivateLinkService.create(name: "pl", project_id: project.id, location_id:, private_subnet_id: private_subnet.id, postgres_resource_id: postgres_resource.id)
+    expect(described_class.without_private_link_service).to be_empty
+>>>>>>> 5d1a0b58bac374e83b11de28371177d54911bac5
   end
 end
