@@ -16,5 +16,10 @@ class PostgresVpcEndpoint < Sequel::Model
     def aws_provider_connection_id
       aws_resource.vpc_endpoint_id
     end
+
+    # What clients in the VPC connect to; the target of the private records.
+    def aws_provider_connection_target
+      aws_resource.dns_name
+    end
   end
 end

@@ -66,12 +66,17 @@
                   <p class="break-words text-red-600"><%= ve.error %></p>
                 <% end %>
               </td>
-              <td class="whitespace-nowrap px-3 py-4 text-sm text-gray-500">
+              <td class="max-w-sm break-all px-3 py-4 text-sm text-gray-500">
                 <% connection_id = ve.provider_connection_id %>
                 <% if connection_id %>
                   <%== part("components/copyable_content", content: connection_id, message: "Copied endpoint ID") %>
                 <% else %>
                   <span class="italic">pending</span>
+                <% end %>
+                <% connection_target = ve.provider_connection_target %>
+                <% if connection_target %>
+                  <p class="mt-1 text-xs text-gray-500"><%= @pg.location.aws? ? "DNS name" : "Address" %></p>
+                  <%== part("components/copyable_content", content: connection_target, message: "Copied endpoint #{@pg.location.aws? ? "DNS name" : "address"}") %>
                 <% end %>
               </td>
               <td class="max-w-sm break-all px-3 py-4 text-sm text-gray-500">

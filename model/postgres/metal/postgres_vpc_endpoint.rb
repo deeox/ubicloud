@@ -16,5 +16,9 @@ class PostgresVpcEndpoint < Sequel::Model
     def metal_provider_connection_id
       raise "VPC endpoints are not supported on metal locations"
     end
+
+    def metal_provider_connection_target
+      raise "VPC endpoints are not supported on metal locations"
+    end
   end
 end

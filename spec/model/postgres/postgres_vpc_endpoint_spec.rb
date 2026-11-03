@@ -141,16 +141,19 @@ RSpec.describe PostgresVpcEndpoint do
 
   describe "provider dispatch" do
     it "answers the region and connection id per provider" do
-      ve.aws_resource.update(vpc_endpoint_id: "vpce-0123456789abcdef0")
+      ve.aws_resource.update(vpc_endpoint_id: "vpce-0123456789abcdef0", dns_name: "vpce-0123456789abcdef0-abcd.vpce-svc-0123456789abcdef0.us-west-2.vpce.amazonaws.com")
       expect(ve.provider_region).to eq "us-west-2"
       expect(ve.provider_connection_id).to eq "vpce-0123456789abcdef0"
+      expect(ve.provider_connection_target).to eq "vpce-0123456789abcdef0-abcd.vpce-svc-0123456789abcdef0.us-west-2.vpce.amazonaws.com"
 
       gcp_pg = create_gcp_postgres_resource(project:)
       gcp = Prog::Postgres::PostgresVpcEndpointNexus.assemble(gcp_pg.id, service_name: "projects/chc-cell/regions/us-east1/serviceAttachments/chc-cell1").subject
       expect(gcp.provider_region).to eq "us-east1"
       expect(gcp.provider_connection_id).to be_nil
-      gcp.gcp_resource.update(psc_connection_id: "1234")
+      expect(gcp.provider_connection_target).to be_nil
+      gcp.gcp_resource.update(psc_connection_id: "1234", address: "100.65.0.2")
       expect(gcp.provider_connection_id).to eq "1234"
+      expect(gcp.provider_connection_target).to eq "100.65.0.2"
     end
 
     it "creates the zone's provider row for the database's provider" do
@@ -170,6 +173,7 @@ RSpec.describe PostgresVpcEndpoint do
       expect { metal.ensure_private_dns_zone_provider_resource(nil) }.to raise_error(RuntimeError, /metal/)
       expect { metal.provider_region }.to raise_error(RuntimeError, /metal/)
       expect { metal.provider_connection_id }.to raise_error(RuntimeError, /metal/)
+      expect { metal.provider_connection_target }.to raise_error(RuntimeError, /metal/)
     end
   end
 end

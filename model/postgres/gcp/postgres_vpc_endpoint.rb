@@ -15,5 +15,9 @@ class PostgresVpcEndpoint < Sequel::Model
     def gcp_provider_connection_id
       gcp_resource.psc_connection_id
     end
+
+    def gcp_provider_connection_target
+      gcp_resource.address
+    end
   end
 end

@@ -31,7 +31,7 @@ RSpec.describe Clover, "postgres vpc-endpoint" do
     gcp_pg = create_gcp_postgres_resource(project:)
     create_gcp_postgres_server(gcp_pg)
     ve = Prog::Postgres::PostgresVpcEndpointNexus.assemble(gcp_pg.id, service_name: "projects/chc-cell/regions/us-east1/serviceAttachments/chc-cell1").subject
-    ve.gcp_resource.update(psc_connection_id: "123456789")
+    ve.gcp_resource.update(psc_connection_id: "123456789", address: "100.65.0.2")
 
     visit "#{project.path}#{gcp_pg.path}/networking"
     expect(page).to have_content "Private Service Connect endpoints"
@@ -39,6 +39,8 @@ RSpec.describe Clover, "postgres vpc-endpoint" do
       expect(page).to have_content "us-east1"
       expect(page).to have_content "cross-region"
       expect(page).to have_content "123456789"
+      expect(page).to have_content "Address"
+      expect(page).to have_content "100.65.0.2"
     end
     expect(page).to have_field("service_name", placeholder: "projects/my-project/regions/us-east1/serviceAttachments/my-service")
   end
@@ -52,7 +54,7 @@ RSpec.describe Clover, "postgres vpc-endpoint" do
 
   it "lists endpoints with their state, endpoint id and private DNS" do
     ve = assemble(private_dns_zone: "vpce.clickhouse-dev.com", dns_records: ["a.vpce.clickhouse-dev.com"])
-    ve.aws_resource.update(vpc_endpoint_id: "vpce-0123456789abcdef0")
+    ve.aws_resource.update(vpc_endpoint_id: "vpce-0123456789abcdef0", dns_name: "vpce-0123456789abcdef0-abcd.vpce-svc-0123456789abcdef0.us-west-2.vpce.amazonaws.com")
     ve.update(state: "failed", error: "The endpoint is rejected")
     cross = assemble(service_name: "com.amazonaws.vpce.eu-west-1.vpce-svc-0123456789abcdef0")
 
@@ -63,6 +65,8 @@ RSpec.describe Clover, "postgres vpc-endpoint" do
       expect(page).to have_content "failed"
       expect(page).to have_content "The endpoint is rejected"
       expect(page).to have_content "vpce-0123456789abcdef0"
+      expect(page).to have_content "DNS name"
+      expect(page).to have_content "vpce-0123456789abcdef0-abcd.vpce-svc-0123456789abcdef0.us-west-2.vpce.amazonaws.com"
       expect(page).to have_content "vpce.clickhouse-dev.com"
       expect(page).to have_content "a.vpce.clickhouse-dev.com"
       expect(page).to have_button "Remove private DNS"
