@@ -455,34 +455,40 @@ PGDATA=/dat/17/data
 
     describe "wal-listener bucket access (override)" do
       let(:bucket) { "arn:aws:s3:::#{postgres_timeline.ubid}" }
-      let(:deny_insecure_transport) {
-        {Sid: "DenyInsecureTransport", Effect: "Deny", Principal: "*", Action: "s3:*", Resource: [bucket, "#{bucket}/*"], Condition: {Bool: {"aws:SecureTransport": "false"}}}
-      }
+      let(:principal) { "arn:aws:iam::794075227955:root" }
+      let(:policies) { [] }
 
       before do
-        expect(postgres_timeline).to receive(:location).and_return(instance_double(Location, aws?: true, provider_dispatcher_group_name: "aws", name: "us-east-2", location_credential_aws: instance_double(LocationCredentialAws, credentials: nil), wal_listener_cluster: instance_double(PostgresWalListenerCluster, aws: instance_double(PostgresWalListenerClusterAws, s3_principal_arn: "arn:aws:iam::794075227955:root")))).at_least(:once)
+        location = create_aws_location(name: "us-east-2")
+        PostgresWalListenerCluster.create(cluster_name: "cell-cluster") { it.id = location.id }
+        PostgresWalListenerClusterAws.create(s3_principal_arn: principal) { it.id = location.id }
+        postgres_timeline.update(location_id: location.id)
+        allow(s3_client).to receive(:put_bucket_policy) { |args| policies << JSON.parse(args.fetch(:policy)) }
       end
 
-      it "grants the wal-listener principal cross-account access to the bucket, keeping the insecure transport denial" do
-        principal = {AWS: "arn:aws:iam::794075227955:root"}
-        expected_policy = {
-          Version: "2012-10-17",
-          Statement: [
-            deny_insecure_transport,
-            {Sid: "WalListenerCreateArchiveSegments", Effect: "Allow", Principal: principal, Action: "s3:PutObject", Resource: "#{bucket}/wal_005/*", Condition: {Null: {"s3:if-none-match": "false"}}},
-            {Sid: "WalListenerWriteDRTail", Effect: "Allow", Principal: principal, Action: "s3:PutObject", Resource: "#{bucket}/dr-tail/*"},
-            {Sid: "WalListenerManageStamp", Effect: "Allow", Principal: principal, Action: ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"], Resource: "#{bucket}/listener-state.json"},
-          ],
-        }.to_json
-        expect(s3_client).to receive(:put_bucket_policy).with(bucket: postgres_timeline.ubid, policy: {Version: "2012-10-17", Statement: [deny_insecure_transport]}.to_json).ordered
-        expect(s3_client).to receive(:put_bucket_policy).with(bucket: postgres_timeline.ubid, policy: expected_policy).ordered
+      # upstream_policy is what upstream's aws_create_bucket puts. Comparing
+      # against it, rather than a copy of its statement, fails here if upstream
+      # changes the statement and put_aws_bucket_policy drifts from it.
+      it "grants the wal-listener principal cross-account access to the bucket, keeping upstream's statements" do
         postgres_timeline.create_bucket
+
+        upstream_policy, granted_policy = policies
+        expect(upstream_policy["Statement"].map { it["Sid"] }).to eq(["DenyInsecureTransport"])
+        expect(granted_policy["Statement"].first(upstream_policy["Statement"].size)).to eq(upstream_policy["Statement"])
+        expect(granted_policy["Statement"].drop(upstream_policy["Statement"].size)).to eq(JSON.parse([
+          {Sid: "WalListenerCreateArchiveSegments", Effect: "Allow", Principal: {AWS: principal}, Action: "s3:PutObject", Resource: "#{bucket}/wal_005/*", Condition: {Null: {"s3:if-none-match": "false"}}},
+          {Sid: "WalListenerWriteDRTail", Effect: "Allow", Principal: {AWS: principal}, Action: "s3:PutObject", Resource: "#{bucket}/dr-tail/*"},
+          {Sid: "WalListenerManageStamp", Effect: "Allow", Principal: {AWS: principal}, Action: ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"], Resource: "#{bucket}/listener-state.json"},
+        ].to_json))
       end
 
-      it "revokes the wal-listener principal, leaving only the insecure transport denial" do
-        expect(s3_client).to receive(:put_bucket_policy).with(bucket: postgres_timeline.ubid, policy: {Version: "2012-10-17", Statement: [deny_insecure_transport]}.to_json)
+      it "revokes the wal-listener principal, restoring upstream's policy" do
         expect(s3_client).not_to receive(:delete_bucket_policy)
+        postgres_timeline.create_bucket
         postgres_timeline.revoke_listener_s3_bucket_access
+
+        upstream_policy, _, revoked_policy = policies
+        expect(revoked_policy).to eq(upstream_policy)
       end
     end
 
