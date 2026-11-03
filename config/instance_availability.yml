@@ -3694,9 +3694,10 @@ providers:
           - i8g.8xlarge
           - i8g.12xlarge
           - i8g.16xlarge
-          - i8g.metal-24xl
           - i8g.24xlarge
+          - i8g.metal-24xl
           - i8g.48xlarge
+          - i8g.metal-48xl
           i8ge:
           - i8ge.large
           - i8ge.xlarge
@@ -3787,8 +3788,8 @@ providers:
           - r8gd.8xlarge
           - r8gd.12xlarge
           - r8gd.16xlarge
-          - r8gd.metal-24xl
           - r8gd.24xlarge
+          - r8gd.metal-24xl
           - r8gd.metal-48xl
           - r8gd.48xlarge
           r8id:
@@ -3848,8 +3849,8 @@ providers:
           - i7i.16xlarge
           - i7i.metal-24xl
           - i7i.24xlarge
-          - i7i.metal-48xl
           - i7i.48xlarge
+          - i7i.metal-48xl
           i7ie:
           - i7ie.large
           - i7ie.xlarge
@@ -3873,6 +3874,7 @@ providers:
           - i8g.metal-24xl
           - i8g.24xlarge
           - i8g.48xlarge
+          - i8g.metal-48xl
           i8ge:
           - i8ge.large
           - i8ge.xlarge
@@ -3914,8 +3916,8 @@ providers:
           - r6gd.4xlarge
           - r6gd.8xlarge
           - r6gd.12xlarge
-          - r6gd.metal
           - r6gd.16xlarge
+          - r6gd.metal
           r6id:
           - r6id.large
           - r6id.xlarge
@@ -3925,8 +3927,8 @@ providers:
           - r6id.12xlarge
           - r6id.16xlarge
           - r6id.24xlarge
-          - r6id.metal
           - r6id.32xlarge
+          - r6id.metal
           r8gd:
           - r8gd.medium
           - r8gd.large
@@ -3985,6 +3987,7 @@ providers:
           - i8g.24xlarge
           - i8g.metal-24xl
           - i8g.48xlarge
+          - i8g.metal-48xl
           m6gd:
           - m6gd.medium
           - m6gd.large
@@ -4003,8 +4006,8 @@ providers:
           - r6gd.4xlarge
           - r6gd.8xlarge
           - r6gd.12xlarge
-          - r6gd.metal
           - r6gd.16xlarge
+          - r6gd.metal
       ap-south-1:
         families:
           c6gd:
@@ -4015,8 +4018,8 @@ providers:
           - c6gd.4xlarge
           - c6gd.8xlarge
           - c6gd.12xlarge
-          - c6gd.16xlarge
           - c6gd.metal
+          - c6gd.16xlarge
           c7gd:
           - c7gd.medium
           - c7gd.large
@@ -4062,6 +4065,7 @@ providers:
           - i8g.metal-24xl
           - i8g.24xlarge
           - i8g.48xlarge
+          - i8g.metal-48xl
           i8ge:
           - i8ge.large
           - i8ge.xlarge
@@ -4150,8 +4154,8 @@ providers:
           - c6gd.4xlarge
           - c6gd.8xlarge
           - c6gd.12xlarge
-          - c6gd.metal
           - c6gd.16xlarge
+          - c6gd.metal
           c6id:
           - c6id.large
           - c6id.xlarge
@@ -4193,8 +4197,8 @@ providers:
           - i7ie.6xlarge
           - i7ie.12xlarge
           - i7ie.18xlarge
-          - i7ie.metal-24xl
           - i7ie.24xlarge
+          - i7ie.metal-24xl
           - i7ie.48xlarge
           - i7ie.metal-48xl
           i8g:
@@ -4205,9 +4209,10 @@ providers:
           - i8g.8xlarge
           - i8g.12xlarge
           - i8g.16xlarge
-          - i8g.24xlarge
           - i8g.metal-24xl
+          - i8g.24xlarge
           - i8g.48xlarge
+          - i8g.metal-48xl
           i8ge:
           - i8ge.large
           - i8ge.xlarge
@@ -4318,8 +4323,8 @@ providers:
           - i7i.16xlarge
           - i7i.metal-24xl
           - i7i.24xlarge
-          - i7i.metal-48xl
           - i7i.48xlarge
+          - i7i.metal-48xl
           i7ie:
           - i7ie.large
           - i7ie.xlarge
@@ -4343,6 +4348,7 @@ providers:
           - i8g.metal-24xl
           - i8g.24xlarge
           - i8g.48xlarge
+          - i8g.metal-48xl
           i8ge:
           - i8ge.large
           - i8ge.xlarge
@@ -4397,8 +4403,8 @@ providers:
           - r6gd.4xlarge
           - r6gd.8xlarge
           - r6gd.12xlarge
-          - r6gd.16xlarge
           - r6gd.metal
+          - r6gd.16xlarge
           r6id:
           - r6id.large
           - r6id.xlarge
@@ -4419,8 +4425,8 @@ providers:
           - r8gd.8xlarge
           - r8gd.12xlarge
           - r8gd.16xlarge
-          - r8gd.metal-24xl
           - r8gd.24xlarge
+          - r8gd.metal-24xl
           - r8gd.metal-48xl
           - r8gd.48xlarge
       ap-southeast-3:
@@ -4619,6 +4625,7 @@ providers:
           - i8g.metal-24xl
           - i8g.24xlarge
           - i8g.48xlarge
+          - i8g.metal-48xl
           m6gd:
           - m6gd.medium
           - m6gd.large
@@ -4661,8 +4668,8 @@ providers:
           - r6gd.4xlarge
           - r6gd.8xlarge
           - r6gd.12xlarge
-          - r6gd.metal
           - r6gd.16xlarge
+          - r6gd.metal
           r8gd:
           - r8gd.medium
           - r8gd.large
@@ -4672,8 +4679,8 @@ providers:
           - r8gd.8xlarge
           - r8gd.12xlarge
           - r8gd.16xlarge
-          - r8gd.24xlarge
           - r8gd.metal-24xl
+          - r8gd.24xlarge
           - r8gd.metal-48xl
           - r8gd.48xlarge
       ca-west-1:
@@ -4826,10 +4833,10 @@ providers:
           - i7i.8xlarge
           - i7i.12xlarge
           - i7i.16xlarge
-          - i7i.metal-24xl
           - i7i.24xlarge
-          - i7i.metal-48xl
+          - i7i.metal-24xl
           - i7i.48xlarge
+          - i7i.metal-48xl
           i7ie:
           - i7ie.large
           - i7ie.xlarge
@@ -4838,8 +4845,8 @@ providers:
           - i7ie.6xlarge
           - i7ie.12xlarge
           - i7ie.18xlarge
-          - i7ie.metal-24xl
           - i7ie.24xlarge
+          - i7ie.metal-24xl
           - i7ie.48xlarge
           - i7ie.metal-48xl
           i8g:
@@ -4850,8 +4857,9 @@ providers:
           - i8g.8xlarge
           - i8g.12xlarge
           - i8g.16xlarge
-          - i8g.metal-24xl
           - i8g.24xlarge
+          - i8g.metal-24xl
+          - i8g.metal-48xl
           i8ge:
           - i8ge.large
           - i8ge.xlarge
@@ -4860,8 +4868,8 @@ providers:
           - i8ge.6xlarge
           - i8ge.12xlarge
           - i8ge.18xlarge
-          - i8ge.24xlarge
           - i8ge.metal-24xl
+          - i8ge.24xlarge
           - i8ge.metal-48xl
           - i8ge.48xlarge
           m6gd:
@@ -4931,8 +4939,8 @@ providers:
           - r6id.12xlarge
           - r6id.16xlarge
           - r6id.24xlarge
-          - r6id.32xlarge
           - r6id.metal
+          - r6id.32xlarge
           r8gd:
           - r8gd.medium
           - r8gd.large
@@ -4942,8 +4950,8 @@ providers:
           - r8gd.8xlarge
           - r8gd.12xlarge
           - r8gd.16xlarge
-          - r8gd.24xlarge
           - r8gd.metal-24xl
+          - r8gd.24xlarge
           - r8gd.metal-48xl
           - r8gd.48xlarge
           r8id:
@@ -5067,8 +5075,8 @@ providers:
           - i7i.8xlarge
           - i7i.12xlarge
           - i7i.16xlarge
-          - i7i.24xlarge
           - i7i.metal-24xl
+          - i7i.24xlarge
           - i7i.48xlarge
           - i7i.metal-48xl
           i7ie:
@@ -5081,8 +5089,8 @@ providers:
           - i7ie.18xlarge
           - i7ie.metal-24xl
           - i7ie.24xlarge
-          - i7ie.metal-48xl
           - i7ie.48xlarge
+          - i7ie.metal-48xl
           i8g:
           - i8g.large
           - i8g.xlarge
@@ -5091,9 +5099,10 @@ providers:
           - i8g.8xlarge
           - i8g.12xlarge
           - i8g.16xlarge
-          - i8g.metal-24xl
           - i8g.24xlarge
+          - i8g.metal-24xl
           - i8g.48xlarge
+          - i8g.metal-48xl
           i8ge:
           - i8ge.large
           - i8ge.xlarge
@@ -5431,10 +5440,10 @@ providers:
           - i7ie.6xlarge
           - i7ie.12xlarge
           - i7ie.18xlarge
-          - i7ie.metal-24xl
           - i7ie.24xlarge
-          - i7ie.metal-48xl
+          - i7ie.metal-24xl
           - i7ie.48xlarge
+          - i7ie.metal-48xl
           i8g:
           - i8g.large
           - i8g.xlarge
@@ -5443,9 +5452,10 @@ providers:
           - i8g.8xlarge
           - i8g.12xlarge
           - i8g.16xlarge
-          - i8g.metal-24xl
           - i8g.24xlarge
+          - i8g.metal-24xl
           - i8g.48xlarge
+          - i8g.metal-48xl
           i8ge:
           - i8ge.large
           - i8ge.xlarge
@@ -5580,8 +5590,8 @@ providers:
           - i7i.8xlarge
           - i7i.12xlarge
           - i7i.16xlarge
-          - i7i.24xlarge
           - i7i.metal-24xl
+          - i7i.24xlarge
           - i7i.metal-48xl
           - i7i.48xlarge
           i7ie:
@@ -5594,8 +5604,8 @@ providers:
           - i7ie.18xlarge
           - i7ie.metal-24xl
           - i7ie.24xlarge
-          - i7ie.48xlarge
           - i7ie.metal-48xl
+          - i7ie.48xlarge
           i8g:
           - i8g.large
           - i8g.xlarge
@@ -5639,8 +5649,8 @@ providers:
           - m8gd.16xlarge
           - m8gd.24xlarge
           - m8gd.metal-24xl
-          - m8gd.48xlarge
           - m8gd.metal-48xl
+          - m8gd.48xlarge
           r6gd:
           - r6gd.medium
           - r6gd.large
@@ -5649,8 +5659,8 @@ providers:
           - r6gd.4xlarge
           - r6gd.8xlarge
           - r6gd.12xlarge
-          - r6gd.metal
           - r6gd.16xlarge
+          - r6gd.metal
           r6id:
           - r6id.large
           - r6id.xlarge
@@ -5671,8 +5681,8 @@ providers:
           - r8gd.8xlarge
           - r8gd.12xlarge
           - r8gd.16xlarge
-          - r8gd.metal-24xl
           - r8gd.24xlarge
+          - r8gd.metal-24xl
           - r8gd.metal-48xl
           - r8gd.48xlarge
       eu-west-3:
@@ -5728,8 +5738,8 @@ providers:
           - i7ie.6xlarge
           - i7ie.12xlarge
           - i7ie.18xlarge
-          - i7ie.24xlarge
           - i7ie.metal-24xl
+          - i7ie.24xlarge
           - i7ie.48xlarge
           - i7ie.metal-48xl
           i8ge:
@@ -5752,8 +5762,8 @@ providers:
           - m6gd.4xlarge
           - m6gd.8xlarge
           - m6gd.12xlarge
-          - m6gd.16xlarge
           - m6gd.metal
+          - m6gd.16xlarge
           r6gd:
           - r6gd.medium
           - r6gd.large
@@ -5865,8 +5875,8 @@ providers:
           - i7i.16xlarge
           - i7i.metal-24xl
           - i7i.24xlarge
-          - i7i.48xlarge
           - i7i.metal-48xl
+          - i7i.48xlarge
           i7ie:
           - i7ie.large
           - i7ie.xlarge
@@ -5877,8 +5887,8 @@ providers:
           - i7ie.18xlarge
           - i7ie.24xlarge
           - i7ie.metal-24xl
-          - i7ie.metal-48xl
           - i7ie.48xlarge
+          - i7ie.metal-48xl
           i8g:
           - i8g.large
           - i8g.xlarge
@@ -5890,6 +5900,7 @@ providers:
           - i8g.24xlarge
           - i8g.metal-24xl
           - i8g.48xlarge
+          - i8g.metal-48xl
           m6gd:
           - m6gd.medium
           - m6gd.large
@@ -5898,8 +5909,8 @@ providers:
           - m6gd.4xlarge
           - m6gd.8xlarge
           - m6gd.12xlarge
-          - m6gd.metal
           - m6gd.16xlarge
+          - m6gd.metal
           m6id:
           - m6id.large
           - m6id.xlarge
@@ -5932,8 +5943,8 @@ providers:
           - r6gd.4xlarge
           - r6gd.8xlarge
           - r6gd.12xlarge
-          - r6gd.metal
           - r6gd.16xlarge
+          - r6gd.metal
           r8gd:
           - r8gd.medium
           - r8gd.large
@@ -5943,8 +5954,8 @@ providers:
           - r8gd.8xlarge
           - r8gd.12xlarge
           - r8gd.16xlarge
-          - r8gd.metal-24xl
           - r8gd.24xlarge
+          - r8gd.metal-24xl
           - r8gd.metal-48xl
           - r8gd.48xlarge
       us-east-1:
@@ -5957,8 +5968,8 @@ providers:
           - c6gd.4xlarge
           - c6gd.8xlarge
           - c6gd.12xlarge
-          - c6gd.metal
           - c6gd.16xlarge
+          - c6gd.metal
           c6id:
           - c6id.large
           - c6id.xlarge
@@ -6042,6 +6053,7 @@ providers:
           - i8g.metal-24xl
           - i8g.24xlarge
           - i8g.48xlarge
+          - i8g.metal-48xl
           i8ge:
           - i8ge.large
           - i8ge.xlarge
@@ -6050,8 +6062,8 @@ providers:
           - i8ge.6xlarge
           - i8ge.12xlarge
           - i8ge.18xlarge
-          - i8ge.24xlarge
           - i8ge.metal-24xl
+          - i8ge.24xlarge
           - i8ge.metal-48xl
           - i8ge.48xlarge
           m6gd:
@@ -6132,8 +6144,8 @@ providers:
           - r8gd.8xlarge
           - r8gd.12xlarge
           - r8gd.16xlarge
-          - r8gd.metal-24xl
           - r8gd.24xlarge
+          - r8gd.metal-24xl
           - r8gd.metal-48xl
           - r8gd.48xlarge
           r8id:
@@ -6230,8 +6242,8 @@ providers:
           - i7ie.6xlarge
           - i7ie.12xlarge
           - i7ie.18xlarge
-          - i7ie.24xlarge
           - i7ie.metal-24xl
+          - i7ie.24xlarge
           - i7ie.48xlarge
           - i7ie.metal-48xl
           i8g:
@@ -6242,9 +6254,10 @@ providers:
           - i8g.8xlarge
           - i8g.12xlarge
           - i8g.16xlarge
-          - i8g.24xlarge
           - i8g.metal-24xl
+          - i8g.24xlarge
           - i8g.48xlarge
+          - i8g.metal-48xl
           i8ge:
           - i8ge.large
           - i8ge.xlarge
@@ -6313,8 +6326,8 @@ providers:
           - r6gd.4xlarge
           - r6gd.8xlarge
           - r6gd.12xlarge
-          - r6gd.16xlarge
           - r6gd.metal
+          - r6gd.16xlarge
           r6id:
           - r6id.large
           - r6id.xlarge
@@ -6363,8 +6376,8 @@ providers:
           - c6gd.4xlarge
           - c6gd.8xlarge
           - c6gd.12xlarge
-          - c6gd.metal
           - c6gd.16xlarge
+          - c6gd.metal
           c7gd:
           - c7gd.medium
           - c7gd.large
@@ -6395,10 +6408,10 @@ providers:
           - i7ie.6xlarge
           - i7ie.12xlarge
           - i7ie.18xlarge
-          - i7ie.metal-24xl
           - i7ie.24xlarge
-          - i7ie.metal-48xl
+          - i7ie.metal-24xl
           - i7ie.48xlarge
+          - i7ie.metal-48xl
           m6gd:
           - m6gd.medium
           - m6gd.large
@@ -6407,8 +6420,8 @@ providers:
           - m6gd.4xlarge
           - m6gd.8xlarge
           - m6gd.12xlarge
-          - m6gd.16xlarge
           - m6gd.metal
+          - m6gd.16xlarge
           m6id:
           - m6id.large
           - m6id.xlarge
@@ -6453,8 +6466,8 @@ providers:
           - c6gd.4xlarge
           - c6gd.8xlarge
           - c6gd.12xlarge
-          - c6gd.16xlarge
           - c6gd.metal
+          - c6gd.16xlarge
           c6id:
           - c6id.large
           - c6id.xlarge
@@ -6523,8 +6536,8 @@ providers:
           - i7ie.6xlarge
           - i7ie.12xlarge
           - i7ie.18xlarge
-          - i7ie.metal-24xl
           - i7ie.24xlarge
+          - i7ie.metal-24xl
           - i7ie.48xlarge
           - i7ie.metal-48xl
           i8g:
@@ -6535,9 +6548,10 @@ providers:
           - i8g.8xlarge
           - i8g.12xlarge
           - i8g.16xlarge
-          - i8g.metal-24xl
           - i8g.24xlarge
+          - i8g.metal-24xl
           - i8g.48xlarge
+          - i8g.metal-48xl
           i8ge:
           - i8ge.large
           - i8ge.xlarge
@@ -6546,8 +6560,8 @@ providers:
           - i8ge.6xlarge
           - i8ge.12xlarge
           - i8ge.18xlarge
-          - i8ge.24xlarge
           - i8ge.metal-24xl
+          - i8ge.24xlarge
           - i8ge.metal-48xl
           - i8ge.48xlarge
           m6gd:
@@ -6569,8 +6583,8 @@ providers:
           - m6id.12xlarge
           - m6id.16xlarge
           - m6id.24xlarge
-          - m6id.32xlarge
           - m6id.metal
+          - m6id.32xlarge
           m8gd:
           - m8gd.medium
           - m8gd.large
