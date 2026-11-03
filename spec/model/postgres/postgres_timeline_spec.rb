@@ -472,6 +472,7 @@ PGDATA=/dat/17/data
       it "grants the wal-listener principal cross-account access to the bucket, keeping upstream's statements" do
         postgres_timeline.create_bucket
 
+        expect(policies.size).to eq(2)
         upstream_policy, granted_policy = policies
         expect(upstream_policy["Statement"].map { it["Sid"] }).to eq(["DenyInsecureTransport"])
         expect(granted_policy["Statement"].first(upstream_policy["Statement"].size)).to eq(upstream_policy["Statement"])
@@ -487,6 +488,7 @@ PGDATA=/dat/17/data
         postgres_timeline.create_bucket
         postgres_timeline.revoke_listener_s3_bucket_access
 
+        expect(policies.size).to eq(3)
         upstream_policy, _, revoked_policy = policies
         expect(revoked_policy).to eq(upstream_policy)
       end
