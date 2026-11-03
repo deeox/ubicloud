@@ -38,6 +38,16 @@ RSpec.describe Prog::Storage::AwsNetworkVolumeNexus do
     allow(Aws::EC2::Client).to receive(:new).with(credentials: anything, region: "us-west-2").and_return(client)
   end
 
+  # Record the volume's storage configuration through a Postgres resource.
+  # If given, the block modifies the data device before recording.
+  def provision_for(configuration)
+    yield configuration[PostgresStorageConfiguration::LOGICAL_VOLUMES].last if block_given?
+    create_postgres_resource(project:, location_id: location.id).update(target_storage_configuration: configuration)
+    network_volume.update(storage_configuration_id: configuration["id"])
+  end
+
+  def bcache = PostgresStorageConfiguration.bcache_spec(PostgresStorageConfiguration::LocalDisks.new(1, 237), volume_type: "gp3", size_gib: 64, iops: 3000, throughput_mibps: 125)
+
   describe "#start" do
     before { NicAwsResource.create_with_id(vm.user_nic, network_interface_id: "eni-1", subnet_id: "subnet-1", subnet_az: "a") }
 
@@ -92,9 +102,27 @@ RSpec.describe Prog::Storage::AwsNetworkVolumeNexus do
       expect { nx.attach }.to nap(2)
     end
 
-    it "proceeds once the volume is in use" do
-      client.stub_responses(:describe_volumes, {volumes: [{volume_id: "vol-0abc123", state: "in-use"}]})
-      expect { nx.attach }.to hop("wait")
+    describe "once the volume is in use" do
+      before { client.stub_responses(:describe_volumes, {volumes: [{volume_id: "vol-0abc123", state: "in-use"}]}) }
+
+      it "waits as consistent with no cache" do
+        expect { nx.attach }.to hop("wait_consistent")
+      end
+
+      it "waits as consistent behind bcache write-through" do
+        provision_for(bcache)
+        expect { nx.attach }.to hop("wait_consistent")
+      end
+
+      it "waits as inconsistent behind bcache in any other mode" do
+        provision_for(bcache) { it[PostgresStorageConfiguration::PROFILE] = "writeback" }
+        expect { nx.attach }.to hop("wait_inconsistent")
+      end
+
+      it "waits as inconsistent behind any other cache" do
+        provision_for(bcache) { it[PostgresStorageConfiguration::KIND] = "jolt" }
+        expect { nx.attach }.to hop("wait_inconsistent")
+      end
     end
 
     it "waits through any other state" do
@@ -103,9 +131,15 @@ RSpec.describe Prog::Storage::AwsNetworkVolumeNexus do
     end
   end
 
-  describe "#wait" do
+  describe "#wait_consistent" do
     it "idles" do
-      expect { nx.wait }.to nap(30)
+      expect { nx.wait_consistent }.to nap(30)
+    end
+  end
+
+  describe "#wait_inconsistent" do
+    it "idles" do
+      expect { nx.wait_inconsistent }.to nap(30)
     end
 
     it "leaves any label for destroy when asked, even mid-provisioning" do

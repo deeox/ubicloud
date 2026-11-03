@@ -54,7 +54,9 @@ class Prog::Storage::GcpNetworkVolumeNexus < Prog::Base
 
   label def attach
     disk = credential.disks_client.get(project: gcp_project_id, zone: gcp_zone, disk: network_volume.provider_id)
-    hop_wait if disk.users.any?
+    if disk.users.any?
+      network_volume.holds_every_acknowledged_write? ? hop_wait_consistent : hop_wait_inconsistent
+    end
 
     # The guest sees this as /dev/disk/by-id/google-persistent-disk-N.
     attached = Google::Cloud::Compute::V1::AttachedDisk.new(
@@ -66,7 +68,15 @@ class Prog::Storage::GcpNetworkVolumeNexus < Prog::Base
     nap 2
   end
 
-  label def wait
+  # The volume alone holds every write the guest was told is durable, so it
+  # can be reattached to another VM without losing data.
+  label def wait_consistent
+    nap 30
+  end
+
+  # The volume may lack writes the guest was told are durable, so it must not
+  # be reattached elsewhere.
+  label def wait_inconsistent
     nap 30
   end
 

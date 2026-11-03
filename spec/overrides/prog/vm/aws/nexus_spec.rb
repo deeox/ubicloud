@@ -315,8 +315,9 @@ RSpec.describe Prog::Vm::Aws::Nexus::PrependMethods do # rubocop:disable RSpec/S
         expect { nx.wait_sshable }.to nap(2)
       end
 
-      it "runs upstream once every volume is attached" do
-        [data_volume, extra_volume].each { it.strand.update(label: "wait") }
+      it "runs upstream once every volume is attached, consistent or not" do
+        data_volume.strand.update(label: "wait_consistent")
+        extra_volume.strand.update(label: "wait_inconsistent")
         vm.incr_update_firewall_rules
         expect { nx.wait_sshable }.to hop("create_billing_record")
       end

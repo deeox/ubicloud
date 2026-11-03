@@ -132,6 +132,13 @@ class PostgresStorageConfiguration < Sequel::Model
 
   def self.network?(configuration) = configuration&.dig(KIND) == Kind::STORAGE_CONFIGURATION
 
+  def self.data_device_spec(configuration)
+    return unless configuration
+
+    dat = configuration.dig(MOUNTS, DATA_PATH)
+    configuration.fetch(LOGICAL_VOLUMES, [].freeze).find { it[ID] == dat }
+  end
+
   def self.find_network_volume_spec(configuration, id) = network_volume_specs(configuration).find { it[ID] == id }
 
   # Ignores the generation fields.

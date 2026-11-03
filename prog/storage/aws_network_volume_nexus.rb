@@ -35,7 +35,9 @@ class Prog::Storage::AwsNetworkVolumeNexus < Prog::Base
 
   label def attach
     volume = client.describe_volumes(volume_ids: [network_volume.provider_id]).volumes.first
-    hop_wait if volume.state == "in-use"
+    if volume.state == "in-use"
+      network_volume.holds_every_acknowledged_write? ? hop_wait_consistent : hop_wait_inconsistent
+    end
 
     if volume.state == "available"
       begin
@@ -48,7 +50,15 @@ class Prog::Storage::AwsNetworkVolumeNexus < Prog::Base
     nap 2
   end
 
-  label def wait
+  # The volume alone holds every write the guest was told is durable, so the volume
+  # can be reattached to another VM without losing data.
+  label def wait_consistent
+    nap 30
+  end
+
+  # The volume may lack writes the guest was told are durable, so the volume must not
+  # be reattached elsewhere.
+  label def wait_inconsistent
     nap 30
   end
 
