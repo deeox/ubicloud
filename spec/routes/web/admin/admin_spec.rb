@@ -811,6 +811,26 @@ RSpec.describe CloverAdmin do
     expect { visit "/model/Invoice/#{invoice.ubid}/download_pdf" }.to raise_error(CloverError, "Action link is not available")
   end
 
+  it "supports regenerating invoice PDF" do
+    invoice = Invoice.create(
+      project: Project.create(name: "stuff"),
+      invoice_number: "2411-regenerate-01",
+      content: {cost: 10, subtotal: 10, credit: 0, discount: 0, resources: [], billing_info: {name: "ACME", email: "billing@example.com", country: "NL"}},
+      begin_time: "2024-11-01 00:00:00",
+      end_time: "2024-12-01 00:00:00",
+    )
+    client = instance_double(Aws::S3::Client)
+    expect(Invoice).to receive(:blob_storage_client).and_return(client).twice
+    expect(client).to receive(:delete_object).with(bucket: Config.invoices_bucket_name, key: invoice.blob_key).ordered
+    expect(client).to receive(:put_object).with(hash_including(key: invoice.blob_key, content_type: "application/pdf")).ordered
+
+    visit "/model/Invoice/#{invoice.ubid}"
+    click_link "Regenerate PDF"
+    click_button "Regenerate PDF"
+    expect(page).to have_flash_notice("Invoice PDF regenerated")
+    expect(page.title).to eq "Ubicloud Admin - Invoice #{invoice.ubid}"
+  end
+
   it "supports charging an unpaid invoice" do
     billing_info = BillingInfo.create(stripe_id: "cus_123")
     PaymentMethod.create(billing_info_id: billing_info.id, stripe_id: "pm_1")
@@ -4432,27 +4452,27 @@ RSpec.describe CloverAdmin do
 
     acme = Project.create(name: "acme")
     other = Project.create(name: "other")
-    create_invoice = lambda do |project, number, month, cost, status: "unpaid", name: "ACME", email: "billing@acme.com"|
+    create_invoice = lambda do |project, number, month, cost, status: "unpaid", name: "ACME", email: "billing@acme.com", **extra|
       Invoice.create(project:, invoice_number: number, status:, begin_time: Time.utc(2026, month), end_time: Time.utc(2026, month + 1),
-        content: {cost:, subtotal: cost, credit: 0, discount: 0, resources: [], billing_info: {name:, email:, country: "NL"}})
+        content: {cost:, subtotal: cost, credit: 0, discount: 0, resources: [], billing_info: {name:, email:, country: "NL"}, **extra})
     end
     create_invoice.call(acme, "2609-acme", 9, 10.5)
     create_invoice.call(acme, "2608-acme", 8, 7)
     create_invoice.call(acme, "2607-acme", 7, 3, status: "paid")
-    other_sep = create_invoice.call(other, "2609-other", 9, 1250, name: "Other", email: "billing@other.com")
+    other_sep = create_invoice.call(other, "2609-other", 9, 1250, name: "Other", email: "billing@other.com", failed_charge_attempts: [Time.utc(2026, 10, 1), Time.utc(2026, 10, 3)])
     create_invoice.call(other, "2608-other", 8, 20, status: "paid")
 
     visit "/unpaid-invoices"
     expect(page.all("#unpaid-invoices-search option").map(&:text)).to eq ["2026-09", "2026-08"]
-    expect(page.all(".unpaid-invoice-table thead th").map(&:text)).to eq ["Invoice", "Name", "Email", "Amount", "Unpaid Invoices", "Charge"]
+    expect(page.all(".unpaid-invoice-table thead th").map(&:text)).to eq ["Invoice", "Name", "Email", "Amount", "Unpaid Invoices", "Failed Charges", "Charge"]
     expect(rows.call).to eq [
-      ["2609-other", "Other", "billing@other.com", "$1,250.00", "1", ""],
-      ["2609-acme", "ACME", "billing@acme.com", "$10.50", "2", ""],
+      ["2609-other", "Other", "billing@other.com", "$1,250.00", "1", "2", ""],
+      ["2609-acme", "ACME", "billing@acme.com", "$10.50", "2", "0", ""],
     ]
 
     select "2026-08", from: "Month"
     click_button "Search"
-    expect(rows.call).to eq [["2608-acme", "ACME", "billing@acme.com", "$7.00", "2", ""]]
+    expect(rows.call).to eq [["2608-acme", "ACME", "billing@acme.com", "$7.00", "2", "0", ""]]
 
     # A valid month without unpaid invoices shows no data
     visit "/unpaid-invoices?month=2026-07"
