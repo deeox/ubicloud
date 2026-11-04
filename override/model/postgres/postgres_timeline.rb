@@ -186,34 +186,56 @@ class PostgresTimeline
       grant_listener_s3_bucket_access
     end
 
-    LISTENER_GCS_ROLE = "roles/storage.objectUser"
-
     def gcp_grant_listener_s3_bucket_access
-      update_listener_gcs_binding do |policy, role_binding, member|
-        next false if role_binding&.members&.include?(member)
-        role_binding ? role_binding.members << member : policy.bindings.insert(role: LISTENER_GCS_ROLE, members: [member])
-      end
+      update_listener_gcs_bindings(grant: true)
     end
 
     def gcp_revoke_listener_s3_bucket_access
-      update_listener_gcs_binding do |policy, role_binding, member|
-        next false unless role_binding&.members&.delete(member)
-        policy.bindings.remove(role_binding) if role_binding.members.empty?
-        true
-      end
+      update_listener_gcs_bindings(grant: false)
     end
 
-    # Read-modify-write of the listener's unconditional binding on the bucket;
-    # the block returns whether it changed the policy.
-    def update_listener_gcs_binding
+    # Keys follow the listener's layout (wal-listener uploader.rs). objectCreator
+    # can't replace an object, so existing wal_005/ segments can't be overwritten.
+    def listener_gcs_bindings
+      objects = "projects/_/buckets/#{ubid}/objects"
+      {
+        "roles/storage.objectCreator" => {title: "wal-listener-archive", expression: %(resource.name.startsWith("#{objects}/wal_005/"))},
+        "roles/storage.objectUser" => {title: "wal-listener-tail-and-stamp", expression: %(resource.name.startsWith("#{objects}/dr-tail/") || resource.name == "#{objects}/listener-state.json")},
+      }
+    end
+
+    # Read-modify-write of the listener's bindings on the bucket. Both ways also
+    # drop the member from the old whole-bucket objectUser binding, so a
+    # re-grant moves an existing bucket onto the scoped ones.
+    def update_listener_gcs_bindings(grant:)
       member = location.wal_listener_cluster&.gcp&.gcs_principal
       return if member.to_s.empty?
       # Not created yet: gcp_create_bucket grants once it is.
       return unless (bucket = blob_storage_client.bucket(ubid))
 
       policy = bucket.policy requested_policy_version: 3
-      role_binding = policy.bindings.find { it.role == LISTENER_GCS_ROLE && it.condition.nil? }
-      bucket.policy = policy if yield(policy, role_binding, member)
+      changed = false
+      listener_gcs_bindings.each do |role, condition|
+        role_binding = policy.bindings.find { it.role == role && it.condition&.expression == condition[:expression] }
+        if grant
+          next if role_binding&.members&.include?(member)
+          role_binding ? role_binding.members << member : policy.bindings.insert(role:, members: [member], condition:)
+          changed = true
+        elsif role_binding&.members&.delete(member)
+          policy.bindings.remove(role_binding) if role_binding.members.empty?
+          changed = true
+        end
+      end
+
+      if (legacy = policy.bindings.find { it.role == "roles/storage.objectUser" && it.condition.nil? })&.members&.delete(member)
+        policy.bindings.remove(legacy) if legacy.members.empty?
+        changed = true
+      end
+      return unless changed
+
+      # GCS reports version 1 until the bucket has a conditional binding.
+      policy.version = 3
+      bucket.policy = policy
     end
 
     # Metal timelines are backed by MinIO, whose credentials are already

@@ -866,6 +866,39 @@ PGDATA=/dat/17/data
     end
   end
 
+  # GCS bindings helpers for the listener grant and revoke specs below.
+  def objects
+    "projects/_/buckets/#{postgres_timeline.ubid}/objects"
+  end
+
+  def archive_condition
+    {title: "wal-listener-archive", expression: %(resource.name.startsWith("#{objects}/wal_005/"))}
+  end
+
+  def tail_and_stamp_condition
+    {title: "wal-listener-tail-and-stamp", expression: %(resource.name.startsWith("#{objects}/dr-tail/") || resource.name == "#{objects}/listener-state.json")}
+  end
+
+  def members_of(role, condition = nil)
+    bindings.find { it.role == role && it.condition&.expression == condition&.dig(:expression) }&.members
+  end
+
+  # Binding keeps the members array it is given, so each gets its own copy.
+  def bind_scoped(*members)
+    bindings.insert(role: "roles/storage.objectCreator", members: members.dup, condition: archive_condition)
+    bindings.insert(role: "roles/storage.objectUser", members: members.dup, condition: tail_and_stamp_condition)
+  end
+
+  def expect_scoped(members)
+    expect(members_of("roles/storage.objectCreator", archive_condition)).to match_array(members)
+    expect(members_of("roles/storage.objectUser", tail_and_stamp_condition)).to match_array(members)
+  end
+
+  # Checked as the policy is written: GCS rejects conditions below version 3.
+  def expect_policy_write
+    expect(bucket).to receive(:policy=).with(policy) { expect(it.version).to eq(3) }
+  end
+
   describe "#grant_listener_s3_bucket_access (override)" do
     # postgres_timeline.location_id is nullable, unlike postgres_resource's, so a
     # timeline can outlive its location. There is no cluster to look a principal
@@ -886,16 +919,12 @@ PGDATA=/dat/17/data
       let(:member) { "serviceAccount:wal-listener@cell-project.iam.gserviceaccount.com" }
       let(:storage_client) { instance_double(Google::Cloud::Storage::Project) }
       let(:bucket) { instance_double(Google::Cloud::Storage::Bucket) }
-      let(:policy) { instance_double(Google::Cloud::Storage::PolicyV3) }
-      let(:bindings) { Google::Cloud::Storage::Policy::Bindings.new }
+      let(:policy) { Google::Cloud::Storage::PolicyV3.new("etag", 1, []) }
+      let(:bindings) { policy.bindings }
 
       def listener_cluster(gcs_principal:)
         PostgresWalListenerCluster.create(cluster_name: "dev-us-central1-cell0-datagres") { it.id = location.id }
         PostgresWalListenerClusterGcp.create(gcs_principal:) { it.id = location.id }
-      end
-
-      def unconditional_object_users
-        bindings.find { it.role == "roles/storage.objectUser" && it.condition.nil? }&.members
       end
 
       before do
@@ -903,7 +932,6 @@ PGDATA=/dat/17/data
         allow(Google::Auth::ServiceAccountCredentials).to receive(:make_creds).and_return(instance_double(Google::Auth::ServiceAccountCredentials))
         allow(Google::Cloud::Storage).to receive(:new).and_return(storage_client)
         allow(bucket).to receive(:policy).with(requested_policy_version: 3).and_return(policy)
-        allow(policy).to receive(:bindings).and_return(bindings)
       end
 
       it "is a no-op when the location has no wal-listener GCS principal" do
@@ -921,45 +949,74 @@ PGDATA=/dat/17/data
         expect(postgres_timeline.grant_listener_s3_bucket_access).to be_nil
       end
 
-      it "adds an unconditional objectUser binding, leaving condition-scoped ones alone" do
+      it "adds the scoped bindings at policy version 3, leaving other conditional bindings alone" do
         listener_cluster(gcs_principal: member)
         bindings.insert(role: "roles/storage.objectUser", members: ["serviceAccount:scoped@x.iam.gserviceaccount.com"], condition: {title: "dr", expression: "true"})
         expect(storage_client).to receive(:bucket).with(postgres_timeline.ubid).and_return(bucket)
-        expect(bucket).to receive(:policy=).with(policy)
+        expect_policy_write
 
         postgres_timeline.grant_listener_s3_bucket_access
 
-        expect(unconditional_object_users).to eq([member])
+        expect_scoped([member])
+        expect(members_of("roles/storage.objectUser")).to be_nil
+        expect(bindings.count).to eq(3)
+      end
+
+      it "appends to existing scoped bindings" do
+        listener_cluster(gcs_principal: member)
+        other = "serviceAccount:other@cell-project.iam.gserviceaccount.com"
+        bind_scoped(other)
+        expect(storage_client).to receive(:bucket).with(postgres_timeline.ubid).and_return(bucket)
+        expect_policy_write
+
+        postgres_timeline.grant_listener_s3_bucket_access
+
+        expect_scoped([other, member])
         expect(bindings.count).to eq(2)
       end
 
-      it "appends to an existing objectUser binding" do
+      it "moves the member off the whole-bucket objectUser binding, keeping its other members" do
         listener_cluster(gcs_principal: member)
-        bindings.insert(role: "roles/storage.objectUser", members: ["serviceAccount:other@cell-project.iam.gserviceaccount.com"])
+        other = "serviceAccount:other@cell-project.iam.gserviceaccount.com"
+        bindings.insert(role: "roles/storage.objectUser", members: [other, member])
         expect(storage_client).to receive(:bucket).with(postgres_timeline.ubid).and_return(bucket)
-        expect(bucket).to receive(:policy=).with(policy)
+        expect_policy_write
 
         postgres_timeline.grant_listener_s3_bucket_access
 
-        expect(unconditional_object_users).to contain_exactly("serviceAccount:other@cell-project.iam.gserviceaccount.com", member)
+        expect_scoped([member])
+        expect(members_of("roles/storage.objectUser")).to eq([other])
       end
 
-      it "binds objectUser beside the VM's objectAdmin binding instead of joining it" do
+      it "drops the whole-bucket objectUser binding when the member was its last one, even if already scoped" do
+        listener_cluster(gcs_principal: member)
+        bind_scoped(member)
+        bindings.insert(role: "roles/storage.objectUser", members: [member])
+        expect(storage_client).to receive(:bucket).with(postgres_timeline.ubid).and_return(bucket)
+        expect_policy_write
+
+        postgres_timeline.grant_listener_s3_bucket_access
+
+        expect_scoped([member])
+        expect(members_of("roles/storage.objectUser")).to be_nil
+      end
+
+      it "binds beside the VM's objectAdmin binding instead of joining it" do
         listener_cluster(gcs_principal: member)
         vm = "serviceAccount:vm@cell-project.iam.gserviceaccount.com"
         bindings.insert(role: "roles/storage.objectAdmin", members: [vm])
         expect(storage_client).to receive(:bucket).with(postgres_timeline.ubid).and_return(bucket)
-        expect(bucket).to receive(:policy=).with(policy)
+        expect_policy_write
 
         postgres_timeline.grant_listener_s3_bucket_access
 
-        expect(unconditional_object_users).to eq([member])
-        expect(bindings.find { it.role == "roles/storage.objectAdmin" }.members).to eq([vm])
+        expect_scoped([member])
+        expect(members_of("roles/storage.objectAdmin")).to eq([vm])
       end
 
-      it "leaves the policy untouched when the member is already bound" do
+      it "leaves the policy untouched when the member is already scoped" do
         listener_cluster(gcs_principal: member)
-        bindings.insert(role: "roles/storage.objectUser", members: [member])
+        bind_scoped(member)
         expect(storage_client).to receive(:bucket).with(postgres_timeline.ubid).and_return(bucket)
         expect(bucket).not_to receive(:policy=)
 
@@ -970,11 +1027,11 @@ PGDATA=/dat/17/data
         listener_cluster(gcs_principal: member)
         expect(storage_client).to receive(:create_bucket).with(postgres_timeline.ubid, location: "us-central1").ordered
         expect(storage_client).to receive(:bucket).with(postgres_timeline.ubid).and_return(bucket).ordered
-        expect(bucket).to receive(:policy=).with(policy).ordered
+        expect_policy_write.ordered
 
         postgres_timeline.create_bucket
 
-        expect(unconditional_object_users).to eq([member])
+        expect_scoped([member])
       end
     end
   end
@@ -1011,16 +1068,12 @@ PGDATA=/dat/17/data
       let(:other) { "serviceAccount:other@cell-project.iam.gserviceaccount.com" }
       let(:storage_client) { instance_double(Google::Cloud::Storage::Project) }
       let(:bucket) { instance_double(Google::Cloud::Storage::Bucket) }
-      let(:policy) { instance_double(Google::Cloud::Storage::PolicyV3) }
-      let(:bindings) { Google::Cloud::Storage::Policy::Bindings.new }
+      let(:policy) { Google::Cloud::Storage::PolicyV3.new("etag", 1, []) }
+      let(:bindings) { policy.bindings }
 
       def listener_cluster(gcs_principal:)
         PostgresWalListenerCluster.create(cluster_name: "dev-us-central1-cell0-datagres") { it.id = location.id }
         PostgresWalListenerClusterGcp.create(gcs_principal:) { it.id = location.id }
-      end
-
-      def object_users
-        bindings.find { it.role == "roles/storage.objectUser" && it.condition.nil? }&.members
       end
 
       before do
@@ -1028,7 +1081,6 @@ PGDATA=/dat/17/data
         allow(Google::Auth::ServiceAccountCredentials).to receive(:make_creds).and_return(instance_double(Google::Auth::ServiceAccountCredentials))
         allow(Google::Cloud::Storage).to receive(:new).and_return(storage_client)
         allow(bucket).to receive(:policy).with(requested_policy_version: 3).and_return(policy)
-        allow(policy).to receive(:bindings).and_return(bindings)
       end
 
       it "is a no-op when the location has no wal-listener GCS principal" do
@@ -1046,42 +1098,56 @@ PGDATA=/dat/17/data
         expect(postgres_timeline.revoke_listener_s3_bucket_access).to be_nil
       end
 
-      it "removes the member from the unconditional objectUser binding, keeping other members" do
+      it "removes the member from the scoped bindings, keeping other members" do
         listener_cluster(gcs_principal: member)
-        bindings.insert(role: "roles/storage.objectUser", members: [other, member])
+        bind_scoped(other, member)
         expect(storage_client).to receive(:bucket).with(postgres_timeline.ubid).and_return(bucket)
-        expect(bucket).to receive(:policy=).with(policy)
+        expect_policy_write
 
         postgres_timeline.revoke_listener_s3_bucket_access
 
-        expect(object_users).to eq([other])
+        expect_scoped([other])
       end
 
-      it "drops the objectUser binding when the member was its last one, leaving others alone" do
+      it "drops the scoped bindings when the member was their last one, leaving others alone" do
         listener_cluster(gcs_principal: member)
         vm = "serviceAccount:vm@cell-project.iam.gserviceaccount.com"
         bindings.insert(role: "roles/storage.objectAdmin", members: [vm])
-        bindings.insert(role: "roles/storage.objectUser", members: [member])
+        bind_scoped(member)
         expect(storage_client).to receive(:bucket).with(postgres_timeline.ubid).and_return(bucket)
-        expect(bucket).to receive(:policy=).with(policy)
+        expect_policy_write
 
         postgres_timeline.revoke_listener_s3_bucket_access
 
-        expect(object_users).to be_nil
-        expect(bindings.find { it.role == "roles/storage.objectAdmin" }.members).to eq([vm])
+        expect(bindings.map(&:role)).to eq(["roles/storage.objectAdmin"])
+        expect(members_of("roles/storage.objectAdmin")).to eq([vm])
+      end
+
+      it "removes the member from a bucket still on the whole-bucket objectUser binding" do
+        listener_cluster(gcs_principal: member)
+        bindings.insert(role: "roles/storage.objectUser", members: [other, member])
+        expect(storage_client).to receive(:bucket).with(postgres_timeline.ubid).and_return(bucket)
+        expect_policy_write
+
+        postgres_timeline.revoke_listener_s3_bucket_access
+
+        expect(members_of("roles/storage.objectUser")).to eq([other])
+        expect(bindings.count).to eq(1)
       end
 
       it "leaves the policy untouched when the member is not bound" do
         listener_cluster(gcs_principal: member)
+        bind_scoped(other)
         bindings.insert(role: "roles/storage.objectUser", members: [other])
         expect(storage_client).to receive(:bucket).with(postgres_timeline.ubid).and_return(bucket)
         expect(bucket).not_to receive(:policy=)
 
         expect(postgres_timeline.revoke_listener_s3_bucket_access).to be_nil
-        expect(object_users).to eq([other])
+        expect_scoped([other])
+        expect(members_of("roles/storage.objectUser")).to eq([other])
       end
 
-      it "leaves the policy untouched when there is no objectUser binding" do
+      it "leaves the policy untouched when there are no listener bindings" do
         listener_cluster(gcs_principal: member)
         expect(storage_client).to receive(:bucket).with(postgres_timeline.ubid).and_return(bucket)
         expect(bucket).not_to receive(:policy=)
