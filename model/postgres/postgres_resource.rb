@@ -22,6 +22,10 @@ class PostgresResource < Sequel::Model
   # START: FORK ONLY: sync_wal_listener HA #
   one_to_one :wal_listener, class: :PostgresWalListener, read_only: true
   # END: FORK ONLY: sync_wal_listener HA #
+  # START: FORK ONLY: VPC endpoints #
+  one_to_many :vpc_endpoints, class: :PostgresVpcEndpoint, read_only: true
+  one_to_many :private_dns_zones, class: :PostgresIntegrationPrivateDnsZone, read_only: true
+  # END: FORK ONLY: VPC endpoints #
 
   plugin :association_dependencies, metric_destinations: :destroy, log_destinations: :destroy, init_script: :destroy
   dataset_module Pagination
@@ -1025,12 +1029,15 @@ end
 #  postgres_resource_location_id_fkey       | (location_id) REFERENCES location(id)
 #  postgres_resource_private_subnet_id_fkey | (private_subnet_id) REFERENCES private_subnet(id)
 # Referenced By:
-#  postgres_init_script           | postgres_init_script_id_fkey                          | (id) REFERENCES postgres_resource(id)
-#  postgres_log_destination       | postgres_log_destination_postgres_resource_id_fkey    | (postgres_resource_id) REFERENCES postgres_resource(id)
-#  postgres_metric_destination    | postgres_metric_destination_postgres_resource_id_fkey | (postgres_resource_id) REFERENCES postgres_resource(id)
-#  postgres_storage_configuration | postgres_storage_configuration_owner_id_fkey          | (owner_id) REFERENCES postgres_resource(id) ON DELETE CASCADE
-#  postgres_wal_listener          | postgres_wal_listener_postgres_resource_id_fkey       | (postgres_resource_id) REFERENCES postgres_resource(id)
-#  postgres_wal_shadow            | postgres_wal_shadow_postgres_resource_id_fkey         | (postgres_resource_id) REFERENCES postgres_resource(id)
-#  private_link_service           | private_link_service_postgres_resource_fkey           | (postgres_resource_id, private_subnet_id) REFERENCES postgres_resource(id, private_subnet_id)
+#  postgres_init_script                  | postgres_init_script_id_fkey                                    | (id) REFERENCES postgres_resource(id)
+#  postgres_integration_private_dns_zone | postgres_integration_private_dns_zone_postgres_resource_id_fkey | (postgres_resource_id) REFERENCES postgres_resource(id)
+#  postgres_log_destination              | postgres_log_destination_postgres_resource_id_fkey              | (postgres_resource_id) REFERENCES postgres_resource(id)
+#  postgres_metric_destination           | postgres_metric_destination_postgres_resource_id_fkey           | (postgres_resource_id) REFERENCES postgres_resource(id)
+#  postgres_storage_configuration        | postgres_storage_configuration_owner_id_fkey                    | (owner_id) REFERENCES postgres_resource(id) ON DELETE CASCADE
+#  postgres_vpc_endpoint                 | postgres_vpc_endpoint_postgres_resource_id_fkey                 | (postgres_resource_id) REFERENCES postgres_resource(id)
+#  postgres_vpc_endpoint_gcp_subnet      | postgres_vpc_endpoint_gcp_subnet_postgres_resource_id_fkey      | (postgres_resource_id) REFERENCES postgres_resource(id)
+#  postgres_wal_listener                 | postgres_wal_listener_postgres_resource_id_fkey                 | (postgres_resource_id) REFERENCES postgres_resource(id)
+#  postgres_wal_shadow                   | postgres_wal_shadow_postgres_resource_id_fkey                   | (postgres_resource_id) REFERENCES postgres_resource(id)
+#  private_link_service                  | private_link_service_postgres_resource_fkey                     | (postgres_resource_id, private_subnet_id) REFERENCES postgres_resource(id, private_subnet_id)
 # Triggers:
 #  record_postgres_storage_configuration | AFTER INSERT OR UPDATE OF target_storage_configuration ON postgres_resource FOR EACH ROW EXECUTE FUNCTION record_postgres_storage_configuration()

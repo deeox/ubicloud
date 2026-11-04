@@ -4,6 +4,7 @@ require_relative "../model"
 require "aws-sdk-ec2"
 require "aws-sdk-elasticloadbalancingv2"
 require "aws-sdk-iam"
+require "aws-sdk-route53"
 
 class LocationCredentialAws < Sequel::Model
   plugin ResourceMethods, referencing: UBID::TYPE_LOCATION, encrypted_columns: [:access_key, :secret_key]
@@ -35,6 +36,10 @@ class LocationCredentialAws < Sequel::Model
 
   def enabled_regions
     client.describe_regions.regions.map(&:region_name)
+  end
+
+  def route53_client
+    @route53_client ||= Aws::Route53::Client.new(region: location.name, credentials:)
   end
 end
 

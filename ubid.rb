@@ -70,6 +70,7 @@ class UBID
   # type round-trips through from_base32 as "w1". The constant must hold the
   # canonical form or TYPE2CLASSNAME would never match a generated ubid.
   TYPE_POSTGRES_WAL_LISTENER = "w1"
+  TYPE_POSTGRES_VPC_ENDPOINT = "ve"
   TYPE_MINIO_CLUSTER = "mc"
   TYPE_MINIO_POOL = "mp"
   TYPE_MINIO_SERVER = "ms"

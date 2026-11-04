@@ -18,3 +18,152 @@
     </div>
   </div>
 </div>
+
+<% if @project.get_ff_postgres_vpc_endpoint && (@pg.location.aws? || @pg.location.gcp?) %>
+  <div class="p-6 border-t border-gray-200">
+    <div class="md:flex md:items-center md:justify-between pb-2 lg:pb-4">
+      <div class="min-w-0 flex-1">
+        <h3 class="text-2xl font-bold leading-7 text-gray-900 sm:truncate sm:text-2xl sm:tracking-tight">
+          Private Endpoints
+        </h3>
+        <p class="text-gray-500 mt-2">
+          <% if @pg.location.aws? %>
+            Interface endpoints from this database's VPC to AWS PrivateLink services, with optional private DNS records
+            resolving to them. The producer must accept an endpoint before it becomes available; share its endpoint ID with them.
+          <% else %>
+            Private Service Connect endpoints from this database's VPC to service attachments, with optional private DNS records
+            resolving to them. The producer must accept an endpoint before it becomes available; share its connection ID with them.
+          <% end %>
+        </p>
+      </div>
+    </div>
+
+    <div class="overflow-x-auto shadow ring-1 ring-black ring-opacity-5 md:rounded-lg">
+      <table class="min-w-full divide-y divide-gray-300" id="pg-vpc-endpoints">
+        <thead class="bg-gray-50">
+          <tr>
+            <th scope="col" class="py-3.5 pl-4 pr-3 text-left text-sm font-semibold text-gray-900 sm:pl-6">Service</th>
+            <th scope="col" class="px-3 py-3.5 text-left text-sm font-semibold text-gray-900">Service region</th>
+            <th scope="col" class="px-3 py-3.5 text-left text-sm font-semibold text-gray-900">State</th>
+            <th scope="col" class="px-3 py-3.5 text-left text-sm font-semibold text-gray-900">Endpoint ID</th>
+            <th scope="col" class="px-3 py-3.5 text-left text-sm font-semibold text-gray-900">Target</th>
+            <th scope="col" class="px-3 py-3.5 text-left text-sm font-semibold text-gray-900">Private DNS</th>
+            <th scope="col" class="relative py-3.5 pl-3 pr-4 sm:pr-6"><span class="sr-only">Actions</span></th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-gray-200 bg-white">
+          <% @pg.vpc_endpoints_dataset.eager({postgres_resource: :location}, :aws_resource, :gcp_resource, :private_dns_zone, :semaphores).order(:created_at).all.each do |ve| %>
+            <tr id="vpc-endpoint-<%= ve.ubid %>">
+              <td class="max-w-xs break-all py-4 pl-4 pr-3 text-sm font-medium text-gray-900 sm:pl-6"><%= ve.service_name %></td>
+              <td class="whitespace-nowrap px-3 py-4 text-sm text-gray-500">
+                <%= ve.provider_region %>
+                <% if ve.provider_region != @pg.location.name.delete_prefix("gcp-") %>
+                  <span class="ml-1 inline-flex items-center rounded-md bg-blue-50 px-2 py-1 text-xs font-medium text-blue-700">cross-region</span>
+                <% end %>
+              </td>
+              <td class="max-w-xs px-3 py-4 text-sm text-gray-500">
+                <%= ve.display_state %>
+                <% if ve.error %>
+                  <p class="break-words text-red-600"><%= ve.error %></p>
+                <% end %>
+              </td>
+              <td class="whitespace-nowrap px-3 py-4 text-sm text-gray-500">
+                <% connection_id = ve.provider_connection_id %>
+                <% if connection_id %>
+                  <%== part("components/copyable_content", content: connection_id, message: "Copied endpoint ID") %>
+                <% else %>
+                  <span class="italic">pending</span>
+                <% end %>
+              </td>
+              <td class="max-w-sm break-all px-3 py-4 text-sm text-gray-500">
+                <% connection_target = ve.provider_connection_target %>
+                <% if connection_target %>
+                  <%== part("components/copyable_content", content: connection_target, message: "Copied endpoint target") %>
+                <% else %>
+                  <span class="italic">pending</span>
+                <% end %>
+              </td>
+              <td class="max-w-sm break-all px-3 py-4 text-sm text-gray-500">
+                <% zone = ve.display_private_dns_zone %>
+                <% if zone %>
+                  <p class="font-medium text-gray-900"><%= zone %></p>
+                  <% ve.display_dns_records.each do |record| %>
+                    <p><%= record %></p>
+                  <% end %>
+                <% else %>
+                  -
+                <% end %>
+                <% if @edit_perm && !ve.detach_private_dns_zone_set? %>
+                  <div class="mt-2 space-y-2">
+                    <input
+                      type="text"
+                      id="private-dns-zone-<%= ve.ubid %>"
+                      name="private_dns_zone"
+                      form="form-vpc-endpoint-dns-<%= ve.ubid %>"
+                      value="<%= zone %>"
+                      placeholder="Zone"
+                      <%= zone ? "readonly" : "" %>
+                      class="block w-full rounded-md border-0 py-1.5 text-sm text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-orange-600"
+                    >
+                    <textarea
+                      id="dns-records-<%= ve.ubid %>"
+                      name="dns_records"
+                      form="form-vpc-endpoint-dns-<%= ve.ubid %>"
+                      rows="2"
+                      placeholder="Records, one per line"
+                      class="block w-full rounded-md border-0 py-1.5 text-sm text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-orange-600"
+                    ><%= ve.display_dns_records.join("\n") %></textarea>
+                    <% form(action: "#{path(@pg)}/vpc-endpoint/#{ve.ubid}/private-dns", method: :post, id: "form-vpc-endpoint-dns-#{ve.ubid}") do %>
+                      <%== part("components/form/submit_button", text: zone ? "Update records" : "Attach private DNS", extra_class: "vpc-endpoint-dns-button") %>
+                    <% end %>
+                  </div>
+                <% end %>
+              </td>
+              <td class="relative py-4 pl-3 pr-4 text-right text-sm font-medium sm:pr-6">
+                <div class="flex flex-col items-end gap-2">
+                <% if @edit_perm %>
+                  <% if ["failed", "pending_acceptance"].include?(ve.display_state) %>
+                    <% form(action: "#{path(@pg)}/vpc-endpoint/#{ve.ubid}/refresh", method: :post, id: "form-vpc-endpoint-refresh-#{ve.ubid}") do %>
+                      <%== part("components/form/submit_button", text: (ve.display_state == "failed") ? "Retry" : "Check again", extra_class: "vpc-endpoint-refresh-button") %>
+                    <% end %>
+                  <% end %>
+                  <% if ve.display_private_dns_zone %>
+                    <% form(action: "#{path(@pg)}/vpc-endpoint/#{ve.ubid}/detach-private-dns", method: :post, id: "form-vpc-endpoint-detach-#{ve.ubid}") do %>
+                      <%== part("components/form/submit_button", text: "Remove private DNS", extra_class: "vpc-endpoint-detach-dns-button") %>
+                    <% end %>
+                  <% end %>
+                  <%== part("components/delete_button", url: "#{path(@pg)}/vpc-endpoint/#{ve.ubid}", text: "", confirmation_message: "Delete the endpoint to #{ve.service_name}? Its private DNS records are removed and connections through it stop.") %>
+                <% end %>
+                </div>
+              </td>
+            </tr>
+          <% end %>
+
+          <% if @edit_perm %>
+            <tr>
+              <td class="whitespace-nowrap py-4 pl-4 pr-3 text-sm font-medium text-gray-900 sm:pl-6">
+                <%== part("components/form/text", name: "service_name", attributes: { form: "form-pg-vpc-endpoint-create", required: true, placeholder: @pg.location.aws? ? "com.amazonaws.vpce.eu-west-1.vpce-svc-0123456789abcdef0" : "projects/my-project/regions/us-east1/serviceAttachments/my-service" }) %>
+              </td>
+              <td class="px-3 py-4 text-sm text-gray-500">
+                Read from the service name. A service in another region than <%= @pg.location.name %> creates a cross-region endpoint.
+              </td>
+              <td class="whitespace-nowrap px-3 py-4 text-sm text-gray-500"></td>
+              <td colspan="2" class="whitespace-nowrap px-3 py-4 text-sm text-gray-500">Assigned by the provider after creation</td>
+              <td class="px-3 py-4 text-sm text-gray-500">
+                <%== part("components/form/text", name: "private_dns_zone", attributes: { form: "form-pg-vpc-endpoint-create", placeholder: "Zone under #{Config.postgres_vpc_endpoint_dns_domains.join(", ")}, e.g. #{@pg.location.aws? ? "eu-west-1.vpce.aws" : "us-east1.p.gcp"}.#{Config.postgres_vpc_endpoint_dns_domains.first} (optional)" }) %>
+                <div class="mt-2">
+                  <%== part("components/form/textarea", name: "dns_records", attributes: { form: "form-pg-vpc-endpoint-create", rows: 3, placeholder: "Records under the zone, one per line" }) %>
+                </div>
+              </td>
+              <td class="relative whitespace-nowrap py-4 pl-3 pr-4 text-right text-sm font-medium sm:pr-6">
+                <% form(action: "#{path(@pg)}/vpc-endpoint", method: :post, id: "form-pg-vpc-endpoint-create") do %>
+                  <%== part("components/form/submit_button", text: "Create", extra_class: "vpc-endpoint-create-button") %>
+                <% end %>
+              </td>
+            </tr>
+          <% end %>
+        </tbody>
+      </table>
+    </div>
+  </div>
+<% end %>

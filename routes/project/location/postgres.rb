@@ -408,6 +408,10 @@ class Clover
         end
       end
 
+      # START: FORK ONLY: routes/project/location/postgres/*.rb #
+      r.hash_branches(:project_location_postgres_prefix)
+      # END: FORK ONLY #
+
       r.on api?, "wal-shadow" do
         # view authorizes even the feature-gated 404 path so every branch records
         # an authorization check; the parent Postgres permissions are reused
