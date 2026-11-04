@@ -46,6 +46,7 @@
             <th scope="col" class="px-3 py-3.5 text-left text-sm font-semibold text-gray-900">Service region</th>
             <th scope="col" class="px-3 py-3.5 text-left text-sm font-semibold text-gray-900">State</th>
             <th scope="col" class="px-3 py-3.5 text-left text-sm font-semibold text-gray-900">Endpoint ID</th>
+            <th scope="col" class="px-3 py-3.5 text-left text-sm font-semibold text-gray-900">Target</th>
             <th scope="col" class="px-3 py-3.5 text-left text-sm font-semibold text-gray-900">Private DNS</th>
             <th scope="col" class="relative py-3.5 pl-3 pr-4 sm:pr-6"><span class="sr-only">Actions</span></th>
           </tr>
@@ -66,17 +67,20 @@
                   <p class="break-words text-red-600"><%= ve.error %></p>
                 <% end %>
               </td>
-              <td class="max-w-sm break-all px-3 py-4 text-sm text-gray-500">
+              <td class="whitespace-nowrap px-3 py-4 text-sm text-gray-500">
                 <% connection_id = ve.provider_connection_id %>
                 <% if connection_id %>
                   <%== part("components/copyable_content", content: connection_id, message: "Copied endpoint ID") %>
                 <% else %>
                   <span class="italic">pending</span>
                 <% end %>
+              </td>
+              <td class="max-w-sm break-all px-3 py-4 text-sm text-gray-500">
                 <% connection_target = ve.provider_connection_target %>
                 <% if connection_target %>
-                  <p class="mt-1 text-xs text-gray-500"><%= @pg.location.aws? ? "DNS name" : "Address" %></p>
-                  <%== part("components/copyable_content", content: connection_target, message: "Copied endpoint #{@pg.location.aws? ? "DNS name" : "address"}") %>
+                  <%== part("components/copyable_content", content: connection_target, message: "Copied endpoint target") %>
+                <% else %>
+                  <span class="italic">pending</span>
                 <% end %>
               </td>
               <td class="max-w-sm break-all px-3 py-4 text-sm text-gray-500">

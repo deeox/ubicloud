@@ -39,7 +39,6 @@ RSpec.describe Clover, "postgres vpc-endpoint" do
       expect(page).to have_content "us-east1"
       expect(page).to have_content "cross-region"
       expect(page).to have_content "123456789"
-      expect(page).to have_content "Address"
       expect(page).to have_content "100.65.0.2"
     end
     expect(page).to have_field("service_name", placeholder: "projects/my-project/regions/us-east1/serviceAttachments/my-service")
@@ -60,12 +59,12 @@ RSpec.describe Clover, "postgres vpc-endpoint" do
 
     visit networking_path
     expect(page).to have_content "Private Endpoints"
+    expect(page).to have_content "Target"
     within("#vpc-endpoint-#{ve.ubid}") do
       expect(page).to have_content service_name
       expect(page).to have_content "failed"
       expect(page).to have_content "The endpoint is rejected"
       expect(page).to have_content "vpce-0123456789abcdef0"
-      expect(page).to have_content "DNS name"
       expect(page).to have_content "vpce-0123456789abcdef0-abcd.vpce-svc-0123456789abcdef0.us-west-2.vpce.amazonaws.com"
       expect(page).to have_content "vpce.clickhouse-dev.com"
       expect(page).to have_content "a.vpce.clickhouse-dev.com"
