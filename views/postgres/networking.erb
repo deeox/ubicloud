@@ -148,7 +148,7 @@
                 Read from the service name. A service in another region than <%= @pg.location.name %> creates a cross-region endpoint.
               </td>
               <td class="whitespace-nowrap px-3 py-4 text-sm text-gray-500"></td>
-              <td class="whitespace-nowrap px-3 py-4 text-sm text-gray-500">Assigned by the provider after creation</td>
+              <td colspan="2" class="whitespace-nowrap px-3 py-4 text-sm text-gray-500">Assigned by the provider after creation</td>
               <td class="px-3 py-4 text-sm text-gray-500">
                 <%== part("components/form/text", name: "private_dns_zone", attributes: { form: "form-pg-vpc-endpoint-create", placeholder: "Zone under #{Config.postgres_vpc_endpoint_dns_domains.join(", ")}, e.g. #{@pg.location.aws? ? "eu-west-1.vpce.aws" : "us-east1.p.gcp"}.#{Config.postgres_vpc_endpoint_dns_domains.first} (optional)" }) %>
                 <div class="mt-2">
