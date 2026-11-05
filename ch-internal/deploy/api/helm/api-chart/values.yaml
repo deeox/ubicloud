@@ -454,6 +454,9 @@ istioGateway:
       whitelistSourceRanges: [] # empty list accepts all traffic
       useClickgresCert: true
       is_internal: false # if true, will use istio infra-internal-ingress load balancer (not exposed to public)
+      # -- TLS secret for the Gateway, overrides the name derived from is_internal/useClickgresCert
+      # (e.g. istio-infra-ingress-clickgres-regulated-external-credential)
+      credentialName: ~
 # -- Provenance of the image and AMIs this chart deploys. Stamped at chart-package
 # time by ch-internal-reusable-build-and-push-helm.yml (ubicloudVersionTag) and by
 # the AMI-bump PR from ch-internal-pg-amis-latest.yml (pgAmisRunNumber). Defaults

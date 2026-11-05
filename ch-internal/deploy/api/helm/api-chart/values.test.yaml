@@ -41,3 +41,13 @@ istioGateway:
       is_internal: false
       whitelistSourceRanges:
         - "1.1.1.1"
+    api-external-dummy-custom-cert:
+      host: api.clickgres-regulated-external
+      destination:
+        serviceName: "clickgres-api"
+        portNumber: "{{ $.Values.clickgresApi.service.http.port }}"
+      useClickgresCert: true
+      is_internal: false
+      credentialName: istio-infra-ingress-clickgres-regulated-external-credential
+      whitelistSourceRanges:
+        - "1.1.1.1"

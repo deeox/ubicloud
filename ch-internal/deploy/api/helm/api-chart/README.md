@@ -66,6 +66,7 @@ A Helm chart for Clickgres API
 | imageRegistry | string | `nil` | We override this from the wrapper to allow for the base region specific ECR repository to be set only once |
 | istioGateway.baseDomain | string | `nil` |  |
 | istioGateway.enabled | bool | `false` |  |
+| istioGateway.hosts.api-external.credentialName | string | `nil` | TLS secret for the Gateway, overrides the name derived from is_internal/useClickgresCert (e.g. istio-infra-ingress-clickgres-regulated-external-credential) |
 | istioGateway.hosts.api-external.destination.portNumber | string | `"{{ $.Values.clickgresApi.service.http.port }}"` |  |
 | istioGateway.hosts.api-external.destination.serviceName | string | `"clickgres-api"` |  |
 | istioGateway.hosts.api-external.host | string | `"api.clickgres-external"` | this is prepended to baseDomain |
