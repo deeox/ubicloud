@@ -636,6 +636,14 @@ class CloverAdmin < Roda
         end
       end
 
+      action "regenerate_pdf", "Regenerate PDF" do
+        flash "Invoice PDF regenerated"
+        run do |obj|
+          obj.delete_pdf
+          obj.persist(obj.generate_pdf)
+        end
+      end
+
       action "charge", "Charge" do
         flash "Invoice charged"
         pass_request!
@@ -2448,6 +2456,7 @@ class CloverAdmin < Roda
             "Email" => invoice.content.dig("billing_info", "email"),
             "Amount" => table_cost(invoice.cost),
             "Unpaid Invoices" => invoice[:unpaid_count],
+            "Failed Charges" => invoice.content["failed_charge_attempts"]&.length || 0,
             "Charge" => table_form_button("Charge", action: "/model/Invoice/#{invoice.ubid}/charge", method: "post"),
           }
         end
