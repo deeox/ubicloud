@@ -81,6 +81,32 @@ RSpec.describe PostgresResource::PrependMethods do # rubocop:disable RSpec/SpecF
       end
     end
 
+    describe "#update_storage_configuration" do
+      it "carries a new layout to read replicas with their own generation" do
+        replica = create_postgres_resource(project:, location_id:).update(parent_id: resource.id, target_vm_size: "m8gd.large")
+        resource.update_storage_configuration(gp3)
+        expect(resource.reload.target_storage_configuration).to eq(gp3)
+        expect(replica.reload.storage_type).to eq("gp3")
+        expect(replica.storage_configuration_id).not_to eq(resource.storage_configuration_id)
+      end
+
+      it "moves read replicas back to local storage with the resource" do
+        replica = create_postgres_resource(project:, location_id:).update(parent_id: resource.id, target_vm_size: "m8gd.large")
+        resource.update_storage_configuration(gp3)
+        resource.update_storage_configuration(nil)
+        expect(resource.reload.network_backed?).to be false
+        expect(replica.reload.network_backed?).to be false
+      end
+
+      it "leaves read replicas alone when the configuration is unchanged" do
+        replica = create_postgres_resource(project:, location_id:).update(parent_id: resource.id, target_vm_size: "m8gd.large")
+        resource.update_storage_configuration(gp3)
+        configuration_id = replica.reload.storage_configuration_id
+        resource.update_storage_configuration(resource.target_storage_configuration)
+        expect(replica.reload.storage_configuration_id).to eq(configuration_id)
+      end
+    end
+
     describe "#copy_storage_configuration" do
       it "repeats the request as a generation of its own" do
         resource.update(target_vm_size: "m8gd.large", target_storage_configuration: gp3)
@@ -110,6 +136,49 @@ RSpec.describe PostgresResource::PrependMethods do # rubocop:disable RSpec/SpecF
       it "measures a network-backed resource by its data volume, not its cache" do
         resource.update(target_storage_configuration: gp3)
         expect(resource.target_storage_capacity_gib).to eq(4096.0)
+      end
+    end
+
+    describe "#local_storage_capacity_gib" do
+      it "reads instance storage outside AWS as binary GiB already" do
+        expect(resource.local_storage_capacity_gib(118)).to eq(118.0)
+      end
+    end
+
+    describe "#latest_backup_too_large_for_target?" do
+      let(:aws_location) {
+        Location.create(name: "us-east-1", provider: "aws", display_name: "aws-us-east-1", ui_name: "aws-us-east-1", visible: true)
+          .tap {
+            LocationCredentialAws.create_with_id(it, access_key: "k", secret_key: "s")
+            LocationAz.create(location_id: it.id, az: "a", zone_id: "use1-az1")
+          }
+      }
+      let(:timeline) { create_postgres_timeline(location_id: aws_location.id) }
+      let(:aws_resource) { create_postgres_resource(project:, location_id: aws_location.id) }
+      let(:small_gp3) { PostgresResource.build_storage_configuration("gp3", 112, 3000, 125, vm_size: "m8gd.large") }
+
+      def server_with_storage(size_gib, network:)
+        aws_resource.update(target_storage_size_gib: size_gib)
+        server = create_postgres_server(resource: aws_resource, timeline:)
+        server.vm.vm_storage_volumes_dataset.exclude(boot: true).update(network_volume_id: NetworkVolume.create(location_id: aws_location.id, size_gib:).id) if network
+      end
+
+      it "does not treat moving 118 GB of instance storage to a 112 GiB volume as a shrink" do
+        server_with_storage(118, network: false)
+        aws_resource.update(target_storage_configuration: small_gp3)
+
+        # 100 fits 112 but not the 112 * 0.8 = 89.6 a shrink would allow.
+        timeline.update(latest_backup_size_in_gib: 100)
+        expect(PostgresResource[aws_resource.id].latest_backup_too_large_for_target?).to be(false)
+      end
+
+      it "treats moving a 115 GiB volume to 118 GB of instance storage as a shrink" do
+        server_with_storage(115, network: true)
+        aws_resource.update(target_storage_size_gib: 118)
+
+        # 90 fits the converted 109.9 but not 109.9 * 0.8 = 87.9.
+        timeline.update(latest_backup_size_in_gib: 90)
+        expect(PostgresResource[aws_resource.id].latest_backup_too_large_for_target?).to be(true)
       end
     end
 

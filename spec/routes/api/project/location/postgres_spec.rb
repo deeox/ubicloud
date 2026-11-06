@@ -359,34 +359,213 @@ RSpec.describe Clover, "postgres" do
         expect(last_response).to have_api_error(400, "Validation failed for following fields: network_volume_size_gib")
       end
 
-      it "can resize a network-backed resource, whose storage_size still tracks the local cache" do
-        pg.update(target_storage_configuration: PostgresResource.build_storage_configuration("gp3", 4096, nil, nil, vm_size: "m8gd.large"))
+      describe "switching storage layouts" do
+        let(:aws_pg) {
+          project.set_ff_postgres_network_backed_storage(true)
+          create_private_location(project:)
+          s3 = instance_double(Aws::S3::Client)
+          allow(Aws::S3::Client).to receive(:new).and_return(s3)
+          allow(s3).to receive(:list_objects_v2).and_return(instance_double(Aws::S3::Types::ListObjectsV2Output, contents: [], is_truncated: false))
+          post "/project/#{project.ubid}/location/aws-us-west-2/postgres/test-postgres-layout", {size: "m8gd.large", storage_size: 118}.to_json
+          expect(last_response.status).to eq(200)
+          PostgresResource.first(name: "test-postgres-layout")
+        }
 
-        patch "/project/#{project.ubid}/location/#{pg.display_location}/postgres/#{pg.name}", {
-          size: "standard-8",
-          storage_size: 256,
-          ha_type: "async",
-        }.to_json
+        before { aws_pg }
 
-        expect(last_response.status).to eq(200)
-        expect(pg.reload.target_vm_size).to eq("standard-8")
-      end
+        def patch_layout(params)
+          patch "/project/#{project.ubid}/location/aws-us-west-2/postgres/test-postgres-layout", params.to_json
+        end
 
-      # The shrink guard must compare cache sizes. Comparing against the
-      # network volume size would reject unrelated updates.
-      it "updates a network-backed resource without tripping the storage shrink guard" do
-        server = pg.representative_server
-        server.vm.vm_storage_volumes_dataset.exclude(boot: true).update(size_gib: 4096)
-        pg.update(target_storage_configuration: PostgresResource.build_storage_configuration("gp3", 4096, nil, nil, vm_size: "m8gd.large"))
-        expect(server.reload.storage_size_gib).to eq 4096
-        expect(server.billed_storage_size_gib).to eq pg.target_storage_size_gib
+        def observe_disk_usage(percent)
+          POSTGRES_MONITOR_DB[:postgres_disk_usage_monitor].insert(postgres_server_id: aws_pg.representative_server.id, data_disk_usage_percent: percent, observed_at: Time.now)
+        end
 
-        patch "/project/#{project.ubid}/location/#{pg.display_location}/postgres/#{pg.name}", {
-          tags: [{key: "env", value: "staging"}],
-        }.to_json
+        after { POSTGRES_MONITOR_DB[:postgres_disk_usage_monitor].where(postgres_server_id: aws_pg.representative_server.id).delete }
 
-        expect(last_response.status).to eq(200)
-        expect(pg.reload.tags).to eq([{"key" => "env", "value" => "staging"}])
+        def put_server_on_network_volume(size_gib)
+          nv = NetworkVolume.create(location_id: aws_pg.location_id, size_gib:)
+          aws_pg.representative_server.vm.vm_storage_volumes_dataset.exclude(boot: true).update(size_gib:, network_volume_id: nv.id)
+        end
+
+        it "resizes a network-backed resource's instance, keeping its configuration when the local disks match" do
+          patch_layout(storage_type: "gp3", network_volume_size_gib: 4096)
+          configuration_id = aws_pg.reload.storage_configuration_id
+
+          patch_layout(size: "m8gd.xlarge", storage_size: 237)
+          expect(last_response.status).to eq(200)
+          expect(aws_pg.reload.target_vm_size).to eq("m8gd.xlarge")
+          expect(aws_pg.storage_configuration_id).to eq(configuration_id)
+        end
+
+        it "lays the configuration out again for an instance with other local disks" do
+          patch_layout(storage_type: "gp3", network_volume_size_gib: 4096)
+          patch_layout(size: "m8gd.12xlarge", storage_size: 2850)
+
+          expect(last_response.status).to eq(200)
+          expect(aws_pg.reload.target_storage_configuration["logical_volumes"].first).to include("kind" => "md_raid0", "members" => ["cache-dev", "nvme1", "nvme2"])
+          expect(aws_pg.network_volume_size_gib).to eq(4096)
+        end
+
+        # The shrink guard must compare cache sizes. Comparing against the
+        # network volume size would reject unrelated updates.
+        it "updates a network-backed resource without tripping the storage shrink guard" do
+          patch_layout(storage_type: "gp3", network_volume_size_gib: 4096)
+          server = aws_pg.reload.representative_server
+          nv = NetworkVolume.create(location_id: aws_pg.location_id, size_gib: 4096)
+          server.vm.vm_storage_volumes_dataset.exclude(boot: true).update(size_gib: 4096, network_volume_id: nv.id)
+          expect(server.reload.storage_size_gib).to eq 4096
+          expect(server.billed_storage_size_gib).to eq aws_pg.target_storage_size_gib
+
+          patch_layout(tags: [{key: "env", value: "staging"}])
+          expect(last_response.status).to eq(200)
+          expect(aws_pg.reload.tags).to eq([{"key" => "env", "value" => "staging"}])
+        end
+
+        it "moves a local resource onto a network volume with less local storage, checking the data against the volume" do
+          aws_pg.representative_server.vm.vm_storage_volumes_dataset.exclude(boot: true).update(size_gib: 237)
+          patch_layout(storage_size: 118, storage_type: "gp3", network_volume_size_gib: 4096)
+          expect(last_response.status).to eq(200)
+          expect([aws_pg.reload.storage_type, aws_pg.network_volume_size_gib]).to eq(["gp3", 4096])
+        end
+
+        it "moves a local resource onto a network volume by replacing its servers" do
+          patch_layout(storage_type: "gp3", network_volume_size_gib: 4096, network_volume_iops: 16_000)
+
+          expect(last_response.status).to eq(200)
+          expect(aws_pg.reload.storage_type).to eq("gp3")
+          expect(aws_pg.network_volume_size_gib).to eq(4096)
+          expect(aws_pg.network_volume_iops).to eq(16_000)
+          expect(aws_pg.representative_server.needs_recycling?).to be true
+        end
+
+        it "keeps the layout and its generation when the request names no storage type" do
+          patch_layout(storage_type: "gp3", network_volume_size_gib: 4096)
+          configuration_id = aws_pg.reload.storage_configuration_id
+
+          patch_layout(ha_type: "async")
+          expect(last_response.status).to eq(200)
+          expect(aws_pg.reload.storage_configuration_id).to eq(configuration_id)
+
+          patch_layout(storage_type: "gp3", network_volume_size_gib: 4096)
+          expect(last_response.status).to eq(200)
+          expect(aws_pg.reload.storage_configuration_id).to eq(configuration_id)
+        end
+
+        it "keeps what a resize leaves out, so it names only what changes" do
+          patch_layout(storage_type: "gp3", network_volume_size_gib: 4096, network_volume_iops: 16_000, network_volume_throughput_mibps: 500)
+          patch_layout(network_volume_size_gib: 8192)
+          expect(last_response.status).to eq(200)
+          expect([aws_pg.reload.storage_type, aws_pg.network_volume_size_gib, aws_pg.network_volume_iops, aws_pg.network_volume_throughput_mibps]).to eq(["gp3", 8192, 16_000, 500])
+
+          patch_layout(storage_type: "gp3", network_volume_iops: 20_000)
+          expect(last_response.status).to eq(200)
+          expect([aws_pg.reload.network_volume_size_gib, aws_pg.network_volume_iops, aws_pg.network_volume_throughput_mibps]).to eq([8192, 20_000, 500])
+        end
+
+        it "carries only the size to a new volume type, whose IOPS and throughput limits differ" do
+          patch_layout(storage_type: "gp3", network_volume_size_gib: 4096, network_volume_iops: 16_000, network_volume_throughput_mibps: 500)
+          patch_layout(storage_type: "io2")
+          expect(last_response.status).to eq(200)
+          expect([aws_pg.reload.storage_type, aws_pg.network_volume_size_gib, aws_pg.network_volume_iops, aws_pg.network_volume_throughput_mibps]).to eq(["io2", 4096, nil, nil])
+        end
+
+        it "refuses network volume settings on local storage that name no network storage type" do
+          patch_layout(network_volume_size_gib: 4096)
+          expect(last_response).to have_api_error(400, "Validation failed for following fields: storage_type")
+          expect(aws_pg.reload.network_backed?).to be false
+        end
+
+        it "moves a network-backed resource back onto local storage when the data fits" do
+          patch_layout(storage_type: "gp3", network_volume_size_gib: 256)
+          put_server_on_network_volume(256)
+          observe_disk_usage(10)
+
+          patch_layout(storage_type: "local-nvme")
+
+          expect(last_response.status).to eq(200)
+          expect(aws_pg.reload.network_backed?).to be false
+        end
+
+        it "checks an explicit local request in GiB while servers still sit on network volumes" do
+          put_server_on_network_volume(112)
+          observe_disk_usage(89.3)
+
+          patch_layout(storage_type: "local-nvme", storage_size: 118)
+
+          expect(last_response).to have_api_error(400, "Validation failed for following fields: storage_size")
+        end
+
+        it "checks a shrink in GiB while servers still sit on network volumes after a switch back" do
+          put_server_on_network_volume(112)
+          # 100 GiB used of the 112 GiB volume, over 80% of 118 GB (109.9 GiB).
+          observe_disk_usage(89.3)
+
+          patch_layout(storage_size: 118)
+
+          expect(last_response).to have_api_error(400, "Validation failed for following fields: storage_size")
+        end
+
+        it "refuses a smaller layout that would not hold the data" do
+          patch_layout(storage_type: "gp3", network_volume_size_gib: 4096)
+          put_server_on_network_volume(4096)
+          observe_disk_usage(50)
+
+          patch_layout(storage_type: "local-nvme")
+
+          expect(last_response).to have_api_error(400, "Validation failed for following fields: storage_size")
+          expect(aws_pg.reload.storage_type).to eq("gp3")
+        end
+
+        it "measures AWS local storage in GiB when checking that it would hold the data" do
+          patch_layout(storage_type: "gp3", network_volume_size_gib: 128)
+          put_server_on_network_volume(128)
+          # 89.6 GiB used: under 80% of 118 decimal GB, over 80% of its 109.9 GiB.
+          observe_disk_usage(70)
+
+          patch_layout(storage_type: "local-nvme")
+
+          expect(last_response).to have_api_error(400, "Validation failed for following fields: storage_size")
+        end
+
+        it "measures AWS local storage in GiB when moving it to a network volume" do
+          aws_pg.representative_server.vm.vm_storage_volumes_dataset.exclude(boot: true).update(size_gib: 118)
+          # 74.7 GiB used of 118 decimal GB fits 80% of a 96 GiB volume.
+          observe_disk_usage(68)
+
+          patch_layout(storage_type: "gp3", network_volume_size_gib: 96)
+
+          expect(last_response.status).to eq(200)
+          expect(aws_pg.reload.network_volume_size_gib).to eq(96)
+        end
+
+        it "needs no disk usage reading to move AWS local storage to a larger network volume" do
+          aws_pg.representative_server.vm.vm_storage_volumes_dataset.exclude(boot: true).update(size_gib: 118)
+
+          patch_layout(storage_type: "gp3", network_volume_size_gib: 112)
+
+          expect(last_response.status).to eq(200)
+        end
+
+        it "refuses a smaller network volume that would not hold the data, naming the volume size" do
+          patch_layout(storage_type: "gp3", network_volume_size_gib: 4096)
+          put_server_on_network_volume(4096)
+          observe_disk_usage(50)
+
+          patch_layout(storage_type: "gp3", network_volume_size_gib: 1024)
+
+          expect(last_response).to have_api_error(400, "Validation failed for following fields: network_volume_size_gib")
+          expect(aws_pg.reload.network_volume_size_gib).to eq(4096)
+        end
+
+        it "refuses a smaller layout without a recent disk usage observation" do
+          patch_layout(storage_type: "gp3", network_volume_size_gib: 4096)
+
+          patch_layout(storage_type: "gp3", network_volume_size_gib: 64)
+
+          expect(last_response).to have_api_error(400, "Metrics unavailable right now to verify scale down safety")
+          expect(aws_pg.reload.network_volume_size_gib).to eq(4096)
+        end
       end
 
       it "invalid location" do

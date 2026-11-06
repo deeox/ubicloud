@@ -207,13 +207,13 @@ class Prog::Postgres::PostgresServerNexus
     end
 
     def mount_data_disk
-      hop_setup_bcache if resource.network_backed?
+      hop_setup_bcache if postgres_server.network_backed?
       super
     end
 
     # nofail lets boot reach the unit that assembles the bcache device.
     def data_mount_options
-      resource.network_backed? ? "#{super},nofail" : super
+      postgres_server.network_backed? ? "#{super},nofail" : super
     end
 
     def setup_bcache

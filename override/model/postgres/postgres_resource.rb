@@ -50,11 +50,22 @@ class PostgresResource
 
     def storage_configuration_id = storage_configuration[PostgresStorageConfiguration::JsonField::ID]
 
-    # Replicas and forks inherit storage settings with a fresh configuration ID.
-    def copy_storage_configuration
+    # Convergence replaces servers on another layout; read replicas follow.
+    def update_storage_configuration(configuration)
+      # Read replicas get fresh configuration IDs below, which recycles their
+      # servers, so an unchanged plan must not get that far.
+      return if configuration == target_storage_configuration
+
+      update(target_storage_configuration: configuration)
+      read_replicas.each { it.update(target_storage_configuration: copy_storage_configuration(vm_size: it.target_vm_size)) }
+    end
+
+    # Replicas and forks inherit storage settings with a fresh configuration
+    # ID, laid out for vm_size's local disks.
+    def copy_storage_configuration(vm_size: target_vm_size)
       return unless network_backed?
 
-      self.class.build_storage_configuration(storage_type, network_volume_size_gib, network_volume_iops, network_volume_throughput_mibps, vm_size: target_vm_size)
+      self.class.build_storage_configuration(storage_type, network_volume_size_gib, network_volume_iops, network_volume_throughput_mibps, vm_size:)
     end
 
     # target_storage_size_gib sizes the local cache, not the network volume.
@@ -65,6 +76,34 @@ class PostgresResource
     # The backup has to fit the volume that holds the data.
     def target_storage_capacity_gib
       network_backed? ? network_volume_size_gib.to_f : super
+    end
+
+    # AWS instance storage uses decimal GB; EBS uses binary GiB.
+    # Compare capacities in GiB when switching between them.
+    def latest_backup_too_large_for_target?
+      return super unless network_backed? || representative_server&.network_backed?
+
+      limit = target_storage_capacity_gib
+      limit *= STORAGE_SCALE_DOWN_MAX_USAGE_RATIO if representative_server && limit < data_capacity_gib
+      effective_timeline.latest_backup_size_in_gib > limit
+    end
+
+    # Use binary GiB to match disk usage measurements.
+    def data_capacity_gib
+      server = representative_server
+      server.network_backed? ? server.storage_size_gib.to_f : local_storage_capacity_gib(server.storage_size_gib)
+    end
+
+    def local_storage_capacity_gib(size)
+      location.aws? ? size / DECIMAL_GB_PER_BINARY_GIB : size.to_f
+    end
+
+    # The representative server's disk usage on the same scale, or nil
+    # without a recent reading.
+    def data_usage_gib
+      return unless (percent = representative_server.observed_disk_usage_percent)
+
+      percent * data_capacity_gib / 100.0
     end
 
     # Returning no option prevents server replacement for network storage

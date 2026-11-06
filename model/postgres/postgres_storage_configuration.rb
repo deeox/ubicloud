@@ -141,6 +141,8 @@ class PostgresStorageConfiguration < Sequel::Model
 
   def self.find_network_volume_spec(configuration, id) = network_volume_specs(configuration).find { it[ID] == id }
 
+  def self.network_size_gib(configuration) = network_volume_specs(configuration).sum { it[SIZE_GIB] }
+
   # Ignores the generation fields.
   def self.same_devices?(a, b)
     generation = [ID, CREATED_AT]

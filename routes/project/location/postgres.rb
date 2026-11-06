@@ -73,8 +73,9 @@ class Clover
         }
 
         validate_postgres_input(pg.name, postgres_params, current_ha_type: pg.ha_type)
+        target_storage_configuration = NetworkStorage.resized_storage_configuration(pg, typecast_params, project: @project, target_storage_size_gib:, size:) # Fork-only: network storage
 
-        if target_storage_size_gib < pg.representative_server.billed_storage_size_gib
+        if !NetworkStorage.skips_local_shrink_check?(pg, target_storage_configuration) && target_storage_size_gib < pg.representative_server.billed_storage_size_gib # Fork-only: skips_local_shrink_check?
           usage_gib = pg.observed_disk_usage_gib
 
           fail CloverError.new(400, "InvalidRequest", "Metrics unavailable right now to verify scale down safety", {}) unless usage_gib
@@ -100,6 +101,7 @@ class Clover
 
         DB.transaction do
           pg.update_target_sizes_with_replicas(target_vm_size: requested_parsed_size.name, target_storage_size_gib:, ha_type:, tags:)
+          pg.update_storage_configuration(target_storage_configuration) # Fork-only: network storage
 
           # Updating target_vm_size and target_storage_size_gib might undo what
           # we did in auto-scaling, so we are decrementing related semaphores

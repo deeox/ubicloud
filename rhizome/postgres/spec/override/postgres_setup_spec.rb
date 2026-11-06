@@ -74,10 +74,29 @@ RSpec.describe PostgresSetup do
       pg_setup.after_backup_fetch
     end
 
-    it "leaves a single-filesystem restore alone" do
+    it "leaves a single-filesystem restore with its own pg_wal alone" do
       expect(pg_setup).to receive(:wal_mounted?).and_return(false)
+      expect(File).to receive(:exist?).with("/dat/17/data/pg_wal").and_return(true)
+      expect(File).to receive(:directory?).with("/dat/17/data/pg_wal").and_return(true)
       expect(pg_setup).not_to receive(:_run_command)
       expect(pg_setup.after_backup_fetch).to be_nil
+    end
+
+    it "gives a single-filesystem restore of separate-WAL storage the pg_wal its backup omits" do
+      expect(pg_setup).to receive(:wal_mounted?).and_return(false)
+      expect(File).to receive(:exist?).with("/dat/17/data/pg_wal").and_return(false)
+      expect(File).to receive(:symlink?).with("/dat/17/data/pg_wal").and_return(false)
+      expect(pg_setup).to receive(:_run_command).with("sudo", "-u", "postgres", "install", "-d", "-m", "0700", "/dat/17/data/pg_wal")
+      expect(pg_setup.after_backup_fetch).to be_nil
+    end
+
+    it "refuses a single-filesystem restore whose pg_wal is a link to nowhere" do
+      expect(pg_setup).to receive(:wal_mounted?).and_return(false)
+      expect(File).to receive(:exist?).with("/dat/17/data/pg_wal").and_return(false)
+      expect(File).to receive(:symlink?).with("/dat/17/data/pg_wal").and_return(true)
+      expect(File).to receive(:directory?).with("/dat/17/data/pg_wal").and_return(false)
+      expect(pg_setup).not_to receive(:_run_command)
+      expect { pg_setup.after_backup_fetch }.to raise_error(RuntimeError, "/dat/17/data/pg_wal is not a directory")
     end
   end
 end

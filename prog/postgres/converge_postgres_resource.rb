@@ -35,7 +35,7 @@ class Prog::Postgres::ConvergePostgresResource < Prog::Base
     hop_provision_servers unless postgres_resource.has_enough_fresh_servers?
     hop_wait_for_maintenance_window if postgres_resource.has_enough_ready_servers?
 
-    waiting_servers = postgres_resource.servers(eager: [:semaphores, vm: [:vm_storage_volumes, :sshable]]).reject { it.is_representative || it.needs_recycling? }
+    waiting_servers = postgres_resource.servers(eager: [:semaphores, vm: [{vm_storage_volumes: :network_volume}, :sshable]]).reject { it.is_representative || it.needs_recycling? } # Fork-only: eager-load network volumes
     total_disk_usage = waiting_servers.sum(&:data_disk_usage)
 
     total_lsn = waiting_servers.sum { |s| s.last_known_lsn ? s.lsn2int(s.last_known_lsn) : 0 }
