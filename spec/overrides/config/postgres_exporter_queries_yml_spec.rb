@@ -56,6 +56,28 @@ RSpec.describe "override/config/postgres_exporter_queries.yml" do
     )
   end
 
+  describe "connection usage query" do
+    let(:query) { YAML.safe_load_file("override/config/postgres_exporter_queries.yml").fetch("pg_connections").fetch("query") }
+
+    it "counts client backends against max_connections minus both reserved pools" do
+      sql = <<~SQL + query
+        WITH pg_stat_activity(backend_type) AS (
+          VALUES ('client backend'), ('client backend'), ('client backend'), ('walsender'), ('autovacuum worker'), ('parallel worker')
+        ),
+        pg_settings(name, setting) AS (
+          VALUES ('max_connections', '500'), ('superuser_reserved_connections', '3'), ('reserved_connections', '2'), ('max_wal_senders', '10')
+        )
+      SQL
+
+      expect(DB.fetch(sql.freeze).all).to eq([{used: 3, capacity: 495}])
+    end
+
+    it "reads the real settings" do
+      expected = DB.get(Sequel.lit("current_setting('max_connections')::int - current_setting('superuser_reserved_connections')::int - current_setting('reserved_connections')::int"))
+      expect(DB.fetch(query.freeze).all).to match([{used: be_positive, capacity: expected}])
+    end
+  end
+
   describe "replication slot queries" do
     let(:queries) { YAML.safe_load_file("override/config/postgres_exporter_queries.yml") }
     let(:replication_query) { queries.fetch("pg_replication").fetch("query") }
