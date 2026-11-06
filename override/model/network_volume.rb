@@ -18,8 +18,8 @@ class NetworkVolume
     # the volume; any other cache may hold writes the volume lacks.
     def holds_every_acknowledged_write?
       dat = PostgresStorageConfiguration.data_device_spec(storage_configuration&.configuration)
-      dat.nil? || (dat[PostgresStorageConfiguration::KIND] == PostgresStorageConfiguration::Kind::BCACHE &&
-        dat[PostgresStorageConfiguration::PROFILE] == PostgresStorageConfiguration::Profile::WRITETHROUGH)
+      dat.nil? || (dat[PostgresStorageConfiguration::JsonField::KIND] == PostgresStorageConfiguration::Kind::BCACHE &&
+        dat[PostgresStorageConfiguration::JsonField::PROFILE] == PostgresStorageConfiguration::Profile::WRITETHROUGH)
     end
   end
 end
