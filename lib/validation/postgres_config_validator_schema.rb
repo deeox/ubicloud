@@ -1836,6 +1836,12 @@ module Validation
         type: :bool,
         default: "off",
       },
+      "ubicloud.net_cpu_tuning" => {
+        description: "Tunes the OS for throughput on Ubuntu 26.04 and later; no effect on earlier releases. With 16 or more vCPUs: spreads NIC receive processing across all CPUs, sets static NIC interrupt coalescing and, below 64 vCPUs, disables the scheduler's SIS_UTIL idle-CPU search cutoff.",
+        type: :enum,
+        allowed_values: ["on", "off"],
+        default: "off",
+      },
       "ubicloud.shared_memory_percent" => {
         description: "Percent of VM memory reserved for the shared_memory. shared_buffers sized to fit in it. Limited to 50% on VMs with memory less or equal 16GB",
         type: :integer,
