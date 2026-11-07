@@ -57,6 +57,7 @@ RSpec.describe NetCpuTuning do
       expect(File).to receive(:write).with("/sys/class/net/ens36/queues/rx-0/rps_cpus", "0").ordered
       expect(described_class).to receive(:_run_command).with("ethtool", "-C", "ens36", "adaptive-rx", "on", "rx-usecs", "20", "tx-usecs", "64").ordered
       expect(File).to receive(:write).with(described_class::SCHED_FEATURES, "SIS_UTIL").ordered
+      expect(described_class).to receive(:_run_command).with(described_class::WALSENDER_SCRIPT, "0").ordered
       expect(FileUtils).to receive(:rm_f).with([described_class::UNIT_PATH, described_class::UDEV_RULE_PATH]).ordered
       expect(described_class).to receive(:_run_command).with("systemctl", "daemon-reload").ordered
       expect(described_class).to receive(:_run_command).with("udevadm", "control", "--reload").ordered
@@ -172,7 +173,7 @@ RSpec.describe NetCpuTuning do
   end
 
   describe ".revert" do
-    it "clears RPS and restores the ENA driver's default coalescing and SIS_UTIL" do
+    it "clears RPS, restores the ENA driver's default coalescing and SIS_UTIL, and resets walsenders to nice 0" do
       allow(File).to receive(:exist?).and_call_original
       stub_ena_nics(["ens35", "ens36"])
       stub_queues("ens35", 2)
@@ -183,8 +184,13 @@ RSpec.describe NetCpuTuning do
         expect(described_class).to receive(:_run_command).with("ethtool", "-C", n, "adaptive-rx", "on", "rx-usecs", "20", "tx-usecs", "64")
       end
       expect(File).to receive(:write).with(described_class::SCHED_FEATURES, "SIS_UTIL")
+      expect(described_class).to receive(:_run_command).with(described_class::WALSENDER_SCRIPT, "0")
       described_class.revert
     end
+  end
+
+  it "runs the walsender priority loop every 30 seconds as the unit's main process" do
+    expect(described_class::UNIT).to include("ExecStart=#{described_class::WALSENDER_SCRIPT} -10 30")
   end
 
   describe ".ubuntu26_or_later?" do

@@ -1,0 +1,26 @@
+#!/bin/sh
+# Sets the CPU priority of the walsenders streaming physical replication
+# slots (HA standbys and the WAL listener). Runs as the main process of
+# pg-net-cpu-tuning.service, re-applying every interval since walsenders are
+# re-forked at nice 0 on every reconnect. Kept in shell because Ruby startup
+# costs more CPU than the job itself.
+#
+# Usage: apply-walsender-priority <nice> [interval_secs]
+#   Without an interval it applies once (used with nice 0 to reset).
+NICE=$1
+INTERVAL=$2
+
+apply() {
+  pids=$(runuser -u postgres -- psql -XAtq -d postgres \
+    -c "SELECT active_pid FROM pg_catalog.pg_replication_slots WHERE slot_type = 'physical' AND active_pid IS NOT NULL" 2>/dev/null)
+  for pid in $pids; do
+    cur=$(ps -o ni= -p "$pid" 2>/dev/null | tr -d ' ')
+    [ -n "$cur" ] && [ "$cur" != "$NICE" ] && renice "$NICE" -p "$pid" >/dev/null
+  done
+}
+
+apply
+[ -z "$INTERVAL" ] && exit 0
+while sleep "$INTERVAL"; do
+  apply
+done

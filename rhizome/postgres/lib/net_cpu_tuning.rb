@@ -19,10 +19,15 @@ require_relative "../../common/lib/util"
 # - NO_SIS_UTIL: SIS_UTIL stops the scheduler's search for an idle CPU on
 #   wakeup once the cache domain looks busy, so woken backends queue behind
 #   busy CPUs while others idle. Turned off below 64 vCPUs only.
+# - Walsender nice -10: with synchronous replication every commit waits for
+#   a walsender to relay the replica's flush and wake backends while holding
+#   SyncRepLock. At nice 0 it waits for a CPU like any backend and gets
+#   preempted holding the lock.
 class NetCpuTuning
   UNIT_NAME = "pg-net-cpu-tuning.service"
   UNIT_PATH = "/etc/systemd/system/#{UNIT_NAME}".freeze
   UDEV_RULE_PATH = "/etc/udev/rules.d/90-pg-net-cpu-tuning.rules"
+  WALSENDER_SCRIPT = "/home/ubi/postgres/bin/apply-walsender-priority"
   SCHED_FEATURES = "/sys/kernel/debug/sched/features"
 
   # Below this, every CPU already owns a NIC queue and the tuning only adds
@@ -35,6 +40,8 @@ class NetCpuTuning
   DEFAULT_TX_USECS = 64
   # NO_SIS_UTIL is only applied below this many vCPUs.
   SIS_UTIL_MAX_VCPUS = 64
+  WALSENDER_NICE = -10
+  WALSENDER_INTERVAL_SECS = 30
 
   UNIT = <<~UNIT
     [Unit]
@@ -42,10 +49,11 @@ class NetCpuTuning
     After=network-pre.target sys-kernel-debug.mount
 
     [Service]
-    Type=oneshot
-    RemainAfterExit=yes
-    ExecStart=/home/ubi/postgres/bin/apply-net-cpu-tuning
-    TimeoutStartSec=30
+    Type=simple
+    ExecStartPre=-/home/ubi/postgres/bin/apply-net-cpu-tuning
+    ExecStart=#{WALSENDER_SCRIPT} #{WALSENDER_NICE} #{WALSENDER_INTERVAL_SECS}
+    Restart=on-failure
+    RestartSec=30
 
     [Install]
     WantedBy=multi-user.target
@@ -64,7 +72,7 @@ class NetCpuTuning
   end
 
   # Always restarts: the tuning values live in this file and its scripts,
-  # not in the unit, so a rhizome update only applies through a restart.
+  # not in the unit, so a rhizome update only applies through ExecStartPre.
   def self.install
     changed = false
     FILES.each do |path, content|
@@ -90,7 +98,7 @@ class NetCpuTuning
     r "udevadm", "control", "--reload"
   end
 
-  # ExecStart of the service.
+  # ExecStartPre of the service.
   def self.apply
     vcpus = Etc.nprocessors
     return if vcpus < MIN_VCPUS
@@ -111,6 +119,7 @@ class NetCpuTuning
       r "ethtool", "-C", nic, "adaptive-rx", "on", "rx-usecs", DEFAULT_RX_USECS.to_s, "tx-usecs", DEFAULT_TX_USECS.to_s
     end
     set_sched_feature("SIS_UTIL")
+    r WALSENDER_SCRIPT, "0"
   end
 
   def self.ubuntu26_or_later?
