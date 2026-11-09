@@ -5,6 +5,7 @@ require "json"
 require "fileutils"
 require_relative "../../common/lib/util"
 require_relative "../lib/io_throttle"
+require_relative "../lib/net_cpu_tuning"
 require_relative "../lib/pg_bouncer_setup"
 require_relative "../lib/postgres_config"
 require_relative "../lib/postgres_setup"
@@ -24,6 +25,7 @@ pgsetup.configure_memory_overcommit(strict: configure_hash["strict_overcommit"],
 pgsetup.configure_service_slice
 pgsetup.configure_journald
 pgsetup.quiet_periodic_units
+NetCpuTuning.configure(enabled: configure_hash["user_config"]["ubicloud.net_cpu_tuning"] == "on")
 
 # Update /etc/hosts
 hosts = <<-HOSTS

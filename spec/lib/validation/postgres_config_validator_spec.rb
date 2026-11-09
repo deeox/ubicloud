@@ -76,6 +76,13 @@ RSpec.describe Validation::PostgresConfigValidator do
         expect { validator.validate({"ubicloud.shared_memory_percent" => "anything"}) }.to raise_error(Validation::ValidationFailed)
       end
 
+      it "accepts only on or off for ubicloud.net_cpu_tuning, which applies without a restart" do
+        expect { validator.validate({"ubicloud.net_cpu_tuning" => "on"}) }.not_to raise_error
+        expect { validator.validate({"ubicloud.net_cpu_tuning" => "off"}) }.not_to raise_error
+        expect { validator.validate({"ubicloud.net_cpu_tuning" => "true"}) }.to raise_error(Validation::ValidationFailed)
+        expect(validator.requires_restart?("ubicloud.net_cpu_tuning")).to be false
+      end
+
       it "returns no errors for valid log_statement" do
         config = {"log_statement" => "ddl"}
         expect { validator.validate(config) }.not_to raise_error

@@ -16,7 +16,8 @@ class GithubCacheEntry < Sequel::Model
     # The same as Dataset#destroy, except that it adds the given condition
     # to the WHERE clause of the DELETE statement for each destroyed row.
     def destroy_where(cond)
-      all do |entry|
+      where_all(cond) do |entry|
+        entry.delete_blob_storage
         entry.destroy_where(cond)
       end
     end
@@ -38,6 +39,12 @@ class GithubCacheEntry < Sequel::Model
 
   def after_destroy
     super
+    delete_blob_storage(destroyed: true)
+  end
+
+  def delete_blob_storage(destroyed: false)
+    # A nil upload_id means the blob storage was already deleted.
+    return unless upload_id
 
     bucket = repository.bucket_name
     key = blob_key
@@ -60,6 +67,8 @@ class GithubCacheEntry < Sequel::Model
       retries += 1
       retry
     end
+
+    update(upload_id: nil) unless destroyed
   end
 end
 

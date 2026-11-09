@@ -129,7 +129,7 @@ class PostgresTimeline
       grant_listener_s3_bucket_access
     end
 
-    # Give the listener's cluster principal read/write on this timeline's bucket.
+    # Give the listener's cluster principal access to this timeline's bucket.
     # Dispatched per provider.
     def grant_listener_s3_bucket_access
       # postgres_timeline.location_id is nullable, unlike postgres_resource's,
@@ -150,24 +150,35 @@ class PostgresTimeline
       principal = location.wal_listener_cluster&.aws&.s3_principal_arn
       return if principal.to_s.empty?
 
-      policy = {
-        Version: "2012-10-17",
-        Statement: [{
-          Sid: "WalListenerDRTail",
-          Effect: "Allow",
-          Principal: {AWS: principal},
-          Action: ["s3:GetObject", "s3:PutObject", "s3:ListBucket", "s3:GetBucketLocation"],
-          Resource: ["arn:aws:s3:::#{ubid}", "arn:aws:s3:::#{ubid}/*"],
-        }],
-      }
-      blob_storage_client.put_bucket_policy(bucket: ubid, policy: policy.to_json)
+      # Keys follow the listener's layout (wal-listener uploader.rs). A wal_005/
+      # PUT without If-None-Match is denied, so existing segments can't be overwritten.
+      put_aws_bucket_policy(
+        {Sid: "WalListenerCreateArchiveSegments", Effect: "Allow", Principal: {AWS: principal}, Action: "s3:PutObject", Resource: "arn:aws:s3:::#{ubid}/wal_005/*", Condition: {Null: {"s3:if-none-match": "false"}}},
+        {Sid: "WalListenerWriteDRTail", Effect: "Allow", Principal: {AWS: principal}, Action: "s3:PutObject", Resource: "arn:aws:s3:::#{ubid}/dr-tail/*"},
+        {Sid: "WalListenerManageStamp", Effect: "Allow", Principal: {AWS: principal}, Action: ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"], Resource: "arn:aws:s3:::#{ubid}/listener-state.json"},
+      )
     end
 
-    # The listener statement is the bucket's only policy.
     def aws_revoke_listener_s3_bucket_access
       return if location.wal_listener_cluster&.aws&.s3_principal_arn.to_s.empty?
 
-      blob_storage_client.delete_bucket_policy(bucket: ubid)
+      put_aws_bucket_policy
+    end
+
+    # A bucket has a single policy, so the listener's statements replace the
+    # one aws_create_bucket puts, and must carry its DenyInsecureTransport
+    # statement along.
+    def put_aws_bucket_policy(*statements)
+      deny_insecure_transport = {
+        Sid: "DenyInsecureTransport",
+        Effect: "Deny",
+        Principal: "*",
+        Action: "s3:*",
+        Resource: ["arn:aws:s3:::#{ubid}", "arn:aws:s3:::#{ubid}/*"],
+        Condition: {Bool: {"aws:SecureTransport": "false"}},
+      }
+      policy = {Version: "2012-10-17", Statement: [deny_insecure_transport, *statements]}
+      blob_storage_client.put_bucket_policy(bucket: ubid, policy: policy.to_json)
     end
 
     def gcp_create_bucket
@@ -175,34 +186,56 @@ class PostgresTimeline
       grant_listener_s3_bucket_access
     end
 
-    LISTENER_GCS_ROLE = "roles/storage.objectUser"
-
     def gcp_grant_listener_s3_bucket_access
-      update_listener_gcs_binding do |policy, role_binding, member|
-        next false if role_binding&.members&.include?(member)
-        role_binding ? role_binding.members << member : policy.bindings.insert(role: LISTENER_GCS_ROLE, members: [member])
-      end
+      update_listener_gcs_bindings(grant: true)
     end
 
     def gcp_revoke_listener_s3_bucket_access
-      update_listener_gcs_binding do |policy, role_binding, member|
-        next false unless role_binding&.members&.delete(member)
-        policy.bindings.remove(role_binding) if role_binding.members.empty?
-        true
-      end
+      update_listener_gcs_bindings(grant: false)
     end
 
-    # Read-modify-write of the listener's unconditional binding on the bucket;
-    # the block returns whether it changed the policy.
-    def update_listener_gcs_binding
+    # Keys follow the listener's layout (wal-listener uploader.rs). objectCreator
+    # can't replace an object, so existing wal_005/ segments can't be overwritten.
+    def listener_gcs_bindings
+      objects = "projects/_/buckets/#{ubid}/objects"
+      {
+        "roles/storage.objectCreator" => {title: "wal-listener-archive", expression: %(resource.name.startsWith("#{objects}/wal_005/"))},
+        "roles/storage.objectUser" => {title: "wal-listener-tail-and-stamp", expression: %(resource.name.startsWith("#{objects}/dr-tail/") || resource.name == "#{objects}/listener-state.json")},
+      }
+    end
+
+    # Read-modify-write of the listener's bindings on the bucket. Both ways also
+    # drop the member from the old whole-bucket objectUser binding, so a
+    # re-grant moves an existing bucket onto the scoped ones.
+    def update_listener_gcs_bindings(grant:)
       member = location.wal_listener_cluster&.gcp&.gcs_principal
       return if member.to_s.empty?
       # Not created yet: gcp_create_bucket grants once it is.
       return unless (bucket = blob_storage_client.bucket(ubid))
 
       policy = bucket.policy requested_policy_version: 3
-      role_binding = policy.bindings.find { it.role == LISTENER_GCS_ROLE && it.condition.nil? }
-      bucket.policy = policy if yield(policy, role_binding, member)
+      changed = false
+      listener_gcs_bindings.each do |role, condition|
+        role_binding = policy.bindings.find { it.role == role && it.condition&.expression == condition[:expression] }
+        if grant
+          next if role_binding&.members&.include?(member)
+          role_binding ? role_binding.members << member : policy.bindings.insert(role:, members: [member], condition:)
+          changed = true
+        elsif role_binding&.members&.delete(member)
+          policy.bindings.remove(role_binding) if role_binding.members.empty?
+          changed = true
+        end
+      end
+
+      if (legacy = policy.bindings.find { it.role == "roles/storage.objectUser" && it.condition.nil? })&.members&.delete(member)
+        policy.bindings.remove(legacy) if legacy.members.empty?
+        changed = true
+      end
+      return unless changed
+
+      # GCS reports version 1 until the bucket has a conditional binding.
+      policy.version = 3
+      bucket.policy = policy
     end
 
     # Metal timelines are backed by MinIO, whose credentials are already

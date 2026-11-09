@@ -64,7 +64,6 @@ class Clover
         init_script = typecast_params.nonempty_str("init_script") || pg.init_script&.init_script
 
         postgres_params = {
-          "flavor" => pg.flavor,
           "location" => pg.location,
           "family" => Option::POSTGRES_SIZE_OPTIONS[size]&.family,
           "size" => size,
@@ -74,8 +73,9 @@ class Clover
         }
 
         validate_postgres_input(pg.name, postgres_params, current_ha_type: pg.ha_type)
+        target_storage_configuration = NetworkStorage.resized_storage_configuration(pg, typecast_params, project: @project, target_storage_size_gib:, size:) # Fork-only: network storage
 
-        if target_storage_size_gib < pg.representative_server.billed_storage_size_gib
+        if !NetworkStorage.skips_local_shrink_check?(pg, target_storage_configuration) && target_storage_size_gib < pg.representative_server.billed_storage_size_gib # Fork-only: skips_local_shrink_check?
           usage_gib = pg.observed_disk_usage_gib
 
           fail CloverError.new(400, "InvalidRequest", "Metrics unavailable right now to verify scale down safety", {}) unless usage_gib
@@ -101,6 +101,7 @@ class Clover
 
         DB.transaction do
           pg.update_target_sizes_with_replicas(target_vm_size: requested_parsed_size.name, target_storage_size_gib:, ha_type:, tags:)
+          pg.update_storage_configuration(target_storage_configuration) # Fork-only: network storage
 
           # Updating target_vm_size and target_storage_size_gib might undo what
           # we did in auto-scaling, so we are decrementing related semaphores
@@ -261,6 +262,24 @@ class Clover
         end
       end
 
+      r.on api?, "private-link-service" do
+        authorize("Postgres:view", pg)
+        fail CloverError.new(404, "NotFound", "private link services are not enabled for this project") unless private_link_service_provider_enabled?(@location.provider)
+
+        r.get true do
+          pls = pg.private_link_service
+          check_found_object(pls)
+          authorize("PrivateLinkService:view", pls)
+          Serializers::PrivateLinkService.serialize(pls, {detailed: true})
+        end
+
+        r.post true do
+          authorize("Postgres:edit", pg)
+          authorize("PrivateLinkService:create", @project)
+          private_link_service_api_create(typecast_params.nonempty_str!("name"), pg.private_subnet, pg)
+        end
+      end
+
       r.on "metric-destination" do
         r.post true do
           authorize("Postgres:edit", pg)
@@ -320,7 +339,11 @@ class Clover
           handle_validation_failure("postgres/show") { @page = "logs" }
 
           name, type = typecast_params.nonempty_str!(["name", "type"])
-          url = typecast_params.nonempty_str!("url")
+          url = if web?
+            PostgresLogDestination.url_prefix(type) + typecast_params.nonempty_str!("url_suffix")
+          else
+            typecast_params.nonempty_str!("url")
+          end
           (type == "otlp") ? Validation.validate_url(url) : Validation.validate_syslog_url(url)
 
           options = if web?
@@ -386,6 +409,10 @@ class Clover
           end
         end
       end
+
+      # START: FORK ONLY: routes/project/location/postgres/*.rb #
+      r.hash_branches(:project_location_postgres_prefix)
+      # END: FORK ONLY #
 
       r.on api?, "wal-shadow" do
         # view authorizes even the feature-gated 404 path so every branch records
@@ -496,7 +523,6 @@ class Clover
             ha_type: PostgresResource.ha_type_none,
             target_storage_configuration: pg.copy_storage_configuration,
             target_version: pg.version,
-            flavor: pg.flavor,
             parent_id: pg.id,
             user_config:,
             pgbouncer_user_config:,
@@ -565,7 +591,6 @@ class Clover
             target_storage_size_gib: pg.target_storage_size_gib,
             target_storage_configuration: pg.copy_storage_configuration,
             target_version: pg.version,
-            flavor: pg.flavor,
             parent_id: pg.id,
             user_config:,
             pgbouncer_user_config:,

@@ -136,9 +136,37 @@ class Prog::Postgres::PostgresWalShadowNexus < Prog::Base
     case vm.sshable.d_check("mount_walshadow_instance_store")
     when "Succeeded"
       vm.sshable.d_clean("mount_walshadow_instance_store")
-      hop_write_config
+      hop_run_init_script
     when "Failed", "NotStarted"
       vm.sshable.d_run("mount_walshadow_instance_store", "sudo", "postgres/bin/mount-walshadow-instance-store", "/var/lib/walshadow")
+    end
+    nap 5
+  end
+
+  # resource init script stages extension debs into package cache, as on servers
+  label def run_init_script
+    hop_install_packages unless (init_script = postgres_resource.init_script)
+
+    case vm.sshable.d_check("run_init_script")
+    when "Succeeded"
+      hop_install_packages
+    when "Failed", "NotStarted"
+      vm.sshable.cmd("sudo tee postgres/bin/init_script.sh > /dev/null", stdin: init_script.init_script.gsub("\r\n", "\n"))
+      vm.sshable.cmd("sudo chmod +x postgres/bin/init_script.sh")
+      vm.sshable.d_run("run_init_script", "./postgres/bin/init_script.sh", "walshadow", stdin: postgres_resource.name)
+    end
+    nap 5
+  end
+
+  # shadow and bootstrap oracle need every library source can load
+  # unlike container image, VM images always ship package cache, so no PostgresSetup#install_packages guard
+  label def install_packages
+    case vm.sshable.d_check("install_postgresql_packages")
+    when "Succeeded"
+      vm.sshable.d_clean("install_postgresql_packages")
+      hop_write_config
+    when "Failed", "NotStarted"
+      vm.sshable.d_run("install_postgresql_packages", "sudo", "install-postgresql-packages", pg_version)
     end
     nap 5
   end

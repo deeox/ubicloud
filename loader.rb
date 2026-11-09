@@ -98,6 +98,8 @@ module Prog::Minio; end
 module Prog::Parseable; end
 
 module Prog::Postgres; end
+module Prog::Postgres::Aws; end
+module Prog::Postgres::Gcp; end
 
 module Prog::Storage; end
 module Prog::Storage::RemoteStorageServer; end
@@ -249,7 +251,6 @@ def clover_freeze
     Minio,
     Minio::Client::Blob,
     Minio::Crypto::AesGcmCipherProvider,
-    PostgresResource::Flavor,
     PostgresResource::HaType,
     Prog,
     Prog::Ai,

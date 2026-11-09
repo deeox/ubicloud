@@ -282,7 +282,9 @@ RSpec.describe Prog::Postgres::PostgresServerNexus do
   end
 
   describe "#wait_bootstrap_rhizome" do
-    it "hops to mount_data_disk if there are no sub-programs running" do
+    it "turns off MPTCP and hops to mount_data_disk if there are no sub-programs running" do
+      expect(sshable).to receive(:_cmd).with("sudo tee /etc/sysctl.d/99-disable-mptcp.conf > /dev/null", stdin: "net.mptcp.enabled=0\n").ordered
+      expect(sshable).to receive(:_cmd).with("sudo sysctl --system").ordered
       expect { nx.wait_bootstrap_rhizome }.to hop("mount_data_disk")
     end
 
@@ -1289,6 +1291,25 @@ RSpec.describe Prog::Postgres::PostgresServerNexus do
   end
 
   describe "#wait_catch_up" do
+    it "hops a catching up standby to configure when configure is set" do
+      standby_nx = create_standby_nexus
+      standby_nx.postgres_server.update(synchronization_status: "catching_up")
+      standby_nx.incr_configure
+      expect { standby_nx.wait_catch_up }.to hop("configure")
+      expect(Semaphore.where(strand_id: standby_nx.postgres_server.id, name: "configure").count).to eq(0)
+    end
+
+    it "keeps a read replica catching up and leaves configure for wait" do
+      replica_resource = create_read_replica_resource(parent: postgres_resource)
+      replica_server = create_postgres_server(resource: replica_resource, timeline: postgres_timeline, timeline_access: "fetch", is_representative: true)
+      replica_server.update(synchronization_status: "catching_up")
+      replica_nx = described_class.new(replica_server.strand)
+      replica_nx.incr_configure
+      expect(replica_nx.postgres_server).to receive(:lsn_caught_up).and_return(true)
+      expect { replica_nx.wait_catch_up }.to hop("wait")
+      expect(Semaphore.where(strand_id: replica_server.id, name: "configure").count).to eq(1)
+    end
+
     it "naps if the lag is too high and extends deadline when lsn progresses" do
       expect(server).to receive(:lsn_caught_up).and_return(false)
       expect(server).to receive(:last_known_lsn).and_return("0/1000000")
@@ -1357,6 +1378,22 @@ RSpec.describe Prog::Postgres::PostgresServerNexus do
 
     before do
       @standby_nx, @representative_sshable = create_standby_nexus(prime_sshable: true)
+    end
+
+    it "hops to configure before checking replication after a failover" do
+      standby_nx.postgres_server.update(synchronization_status: "catching_up")
+      standby_nx.incr_configure
+      expect(representative_sshable).not_to receive(:_cmd)
+      expect { standby_nx.wait_synchronization }.to hop("configure")
+      expect(Semaphore.where(strand_id: standby_nx.postgres_server.id, name: "configure").count).to eq(0)
+    end
+
+    it "keeps checking replication of a ready standby and leaves configure for wait" do
+      standby_nx.postgres_server.update(synchronization_status: "ready")
+      standby_nx.incr_configure
+      expect(representative_sshable).to receive(:_cmd).with("PGOPTIONS='-c statement_timeout=60s' psql -U postgres -d postgres -t --csv -v 'ON_ERROR_STOP=1'", stdin: anything).and_return("quorum")
+      expect { standby_nx.wait_synchronization }.to hop("wait")
+      expect(Semaphore.where(strand_id: standby_nx.postgres_server.id, name: "configure").count).to eq(1)
     end
 
     it "hops to wait if sync replication is established" do
@@ -2175,6 +2212,25 @@ RSpec.describe Prog::Postgres::PostgresServerNexus do
       end
     end
 
+    it "asks the resource's private link service to reconcile once the promoted standby is the representative" do
+      postgres_server
+      postgres_resource.update(private_subnet_id: private_subnet.id)
+      pls = PrivateLinkService.create(name: "pl", project_id: project.id, location_id:, private_subnet_id: private_subnet.id, postgres_resource_id: postgres_resource.id)
+      Strand.create_with_id(pls, prog: "Vnet::Aws::PrivateLinkServiceNexus", label: "wait")
+      standby = create_postgres_server(resource: postgres_resource, timeline: postgres_timeline, is_representative: false)
+      standby_nx = described_class.new(standby.strand)
+      standby_sshable = standby_nx.postgres_server.vm.sshable
+
+      expect(standby_sshable).to receive(:d_check).with("promote_postgres").and_return("InProgress")
+      expect { standby_nx.taking_over }.to nap(5)
+      expect(pls.reconcile_set?).to be false
+
+      expect(standby_sshable).to receive(:d_check).with("promote_postgres").and_return("Succeeded")
+      expect { standby_nx.taking_over }.to hop("backfill_wal_archive")
+      expect(standby.reload.is_representative).to be true
+      expect(pls.reload.reconcile_set?).to be true
+    end
+
     it "skips the WAL archive backfill and hops to finalize_taking_over if the server was upgraded in place" do
       postgres_server.update(version: "17")
       standby = create_postgres_server(resource: postgres_resource, timeline: postgres_timeline, is_representative: false)
@@ -2241,6 +2297,18 @@ RSpec.describe Prog::Postgres::PostgresServerNexus do
         expect(replica_server.synchronization_status).to eq("ready")
         expect(Semaphore.where(strand_id: replica_resource.id, name: "refresh_dns_record").count).to eq(1)
         expect(Semaphore.where(strand_id: replica_server.id, name: "configure_metrics").count).to eq(1)
+      end
+
+      it "asks the replica resource's private link service to reconcile" do
+        replica_resource = create_read_replica_resource(parent: postgres_resource)
+        replica_resource.update(private_subnet_id: private_subnet.id)
+        pls = PrivateLinkService.create(name: "pl", project_id: project.id, location_id:, private_subnet_id: private_subnet.id, postgres_resource_id: replica_resource.id)
+        Strand.create_with_id(pls, prog: "Vnet::Aws::PrivateLinkServiceNexus", label: "wait")
+        replica_server = create_postgres_server(resource: replica_resource, timeline: postgres_timeline, timeline_access: "fetch", is_representative: true)
+        replica_nx = described_class.new(replica_server.strand)
+
+        expect { replica_nx.taking_over }.to hop("configure")
+        expect(pls.reconcile_set?).to be true
       end
     end
   end

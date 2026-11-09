@@ -69,11 +69,13 @@ module Option
     "#{config[:gce_prefix]}-#{vcpu_count}#{"-#{config[:gce_suffix]}" if lssd && config[:gce_suffix]}"
   end
 
-  # Local SSDs the VM nexus attaches itself: none when the suffixed machine
-  # type bundles them, shapes[vcpu] otherwise.
-  def self.gcp_local_ssd_count(family, vcpu_count)
+  # Local SSDs the VM nexus attaches itself: none when the machine type
+  # bundles them or there is no data volume, shapes[vcpu] otherwise. The count
+  # is fixed by the family (n2 <k>xssd), not derived from the data volume,
+  # which is the network volume under network-backed storage.
+  def self.gcp_local_ssd_count(family, vcpu_count, data_gib)
     config = GCP_FAMILY_VM_CONFIG.fetch(family)
-    config[:gce_suffix] ? 0 : config[:shapes].fetch(vcpu_count)
+    (config[:gce_suffix] || data_gib.zero?) ? 0 : config[:shapes].fetch(vcpu_count)
   end
 
   # Whole GiB, since vm.memory_gib is an integer column: c4 ratios are
@@ -94,54 +96,47 @@ module Option
   i_families_local_storage_vcpus = [2, 4, 8, 16, 32, 48, 64, 96, 192]
   ie_families_local_storage_vcpus = [2, 4, 8, 12, 24, 48, 72, 96, 192]
 
-  non_storage_optimized_vm_storage_size_options = {1 => [59], 2 => [118], 4 => [237], 8 => [474], 16 => [950], 32 => [1900], 48 => [2850], 64 => [3800], 96 => [5700], 128 => [7600], 192 => [11400]}
-  i_families_storage_size_options = {2 => [468], 4 => [937], 8 => [1875], 16 => [3750], 32 => [7500], 48 => [11250], 64 => [15000], 96 => [22500], 192 => [45000]}
-  ie_families_storage_size_options = {2 => [1250], 4 => [2500], 8 => [5000], 12 => [7500], 24 => [15000], 48 => [30000], 72 => [45000], 96 => [60000], 192 => [120000]}
-
   # Postgres families list their sizes in this order.
   AWS_FAMILY_VM_CONFIG = {
     # Compute optimized: vcpu * 2 memory
-    "c6gd" => {vcpus: generic_local_storage_vcpus, mem_ratio: 2, arch: "arm64", storage: non_storage_optimized_vm_storage_size_options},
-    "c6id" => {vcpus: generic_local_storage_vcpus, mem_ratio: 2, arch: "x64", storage: non_storage_optimized_vm_storage_size_options},
-    "c7gd" => {vcpus: generic_local_storage_vcpus, mem_ratio: 2, arch: "arm64", storage: non_storage_optimized_vm_storage_size_options},
-    "c8gd" => {vcpus: generic_local_storage_vcpus, mem_ratio: 2, arch: "arm64", storage: non_storage_optimized_vm_storage_size_options},
-    "c8id" => {vcpus: generic_local_storage_vcpus, mem_ratio: 2, arch: "x64", storage: non_storage_optimized_vm_storage_size_options},
+    "c6gd" => {vcpus: generic_local_storage_vcpus, mem_ratio: 2, arch: "arm64"},
+    "c6id" => {vcpus: generic_local_storage_vcpus, mem_ratio: 2, arch: "x64"},
+    "c7gd" => {vcpus: generic_local_storage_vcpus, mem_ratio: 2, arch: "arm64"},
+    "c8gd" => {vcpus: generic_local_storage_vcpus, mem_ratio: 2, arch: "arm64"},
+    "c8id" => {vcpus: generic_local_storage_vcpus, mem_ratio: 2, arch: "x64"},
     # General purpose: vcpu * 4 memory
-    "m6a" => {vcpus: ebs_families_vcpus, mem_ratio: 4, arch: "x64", storage: non_storage_optimized_vm_storage_size_options},
-    "m7a" => {vcpus: ebs_families_vcpus, mem_ratio: 4, arch: "x64", storage: non_storage_optimized_vm_storage_size_options},
-    "m7i" => {vcpus: ebs_families_vcpus, mem_ratio: 4, arch: "x64", storage: non_storage_optimized_vm_storage_size_options},
-    "m8a" => {vcpus: ebs_families_vcpus, mem_ratio: 4, arch: "x64", storage: non_storage_optimized_vm_storage_size_options},
-    "m8i" => {vcpus: ebs_families_vcpus, mem_ratio: 4, arch: "x64", storage: non_storage_optimized_vm_storage_size_options},
-    "m7g" => {vcpus: ebs_families_vcpus, mem_ratio: 4, arch: "arm64", storage: non_storage_optimized_vm_storage_size_options},
-    "m8g" => {vcpus: ebs_families_vcpus, mem_ratio: 4, arch: "arm64", storage: non_storage_optimized_vm_storage_size_options},
-    "m9g" => {vcpus: ebs_families_vcpus, mem_ratio: 4, arch: "arm64", storage: non_storage_optimized_vm_storage_size_options},
-    "m6id" => {vcpus: generic_local_storage_vcpus, mem_ratio: 4, arch: "x64", storage: non_storage_optimized_vm_storage_size_options},
-    "m6gd" => {vcpus: generic_local_storage_vcpus, mem_ratio: 4, arch: "arm64", storage: non_storage_optimized_vm_storage_size_options},
-    "m7gd" => {vcpus: generic_local_storage_vcpus, mem_ratio: 4, arch: "arm64", storage: non_storage_optimized_vm_storage_size_options},
-    "m8gd" => {vcpus: generic_local_storage_vcpus, mem_ratio: 4, arch: "arm64", storage: non_storage_optimized_vm_storage_size_options},
-    "m8id" => {vcpus: generic_local_storage_vcpus, mem_ratio: 4, arch: "x64", storage: non_storage_optimized_vm_storage_size_options},
+    "m6a" => {vcpus: ebs_families_vcpus, mem_ratio: 4, arch: "x64"},
+    "m7a" => {vcpus: ebs_families_vcpus, mem_ratio: 4, arch: "x64"},
+    "m7i" => {vcpus: ebs_families_vcpus, mem_ratio: 4, arch: "x64"},
+    "m8a" => {vcpus: ebs_families_vcpus, mem_ratio: 4, arch: "x64"},
+    "m8i" => {vcpus: ebs_families_vcpus, mem_ratio: 4, arch: "x64"},
+    "m7g" => {vcpus: ebs_families_vcpus, mem_ratio: 4, arch: "arm64"},
+    "m8g" => {vcpus: ebs_families_vcpus, mem_ratio: 4, arch: "arm64"},
+    "m9g" => {vcpus: ebs_families_vcpus, mem_ratio: 4, arch: "arm64"},
+    "m6id" => {vcpus: generic_local_storage_vcpus, mem_ratio: 4, arch: "x64"},
+    "m6gd" => {vcpus: generic_local_storage_vcpus, mem_ratio: 4, arch: "arm64"},
+    "m7gd" => {vcpus: generic_local_storage_vcpus, mem_ratio: 4, arch: "arm64"},
+    "m8gd" => {vcpus: generic_local_storage_vcpus, mem_ratio: 4, arch: "arm64"},
+    "m8id" => {vcpus: generic_local_storage_vcpus, mem_ratio: 4, arch: "x64"},
     # Storage optimized: vcpu * 8 memory
-    "i8g" => {vcpus: i_families_local_storage_vcpus, mem_ratio: 8, arch: "arm64", storage: i_families_storage_size_options},
-    "i8ge" => {vcpus: ie_families_local_storage_vcpus, mem_ratio: 8, arch: "arm64", storage: ie_families_storage_size_options},
-    "i7i" => {vcpus: i_families_local_storage_vcpus, mem_ratio: 8, arch: "x64", storage: i_families_storage_size_options},
-    "i7ie" => {vcpus: ie_families_local_storage_vcpus, mem_ratio: 8, arch: "x64", storage: ie_families_storage_size_options},
+    "i8g" => {vcpus: i_families_local_storage_vcpus, mem_ratio: 8, arch: "arm64"},
+    "i8ge" => {vcpus: ie_families_local_storage_vcpus, mem_ratio: 8, arch: "arm64"},
+    "i7i" => {vcpus: i_families_local_storage_vcpus, mem_ratio: 8, arch: "x64"},
+    "i7ie" => {vcpus: ie_families_local_storage_vcpus, mem_ratio: 8, arch: "x64"},
     # Memory optimized: vcpu * 8 memory
-    "r6gd" => {vcpus: rgd_families_local_storage_vcpus, mem_ratio: 8, arch: "arm64", storage: non_storage_optimized_vm_storage_size_options},
-    "r6id" => {vcpus: generic_local_storage_vcpus, mem_ratio: 8, arch: "x64", storage: non_storage_optimized_vm_storage_size_options},
-    "r7gd" => {vcpus: rgd_families_local_storage_vcpus, mem_ratio: 8, arch: "arm64", storage: non_storage_optimized_vm_storage_size_options},
-    "r8gd" => {vcpus: rgd_families_local_storage_vcpus, mem_ratio: 8, arch: "arm64", storage: non_storage_optimized_vm_storage_size_options},
-    "r8id" => {vcpus: generic_local_storage_vcpus, mem_ratio: 8, arch: "x64", storage: non_storage_optimized_vm_storage_size_options},
+    "r6gd" => {vcpus: rgd_families_local_storage_vcpus, mem_ratio: 8, arch: "arm64"},
+    "r6id" => {vcpus: generic_local_storage_vcpus, mem_ratio: 8, arch: "x64"},
+    "r7gd" => {vcpus: rgd_families_local_storage_vcpus, mem_ratio: 8, arch: "arm64"},
+    "r8gd" => {vcpus: rgd_families_local_storage_vcpus, mem_ratio: 8, arch: "arm64"},
+    "r8id" => {vcpus: generic_local_storage_vcpus, mem_ratio: 8, arch: "x64"},
   }.freeze
 
   AWS_FAMILY_OPTIONS = AWS_FAMILY_VM_CONFIG.keys.freeze
-
-  AWS_STORAGE_SIZE_OPTIONS = AWS_FAMILY_VM_CONFIG.transform_values { it[:storage] }.freeze
 
   c4a_shapes = {4 => 1, 8 => 2, 16 => 4, 32 => 6, 48 => 10, 64 => 14, 72 => 16}
   c4_shapes = {4 => 1, 8 => 1, 16 => 2, 24 => 4, 32 => 5, 48 => 8, 96 => 16, 144 => 24, 192 => 32, 288 => 48}
   c4d_shapes = {8 => 1, 16 => 1, 32 => 2, 48 => 4, 64 => 6, 96 => 8, 192 => 16, 384 => 32}
   c3d_shapes = {8 => 1, 16 => 1, 30 => 2, 60 => 4, 90 => 8, 180 => 16, 360 => 32}
-
   # n2 has no lssd machine types; a nil gce_suffix makes the VM nexus attach
   # shapes[vcpu] SCRATCH local SSDs explicitly. The <k>xssd suffix is the storage
   # multiple of 93.75 GiB/vCPU (1 disk per 4 vCPUs). 1xssd skips 2 vCPUs (would
@@ -156,7 +151,9 @@ module Option
   n2_8xssd_shapes = {2 => 4, 4 => 8, 8 => 16, 16 => 24}
 
   # shapes maps a vcpu count to the number of bundled local SSDs, not to a
-  # storage size: the size is that count times ssd_gib.
+  # storage size: the size is that count times ssd_gib. Families without an
+  # lssd machine type follow the same rule, with the <k>xssd density in the
+  # family name (e.g. n2-highmem-4xssd), so every size has one storage size.
   GCP_FAMILY_VM_CONFIG = {
     "c4a-standard" => {gce_prefix: "c4a-standard", gce_suffix: "lssd", arch: "arm64", mem_ratio: 4, ssd_gib: 375, shapes: c4a_shapes},
     "c4a-highmem" => {gce_prefix: "c4a-highmem", gce_suffix: "lssd", arch: "arm64", mem_ratio: 8, ssd_gib: 375, shapes: c4a_shapes},
@@ -195,6 +192,18 @@ module Option
   end
 
   GCP_FAMILY_OPTIONS = GCP_FAMILY_VM_CONFIG.keys.freeze
+
+  # What AWS publishes per instance type: local disks as [count, size_gb]
+  # and EBS limits. bin/generate_instance_availability.rb writes it.
+  AWS_INSTANCE_TYPES = OptionTreeFilter.data.dig("providers", "aws", "instance_types").freeze
+
+  # Families without local disks get a data volume of these sizes, which
+  # match the local disks of same-sized families that have them.
+  ebs_volume_size_options = {1 => [59], 2 => [118], 4 => [237], 8 => [474], 16 => [950], 32 => [1900], 48 => [2850], 64 => [3800], 96 => [5700], 128 => [7600], 192 => [11400]}.freeze
+  AWS_STORAGE_SIZE_OPTIONS = AWS_FAMILY_VM_CONFIG.to_h { |family, config|
+    disks = config[:vcpus].to_h { |vcpu| [vcpu, AWS_INSTANCE_TYPES.fetch(aws_instance_type_name(family, vcpu))["local_disks"]] }
+    [family, disks.values.all? ? disks.transform_values { |count, size_gb| [count * size_gb] }.freeze : ebs_volume_size_options]
+  }.freeze
 
   GCP_STORAGE_SIZE_OPTIONS = GCP_FAMILY_VM_CONFIG.transform_values { |config|
     config[:shapes].transform_values { |disk_count| [disk_count * config[:ssd_gib]] }.freeze
@@ -254,7 +263,7 @@ module Option
   }).concat(AWS_FAMILY_VM_CONFIG.flat_map { |family, cfg|
     cfg[:vcpus].map { |vcpu|
       VmSize.new(aws_instance_type_name(family, vcpu), family, vcpu, vcpu * 100, 0,
-        vcpu * cfg[:mem_ratio], cfg[:storage][vcpu], NO_IO_LIMITS, nil, false, cfg[:arch])
+        vcpu * cfg[:mem_ratio], AWS_STORAGE_SIZE_OPTIONS[family][vcpu], NO_IO_LIMITS, nil, false, cfg[:arch])
     }
   }).concat(GCP_FAMILY_VM_CONFIG.flat_map { |family, config|
     config[:shapes].keys.map { |vcpu|
@@ -264,11 +273,6 @@ module Option
   }).freeze
 
   # Postgres Global Options
-  PostgresFlavorOption = Data.define(:name, :title)
-  POSTGRES_FLAVOR_OPTIONS = [
-    [PostgresResource::Flavor::STANDARD, "PostgreSQL Database"],
-  ].to_h { |args| [args[0], PostgresFlavorOption.new(*args)] }.freeze
-
   PostgresFamilyOption = Data.define(:name, :description, :category)
   POSTGRES_FAMILY_OPTIONS = [
     ["standard", "Dedicated CPU", "dedicated"],
@@ -360,9 +364,7 @@ module Option
 
   POSTGRES_STORAGE_SIZE_OPTIONS = [16, 32, 64, 128, 256, 512, 1024, 2048, 4096].freeze
 
-  POSTGRES_VERSION_OPTIONS = {
-    PostgresResource::Flavor::STANDARD => ["18", "17", "16"],
-  }
+  POSTGRES_VERSION_OPTIONS = %w[18 17 16].freeze
 
   POSTGRES_IMAGE_FAMILIES = %w[ubuntu-2204 ubuntu-2604].freeze
 

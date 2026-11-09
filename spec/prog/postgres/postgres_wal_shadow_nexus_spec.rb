@@ -295,7 +295,7 @@ RSpec.describe Prog::Postgres::PostgresWalShadowNexus do
     it "cleans the daemonizer unit and hops when succeeded" do
       expect(vm_sshable).to receive(:_cmd).with("common/bin/daemonizer2 check mount_walshadow_instance_store").and_return("Succeeded")
       expect(vm_sshable).to receive(:_cmd).with("common/bin/daemonizer2 clean mount_walshadow_instance_store")
-      expect { nx.mount_instance_store }.to hop("write_config")
+      expect { nx.mount_instance_store }.to hop("run_init_script")
     end
 
     ["Failed", "NotStarted"].each do |state|
@@ -309,6 +309,60 @@ RSpec.describe Prog::Postgres::PostgresWalShadowNexus do
     it "naps while in progress" do
       expect(vm_sshable).to receive(:_cmd).with("common/bin/daemonizer2 check mount_walshadow_instance_store").and_return("InProgress")
       expect { nx.mount_instance_store }.to nap(5)
+    end
+  end
+
+  describe "#run_init_script" do
+    before { ws.update(vm_id: vm_strand.id) }
+
+    it "hops to install_packages without an init script" do
+      expect { nx.run_init_script }.to hop("install_packages")
+    end
+
+    ["Failed", "NotStarted"].each do |state|
+      it "runs the init script with walshadow role when #{state}" do
+        PostgresInitScript.create_with_id(postgres_resource, init_script: "echo a\r\necho b")
+        expect(vm_sshable).to receive(:_cmd).with("common/bin/daemonizer2 check run_init_script").and_return(state)
+        expect(vm_sshable).to receive(:_cmd).with("sudo tee postgres/bin/init_script.sh > /dev/null", stdin: "echo a\necho b")
+        expect(vm_sshable).to receive(:_cmd).with("sudo chmod +x postgres/bin/init_script.sh")
+        expect(vm_sshable).to receive(:_cmd).with("common/bin/daemonizer2 run run_init_script #{["./postgres/bin/init_script.sh", "walshadow"].shelljoin}", stdin: postgres_resource.name, log: true)
+        expect { nx.run_init_script }.to nap(5)
+      end
+    end
+
+    it "naps while in progress" do
+      PostgresInitScript.create_with_id(postgres_resource, init_script: "echo a")
+      expect(vm_sshable).to receive(:_cmd).with("common/bin/daemonizer2 check run_init_script").and_return("InProgress")
+      expect { nx.run_init_script }.to nap(5)
+    end
+
+    it "hops to install_packages when succeeded" do
+      PostgresInitScript.create_with_id(postgres_resource, init_script: "echo a")
+      expect(vm_sshable).to receive(:_cmd).with("common/bin/daemonizer2 check run_init_script").and_return("Succeeded")
+      expect { nx.run_init_script }.to hop("install_packages")
+    end
+  end
+
+  describe "#install_packages" do
+    before { ws.update(vm_id: vm_strand.id) }
+
+    it "cleans the daemonizer unit and hops when succeeded" do
+      expect(vm_sshable).to receive(:_cmd).with("common/bin/daemonizer2 check install_postgresql_packages").and_return("Succeeded")
+      expect(vm_sshable).to receive(:_cmd).with("common/bin/daemonizer2 clean install_postgresql_packages")
+      expect { nx.install_packages }.to hop("write_config")
+    end
+
+    ["Failed", "NotStarted"].each do |state|
+      it "installs cached packages for source version when #{state}" do
+        expect(vm_sshable).to receive(:_cmd).with("common/bin/daemonizer2 check install_postgresql_packages").and_return(state)
+        expect(vm_sshable).to receive(:_cmd).with("common/bin/daemonizer2 run install_postgresql_packages #{["sudo", "install-postgresql-packages", postgres_server.version].shelljoin}", stdin: nil, log: true)
+        expect { nx.install_packages }.to nap(5)
+      end
+    end
+
+    it "naps while in progress" do
+      expect(vm_sshable).to receive(:_cmd).with("common/bin/daemonizer2 check install_postgresql_packages").and_return("InProgress")
+      expect { nx.install_packages }.to nap(5)
     end
   end
 

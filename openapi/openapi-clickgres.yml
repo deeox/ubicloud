@@ -869,8 +869,294 @@ paths:
           $ref: './openapi.yml#/components/responses/Error'
       tags:
         - Postgres Database
+  /project/{project_id}/location/{location}/postgres/{postgres_database_reference}/vpc-endpoint:
+    parameters:
+      - $ref: './openapi.yml#/components/parameters/project_id'
+      - $ref: './openapi.yml#/components/parameters/location'
+      - $ref: './openapi.yml#/components/parameters/postgres_database_reference'
+    get:
+      operationId: listLocationPostgresVpcEndpoints
+      summary: List the VPC endpoints of a PostgreSQL database
+      responses:
+        '200':
+          $ref: '#/components/responses/PostgresVpcEndpoints'
+        default:
+          $ref: './openapi.yml#/components/responses/Error'
+      tags:
+        - Postgres VPC Endpoint
+    post:
+      operationId: createLocationPostgresVpcEndpoint
+      summary: Create a VPC endpoint from the database's VPC to a producer service
+      description: >-
+        On AWS, creates an interface endpoint in the database's VPC with its
+        own security group, which admits all traffic from the security groups
+        of the database's VMs and is deleted with the endpoint; with a private
+        DNS zone, a private hosted zone of that name is attached to the VPC and
+        one CNAME per record points at the endpoint's DNS name. On GCP, creates
+        a Private Service Connect endpoint (reserved address and forwarding
+        rule) in the service attachment's region, with a subnet of the VPC
+        there when that is not the database's region; with a private DNS zone,
+        a Cloud DNS private zone is bound to the VPC and one A record per
+        record points at the address. The zone is shared with the database's
+        other endpoints naming it. private_dns_zone and dns_records go together
+        or not at all.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PostgresVpcEndpointCreate'
+      responses:
+        '200':
+          $ref: '#/components/responses/PostgresVpcEndpoint'
+        default:
+          $ref: './openapi.yml#/components/responses/Error'
+      tags:
+        - Postgres VPC Endpoint
+  /project/{project_id}/location/{location}/postgres/{postgres_database_reference}/vpc-endpoint/{vpc_endpoint_id}:
+    parameters:
+      - $ref: './openapi.yml#/components/parameters/project_id'
+      - $ref: './openapi.yml#/components/parameters/location'
+      - $ref: './openapi.yml#/components/parameters/postgres_database_reference'
+      - $ref: '#/components/parameters/vpc_endpoint_id'
+    get:
+      operationId: getLocationPostgresVpcEndpoint
+      summary: Get a VPC endpoint of a PostgreSQL database
+      responses:
+        '200':
+          $ref: '#/components/responses/PostgresVpcEndpoint'
+        default:
+          $ref: './openapi.yml#/components/responses/Error'
+      tags:
+        - Postgres VPC Endpoint
+    patch:
+      operationId: updateLocationPostgresVpcEndpoint
+      summary: Change the private DNS of a VPC endpoint
+      description: >-
+        Fields left out are unchanged. dns_records alone replaces the records
+        within the current zone. private_dns_zone with dns_records attaches a
+        zone to an endpoint without one. An empty private_dns_zone detaches the
+        zone: the records and, when this was its last endpoint, the hosted zone
+        are removed asynchronously. Changing from one zone to another is a
+        detach followed by an attach.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PostgresVpcEndpointUpdate'
+      responses:
+        '200':
+          $ref: '#/components/responses/PostgresVpcEndpoint'
+        default:
+          $ref: './openapi.yml#/components/responses/Error'
+      tags:
+        - Postgres VPC Endpoint
+    delete:
+      operationId: deleteLocationPostgresVpcEndpoint
+      summary: Delete a VPC endpoint of a PostgreSQL database
+      responses:
+        '204':
+          $ref: './openapi.yml#/components/responses/Delete'
+        default:
+          $ref: './openapi.yml#/components/responses/Error'
+      tags:
+        - Postgres VPC Endpoint
+  /project/{project_id}/location/{location}/postgres/{postgres_database_reference}/vpc-endpoint/{vpc_endpoint_id}/refresh:
+    parameters:
+      - $ref: './openapi.yml#/components/parameters/project_id'
+      - $ref: './openapi.yml#/components/parameters/location'
+      - $ref: './openapi.yml#/components/parameters/postgres_database_reference'
+      - $ref: '#/components/parameters/vpc_endpoint_id'
+    post:
+      operationId: refreshLocationPostgresVpcEndpoint
+      summary: Re-check a VPC endpoint with AWS
+      description: >-
+        A failed endpoint retries from creation, for example after the
+        producer accepted the connection or an IAM permission was added. An
+        available endpoint re-reads its AWS state. The response reflects the
+        state before the re-check runs.
+      responses:
+        '200':
+          $ref: '#/components/responses/PostgresVpcEndpoint'
+        default:
+          $ref: './openapi.yml#/components/responses/Error'
+      tags:
+        - Postgres VPC Endpoint
 components:
+  parameters:
+    vpc_endpoint_id:
+      description: VPC endpoint ID
+      in: path
+      name: vpc_endpoint_id
+      required: true
+      schema:
+        type: string
+        pattern: ^ve[0-9a-hj-km-np-tv-z]{24}$
   schemas:
+    PostgresVpcEndpoint:
+      type: object
+      properties:
+        id:
+          type: string
+          pattern: ^ve[0-9a-hj-km-np-tv-z]{24}$
+        postgres_id:
+          type: string
+          pattern: ^pg[0-9a-hj-km-np-tv-z]{24}$
+        location:
+          type: string
+        state:
+          type: string
+          enum:
+            - creating
+            - pending_acceptance
+            - available
+            - failed
+            - deleting
+        error:
+          description: Why the endpoint is failed; null otherwise
+          type: string
+          nullable: true
+        service_name:
+          description: The producer's endpoint service name
+          type: string
+        private_dns_zone:
+          description: Private zone attached to the VPC for this endpoint's records; null without one. Reflects a requested detach at once.
+          type: string
+          nullable: true
+        dns_records:
+          description: Fully qualified names under private_dns_zone resolving to the endpoint
+          type: array
+          items:
+            type: string
+        created_at:
+          type: string
+        aws:
+          description: Set for endpoints of databases on AWS
+          type: object
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/PostgresVpcEndpointAws'
+        gcp:
+          description: Set for endpoints of databases on GCP
+          type: object
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/PostgresVpcEndpointGcp'
+      additionalProperties: false
+      required:
+        - id
+        - postgres_id
+        - location
+        - state
+        - error
+        - service_name
+        - private_dns_zone
+        - dns_records
+        - created_at
+        - aws
+        - gcp
+    PostgresVpcEndpointAws:
+      type: object
+      properties:
+        service_region:
+          description: Region of the producer service, parsed from service_name
+          type: string
+        vpc_endpoint_id:
+          description: The vpce- id the producer needs to accept the connection; null until created
+          type: string
+          nullable: true
+        vpc_endpoint_state:
+          description: Raw AWS endpoint state as last seen
+          type: string
+          nullable: true
+        dns_name:
+          description: The endpoint's regional DNS name, the CNAME target
+          type: string
+          nullable: true
+        subnet_ids:
+          type: array
+          items:
+            type: string
+        security_group_id:
+          description: The endpoint's own security group, admitting all traffic from the database VMs' groups; null until created
+          type: string
+          nullable: true
+        hosted_zone_id:
+          description: Route53 hosted zone id of private_dns_zone; null until created or without a zone
+          type: string
+          nullable: true
+      additionalProperties: false
+      required:
+        - service_region
+        - vpc_endpoint_id
+        - vpc_endpoint_state
+        - dns_name
+        - subnet_ids
+        - security_group_id
+        - hosted_zone_id
+    PostgresVpcEndpointGcp:
+      type: object
+      properties:
+        region:
+          description: Region of the service attachment, where the endpoint lives
+          type: string
+        address:
+          description: The endpoint's reserved internal address, the A record target; null until reserved
+          type: string
+          nullable: true
+        psc_connection_id:
+          description: The connection id the producer needs to accept; null until the forwarding rule exists
+          type: string
+          nullable: true
+        psc_connection_status:
+          description: Raw Private Service Connect status as last seen
+          type: string
+          nullable: true
+        subnet_cidr:
+          description: CIDR of the subnet created for endpoints in a region other than the database's; null when the database's own subnet is used
+          type: string
+          nullable: true
+        managed_zone:
+          description: Cloud DNS managed zone of private_dns_zone; null until created or without a zone
+          type: string
+          nullable: true
+      additionalProperties: false
+      required:
+        - region
+        - address
+        - psc_connection_id
+        - psc_connection_status
+        - subnet_cidr
+        - managed_zone
+    PostgresVpcEndpointCreate:
+      type: object
+      properties:
+        service_name:
+          description: On AWS the endpoint service name, like com.amazonaws.vpce.eu-west-1.vpce-svc-0123456789abcdef0; on GCP the service attachment, like projects/my-project/regions/us-east1/serviceAttachments/my-service. The region may differ from the database's.
+          type: string
+        private_dns_zone:
+          description: Private zone to attach to the VPC, a strict subdomain of one of the allowed domains (clickhouse.cloud, clickhouse-staging.com, clickhouse-dev.com by default); requires dns_records
+          type: string
+        dns_records:
+          description: Fully qualified names under private_dns_zone, at any depth; required with private_dns_zone
+          type: array
+          items:
+            type: string
+      additionalProperties: false
+      required:
+        - service_name
+    PostgresVpcEndpointUpdate:
+      type: object
+      properties:
+        private_dns_zone:
+          description: Zone to attach (with dns_records), a strict subdomain of one of the allowed domains, or "" to detach the current zone
+          type: string
+        dns_records:
+          type: array
+          items:
+            type: string
+      additionalProperties: false
     WalShadow:
       type: object
       properties:
@@ -1381,6 +1667,29 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/WalShadowStatus'
+    PostgresVpcEndpoint:
+      description: A VPC endpoint of a PostgreSQL database
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/PostgresVpcEndpoint'
+    PostgresVpcEndpoints:
+      description: The VPC endpoints of a PostgreSQL database
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              items:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PostgresVpcEndpoint'
+              count:
+                type: integer
+            additionalProperties: false
+            required:
+              - items
+              - count
   requestBodies:
     ClickgresTestingUpgradeServers:
       required: false
@@ -1409,5 +1718,7 @@ tags:
     name: Clickgres Testing
   - description: Postgres Walshadow CDC Operations
     name: Postgres Walshadow
+  - description: Postgres VPC Endpoint Operations
+    name: Postgres VPC Endpoint
 security:
   - BearerAuth: []

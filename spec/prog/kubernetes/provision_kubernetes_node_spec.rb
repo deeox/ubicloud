@@ -198,6 +198,14 @@ RSpec.describe Prog::Kubernetes::ProvisionKubernetesNode do
             ip6 daddr #{kubernetes_cluster.private_subnet.net6} ct state established,related,new counter accept
           }
         }
+
+        # pod netns keep net.mptcp.enabled=1, so strip MPTCP from incoming SYNs (CVE-2026-98432)
+        table inet strip_mptcp {
+          chain prerouting {
+            type filter hook prerouting priority raw; policy accept;
+            tcp flags syn tcp option mptcp exists reset tcp option mptcp
+          }
+        }
       NFT
     end
 
@@ -213,6 +221,8 @@ RSpec.describe Prog::Kubernetes::ProvisionKubernetesNode do
       sshable = prog.vm.sshable
       expect(sshable).to receive(:_cmd).with("sudo tee /etc/nftables.conf > /dev/null", stdin: expected_nft_rules).ordered
       expect(sshable).to receive(:_cmd).with("sudo systemctl enable --now nftables").ordered
+      expect(sshable).to receive(:_cmd).with("sudo tee /etc/sysctl.d/99-disable-mptcp.conf > /dev/null", stdin: "net.mptcp.enabled=0\n").ordered
+      expect(sshable).to receive(:_cmd).with("sudo sysctl --system").ordered
       expect(sshable).to receive(:_cmd).with("sudo systemctl enable --now kubelet").ordered
       authorized_keys = "#{sshable.keys.first.public_key}\n#{operator_key}\n"
       expect(sshable).to receive(:_cmd).with("tee /home/ubi/.ssh/authorized_keys > /dev/null", stdin: authorized_keys).ordered
@@ -233,6 +243,8 @@ RSpec.describe Prog::Kubernetes::ProvisionKubernetesNode do
       sshable = prog.vm.sshable
       expect(sshable).to receive(:_cmd).with("sudo tee /etc/nftables.conf > /dev/null", stdin: expected_nft_rules).ordered
       expect(sshable).to receive(:_cmd).with("sudo systemctl enable --now nftables").ordered
+      expect(sshable).to receive(:_cmd).with("sudo tee /etc/sysctl.d/99-disable-mptcp.conf > /dev/null", stdin: "net.mptcp.enabled=0\n").ordered
+      expect(sshable).to receive(:_cmd).with("sudo sysctl --system").ordered
       expect(sshable).to receive(:_cmd).with("sudo systemctl enable --now kubelet").ordered
 
       expect { prog.bootstrap_rhizome }.to hop("wait_bootstrap_rhizome")
@@ -244,6 +256,8 @@ RSpec.describe Prog::Kubernetes::ProvisionKubernetesNode do
       sshable = prog.vm.sshable
       expect(sshable).to receive(:_cmd).with("sudo tee /etc/nftables.conf > /dev/null", stdin: expected_nft_rules).ordered
       expect(sshable).to receive(:_cmd).with("sudo systemctl enable --now nftables").ordered
+      expect(sshable).to receive(:_cmd).with("sudo tee /etc/sysctl.d/99-disable-mptcp.conf > /dev/null", stdin: "net.mptcp.enabled=0\n").ordered
+      expect(sshable).to receive(:_cmd).with("sudo sysctl --system").ordered
       expect(sshable).to receive(:_cmd).with("sudo systemctl enable --now kubelet").ordered
 
       expect { prog.bootstrap_rhizome }.to hop("wait_bootstrap_rhizome")
@@ -256,6 +270,8 @@ RSpec.describe Prog::Kubernetes::ProvisionKubernetesNode do
       sshable = prog.vm.sshable
       expect(sshable).to receive(:_cmd).with("sudo tee /etc/nftables.conf > /dev/null", stdin: expected_nft_rules).ordered
       expect(sshable).to receive(:_cmd).with("sudo systemctl enable --now nftables").ordered
+      expect(sshable).to receive(:_cmd).with("sudo tee /etc/sysctl.d/99-disable-mptcp.conf > /dev/null", stdin: "net.mptcp.enabled=0\n").ordered
+      expect(sshable).to receive(:_cmd).with("sudo sysctl --system").ordered
       expect(sshable).to receive(:_cmd).with("sudo systemctl enable --now kubelet").ordered
 
       expect { prog.bootstrap_rhizome }.to hop("wait_bootstrap_rhizome")

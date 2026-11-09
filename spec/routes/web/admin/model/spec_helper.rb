@@ -98,6 +98,13 @@ module AdminModelSpecHelper
       ConnectedSubnet.create(subnet_id_1: subnet_ids[0], subnet_id_2: subnet_ids[1])
     end
 
+    def create_detachable_volume
+      project = Project.create(name: "test-project")
+      kek = create_storage_key_encryption_key
+      DetachableVolume.create(project_id: project.id, location_id: Location::HETZNER_FSN1_ID, size_gib: 2,
+        key_encryption_key_1_id: kek.id, source_image: "ubuntu-noble")
+    end
+
     def create_discount_code
       DiscountCode.create(code: "TEST123", credit_amount: 10, expires_at: Time.now + 86400)
     end
@@ -489,16 +496,6 @@ module AdminModelSpecHelper
       PgAwsAmi.create(aws_ami_id: "ami-#{SecureRandom.hex(4)}", aws_location_name: "us-east-#{SecureRandom.hex(2)}", pg_version: "16", arch: "x64")
     end
 
-    def create_postgres_archil_disk
-      PostgresArchilDisk.create(disk_id: "disk-test123", token: "test-mount-token", region: "aws-us-east-1")
-    end
-
-    def create_postgres_branch_disk
-      project = Project.create(name: "test-project")
-      pg = create_postgres_resource(project:, location_id: Location::HETZNER_FSN1_ID)
-      PostgresBranchDisk.create(postgres_resource: pg, archil_disk: create_postgres_archil_disk)
-    end
-
     def create_pg_walshadow_aws_ami
       PgWalshadowAwsAmi.create(aws_ami_id: "ami-#{SecureRandom.hex(4)}", aws_location_name: "us-east-#{SecureRandom.hex(2)}", pg_version: "16", arch: "x64")
     end
@@ -550,6 +547,15 @@ module AdminModelSpecHelper
     def create_private_subnet_aws_resource
       ps = create_private_subnet
       PrivateSubnetAwsResource.create_with_id(ps, vpc_id: "vpc-12345")
+    end
+
+    def create_private_link_service
+      ps = create_private_subnet
+      PrivateLinkService.create(name: "test-es", project_id: ps.project_id, location_id: ps.location_id, private_subnet_id: ps.id)
+    end
+
+    def create_private_link_service_aws_resource
+      PrivateLinkServiceAwsResource.create_with_id(create_private_link_service, service_name: "com.amazonaws.vpce.us-west-2.vpce-svc-0123456789abcdef0")
     end
 
     def create_project

@@ -784,13 +784,6 @@ RSpec.describe PostgresResource do
     end
   end
 
-  describe ".default_version" do
-    it "returns the default version, which the standard flavor must offer" do
-      expect(Option::POSTGRES_VERSION_OPTIONS[PostgresResource::Flavor::STANDARD]).to include(PostgresResource::DEFAULT_VERSION)
-      expect(described_class.default_version).to eq(PostgresResource::DEFAULT_VERSION)
-    end
-  end
-
   describe "#boot_image" do
     it "returns the metal image for the image family" do
       expect(postgres_resource.boot_image("16", "x64", "ubuntu-2204")).to eq("postgres-ubuntu-2204")
@@ -1472,12 +1465,12 @@ RSpec.describe PostgresResource do
 
   describe "#can_upgrade?" do
     it "returns true if the postgres resource can be upgraded" do
-      postgres_resource.update(target_version: "16", flavor: PostgresResource::Flavor::STANDARD)
+      postgres_resource.update(target_version: "16")
       expect(postgres_resource.can_upgrade?).to be true
     end
 
     it "returns false if the postgres resource cannot be upgraded" do
-      postgres_resource.update(target_version: PostgresResource::LATEST_VERSION, flavor: PostgresResource::Flavor::STANDARD)
+      postgres_resource.update(target_version: PostgresResource::LATEST_VERSION)
       expect(postgres_resource.can_upgrade?).to be false
     end
   end
@@ -2186,5 +2179,13 @@ RSpec.describe PostgresResource do
       expect(result).not_to include(["m7i", "m7i.large"])
       expect(result).to include(["i8g", "i8g.large"])
     end
+  end
+
+  it "without_private_link_service excludes resources that already have one" do
+    postgres_resource.update(private_subnet_id: private_subnet.id)
+    expect(described_class.without_private_link_service.select_map(:id)).to eq [postgres_resource.id]
+
+    PrivateLinkService.create(name: "pl", project_id: project.id, location_id:, private_subnet_id: private_subnet.id, postgres_resource_id: postgres_resource.id)
+    expect(described_class.without_private_link_service).to be_empty
   end
 end

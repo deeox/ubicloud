@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 # Network-backed PostgreSQL storage requests: parsing them and checking them
-# against provider limits. Fork-only; upstream files call in at one point each.
+# against provider limits. Fork-only.
 module NetworkStorage
   LOCAL_NVME = "local-nvme"
 
@@ -128,12 +128,21 @@ module NetworkStorage
 
   # The target_storage_configuration a PostgreSQL create request asks for, or
   # nil for local storage.
-  def self.storage_configuration(params, location:, project:, flavor:, size:)
-    storage_type = params.nonempty_str("storage_type", LOCAL_NVME)
-    size_gib = params.pos_int("network_volume_size_gib")
-    iops = params.pos_int("network_volume_iops")
-    throughput_mibps = params.pos_int("network_volume_throughput_mibps")
+  def self.storage_configuration(params, location:, project:, size:)
+    requested_configuration(**requested_fields(params), location:, project:, size:)
+  end
 
+  def self.requested_fields(params)
+    {
+      storage_type: params.nonempty_str("storage_type"),
+      size_gib: params.pos_int("network_volume_size_gib"),
+      iops: params.pos_int("network_volume_iops"),
+      throughput_mibps: params.pos_int("network_volume_throughput_mibps"),
+    }
+  end
+
+  def self.requested_configuration(storage_type:, size_gib:, iops:, throughput_mibps:, location:, project:, size:)
+    storage_type ||= LOCAL_NVME
     if storage_type == LOCAL_NVME
       if size_gib || iops || throughput_mibps
         fail Validation::ValidationFailed.new({storage_type: "network volume settings require a network storage type"})
@@ -145,8 +154,8 @@ module NetworkStorage
     unless available_types.include?(storage_type)
       fail Validation::ValidationFailed.new({storage_type: "Invalid storage type. Available options: #{[LOCAL_NVME, *available_types].join(", ")}"})
     end
-    unless flavor == PostgresResource.default_flavor && project.get_ff_postgres_network_backed_storage
-      fail Validation::ValidationFailed.new({storage_type: "Network storage is not available for this flavor or project"})
+    unless project.get_ff_postgres_network_backed_storage
+      fail Validation::ValidationFailed.new({storage_type: "Network storage is not available for this project"})
     end
     fail Validation::ValidationFailed.new({network_volume_size_gib: "network_volume_size_gib is required for #{storage_type} storage"}) unless size_gib
 
@@ -175,6 +184,73 @@ module NetworkStorage
       count, size_gb = AWS_MULTI_DISK.fetch(vm_size) { [1, sizes.fetch(option.vcpu_count).first] }
       PostgresStorageConfiguration::LocalDisks.new(count, size_gb)
     end
+  end
+
+  # The route's shrink check compares local data sizes. Skip it when the
+  # current target, the representative server, or the new configuration uses a
+  # network volume: resized_storage_configuration checks data-volume changes in
+  # GiB, and a network target's local storage_size is only cache. Model hiding
+  # keeps routes from calling PostgresStorageConfiguration.
+  def self.skips_local_shrink_check?(pg, configuration)
+    pg.network_backed? || pg.representative_server.network_backed? || PostgresStorageConfiguration.network?(configuration)
+  end
+
+  def self.resized_storage_configuration(pg, params, project:, target_storage_size_gib:, size:)
+    current = pg.target_storage_configuration
+    fields = requested_fields(params)
+    if fields.values.none?
+      unless pg.network_backed?
+        ensure_local_fits_after_switch!(pg, target_storage_size_gib)
+        return current
+      end
+
+      relaid = pg.copy_storage_configuration(vm_size: size)
+      return PostgresStorageConfiguration.same_devices?(relaid, current) ? current : relaid
+    end
+
+    # Omitted fields keep their values. IOPS and throughput carry over only
+    # within a volume type because its limits determine valid values.
+    stays_network = pg.network_backed? && fields[:storage_type] != LOCAL_NVME
+    if stays_network
+      keeps_type = fields[:storage_type].nil? || fields[:storage_type] == pg.storage_type
+      fields[:storage_type] ||= pg.storage_type
+      fields[:size_gib] ||= pg.network_volume_size_gib
+      if keeps_type
+        fields[:iops] ||= pg.network_volume_iops
+        fields[:throughput_mibps] ||= pg.network_volume_throughput_mibps
+      end
+    end
+    requested = requested_configuration(**fields, location: pg.location, project:, size:)
+    if PostgresStorageConfiguration.same_devices?(requested, current)
+      ensure_local_fits_after_switch!(pg, target_storage_size_gib)
+      return current
+    end
+
+    # A change involving a network volume must hold the current data; the
+    # route checks a change between local layouts.
+    new_size_gib, field = if requested
+      [PostgresStorageConfiguration.network_size_gib(requested), :network_volume_size_gib]
+    else
+      [pg.local_storage_capacity_gib(target_storage_size_gib), :storage_size]
+    end
+    ensure_holds_data!(pg, new_size_gib, field)
+    requested
+  end
+
+  # A switch back to local storage may still be replacing servers on network
+  # volumes, whose usage is measured in GiB.
+  def self.ensure_local_fits_after_switch!(pg, target_storage_size_gib)
+    return if pg.network_backed? || !pg.representative_server.network_backed?
+
+    ensure_holds_data!(pg, pg.local_storage_capacity_gib(target_storage_size_gib), :storage_size)
+  end
+
+  def self.ensure_holds_data!(pg, new_size_gib, field)
+    return unless new_size_gib < pg.data_capacity_gib
+    fail CloverError.new(400, "InvalidRequest", "Metrics unavailable right now to verify scale down safety", {}) unless (usage_gib = pg.data_usage_gib)
+    return if pg.storage_size_fits_usage?(new_size_gib, usage_gib)
+
+    fail Validation::ValidationFailed.new({field => "Insufficient storage size is requested. It is only possible to reduce the storage size if the current usage is less than 80% of the requested size."})
   end
 
   # The volume types a location can provision.

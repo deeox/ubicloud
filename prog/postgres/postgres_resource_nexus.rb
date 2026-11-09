@@ -8,14 +8,14 @@ class Prog::Postgres::PostgresResourceNexus < Prog::Base
   subject_is :postgres_resource
 
   frame_reader :initial_cert_id
-  frame_accessor :refresh_cert_id, :current_cert_id
+  frame_accessor :refresh_cert_id, :current_cert_id, :dns_checked_at
 
   extend Forwardable
 
   def_delegators :postgres_resource, :representative_server
 
   def self.assemble(project_id:, location_id:, name:, target_vm_size:, target_storage_size_gib:,
-    target_version: nil, flavor: PostgresResource::Flavor::STANDARD,
+    target_version: nil,
     ha_type: PostgresResource::HaType::NONE, target_storage_configuration: nil,
     parent_id: nil, tags: [], restore_target: nil, with_firewall_rules: true,
     user_config: {}, pgbouncer_user_config: {}, private_subnet_name: nil, init_script: nil,
@@ -116,7 +116,7 @@ class Prog::Postgres::PostgresResourceNexus < Prog::Base
       postgres_resource = PostgresResource.create_with_id(postgres_resource_id,
         project_id:, location_id: location.id, name:, target_vm_size:,
         target_storage_size_gib:, server_cert:, server_cert_key:, superuser_password:,
-        ha_type:, target_storage_configuration:, target_version:, flavor:, parent_id:, tags:, restore_target:,
+        ha_type:, target_storage_configuration:, target_version:, parent_id:, tags:, restore_target:,
         hostname_version:, user_config:, pgbouncer_user_config:, target_image_family:,
         preferred_availability_zone_id:, required_availability_zone_id:)
 
@@ -126,6 +126,7 @@ class Prog::Postgres::PostgresResourceNexus < Prog::Base
           postgres_resource.dns_zone.id,
           private_hostname: postgres_resource.cert_private_hostname,
           waiting_strand_id: postgres_resource_id,
+          num_auto_restarts: 100,
         ).id
       end
 
@@ -207,7 +208,6 @@ class Prog::Postgres::PostgresResourceNexus < Prog::Base
         target_vm_size: v["target_vm_size"],
         target_storage_size_gib: v["target_storage_size_gib"],
         target_version: v["target_version"],
-        flavor: v["flavor"],
         ha_type: v["ha_type"],
         tags: v["tags"] || [],
         user_config: v["user_config"] || {},
@@ -300,6 +300,8 @@ class Prog::Postgres::PostgresResourceNexus < Prog::Base
         dns_zone.insert_record(record_name:, type: "A", ttl: 10, data: vm.private_ipv4_string)
         dns_zone.insert_record(record_name:, type: "AAAA", ttl: 10, data: vm.private_ipv6_string)
       end
+
+      self.dns_checked_at = Time.now.to_i
     end
 
     when_initial_provisioning_set? do
@@ -381,8 +383,9 @@ class Prog::Postgres::PostgresResourceNexus < Prog::Base
         postgres_resource.dns_zone.id,
         private_hostname: postgres_resource.cert_private_hostname,
         waiting_strand_id: postgres_resource.id,
+        wakeup_semaphore: "cert_renewed",
+        num_auto_restarts: 100,
       ).id
-      hop_wait_refresh_public_cert
     end
 
     decr_refresh_certificates
@@ -390,6 +393,7 @@ class Prog::Postgres::PostgresResourceNexus < Prog::Base
   end
 
   label def wait_refresh_public_cert
+    # Can remove this label after no strands at label
     wait_for_public_cert("refresh_cert_id")
     postgres_resource.save_changes
     refresh_certificate_consumers
@@ -406,7 +410,6 @@ class Prog::Postgres::PostgresResourceNexus < Prog::Base
     decr_update_billing_records
 
     if postgres_resource.project.billable
-      flavor = postgres_resource.flavor
       current_vm_size = Option::POSTGRES_SIZE_OPTIONS[postgres_resource.vm_size]
       vm_family = current_vm_size.family
       vcpu_count = current_vm_size.vcpu_count
@@ -416,8 +419,8 @@ class Prog::Postgres::PostgresResourceNexus < Prog::Base
       new_billing_records = postgres_resource.target_server_count.times.flat_map do |index|
         resource_type, slot_prefix, slot_suffix = index.zero? ? ["", "primary", ""] : ["Standby", "standby", "-#{index - 1}"]
         [
-          {billing_rate_id: BillingRate.from_resource_properties("Postgres#{resource_type}VCpu", "#{flavor}-#{vm_family}", location.name, location.byoc)["id"], amount: vcpu_count, slot: "#{slot_prefix}-vcpu#{slot_suffix}"},
-          {billing_rate_id: BillingRate.from_resource_properties("Postgres#{resource_type}Storage", flavor, location.name, location.byoc)["id"], amount: storage_size_gib, slot: "#{slot_prefix}-storage#{slot_suffix}"},
+          {billing_rate_id: BillingRate.from_resource_properties("Postgres#{resource_type}VCpu", "#{PostgresResource::STANDARD_FLAVOR}-#{vm_family}", location.name, location.byoc)["id"], amount: vcpu_count, slot: "#{slot_prefix}-vcpu#{slot_suffix}"},
+          {billing_rate_id: BillingRate.postgres_storage_rate("Postgres#{resource_type}Storage", vm_family, location)["id"], amount: storage_size_gib, slot: "#{slot_prefix}-storage#{slot_suffix}"},
         ]
       end
 
@@ -469,6 +472,14 @@ class Prog::Postgres::PostgresResourceNexus < Prog::Base
       postgres_resource.handle_storage_auto_scale
     end
 
+    when_cert_renewed_set? do
+      wait_for_public_cert("refresh_cert_id")
+      postgres_resource.save_changes
+      PostgresServer.incr_refresh_certificates(server_ids_dataset)
+      decr_cert_renewed
+      nap 0
+    end
+
     refresh = false
     if postgres_resource.certificate_last_checked_at < Time.now - 60 * 60 * 24 * (use_publicly_signed_certificates? ? 7 : 30)
       refresh = true
@@ -481,13 +492,18 @@ class Prog::Postgres::PostgresResourceNexus < Prog::Base
       hop_refresh_certificates
     end
 
+    check_all_dns_records
+
     nap 30
   end
 
   label def destroy
-    register_deadline(nil, 5 * 60)
+    private_link_service = postgres_resource.private_link_service
+    register_deadline(nil, private_link_service ? 20 * 60 : 5 * 60)
 
     decr_destroy
+
+    private_link_service&.incr_destroy
 
     PostgresResource.incr_destroy(strand.children_dataset.select(:id))
     hop_wait_children_destroyed
@@ -495,6 +511,8 @@ class Prog::Postgres::PostgresResourceNexus < Prog::Base
 
   label def wait_children_destroyed
     reap(nap: 5) do
+      nap 5 unless postgres_resource.private_link_service_dataset.empty?
+
       postgres_resource.private_subnet.incr_destroy_if_only_used_internally(
         ubid: postgres_resource.ubid,
         vm_ids: postgres_resource.servers_dataset.select(:vm_id),
@@ -557,10 +575,40 @@ class Prog::Postgres::PostgresResourceNexus < Prog::Base
   def wait_for_public_cert(frame_key)
     cert_id = send(frame_key)
     cert = Cert.with_pk!(cert_id)
-    nap(10 * 60) unless cert.cert
+    unless cert.cert
+      when_cert_renewed_set? do
+        Prog::PageNexus.assemble("Cert not available after cert_renewed semaphore set for #{postgres_resource.ubid}",
+          ["CertRenewal", postgres_resource.id],
+          postgres_resource.ubid,
+          resource_id: postgres_resource.id)
+        # Something is majorly wrong at this point. However, there isn't a point of
+        # continuing to retry this code, so after sending the page, decrement the semaphore.
+        decr_cert_renewed
+        nap(0)
+      end
+
+      nap(10 * 60)
+    end
 
     postgres_resource.server_cert = cert.cert
     postgres_resource.server_cert_key = OpenSSL::PKey::EC.new(cert.csr_key).to_pem
     delete_from_stack(frame_key)
+  end
+
+  def check_all_dns_records
+    return unless postgres_resource.dns_zone
+
+    now = Time.now.to_i
+    return if dns_checked_at&.>(now - 300)
+
+    self.dns_checked_at = now
+    dns_failures = postgres_resource.check_all_dns_records
+    dns_tag = ["PostgreSQL-DNS-Record-Failure", postgres_resource.ubid]
+
+    if dns_failures.empty?
+      Page.from_tag_parts(*dns_tag)&.incr_resolve
+    else
+      Prog::PageNexus.assemble("PostgreSQL DNS record lookup failure", dns_tag, postgres_resource.ubid, resource_id: postgres_resource.id, extra_data: {dns_failures:})
+    end
   end
 end

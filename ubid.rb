@@ -70,6 +70,7 @@ class UBID
   # type round-trips through from_base32 as "w1". The constant must hold the
   # canonical form or TYPE2CLASSNAME would never match a generated ubid.
   TYPE_POSTGRES_WAL_LISTENER = "w1"
+  TYPE_POSTGRES_VPC_ENDPOINT = "ve"
   TYPE_MINIO_CLUSTER = "mc"
   TYPE_MINIO_POOL = "mp"
   TYPE_MINIO_SERVER = "ms"
@@ -107,6 +108,7 @@ class UBID
   TYPE_USAGE_ALERT = "va"
   TYPE_POSTGRES_METRIC_DESTINATION = "md"
   TYPE_GITHUB_CACHE_ENTRY = "ge"
+  TYPE_PRIVATE_LINK_SERVICE = "pn"
   TYPE_VICTORIA_METRICS_RESOURCE = "vr"
   TYPE_VICTORIA_METRICS_SERVER = "vn"
   TYPE_PARSEABLE_RESOURCE = "p1"
@@ -122,11 +124,11 @@ class UBID
   TYPE_MACHINE_IMAGE_VERSION = "mv"
   TYPE_MACHINE_IMAGE_STORE = "m0"
   TYPE_POSTGRES_LOG_DESTINATION = "1d"
-  TYPE_POSTGRES_ARCHIL_DISK = "pk"
-  # Not "pd" (taken) or "pi"/"p1" ("i" is non-canonical base32 aliasing "1",
-  # and TYPE_PARSEABLE_RESOURCE holds "p1").
-  TYPE_POSTGRES_BRANCH_DISK = "dk"
   TYPE_RUN_COMMAND = "rc"
+  TYPE_DETACHABLE_VOLUME = "dv"
+  # TYPE_POSTGRES_WAL_SHADOW = "pw"
+  # TYPE_POSTGRES_WAL_LISTENER = "w1"
+  # TYPE_POSTGRES_VPC_ENDPOINT = "ve"
 
   # Common entropy-based type for everything else
   TYPE_ETC = "et"

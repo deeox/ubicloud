@@ -284,6 +284,14 @@ RSpec.describe Vm do
     expect(vm.errors[:name]).to be_nil
   end
 
+  it "can't share its in-host name with another VM on the same host" do
+    host = create_vm_host
+    create_vm(id: UBID.parse("vmp8bwtzgt5e1gj6hb7h6nwvvs").to_uuid, vm_host_id: host.id)
+    create_vm(id: UBID.parse("vm1w0bmm0j6j2gh248h248h248").to_uuid, name: "other-name", vm_host_id: host.id)
+    expect { create_vm(id: UBID.parse("vmp8bwtzgt5e2gfxq5tk1v58cg").to_uuid, name: "same-name", vm_host_id: host.id) }
+      .to raise_error(Sequel::UniqueConstraintViolation, /vm_vm_host_id_inhost_name_uidx/)
+  end
+
   describe "#check_pulse" do
     let(:vmh) { create_vm_host }
     let(:pulse_vm) {
@@ -458,6 +466,23 @@ RSpec.describe Vm do
       expect(src["autofetch"]).to be(true)
 
       expect(volumes[1]).not_to have_key("archive_source")
+    end
+
+    it "boosts IO warm-up for a capped volume from a base machine image" do
+      project_id = Project.create(name: "base-images").id
+      allow(Config).to receive(:machine_images_service_project_id).and_return(project_id)
+      miv = create_machine_image_version_metal(project_id:)
+      VmStorageVolume.where(vm_id: vm.id, disk_index: 0).update(machine_image_version_id: miv.id, boot_image_id: nil, max_write_mbytes_per_sec: 200)
+
+      expect(vm.storage_volumes[0]["boost_io_until_caught_up"]).to be(true)
+    end
+
+    it "does not boost a capped volume from a customer (non-base) machine image" do
+      allow(Config).to receive(:machine_images_service_project_id).and_return(Project.create(name: "service").id)
+      miv = create_machine_image_version_metal(project_id: Project.create(name: "customer").id)
+      VmStorageVolume.where(vm_id: vm.id, disk_index: 0).update(machine_image_version_id: miv.id, boot_image_id: nil, max_write_mbytes_per_sec: 200)
+
+      expect(vm.storage_volumes[0]).not_to have_key("boost_io_until_caught_up")
     end
 
     it "adds remote_source when volume has remote_storage_server_id" do
