@@ -6,6 +6,7 @@
 ## are `{query_block_name}_{column_name}`. Stutter-free renames matter.
 ##
 ## Covered topics:
+##   - sessions + client transaction age      (pg_stat_activity -> pg_stat_activity_*, replaces base)
 ##   - active sessions by wait event          (pg_stat_activity_wait -> pg_stat_activity_wait_count)
 ##   - lock wait time per blocked session     (pg_lock_wait -> pg_lock_wait_seconds)
 ##   - connection usage and capacity          (pg_connections -> pg_connections_*)
@@ -15,6 +16,31 @@
 ##   - installed extension inventory          (pg_extension -> pg_extension_info)
 ##   - pg_stat_ch export pipeline stats       (pg_stat_ch   -> pg_stat_ch_*)
 ##
+
+# Transaction age counts client backends only, and not plain idle ones: an idle
+# backend briefly opens a transaction for cache invalidation or NOTIFY, stamped
+# with its previous statement's start.
+pg_stat_activity:
+  query: |
+    SELECT
+      state,
+      COUNT(*) as count,
+      MAX(EXTRACT(EPOCH FROM now() - xact_start)) FILTER (WHERE backend_type = 'client backend' AND state <> 'idle')::float AS max_tx_duration
+    FROM pg_stat_activity
+    WHERE pid <> pg_backend_pid()
+      AND datname IS NOT NULL
+      AND state IS NOT NULL
+    GROUP BY state
+  metrics:
+    - state:
+        usage: "LABEL"
+        description: "Connection state (active, idle, etc.)"
+    - count:
+        usage: "GAUGE"
+        description: "Number of connections in this state across all databases"
+    - max_tx_duration:
+        usage: "GAUGE"
+        description: "Maximum client transaction duration in seconds across all databases"
 
 # ubi_monitoring sessions are this exporter and control-plane monitoring, not load.
 pg_stat_activity_wait:

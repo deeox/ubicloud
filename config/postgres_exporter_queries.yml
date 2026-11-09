@@ -1,15 +1,16 @@
 # Low-cardinality custom queries for postgres_exporter
 #
 # NOTE: These queries use the SAME metric names as the original collectors,
-# but aggregate across all databases without per-database labels (datname,
-# datid). Transaction age is measured only for client backends.
+# but aggregate across all databases. The only difference is the absence of
+# per-database labels (datname, datid), making them drop-in replacements for
+# existing dashboards and alerts.
 
 pg_stat_activity:
   query: |
     SELECT
       state,
       COUNT(*) as count,
-      MAX(EXTRACT(EPOCH FROM now() - xact_start)) FILTER (WHERE backend_type = 'client backend')::float AS max_tx_duration
+      MAX(EXTRACT(EPOCH FROM now() - xact_start))::float AS max_tx_duration
     FROM pg_stat_activity
     WHERE pid <> pg_backend_pid()
       AND datname IS NOT NULL
@@ -24,7 +25,7 @@ pg_stat_activity:
         description: "Number of connections in this state across all databases"
     - max_tx_duration:
         usage: "GAUGE"
-        description: "Maximum client transaction duration in seconds across all databases"
+        description: "Maximum transaction duration in seconds across all databases"
 
 pg_stat_database:
   query: |

@@ -719,8 +719,9 @@ RSpec.describe Prog::Postgres::PostgresServerNexus do
 
   describe "#postgres_exporter_queries_yaml" do
     it "returns YAML containing all keys from config/postgres_exporter_queries.yml" do
-      expect(YAML.safe_load(nx.send(:postgres_exporter_queries_yaml)))
-        .to include(YAML.safe_load_file("config/postgres_exporter_queries.yml"))
+      # The override replaces some base queries, such as pg_stat_activity, so compare keys only.
+      expect(YAML.safe_load(nx.send(:postgres_exporter_queries_yaml)).keys)
+        .to include(*YAML.safe_load_file("config/postgres_exporter_queries.yml").keys)
     end
   end
 
