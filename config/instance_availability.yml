@@ -1609,6 +1609,136 @@ providers:
           baseline_throughput_mbps: 156.25
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+      m6idn.12xlarge:
+        vcpus: 48
+        memory_gib: 192
+        storage_size_options:
+        - 2850
+        local_disks:
+        - 2
+        - 1425
+        ebs:
+          baseline_iops: 150000
+          baseline_throughput_mbps: 4687.5
+          maximum_iops: 150000
+          maximum_throughput_mbps: 4687.5
+      m6idn.16xlarge:
+        vcpus: 64
+        memory_gib: 256
+        storage_size_options:
+        - 3800
+        local_disks:
+        - 2
+        - 1900
+        ebs:
+          baseline_iops: 200000
+          baseline_throughput_mbps: 6250.0
+          maximum_iops: 200000
+          maximum_throughput_mbps: 6250.0
+      m6idn.24xlarge:
+        vcpus: 96
+        memory_gib: 384
+        storage_size_options:
+        - 5700
+        local_disks:
+        - 4
+        - 1425
+        ebs:
+          baseline_iops: 300000
+          baseline_throughput_mbps: 9375.0
+          maximum_iops: 300000
+          maximum_throughput_mbps: 9375.0
+      m6idn.2xlarge:
+        vcpus: 8
+        memory_gib: 32
+        storage_size_options:
+        - 474
+        local_disks:
+        - 1
+        - 474
+        ebs:
+          baseline_iops: 25000
+          baseline_throughput_mbps: 781.25
+          maximum_iops: 100000
+          maximum_throughput_mbps: 3125.0
+      m6idn.32xlarge:
+        vcpus: 128
+        memory_gib: 512
+        storage_size_options:
+        - 7600
+        local_disks:
+        - 4
+        - 1900
+        ebs:
+          baseline_iops: 400000
+          baseline_throughput_mbps: 12500.0
+          maximum_iops: 400000
+          maximum_throughput_mbps: 12500.0
+      m6idn.4xlarge:
+        vcpus: 16
+        memory_gib: 64
+        storage_size_options:
+        - 950
+        local_disks:
+        - 1
+        - 950
+        ebs:
+          baseline_iops: 50000
+          baseline_throughput_mbps: 1562.5
+          maximum_iops: 100000
+          maximum_throughput_mbps: 3125.0
+      m6idn.8xlarge:
+        vcpus: 32
+        memory_gib: 128
+        storage_size_options:
+        - 1900
+        local_disks:
+        - 1
+        - 1900
+        ebs:
+          baseline_iops: 100000
+          baseline_throughput_mbps: 3125.0
+          maximum_iops: 100000
+          maximum_throughput_mbps: 3125.0
+      m6idn.large:
+        vcpus: 2
+        memory_gib: 8
+        storage_size_options:
+        - 118
+        local_disks:
+        - 1
+        - 118
+        ebs:
+          baseline_iops: 6250
+          baseline_throughput_mbps: 195.3125
+          maximum_iops: 100000
+          maximum_throughput_mbps: 3125.0
+      m6idn.metal:
+        vcpus: 128
+        memory_gib: 512
+        storage_size_options:
+        - 7600
+        local_disks:
+        - 4
+        - 1900
+        ebs:
+          baseline_iops: 400000
+          baseline_throughput_mbps: 12500.0
+          maximum_iops: 400000
+          maximum_throughput_mbps: 12500.0
+      m6idn.xlarge:
+        vcpus: 4
+        memory_gib: 16
+        storage_size_options:
+        - 237
+        local_disks:
+        - 1
+        - 237
+        ebs:
+          baseline_iops: 12500
+          baseline_throughput_mbps: 390.625
+          maximum_iops: 100000
+          maximum_throughput_mbps: 3125.0
       m7a.12xlarge:
         vcpus: 48
         memory_gib: 192
@@ -2672,6 +2802,175 @@ providers:
           baseline_throughput_mbps: 156.25
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+      m8idb.12xlarge:
+        vcpus: 48
+        memory_gib: 192
+        storage_size_options:
+        - 2850
+        local_disks:
+        - 1
+        - 2850
+        ebs:
+          baseline_iops: 180000
+          baseline_throughput_mbps: 4687.5
+          maximum_iops: 180000
+          maximum_throughput_mbps: 4687.5
+      m8idb.16xlarge:
+        vcpus: 64
+        memory_gib: 256
+        storage_size_options:
+        - 3800
+        local_disks:
+        - 1
+        - 3800
+        ebs:
+          baseline_iops: 240000
+          baseline_throughput_mbps: 6250.0
+          maximum_iops: 240000
+          maximum_throughput_mbps: 6250.0
+      m8idb.24xlarge:
+        vcpus: 96
+        memory_gib: 384
+        storage_size_options:
+        - 5700
+        local_disks:
+        - 2
+        - 2850
+        ebs:
+          baseline_iops: 360000
+          baseline_throughput_mbps: 9375.0
+          maximum_iops: 360000
+          maximum_throughput_mbps: 9375.0
+      m8idb.2xlarge:
+        vcpus: 8
+        memory_gib: 32
+        storage_size_options:
+        - 474
+        local_disks:
+        - 1
+        - 474
+        ebs:
+          baseline_iops: 30000
+          baseline_throughput_mbps: 781.25
+          maximum_iops: 120000
+          maximum_throughput_mbps: 3125.0
+      m8idb.32xlarge:
+        vcpus: 128
+        memory_gib: 512
+        storage_size_options:
+        - 7600
+        local_disks:
+        - 2
+        - 3800
+        ebs:
+          baseline_iops: 480000
+          baseline_throughput_mbps: 12500.0
+          maximum_iops: 480000
+          maximum_throughput_mbps: 12500.0
+      m8idb.48xlarge:
+        vcpus: 192
+        memory_gib: 768
+        storage_size_options:
+        - 11400
+        local_disks:
+        - 3
+        - 3800
+        ebs:
+          baseline_iops: 720000
+          baseline_throughput_mbps: 18750.0
+          maximum_iops: 720000
+          maximum_throughput_mbps: 18750.0
+      m8idb.4xlarge:
+        vcpus: 16
+        memory_gib: 64
+        storage_size_options:
+        - 950
+        local_disks:
+        - 1
+        - 950
+        ebs:
+          baseline_iops: 60000
+          baseline_throughput_mbps: 1562.5
+          maximum_iops: 120000
+          maximum_throughput_mbps: 3125.0
+      m8idb.8xlarge:
+        vcpus: 32
+        memory_gib: 128
+        storage_size_options:
+        - 1900
+        local_disks:
+        - 1
+        - 1900
+        ebs:
+          baseline_iops: 120000
+          baseline_throughput_mbps: 3125.0
+          maximum_iops: 120000
+          maximum_throughput_mbps: 3125.0
+      m8idb.96xlarge:
+        vcpus: 384
+        memory_gib: 1536
+        storage_size_options:
+        - 22800
+        local_disks:
+        - 6
+        - 3800
+        ebs:
+          baseline_iops: 1440000
+          baseline_throughput_mbps: 37500.0
+          maximum_iops: 1440000
+          maximum_throughput_mbps: 37500.0
+      m8idb.large:
+        vcpus: 2
+        memory_gib: 8
+        storage_size_options:
+        - 118
+        local_disks:
+        - 1
+        - 118
+        ebs:
+          baseline_iops: 7500
+          baseline_throughput_mbps: 195.375
+          maximum_iops: 120000
+          maximum_throughput_mbps: 3125.0
+      m8idb.metal-48xl:
+        vcpus: 192
+        memory_gib: 768
+        storage_size_options:
+        - 11400
+        local_disks:
+        - 3
+        - 3800
+        ebs:
+          baseline_iops: 720000
+          baseline_throughput_mbps: 18750.0
+          maximum_iops: 720000
+          maximum_throughput_mbps: 18750.0
+      m8idb.metal-96xl:
+        vcpus: 384
+        memory_gib: 1536
+        storage_size_options:
+        - 22800
+        local_disks:
+        - 6
+        - 3800
+        ebs:
+          baseline_iops: 1440000
+          baseline_throughput_mbps: 37500.0
+          maximum_iops: 1440000
+          maximum_throughput_mbps: 37500.0
+      m8idb.xlarge:
+        vcpus: 4
+        memory_gib: 16
+        storage_size_options:
+        - 237
+        local_disks:
+        - 1
+        - 237
+        ebs:
+          baseline_iops: 15000
+          baseline_throughput_mbps: 390.625
+          maximum_iops: 120000
+          maximum_throughput_mbps: 3125.0
       m9g.12xlarge:
         vcpus: 48
         memory_gib: 192
@@ -3731,6 +4030,17 @@ providers:
           - m6id.24xlarge
           - m6id.metal
           - m6id.32xlarge
+          m6idn:
+          - m6idn.large
+          - m6idn.xlarge
+          - m6idn.2xlarge
+          - m6idn.4xlarge
+          - m6idn.8xlarge
+          - m6idn.12xlarge
+          - m6idn.16xlarge
+          - m6idn.24xlarge
+          - m6idn.32xlarge
+          - m6idn.metal
           m8gd:
           - m8gd.medium
           - m8gd.large
@@ -3758,6 +4068,18 @@ providers:
           - m8id.48xlarge
           - m8id.metal-96xl
           - m8id.96xlarge
+          m8idb:
+          - m8idb.large
+          - m8idb.xlarge
+          - m8idb.2xlarge
+          - m8idb.4xlarge
+          - m8idb.8xlarge
+          - m8idb.12xlarge
+          - m8idb.16xlarge
+          - m8idb.24xlarge
+          - m8idb.32xlarge
+          - m8idb.48xlarge
+          - m8idb.96xlarge
           r6gd:
           - r6gd.medium
           - r6gd.large
@@ -3908,6 +4230,17 @@ providers:
           - m6id.24xlarge
           - m6id.metal
           - m6id.32xlarge
+          m6idn:
+          - m6idn.large
+          - m6idn.xlarge
+          - m6idn.2xlarge
+          - m6idn.4xlarge
+          - m6idn.8xlarge
+          - m6idn.12xlarge
+          - m6idn.16xlarge
+          - m6idn.24xlarge
+          - m6idn.32xlarge
+          - m6idn.metal
           r6gd:
           - r6gd.medium
           - r6gd.large
@@ -4099,6 +4432,17 @@ providers:
           - m6id.24xlarge
           - m6id.metal
           - m6id.32xlarge
+          m6idn:
+          - m6idn.large
+          - m6idn.xlarge
+          - m6idn.2xlarge
+          - m6idn.4xlarge
+          - m6idn.8xlarge
+          - m6idn.12xlarge
+          - m6idn.16xlarge
+          - m6idn.24xlarge
+          - m6idn.32xlarge
+          - m6idn.metal
           r6gd:
           - r6gd.medium
           - r6gd.large
@@ -4246,6 +4590,17 @@ providers:
           - m6id.24xlarge
           - m6id.metal
           - m6id.32xlarge
+          m6idn:
+          - m6idn.large
+          - m6idn.xlarge
+          - m6idn.2xlarge
+          - m6idn.4xlarge
+          - m6idn.8xlarge
+          - m6idn.12xlarge
+          - m6idn.16xlarge
+          - m6idn.24xlarge
+          - m6idn.32xlarge
+          - m6idn.metal
           r6gd:
           - r6gd.medium
           - r6gd.large
@@ -4382,6 +4737,17 @@ providers:
           - m6id.24xlarge
           - m6id.metal
           - m6id.32xlarge
+          m6idn:
+          - m6idn.large
+          - m6idn.xlarge
+          - m6idn.2xlarge
+          - m6idn.4xlarge
+          - m6idn.8xlarge
+          - m6idn.12xlarge
+          - m6idn.16xlarge
+          - m6idn.24xlarge
+          - m6idn.32xlarge
+          - m6idn.metal
           m8gd:
           - m8gd.medium
           - m8gd.large
@@ -4647,6 +5013,17 @@ providers:
           - m6id.24xlarge
           - m6id.metal
           - m6id.32xlarge
+          m6idn:
+          - m6idn.large
+          - m6idn.xlarge
+          - m6idn.2xlarge
+          - m6idn.4xlarge
+          - m6idn.8xlarge
+          - m6idn.12xlarge
+          - m6idn.16xlarge
+          - m6idn.24xlarge
+          - m6idn.32xlarge
+          - m6idn.metal
           m8gd:
           - m8gd.medium
           - m8gd.large
@@ -4893,6 +5270,17 @@ providers:
           - m6id.24xlarge
           - m6id.metal
           - m6id.32xlarge
+          m6idn:
+          - m6idn.large
+          - m6idn.xlarge
+          - m6idn.2xlarge
+          - m6idn.4xlarge
+          - m6idn.8xlarge
+          - m6idn.12xlarge
+          - m6idn.16xlarge
+          - m6idn.24xlarge
+          - m6idn.32xlarge
+          - m6idn.metal
           m8gd:
           - m8gd.medium
           - m8gd.large
@@ -5035,6 +5423,17 @@ providers:
           - m6id.24xlarge
           - m6id.metal
           - m6id.32xlarge
+          m6idn:
+          - m6idn.large
+          - m6idn.xlarge
+          - m6idn.2xlarge
+          - m6idn.4xlarge
+          - m6idn.8xlarge
+          - m6idn.12xlarge
+          - m6idn.16xlarge
+          - m6idn.24xlarge
+          - m6idn.32xlarge
+          - m6idn.metal
           r6gd:
           - r6gd.medium
           - r6gd.large
@@ -5125,6 +5524,17 @@ providers:
           - m6gd.12xlarge
           - m6gd.16xlarge
           - m6gd.metal
+          m6idn:
+          - m6idn.large
+          - m6idn.xlarge
+          - m6idn.2xlarge
+          - m6idn.4xlarge
+          - m6idn.8xlarge
+          - m6idn.12xlarge
+          - m6idn.16xlarge
+          - m6idn.24xlarge
+          - m6idn.32xlarge
+          - m6idn.metal
           r6gd:
           - r6gd.medium
           - r6gd.large
@@ -5489,6 +5899,17 @@ providers:
           - m6id.24xlarge
           - m6id.metal
           - m6id.32xlarge
+          m6idn:
+          - m6idn.large
+          - m6idn.xlarge
+          - m6idn.2xlarge
+          - m6idn.4xlarge
+          - m6idn.8xlarge
+          - m6idn.12xlarge
+          - m6idn.16xlarge
+          - m6idn.24xlarge
+          - m6idn.32xlarge
+          - m6idn.metal
           m8gd:
           - m8gd.medium
           - m8gd.large
@@ -5502,6 +5923,18 @@ providers:
           - m8gd.metal-24xl
           - m8gd.48xlarge
           - m8gd.metal-48xl
+          m8idb:
+          - m8idb.large
+          - m8idb.xlarge
+          - m8idb.2xlarge
+          - m8idb.4xlarge
+          - m8idb.8xlarge
+          - m8idb.12xlarge
+          - m8idb.16xlarge
+          - m8idb.24xlarge
+          - m8idb.32xlarge
+          - m8idb.48xlarge
+          - m8idb.96xlarge
           r6gd:
           - r6gd.medium
           - r6gd.large
@@ -5638,6 +6071,17 @@ providers:
           - m6id.24xlarge
           - m6id.metal
           - m6id.32xlarge
+          m6idn:
+          - m6idn.large
+          - m6idn.xlarge
+          - m6idn.2xlarge
+          - m6idn.4xlarge
+          - m6idn.8xlarge
+          - m6idn.12xlarge
+          - m6idn.16xlarge
+          - m6idn.24xlarge
+          - m6idn.32xlarge
+          - m6idn.metal
           m8gd:
           - m8gd.medium
           - m8gd.large
@@ -5922,6 +6366,17 @@ providers:
           - m6id.24xlarge
           - m6id.metal
           - m6id.32xlarge
+          m6idn:
+          - m6idn.large
+          - m6idn.xlarge
+          - m6idn.2xlarge
+          - m6idn.4xlarge
+          - m6idn.8xlarge
+          - m6idn.12xlarge
+          - m6idn.16xlarge
+          - m6idn.24xlarge
+          - m6idn.32xlarge
+          - m6idn.metal
           m8gd:
           - m8gd.medium
           - m8gd.large
@@ -6087,6 +6542,17 @@ providers:
           - m6id.24xlarge
           - m6id.metal
           - m6id.32xlarge
+          m6idn:
+          - m6idn.large
+          - m6idn.xlarge
+          - m6idn.2xlarge
+          - m6idn.4xlarge
+          - m6idn.8xlarge
+          - m6idn.12xlarge
+          - m6idn.16xlarge
+          - m6idn.24xlarge
+          - m6idn.32xlarge
+          - m6idn.metal
           m8gd:
           - m8gd.medium
           - m8gd.large
@@ -6114,6 +6580,20 @@ providers:
           - m8id.metal-48xl
           - m8id.metal-96xl
           - m8id.96xlarge
+          m8idb:
+          - m8idb.large
+          - m8idb.xlarge
+          - m8idb.2xlarge
+          - m8idb.4xlarge
+          - m8idb.8xlarge
+          - m8idb.12xlarge
+          - m8idb.16xlarge
+          - m8idb.24xlarge
+          - m8idb.32xlarge
+          - m8idb.48xlarge
+          - m8idb.metal-48xl
+          - m8idb.96xlarge
+          - m8idb.metal-96xl
           r6gd:
           - r6gd.medium
           - r6gd.large
@@ -6291,6 +6771,17 @@ providers:
           - m6id.24xlarge
           - m6id.metal
           - m6id.32xlarge
+          m6idn:
+          - m6idn.large
+          - m6idn.xlarge
+          - m6idn.2xlarge
+          - m6idn.4xlarge
+          - m6idn.8xlarge
+          - m6idn.12xlarge
+          - m6idn.16xlarge
+          - m6idn.24xlarge
+          - m6idn.32xlarge
+          - m6idn.metal
           m8gd:
           - m8gd.medium
           - m8gd.large
@@ -6318,6 +6809,18 @@ providers:
           - m8id.metal-48xl
           - m8id.metal-96xl
           - m8id.96xlarge
+          m8idb:
+          - m8idb.large
+          - m8idb.xlarge
+          - m8idb.2xlarge
+          - m8idb.4xlarge
+          - m8idb.8xlarge
+          - m8idb.12xlarge
+          - m8idb.16xlarge
+          - m8idb.24xlarge
+          - m8idb.32xlarge
+          - m8idb.48xlarge
+          - m8idb.96xlarge
           r6gd:
           - r6gd.medium
           - r6gd.large
@@ -6433,6 +6936,17 @@ providers:
           - m6id.24xlarge
           - m6id.metal
           - m6id.32xlarge
+          m6idn:
+          - m6idn.large
+          - m6idn.xlarge
+          - m6idn.2xlarge
+          - m6idn.4xlarge
+          - m6idn.8xlarge
+          - m6idn.12xlarge
+          - m6idn.16xlarge
+          - m6idn.24xlarge
+          - m6idn.32xlarge
+          - m6idn.metal
           r6gd:
           - r6gd.medium
           - r6gd.large
@@ -6585,6 +7099,17 @@ providers:
           - m6id.24xlarge
           - m6id.metal
           - m6id.32xlarge
+          m6idn:
+          - m6idn.large
+          - m6idn.xlarge
+          - m6idn.2xlarge
+          - m6idn.4xlarge
+          - m6idn.8xlarge
+          - m6idn.12xlarge
+          - m6idn.16xlarge
+          - m6idn.24xlarge
+          - m6idn.32xlarge
+          - m6idn.metal
           m8gd:
           - m8gd.medium
           - m8gd.large
@@ -6612,6 +7137,18 @@ providers:
           - m8id.metal-48xl
           - m8id.metal-96xl
           - m8id.96xlarge
+          m8idb:
+          - m8idb.large
+          - m8idb.xlarge
+          - m8idb.2xlarge
+          - m8idb.4xlarge
+          - m8idb.8xlarge
+          - m8idb.12xlarge
+          - m8idb.16xlarge
+          - m8idb.24xlarge
+          - m8idb.32xlarge
+          - m8idb.48xlarge
+          - m8idb.96xlarge
           r6gd:
           - r6gd.medium
           - r6gd.large

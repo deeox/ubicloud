@@ -21,6 +21,8 @@ aws:
       - m7gd
       - m8gd
       - m8id
+      - m6idn
+      - m8idb
       - i8g
       - i8ge
       - i7i

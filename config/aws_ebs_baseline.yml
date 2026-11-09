@@ -87,6 +87,13 @@ m6id.4xlarge: {iops: 20000, throughput_mbps: 625, nvme_gb: 950}
 m6id.8xlarge: {iops: 40000, throughput_mbps: 1250, nvme_gb: 1900}
 m6id.12xlarge: {iops: 60000, throughput_mbps: 1875, nvme_gb: 2850}
 m6id.16xlarge: {iops: 80000, throughput_mbps: 2500, nvme_gb: 3800}
+m6idn.large: {iops: 6250, throughput_mbps: 195.3125, nvme_gb: 118}
+m6idn.xlarge: {iops: 12500, throughput_mbps: 390.625, nvme_gb: 237}
+m6idn.2xlarge: {iops: 25000, throughput_mbps: 781.25, nvme_gb: 474}
+m6idn.4xlarge: {iops: 50000, throughput_mbps: 1562.5, nvme_gb: 950}
+m6idn.8xlarge: {iops: 100000, throughput_mbps: 3125, nvme_gb: 1900}
+m6idn.12xlarge: {iops: 150000, throughput_mbps: 4687.5, nvme_gb: 2850}
+m6idn.16xlarge: {iops: 200000, throughput_mbps: 6250, nvme_gb: 3800}
 m7gd.large: {iops: 3600, throughput_mbps: 78.75, nvme_gb: 118}
 m7gd.xlarge: {iops: 6000, throughput_mbps: 156.25039999999998, nvme_gb: 237}
 m7gd.2xlarge: {iops: 12000, throughput_mbps: 312.5, nvme_gb: 474}
@@ -108,6 +115,13 @@ m8id.4xlarge: {iops: 20000, throughput_mbps: 625, nvme_gb: 950}
 m8id.8xlarge: {iops: 40000, throughput_mbps: 1250, nvme_gb: 1900}
 m8id.12xlarge: {iops: 60000, throughput_mbps: 1875, nvme_gb: 2850}
 m8id.16xlarge: {iops: 80000, throughput_mbps: 2500, nvme_gb: 3800}
+m8idb.large: {iops: 7500, throughput_mbps: 195.375, nvme_gb: 118}
+m8idb.xlarge: {iops: 15000, throughput_mbps: 390.625, nvme_gb: 237}
+m8idb.2xlarge: {iops: 30000, throughput_mbps: 781.25, nvme_gb: 474}
+m8idb.4xlarge: {iops: 60000, throughput_mbps: 1562.5, nvme_gb: 950}
+m8idb.8xlarge: {iops: 120000, throughput_mbps: 3125, nvme_gb: 1900}
+m8idb.12xlarge: {iops: 180000, throughput_mbps: 4687.5, nvme_gb: 2850}
+m8idb.16xlarge: {iops: 240000, throughput_mbps: 6250, nvme_gb: 3800}
 r6gd.medium: {iops: 2500, throughput_mbps: 39.375, nvme_gb: 59}
 r6gd.large: {iops: 3600, throughput_mbps: 78.75, nvme_gb: 118}
 r6gd.xlarge: {iops: 6000, throughput_mbps: 148.5, nvme_gb: 237}
