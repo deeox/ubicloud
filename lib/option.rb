@@ -97,16 +97,17 @@ module Option
   ie_families_local_storage_vcpus = [2, 4, 8, 12, 24, 48, 72, 96, 192]
 
   # Postgres families list their sizes in this order. Families with local
-  # disks say which Postgres storage kinds they offer: nvme_storage keeps the
-  # data on the local disks, ebs_storage keeps it on an EBS volume with the
-  # local disks as cache. Families without local disks never back Postgres.
+  # disks say which Postgres storage kinds they offer:
+  # offered_with_nvme_storage keeps the data on the local disks, and
+  # offered_with_network_storage keeps it on a network volume with the local
+  # disks as cache. Families without local disks never back Postgres.
   AWS_FAMILY_VM_CONFIG = {
     # Compute optimized: vcpu * 2 memory
-    "c6gd" => {vcpus: generic_local_storage_vcpus, mem_ratio: 2, arch: "arm64", nvme_storage: true, ebs_storage: true},
-    "c6id" => {vcpus: generic_local_storage_vcpus, mem_ratio: 2, arch: "x64", nvme_storage: true, ebs_storage: true},
-    "c7gd" => {vcpus: generic_local_storage_vcpus, mem_ratio: 2, arch: "arm64", nvme_storage: true, ebs_storage: true},
-    "c8gd" => {vcpus: generic_local_storage_vcpus, mem_ratio: 2, arch: "arm64", nvme_storage: true, ebs_storage: true},
-    "c8id" => {vcpus: generic_local_storage_vcpus, mem_ratio: 2, arch: "x64", nvme_storage: true, ebs_storage: true},
+    "c6gd" => {vcpus: generic_local_storage_vcpus, mem_ratio: 2, arch: "arm64", offered_with_nvme_storage: true, offered_with_network_storage: true},
+    "c6id" => {vcpus: generic_local_storage_vcpus, mem_ratio: 2, arch: "x64", offered_with_nvme_storage: true, offered_with_network_storage: true},
+    "c7gd" => {vcpus: generic_local_storage_vcpus, mem_ratio: 2, arch: "arm64", offered_with_nvme_storage: true, offered_with_network_storage: true},
+    "c8gd" => {vcpus: generic_local_storage_vcpus, mem_ratio: 2, arch: "arm64", offered_with_nvme_storage: true, offered_with_network_storage: true},
+    "c8id" => {vcpus: generic_local_storage_vcpus, mem_ratio: 2, arch: "x64", offered_with_nvme_storage: true, offered_with_network_storage: true},
     # General purpose: vcpu * 4 memory
     "m6a" => {vcpus: ebs_families_vcpus, mem_ratio: 4, arch: "x64"},
     "m7a" => {vcpus: ebs_families_vcpus, mem_ratio: 4, arch: "x64"},
@@ -116,22 +117,22 @@ module Option
     "m7g" => {vcpus: ebs_families_vcpus, mem_ratio: 4, arch: "arm64"},
     "m8g" => {vcpus: ebs_families_vcpus, mem_ratio: 4, arch: "arm64"},
     "m9g" => {vcpus: ebs_families_vcpus, mem_ratio: 4, arch: "arm64"},
-    "m6id" => {vcpus: generic_local_storage_vcpus, mem_ratio: 4, arch: "x64", nvme_storage: true, ebs_storage: true},
-    "m6gd" => {vcpus: generic_local_storage_vcpus, mem_ratio: 4, arch: "arm64", nvme_storage: true, ebs_storage: true},
-    "m7gd" => {vcpus: generic_local_storage_vcpus, mem_ratio: 4, arch: "arm64", nvme_storage: true, ebs_storage: true},
-    "m8gd" => {vcpus: generic_local_storage_vcpus, mem_ratio: 4, arch: "arm64", nvme_storage: true, ebs_storage: true},
-    "m8id" => {vcpus: generic_local_storage_vcpus, mem_ratio: 4, arch: "x64", nvme_storage: true, ebs_storage: true},
+    "m6id" => {vcpus: generic_local_storage_vcpus, mem_ratio: 4, arch: "x64", offered_with_nvme_storage: true, offered_with_network_storage: true},
+    "m6gd" => {vcpus: generic_local_storage_vcpus, mem_ratio: 4, arch: "arm64", offered_with_nvme_storage: true, offered_with_network_storage: true},
+    "m7gd" => {vcpus: generic_local_storage_vcpus, mem_ratio: 4, arch: "arm64", offered_with_nvme_storage: true, offered_with_network_storage: true},
+    "m8gd" => {vcpus: generic_local_storage_vcpus, mem_ratio: 4, arch: "arm64", offered_with_nvme_storage: true, offered_with_network_storage: true},
+    "m8id" => {vcpus: generic_local_storage_vcpus, mem_ratio: 4, arch: "x64", offered_with_nvme_storage: true, offered_with_network_storage: true},
     # Storage optimized: vcpu * 8 memory
-    "i8g" => {vcpus: i_families_local_storage_vcpus, mem_ratio: 8, arch: "arm64", nvme_storage: true, ebs_storage: true},
-    "i8ge" => {vcpus: ie_families_local_storage_vcpus, mem_ratio: 8, arch: "arm64", nvme_storage: true, ebs_storage: true},
-    "i7i" => {vcpus: i_families_local_storage_vcpus, mem_ratio: 8, arch: "x64", nvme_storage: true, ebs_storage: true},
-    "i7ie" => {vcpus: ie_families_local_storage_vcpus, mem_ratio: 8, arch: "x64", nvme_storage: true, ebs_storage: true},
+    "i8g" => {vcpus: i_families_local_storage_vcpus, mem_ratio: 8, arch: "arm64", offered_with_nvme_storage: true, offered_with_network_storage: true},
+    "i8ge" => {vcpus: ie_families_local_storage_vcpus, mem_ratio: 8, arch: "arm64", offered_with_nvme_storage: true, offered_with_network_storage: true},
+    "i7i" => {vcpus: i_families_local_storage_vcpus, mem_ratio: 8, arch: "x64", offered_with_nvme_storage: true, offered_with_network_storage: true},
+    "i7ie" => {vcpus: ie_families_local_storage_vcpus, mem_ratio: 8, arch: "x64", offered_with_nvme_storage: true, offered_with_network_storage: true},
     # Memory optimized: vcpu * 8 memory
-    "r6gd" => {vcpus: rgd_families_local_storage_vcpus, mem_ratio: 8, arch: "arm64", nvme_storage: true, ebs_storage: true},
-    "r6id" => {vcpus: generic_local_storage_vcpus, mem_ratio: 8, arch: "x64", nvme_storage: true, ebs_storage: true},
-    "r7gd" => {vcpus: rgd_families_local_storage_vcpus, mem_ratio: 8, arch: "arm64", nvme_storage: true, ebs_storage: true},
-    "r8gd" => {vcpus: rgd_families_local_storage_vcpus, mem_ratio: 8, arch: "arm64", nvme_storage: true, ebs_storage: true},
-    "r8id" => {vcpus: generic_local_storage_vcpus, mem_ratio: 8, arch: "x64", nvme_storage: true, ebs_storage: true},
+    "r6gd" => {vcpus: rgd_families_local_storage_vcpus, mem_ratio: 8, arch: "arm64", offered_with_nvme_storage: true, offered_with_network_storage: true},
+    "r6id" => {vcpus: generic_local_storage_vcpus, mem_ratio: 8, arch: "x64", offered_with_nvme_storage: true, offered_with_network_storage: true},
+    "r7gd" => {vcpus: rgd_families_local_storage_vcpus, mem_ratio: 8, arch: "arm64", offered_with_nvme_storage: true, offered_with_network_storage: true},
+    "r8gd" => {vcpus: rgd_families_local_storage_vcpus, mem_ratio: 8, arch: "arm64", offered_with_nvme_storage: true, offered_with_network_storage: true},
+    "r8id" => {vcpus: generic_local_storage_vcpus, mem_ratio: 8, arch: "x64", offered_with_nvme_storage: true, offered_with_network_storage: true},
   }.freeze
 
   AWS_FAMILY_OPTIONS = AWS_FAMILY_VM_CONFIG.keys.freeze

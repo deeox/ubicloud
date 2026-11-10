@@ -99,11 +99,6 @@ RSpec.describe Clover, "postgres" do
         allow(s3).to receive(:list_objects_v2).and_return(instance_double(Aws::S3::Types::ListObjectsV2Output, contents: [], is_truncated: false))
       end
 
-      def stub_family_storage(family, **kinds)
-        config = Option::AWS_FAMILY_VM_CONFIG
-        stub_const("Option::AWS_FAMILY_VM_CONFIG", config.merge(family => config.fetch(family).merge(kinds)))
-      end
-
       it "success" do
         post "/project/#{project.ubid}/location/eu-central-h1/postgres/test-postgres-no-ha", {
           size: "standard-2",
@@ -450,7 +445,7 @@ RSpec.describe Clover, "postgres" do
 
       it "fails for network storage on a family whose config turns EBS off" do
         project.set_ff_postgres_network_backed_storage(true)
-        stub_family_storage("m8gd", ebs_storage: false)
+        stub_family_storage("m8gd", offered_with_network_storage: false)
         create_private_location(project:)
 
         post "/project/#{project.ubid}/location/aws-us-west-2/postgres/test-postgres-no-ebs", {
@@ -464,7 +459,7 @@ RSpec.describe Clover, "postgres" do
 
       it "fails for local storage on a family whose config turns NVMe off" do
         project.set_ff_postgres_network_backed_storage(true)
-        stub_family_storage("m8gd", nvme_storage: false)
+        stub_family_storage("m8gd", offered_with_nvme_storage: false)
         create_private_location(project:)
 
         post "/project/#{project.ubid}/location/aws-us-west-2/postgres/test-postgres-no-nvme", {
@@ -650,7 +645,7 @@ RSpec.describe Clover, "postgres" do
         end
 
         it "refuses a move onto a storage kind the family's config turns off" do
-          stub_family_storage("m8gd", ebs_storage: false)
+          stub_family_storage("m8gd", offered_with_network_storage: false)
           patch_layout(storage_type: "gp3", network_volume_size_gib: 4096)
           expect(last_response).to have_api_error(400, "Validation failed for following fields: storage_type", {"storage_type" => "Network storage is not available for the m8gd family"})
           expect(aws_pg.reload.network_backed?).to be false
@@ -658,13 +653,13 @@ RSpec.describe Clover, "postgres" do
 
         it "refuses moving a local database into an EBS-only family" do
           project.set_ff_enable_m6id(true)
-          stub_family_storage("m6id", nvme_storage: false)
+          stub_family_storage("m6id", offered_with_nvme_storage: false)
           patch_layout(size: "m6id.large", storage_size: 118)
           expect(last_response).to have_api_error(400, "Validation failed for following fields: storage_type", {"storage_type" => "Local NVMe storage is not available for the m6id family"})
         end
 
         it "keeps changing an existing database after its family's config turns its storage kind off" do
-          stub_family_storage("m8gd", nvme_storage: false)
+          stub_family_storage("m8gd", offered_with_nvme_storage: false)
           patch_layout(tags: [{key: "env", value: "staging"}])
           expect(last_response.status).to eq(200)
         end
