@@ -111,9 +111,9 @@ RSpec.describe NetworkStorage do
 
   describe ".family_allows?" do
     it "offers every AWS Postgres family on both storage kinds" do
-      Option::POSTGRES_FAMILY_OPTIONS.each_key.select { Option::AWS_FAMILY_OPTIONS.include?(it) }.each do |family|
-        expect([false, true].map { described_class.family_allows?(family, network: it) }).to eq([true, true]), family
-      end
+      aws_families = Option::POSTGRES_FAMILY_OPTIONS.each_key.select { Option::AWS_FAMILY_OPTIONS.include?(it) }
+      expect(aws_families.reject { described_class.family_allows?(it, network: false) }).to be_empty
+      expect(aws_families.reject { described_class.family_allows?(it, network: true) }).to be_empty
     end
 
     it "reads each storage kind from the family's config" do
