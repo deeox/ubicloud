@@ -149,263 +149,263 @@ clickgresApi:
         ubuntu-2204:
           ap-northeast-1:
             pg16:
-              arch_x64: ami-03abf5bdd69a82078
-              arch_arm64: ami-0988b3fec0b854f0c
+              arch_x64: ami-0643b482c212d06e1
+              arch_arm64: ami-05d8b79715c0f258d
             pg17:
-              arch_x64: ami-03abf5bdd69a82078
-              arch_arm64: ami-0988b3fec0b854f0c
+              arch_x64: ami-0643b482c212d06e1
+              arch_arm64: ami-05d8b79715c0f258d
             pg18:
-              arch_x64: ami-03abf5bdd69a82078
-              arch_arm64: ami-0988b3fec0b854f0c
+              arch_x64: ami-0643b482c212d06e1
+              arch_arm64: ami-05d8b79715c0f258d
           ap-northeast-2:
             pg16:
-              arch_x64: ami-08102fc6f3484f8e4
-              arch_arm64: ami-0f02271ca64666056
+              arch_x64: ami-0a28a4a4a97d8e533
+              arch_arm64: ami-0a44ef8da43389f83
             pg17:
-              arch_x64: ami-08102fc6f3484f8e4
-              arch_arm64: ami-0f02271ca64666056
+              arch_x64: ami-0a28a4a4a97d8e533
+              arch_arm64: ami-0a44ef8da43389f83
             pg18:
-              arch_x64: ami-08102fc6f3484f8e4
-              arch_arm64: ami-0f02271ca64666056
+              arch_x64: ami-0a28a4a4a97d8e533
+              arch_arm64: ami-0a44ef8da43389f83
           ap-south-1:
             pg16:
-              arch_x64: ami-0e816b7dea72069d3
-              arch_arm64: ami-01495d7ca70b905e4
+              arch_x64: ami-0dba331209443ce37
+              arch_arm64: ami-0669d48342f9fb187
             pg17:
-              arch_x64: ami-0e816b7dea72069d3
-              arch_arm64: ami-01495d7ca70b905e4
+              arch_x64: ami-0dba331209443ce37
+              arch_arm64: ami-0669d48342f9fb187
             pg18:
-              arch_x64: ami-0e816b7dea72069d3
-              arch_arm64: ami-01495d7ca70b905e4
+              arch_x64: ami-0dba331209443ce37
+              arch_arm64: ami-0669d48342f9fb187
           ap-southeast-1:
             pg16:
-              arch_x64: ami-0b1d5e60e10edc8cf
-              arch_arm64: ami-007091b3f5d1b962a
+              arch_x64: ami-0a55761f146599ada
+              arch_arm64: ami-0cf8ec5d6731131ab
             pg17:
-              arch_x64: ami-0b1d5e60e10edc8cf
-              arch_arm64: ami-007091b3f5d1b962a
+              arch_x64: ami-0a55761f146599ada
+              arch_arm64: ami-0cf8ec5d6731131ab
             pg18:
-              arch_x64: ami-0b1d5e60e10edc8cf
-              arch_arm64: ami-007091b3f5d1b962a
+              arch_x64: ami-0a55761f146599ada
+              arch_arm64: ami-0cf8ec5d6731131ab
           ap-southeast-2:
             pg16:
-              arch_x64: ami-02119ce9ead80a8a1
-              arch_arm64: ami-04bb4b56035d101e7
+              arch_x64: ami-0f82f93bdb6111e4f
+              arch_arm64: ami-0f3fc973c1d4c28b0
             pg17:
-              arch_x64: ami-02119ce9ead80a8a1
-              arch_arm64: ami-04bb4b56035d101e7
+              arch_x64: ami-0f82f93bdb6111e4f
+              arch_arm64: ami-0f3fc973c1d4c28b0
             pg18:
-              arch_x64: ami-02119ce9ead80a8a1
-              arch_arm64: ami-04bb4b56035d101e7
+              arch_x64: ami-0f82f93bdb6111e4f
+              arch_arm64: ami-0f3fc973c1d4c28b0
           eu-central-1:
             pg16:
-              arch_x64: ami-07fa6b39517d52383
-              arch_arm64: ami-09c4727af5b5d48a8
+              arch_x64: ami-080c082355d1c949d
+              arch_arm64: ami-090e4d0d1002f9125
             pg17:
-              arch_x64: ami-07fa6b39517d52383
-              arch_arm64: ami-09c4727af5b5d48a8
+              arch_x64: ami-080c082355d1c949d
+              arch_arm64: ami-090e4d0d1002f9125
             pg18:
-              arch_x64: ami-07fa6b39517d52383
-              arch_arm64: ami-09c4727af5b5d48a8
+              arch_x64: ami-080c082355d1c949d
+              arch_arm64: ami-090e4d0d1002f9125
           eu-west-1:
             pg16:
-              arch_x64: ami-034dfe5ac1d42e222
-              arch_arm64: ami-0629a3ddc011ff557
+              arch_x64: ami-06900026bdbd1d8df
+              arch_arm64: ami-0b7adae054183843d
             pg17:
-              arch_x64: ami-034dfe5ac1d42e222
-              arch_arm64: ami-0629a3ddc011ff557
+              arch_x64: ami-06900026bdbd1d8df
+              arch_arm64: ami-0b7adae054183843d
             pg18:
-              arch_x64: ami-034dfe5ac1d42e222
-              arch_arm64: ami-0629a3ddc011ff557
+              arch_x64: ami-06900026bdbd1d8df
+              arch_arm64: ami-0b7adae054183843d
           eu-west-2:
             pg16:
-              arch_x64: ami-0c7539a9a8d9de137
-              arch_arm64: ami-063aefd7e40f0ce8e
+              arch_x64: ami-0f0f3e3af75ef1c99
+              arch_arm64: ami-02eaf62e9f5dbeef0
             pg17:
-              arch_x64: ami-0c7539a9a8d9de137
-              arch_arm64: ami-063aefd7e40f0ce8e
+              arch_x64: ami-0f0f3e3af75ef1c99
+              arch_arm64: ami-02eaf62e9f5dbeef0
             pg18:
-              arch_x64: ami-0c7539a9a8d9de137
-              arch_arm64: ami-063aefd7e40f0ce8e
+              arch_x64: ami-0f0f3e3af75ef1c99
+              arch_arm64: ami-02eaf62e9f5dbeef0
           sa-east-1:
             pg16:
-              arch_x64: ami-0f2fb99ea6aec64b5
-              arch_arm64: ami-0a0b00e1252d59e4f
+              arch_x64: ami-041f44cda3cb64956
+              arch_arm64: ami-02774a830e9e0c1a9
             pg17:
-              arch_x64: ami-0f2fb99ea6aec64b5
-              arch_arm64: ami-0a0b00e1252d59e4f
+              arch_x64: ami-041f44cda3cb64956
+              arch_arm64: ami-02774a830e9e0c1a9
             pg18:
-              arch_x64: ami-0f2fb99ea6aec64b5
-              arch_arm64: ami-0a0b00e1252d59e4f
+              arch_x64: ami-041f44cda3cb64956
+              arch_arm64: ami-02774a830e9e0c1a9
           us-east-1:
             pg16:
-              arch_x64: ami-0c8ae04b5eb5ea39d
-              arch_arm64: ami-01291316a1b1ff4ad
+              arch_x64: ami-0409208dff94438cf
+              arch_arm64: ami-08e28fd417ed98a1c
             pg17:
-              arch_x64: ami-0c8ae04b5eb5ea39d
-              arch_arm64: ami-01291316a1b1ff4ad
+              arch_x64: ami-0409208dff94438cf
+              arch_arm64: ami-08e28fd417ed98a1c
             pg18:
-              arch_x64: ami-0c8ae04b5eb5ea39d
-              arch_arm64: ami-01291316a1b1ff4ad
+              arch_x64: ami-0409208dff94438cf
+              arch_arm64: ami-08e28fd417ed98a1c
           us-east-2:
             pg16:
-              arch_x64: ami-0883c2e76b9331c9b
-              arch_arm64: ami-0899cdaeb7c6fb239
+              arch_x64: ami-000857e7b28bf7f39
+              arch_arm64: ami-05ca40861090bf778
             pg17:
-              arch_x64: ami-0883c2e76b9331c9b
-              arch_arm64: ami-0899cdaeb7c6fb239
+              arch_x64: ami-000857e7b28bf7f39
+              arch_arm64: ami-05ca40861090bf778
             pg18:
-              arch_x64: ami-0883c2e76b9331c9b
-              arch_arm64: ami-0899cdaeb7c6fb239
+              arch_x64: ami-000857e7b28bf7f39
+              arch_arm64: ami-05ca40861090bf778
           us-west-2:
             pg16:
-              arch_x64: ami-024c6021ecf0eb96f
-              arch_arm64: ami-0a2eac2d8b2e947de
+              arch_x64: ami-0fd3816a4245f9be5
+              arch_arm64: ami-067f831310600c098
             pg17:
-              arch_x64: ami-024c6021ecf0eb96f
-              arch_arm64: ami-0a2eac2d8b2e947de
+              arch_x64: ami-0fd3816a4245f9be5
+              arch_arm64: ami-067f831310600c098
             pg18:
-              arch_x64: ami-024c6021ecf0eb96f
-              arch_arm64: ami-0a2eac2d8b2e947de
+              arch_x64: ami-0fd3816a4245f9be5
+              arch_arm64: ami-067f831310600c098
         ubuntu-2604:
           ap-northeast-1:
             pg16:
-              arch_x64: ami-05c8d6a2174073cc6
-              arch_arm64: ami-0172f8e3c6d72342c
+              arch_x64: ami-017a145665339555c
+              arch_arm64: ami-039db1796cbedafe9
             pg17:
-              arch_x64: ami-05c8d6a2174073cc6
-              arch_arm64: ami-0172f8e3c6d72342c
+              arch_x64: ami-017a145665339555c
+              arch_arm64: ami-039db1796cbedafe9
             pg18:
-              arch_x64: ami-05c8d6a2174073cc6
-              arch_arm64: ami-0172f8e3c6d72342c
+              arch_x64: ami-017a145665339555c
+              arch_arm64: ami-039db1796cbedafe9
           ap-northeast-2:
             pg16:
-              arch_x64: ami-05c86b892dc5b9045
-              arch_arm64: ami-0177a80f7d2d45ac8
+              arch_x64: ami-0ccbdfa4ce589208a
+              arch_arm64: ami-0ddca3f5cb7e8d4b8
             pg17:
-              arch_x64: ami-05c86b892dc5b9045
-              arch_arm64: ami-0177a80f7d2d45ac8
+              arch_x64: ami-0ccbdfa4ce589208a
+              arch_arm64: ami-0ddca3f5cb7e8d4b8
             pg18:
-              arch_x64: ami-05c86b892dc5b9045
-              arch_arm64: ami-0177a80f7d2d45ac8
+              arch_x64: ami-0ccbdfa4ce589208a
+              arch_arm64: ami-0ddca3f5cb7e8d4b8
           ap-south-1:
             pg16:
-              arch_x64: ami-059185e7f849b8f07
-              arch_arm64: ami-05e38db0edf37e2bc
+              arch_x64: ami-02c470d027a439750
+              arch_arm64: ami-0a1d150e878df3bb9
             pg17:
-              arch_x64: ami-059185e7f849b8f07
-              arch_arm64: ami-05e38db0edf37e2bc
+              arch_x64: ami-02c470d027a439750
+              arch_arm64: ami-0a1d150e878df3bb9
             pg18:
-              arch_x64: ami-059185e7f849b8f07
-              arch_arm64: ami-05e38db0edf37e2bc
+              arch_x64: ami-02c470d027a439750
+              arch_arm64: ami-0a1d150e878df3bb9
           ap-southeast-1:
             pg16:
-              arch_x64: ami-0e39eda1778aed261
-              arch_arm64: ami-01bb8edf366531561
+              arch_x64: ami-0710109ca63954a01
+              arch_arm64: ami-0c7360a7c0f73bc6b
             pg17:
-              arch_x64: ami-0e39eda1778aed261
-              arch_arm64: ami-01bb8edf366531561
+              arch_x64: ami-0710109ca63954a01
+              arch_arm64: ami-0c7360a7c0f73bc6b
             pg18:
-              arch_x64: ami-0e39eda1778aed261
-              arch_arm64: ami-01bb8edf366531561
+              arch_x64: ami-0710109ca63954a01
+              arch_arm64: ami-0c7360a7c0f73bc6b
           ap-southeast-2:
             pg16:
-              arch_x64: ami-0bce649cbe0bae338
-              arch_arm64: ami-0f39c311c1d4a733b
+              arch_x64: ami-0989d4deeceed5bd8
+              arch_arm64: ami-0683abfb848df6e66
             pg17:
-              arch_x64: ami-0bce649cbe0bae338
-              arch_arm64: ami-0f39c311c1d4a733b
+              arch_x64: ami-0989d4deeceed5bd8
+              arch_arm64: ami-0683abfb848df6e66
             pg18:
-              arch_x64: ami-0bce649cbe0bae338
-              arch_arm64: ami-0f39c311c1d4a733b
+              arch_x64: ami-0989d4deeceed5bd8
+              arch_arm64: ami-0683abfb848df6e66
           eu-central-1:
             pg16:
-              arch_x64: ami-0f4ba1e70481f2fc6
-              arch_arm64: ami-0f89aaa39f4cfd652
+              arch_x64: ami-07f35689eb75df47b
+              arch_arm64: ami-055dd75b4296f4523
             pg17:
-              arch_x64: ami-0f4ba1e70481f2fc6
-              arch_arm64: ami-0f89aaa39f4cfd652
+              arch_x64: ami-07f35689eb75df47b
+              arch_arm64: ami-055dd75b4296f4523
             pg18:
-              arch_x64: ami-0f4ba1e70481f2fc6
-              arch_arm64: ami-0f89aaa39f4cfd652
+              arch_x64: ami-07f35689eb75df47b
+              arch_arm64: ami-055dd75b4296f4523
           eu-west-1:
             pg16:
-              arch_x64: ami-0017fbe0f1a2f8a8e
-              arch_arm64: ami-0d3ebd4cd6cbbd4eb
+              arch_x64: ami-0535aa31af7fdd273
+              arch_arm64: ami-01851cbca78b2bd98
             pg17:
-              arch_x64: ami-0017fbe0f1a2f8a8e
-              arch_arm64: ami-0d3ebd4cd6cbbd4eb
+              arch_x64: ami-0535aa31af7fdd273
+              arch_arm64: ami-01851cbca78b2bd98
             pg18:
-              arch_x64: ami-0017fbe0f1a2f8a8e
-              arch_arm64: ami-0d3ebd4cd6cbbd4eb
+              arch_x64: ami-0535aa31af7fdd273
+              arch_arm64: ami-01851cbca78b2bd98
           eu-west-2:
             pg16:
-              arch_x64: ami-01b3725ce839b199e
-              arch_arm64: ami-00dc7b881771673ce
+              arch_x64: ami-083e9dc4c83581feb
+              arch_arm64: ami-08633cc2665acbe01
             pg17:
-              arch_x64: ami-01b3725ce839b199e
-              arch_arm64: ami-00dc7b881771673ce
+              arch_x64: ami-083e9dc4c83581feb
+              arch_arm64: ami-08633cc2665acbe01
             pg18:
-              arch_x64: ami-01b3725ce839b199e
-              arch_arm64: ami-00dc7b881771673ce
+              arch_x64: ami-083e9dc4c83581feb
+              arch_arm64: ami-08633cc2665acbe01
           sa-east-1:
             pg16:
-              arch_x64: ami-0331de00d04440e35
-              arch_arm64: ami-0dac2befc29030e31
+              arch_x64: ami-04778d07ac7d57268
+              arch_arm64: ami-0d3531f2dc63c9d76
             pg17:
-              arch_x64: ami-0331de00d04440e35
-              arch_arm64: ami-0dac2befc29030e31
+              arch_x64: ami-04778d07ac7d57268
+              arch_arm64: ami-0d3531f2dc63c9d76
             pg18:
-              arch_x64: ami-0331de00d04440e35
-              arch_arm64: ami-0dac2befc29030e31
+              arch_x64: ami-04778d07ac7d57268
+              arch_arm64: ami-0d3531f2dc63c9d76
           us-east-1:
             pg16:
-              arch_x64: ami-02a98e0bcd016bcb5
-              arch_arm64: ami-066fc84c60b51ca16
+              arch_x64: ami-0f225a3abf71864b4
+              arch_arm64: ami-0c33699d30fe57606
             pg17:
-              arch_x64: ami-02a98e0bcd016bcb5
-              arch_arm64: ami-066fc84c60b51ca16
+              arch_x64: ami-0f225a3abf71864b4
+              arch_arm64: ami-0c33699d30fe57606
             pg18:
-              arch_x64: ami-02a98e0bcd016bcb5
-              arch_arm64: ami-066fc84c60b51ca16
+              arch_x64: ami-0f225a3abf71864b4
+              arch_arm64: ami-0c33699d30fe57606
           us-east-2:
             pg16:
-              arch_x64: ami-0cfa4824b66b462ea
-              arch_arm64: ami-08b069750c9325e9f
+              arch_x64: ami-0e592039a5cfd82de
+              arch_arm64: ami-0bcd92fcba9c44dea
             pg17:
-              arch_x64: ami-0cfa4824b66b462ea
-              arch_arm64: ami-08b069750c9325e9f
+              arch_x64: ami-0e592039a5cfd82de
+              arch_arm64: ami-0bcd92fcba9c44dea
             pg18:
-              arch_x64: ami-0cfa4824b66b462ea
-              arch_arm64: ami-08b069750c9325e9f
+              arch_x64: ami-0e592039a5cfd82de
+              arch_arm64: ami-0bcd92fcba9c44dea
           us-west-2:
             pg16:
-              arch_x64: ami-0bd9b4ab2524845eb
-              arch_arm64: ami-03db42fcd2719a7fb
+              arch_x64: ami-056c75fe669af9dff
+              arch_arm64: ami-0b7592dbe5a6a6d7b
             pg17:
-              arch_x64: ami-0bd9b4ab2524845eb
-              arch_arm64: ami-03db42fcd2719a7fb
+              arch_x64: ami-056c75fe669af9dff
+              arch_arm64: ami-0b7592dbe5a6a6d7b
             pg18:
-              arch_x64: ami-0bd9b4ab2524845eb
-              arch_arm64: ami-03db42fcd2719a7fb
+              arch_x64: ami-056c75fe669af9dff
+              arch_arm64: ami-0b7592dbe5a6a6d7b
       # -- PostgreSQL GCE images (GCP analogue of pg_amis). GCE images are global,
       # so this is a flat list with no region dimension, one entry per (family, arch).
       # The ch-internal-pg-amis-latest workflow replaces the entries of each family
       # it has artifacts for and leaves the other families' entries alone.
       pg_gce_images:
-        - gce_image_name: postgres-ubuntu-2204-arm64-2026-11-10-110957-main-b8df57c
+        - gce_image_name: postgres-ubuntu-2204-arm64-2026-11-10-181034-main-15452ee
           arch: arm64
           family: ubuntu-2204
           pg_versions: ["16", "17", "18"]
-        - gce_image_name: postgres-ubuntu-2204-x64-2026-11-10-110957-main-b8df57c
+        - gce_image_name: postgres-ubuntu-2204-x64-2026-11-10-181034-main-15452ee
           arch: x64
           family: ubuntu-2204
           pg_versions: ["16", "17", "18"]
-        - gce_image_name: postgres-ubuntu-2604-arm64-2026-11-10-110957-main-b8df57c
+        - gce_image_name: postgres-ubuntu-2604-arm64-2026-11-10-181034-main-15452ee
           arch: arm64
           family: ubuntu-2604
           pg_versions: ["16", "17", "18"]
-        - gce_image_name: postgres-ubuntu-2604-x64-2026-11-10-110957-main-b8df57c
+        - gce_image_name: postgres-ubuntu-2604-x64-2026-11-10-181034-main-15452ee
           arch: x64
           family: ubuntu-2604
           pg_versions: ["16", "17", "18"]
@@ -463,4 +463,4 @@ istioGateway:
 # are placeholders for local renders.
 buildInfo:
   ubicloudVersionTag: dev
-  pgAmisRunNumber: "512"
+  pgAmisRunNumber: "516"
