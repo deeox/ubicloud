@@ -32,13 +32,6 @@ class Account < Sequel::Model(:accounts)
     identities.map(&:provider).join(", ")
   end
 
-<<<<<<< HEAD
-  def create_project_with_default_policy(name, reputation: "new", default_policy: true, project_id: nil)
-    reputation = "limited" if FREE_MAIL_DOMAINS.any? { email.end_with?("@#{it}") } && projects.none? { it.reputation == "verified" }
-    project = Project.new(name:, reputation:)
-    project.id = project_id if project_id
-    project.save_changes
-=======
   def free_email?
     email.downcase.end_with?(*FREE_EMAIL_SUFFIXES)
   end
@@ -47,10 +40,11 @@ class Account < Sequel::Model(:accounts)
     Project.where(id: projects_dataset.select(:id), reputation: "limited").update(reputation: "new")
   end
 
-  def create_project_with_default_policy(name, reputation: "new", default_policy: true)
+  def create_project_with_default_policy(name, reputation: "new", default_policy: true, project_id: nil)
     reputation = "limited" if free_email? && projects.none? { it.reputation == "verified" }
-    project = Project.create(name:, reputation:)
->>>>>>> 349df59215e95356f45b7cb32b421f4aeb57dfe6
+    project = Project.new(name:, reputation:)
+    project.id = project_id if project_id
+    project.save_changes
     add_project(project)
 
     if default_policy
