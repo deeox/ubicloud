@@ -109,7 +109,7 @@ RSpec.describe Clover, "github" do
       # enable
       visit "#{project.path}/github/#{installation.ubid}/setting"
       within("form#premium_runner_enabled_toggle") do
-        _csrf = find("input[name='_csrf']", visible: false).value
+        _csrf = find_field(name: "_csrf", type: "hidden", visible: :hidden).value
         page.driver.post "#{project.path}/github/#{installation.ubid}/set-premium", {premium_runner_enabled: true, _csrf:}
       end
       expect(page.status_code).to eq(302)
@@ -119,7 +119,7 @@ RSpec.describe Clover, "github" do
       # no change
       visit "#{project.path}/github/#{installation.ubid}/setting"
       within("form#premium_runner_enabled_toggle") do
-        _csrf = find("input[name='_csrf']", visible: false).value
+        _csrf = find_field(name: "_csrf", type: "hidden", visible: :hidden).value
         page.driver.post "#{project.path}/github/#{installation.ubid}/set-premium", {premium_runner_enabled: true, _csrf:}
       end
       expect(page.status_code).to eq(302)
@@ -128,7 +128,7 @@ RSpec.describe Clover, "github" do
       # disable
       visit "#{project.path}/github/#{installation.ubid}/setting"
       within("form#premium_runner_enabled_toggle") do
-        _csrf = find("input[name='_csrf']", visible: false).value
+        _csrf = find_field(name: "_csrf", type: "hidden", visible: :hidden).value
         page.driver.post "#{project.path}/github/#{installation.ubid}/set-premium", {premium_runner_enabled: false, _csrf:}
       end
       expect(page.status_code).to eq(302)
@@ -152,7 +152,7 @@ RSpec.describe Clover, "github" do
       # enable
       visit "#{project.path}/github/#{installation.ubid}/setting"
       within("form#cache_enabled_toggle") do
-        _csrf = find("input[name='_csrf']", visible: false).value
+        _csrf = find_field(name: "_csrf", type: "hidden", visible: :hidden).value
         page.driver.post "#{project.path}/github/#{installation.ubid}/set-cache", {cache_enabled: true, _csrf:}
       end
       expect(page.status_code).to eq(302)
@@ -162,7 +162,7 @@ RSpec.describe Clover, "github" do
       # no change
       visit "#{project.path}/github/#{installation.ubid}/setting"
       within("form#cache_enabled_toggle") do
-        _csrf = find("input[name='_csrf']", visible: false).value
+        _csrf = find_field(name: "_csrf", type: "hidden", visible: :hidden).value
         page.driver.post "#{project.path}/github/#{installation.ubid}/set-cache", {cache_enabled: true, _csrf:}
       end
       expect(page.status_code).to eq(302)
@@ -171,7 +171,7 @@ RSpec.describe Clover, "github" do
       # disable
       visit "#{project.path}/github/#{installation.ubid}/setting"
       within("form#cache_enabled_toggle") do
-        _csrf = find("input[name='_csrf']", visible: false).value
+        _csrf = find_field(name: "_csrf", type: "hidden", visible: :hidden).value
         page.driver.post "#{project.path}/github/#{installation.ubid}/set-cache", {cache_enabled: false, _csrf:}
       end
       expect(page.status_code).to eq(302)
@@ -185,7 +185,7 @@ RSpec.describe Clover, "github" do
       visit "#{project.path}/github/#{installation.ubid}/setting"
 
       within("form#cache_enabled_toggle") do
-        _csrf = find("input[name='_csrf']", visible: false).value
+        _csrf = find_field(name: "_csrf", type: "hidden", visible: :hidden).value
         installation.destroy
         page.driver.post "#{project.path}/github/#{installation.ubid}/set-cache", {cache_enabled: true, _csrf:}
       end
@@ -199,7 +199,7 @@ RSpec.describe Clover, "github" do
       # enable
       visit "#{project.path}/github/#{installation.ubid}/setting"
       within("form#cache_scope_protected_toggle") do
-        _csrf = find("input[name='_csrf']", visible: false).value
+        _csrf = find_field(name: "_csrf", type: "hidden", visible: :hidden).value
         page.driver.post "#{project.path}/github/#{installation.ubid}/set-cache-scope", {cache_scope_protected: true, _csrf:}
       end
       expect(page.status_code).to eq(302)
@@ -209,7 +209,7 @@ RSpec.describe Clover, "github" do
       # no change
       visit "#{project.path}/github/#{installation.ubid}/setting"
       within("form#cache_scope_protected_toggle") do
-        _csrf = find("input[name='_csrf']", visible: false).value
+        _csrf = find_field(name: "_csrf", type: "hidden", visible: :hidden).value
         page.driver.post "#{project.path}/github/#{installation.ubid}/set-cache-scope", {cache_scope_protected: true, _csrf:}
       end
       expect(page.status_code).to eq(302)
@@ -218,7 +218,7 @@ RSpec.describe Clover, "github" do
       # disable
       visit "#{project.path}/github/#{installation.ubid}/setting"
       within("form#cache_scope_protected_toggle") do
-        _csrf = find("input[name='_csrf']", visible: false).value
+        _csrf = find_field(name: "_csrf", type: "hidden", visible: :hidden).value
         page.driver.post "#{project.path}/github/#{installation.ubid}/set-cache-scope", {cache_scope_protected: false, _csrf:}
       end
       expect(page.status_code).to eq(302)
@@ -394,6 +394,8 @@ RSpec.describe Clover, "github" do
       visit "#{project.path}/github/#{installation.ubid}/runner"
       expect(page.status_code).to eq(200)
       expect(page).to have_content "You've reached your vCPU concurrency limit"
+      expect(page).to have_content "we recommend updating your account email to your company email address"
+      expect(page).to have_link "updating your account email", href: "/account/change-login"
     end
   end
 
@@ -411,7 +413,7 @@ RSpec.describe Clover, "github" do
 
       expect(page.status_code).to eq(200)
       expect(page).to have_content "3 cache entries"
-      expect(page).to have_content "21.4 KB used"
+      expect(page).to have_content "21.4 KB used of 100 GB"
       expect(page).to have_content "created just now"
       expect(page).to have_content "Never used"
       expect(page).to have_content "800 B"
@@ -420,6 +422,17 @@ RSpec.describe Clover, "github" do
       expect(page).to have_content "20.6 KB"
       expect(page).to have_content "created 4 days ago"
       expect(page).to have_content "3 hours ago"
+    end
+
+    it "shows the cache storage limit of each repository" do
+      repository2 = GithubRepository.create(name: "test-user/test-repo2", installation_id: installation.id, extra_cache_storage_gib: 300)
+      create_cache_entry(size: 800)
+      create_cache_entry(size: 900, repository_id: repository2.id)
+
+      visit "#{project.path}/github/#{installation.ubid}/cache"
+
+      expect(page).to have_content "800 B used of 100 GB"
+      expect(page).to have_content "900 B used of 400 GB"
     end
 
     it "can delete a cache entry" do

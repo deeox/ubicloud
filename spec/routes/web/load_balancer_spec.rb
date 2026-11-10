@@ -126,7 +126,7 @@ RSpec.describe Clover, "load balancer" do
 
         expect(page.title).to eq("Ubicloud - Create Load Balancer")
         expect(page).to have_content "Name must only contain"
-        expect((find "input[name=name]")["value"]).to eq("invalid name")
+        expect((find_field name: "name")["value"]).to eq("invalid name")
       end
 
       it "can not create load balancer in a project when does not have permissions" do
@@ -474,27 +474,31 @@ RSpec.describe Clover, "load balancer" do
 
     describe "toggle-ssl-certificate" do
       it "can enable cert" do
+        Strand.create_with_id(lb, prog: "Vnet::LoadBalancerNexus", label: "wait")
         lb.update(cert_enabled: false)
         visit "#{project.path}#{lb.path}/settings"
         within("form#cert_enabled_toggle") do
-          _csrf = find("input[name='_csrf']", visible: false).value
+          _csrf = find_field(name: "_csrf", type: "hidden", visible: :hidden).value
           page.driver.post "#{project.path}#{lb.path}/toggle-ssl-certificate", {cert_enabled: true, _csrf:}
         end
 
         expect(page.status_code).to eq(302)
         expect(lb.reload.cert_enabled).to be true
+        expect(lb.refresh_cert_set?).to be true
       end
 
       it "can disable cert" do
+        Strand.create_with_id(lb, prog: "Vnet::LoadBalancerNexus", label: "wait")
         lb.update(cert_enabled: true)
         visit "#{project.path}#{lb.path}/settings"
         within("form#cert_enabled_toggle") do
-          _csrf = find("input[name='_csrf']", visible: false).value
+          _csrf = find_field(name: "_csrf", type: "hidden", visible: :hidden).value
           page.driver.post "#{project.path}#{lb.path}/toggle-ssl-certificate", {cert_enabled: false, _csrf:}
         end
 
         expect(page.status_code).to eq(302)
         expect(lb.reload.cert_enabled).to be false
+        expect(lb.refresh_cert_set?).to be false
       end
     end
 

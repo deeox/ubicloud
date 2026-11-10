@@ -9,6 +9,7 @@ class GithubRepository < Sequel::Model
   many_to_one :installation, class: :GithubInstallation
   one_to_many :runners, key: :repository_id, class: :GithubRunner, read_only: true
   one_to_many :cache_entries, key: :repository_id, class: :GithubCacheEntry, remover: nil, clearer: nil
+  one_to_one :active_billing_record, class: :BillingRecord, key: :resource_id, read_only: true, &:active
 
   plugin :association_dependencies, cache_entries: :destroy
 
@@ -26,6 +27,30 @@ class GithubRepository < Sequel::Model
 
   def repository_name
     name.split("/", 2).last
+  end
+
+  def cache_storage_gib
+    installation.cache_storage_gib + (extra_cache_storage_gib || 0)
+  end
+
+  def update_extra_cache_storage_gib(gib)
+    DB.transaction do
+      update(extra_cache_storage_gib: gib)
+
+      project = installation.project
+      if project.billable
+        active_billing_record&.finalize
+        if gib
+          BillingRecord.create(
+            project_id: project.id,
+            resource_id: id,
+            resource_name: name,
+            billing_rate_id: BillingRate.from_resource_properties("GitHubCacheStorage", "standard", "global")["id"],
+            amount: gib,
+          )
+        end
+      end
+    end
   end
 
   def blob_storage_client
@@ -150,20 +175,23 @@ end
 
 # Table: github_repository
 # Columns:
-#  id              | uuid                     | PRIMARY KEY
-#  installation_id | uuid                     |
-#  name            | text                     | NOT NULL
-#  created_at      | timestamp with time zone | NOT NULL DEFAULT CURRENT_TIMESTAMP
-#  last_job_at     | timestamp with time zone | NOT NULL DEFAULT CURRENT_TIMESTAMP
-#  last_check_at   | timestamp with time zone | NOT NULL DEFAULT CURRENT_TIMESTAMP
-#  default_branch  | text                     |
-#  access_key      | text                     |
-#  secret_key      | text                     |
-#  no_cache_since  | timestamp with time zone |
-#  bucket_name     | text                     |
+#  id                      | uuid                     | PRIMARY KEY
+#  installation_id         | uuid                     |
+#  name                    | text                     | NOT NULL
+#  created_at              | timestamp with time zone | NOT NULL DEFAULT CURRENT_TIMESTAMP
+#  last_job_at             | timestamp with time zone | NOT NULL DEFAULT CURRENT_TIMESTAMP
+#  last_check_at           | timestamp with time zone | NOT NULL DEFAULT CURRENT_TIMESTAMP
+#  default_branch          | text                     |
+#  access_key              | text                     |
+#  secret_key              | text                     |
+#  no_cache_since          | timestamp with time zone |
+#  bucket_name             | text                     |
+#  extra_cache_storage_gib | integer                  |
 # Indexes:
 #  github_repository_pkey                       | PRIMARY KEY btree (id)
 #  github_repository_installation_id_name_index | UNIQUE btree (installation_id, name)
+# Check constraints:
+#  github_repository_extra_cache_storage_gib_positive | (extra_cache_storage_gib > 0)
 # Foreign key constraints:
 #  github_repository_installation_id_fkey | (installation_id) REFERENCES github_installation(id)
 # Referenced By:

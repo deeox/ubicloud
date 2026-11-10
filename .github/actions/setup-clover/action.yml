@@ -13,6 +13,7 @@ runs:
     - name: Setup tool cache directory
       shell: bash
       run: |
+<<<<<<< HEAD
         sudo mkdir -p /opt/hostedtoolcache && sudo chown -R "$(whoami)":"$(whoami)" /opt/hostedtoolcache
 
     - name: Install system dependencies
@@ -72,6 +73,10 @@ runs:
 
         # Make PGHOST available to subsequent steps
         echo "PGHOST=$HOME" >> $GITHUB_ENV
+=======
+        # Write the status atomically, so the wait step never reads an empty file
+        (PS4='+ $(date +%T.%3N) ' "$GITHUB_ACTION_PATH/setup-postgres.sh" > "$RUNNER_TEMP/setup-postgres.log" 2>&1; echo $? > "$RUNNER_TEMP/setup-postgres.status.tmp"; mv "$RUNNER_TEMP/setup-postgres.status.tmp" "$RUNNER_TEMP/setup-postgres.status") &
+>>>>>>> 349df59215e95356f45b7cb32b421f4aeb57dfe6
 
     - name: Set up Ruby
       uses: ruby/setup-ruby@26e5b7d197ebf60545ee9667bcbace0be11ccaec # v1.334.0
@@ -101,3 +106,39 @@ runs:
       if: ${{ inputs.setup-node == 'true' }}
       shell: bash
       run: npm ci
+<<<<<<< HEAD
+=======
+
+    - name: Create .env.rb file
+      shell: bash
+      run: "bundle exec rake overwrite_envrb && echo '$stdout.sync = true' >> .env.rb"
+
+    - name: Wait for PostgreSQL setup
+      shell: bash
+      run: |
+        # The setup usually takes less than a minute. If it hangs, fail with
+        # enough state to see where, instead of waiting for the job timeout.
+        for _ in $(seq 300); do
+          [ -f "$RUNNER_TEMP/setup-postgres.status" ] && break
+          sleep 1
+        done
+        cat "$RUNNER_TEMP/setup-postgres.log"
+        if [ ! -f "$RUNNER_TEMP/setup-postgres.status" ]; then
+          echo "::error::PostgreSQL setup did not finish in 5 minutes"
+          set -x
+          ps -eo pid,ppid,etime,stat,args --forest
+          systemctl is-system-running || true
+          systemctl list-jobs --no-pager
+          systemctl status 'postgresql*' --no-pager || true
+          sudo journalctl -b --no-pager -u 'postgresql*' -u apt-daily.service -u apt-daily-upgrade.service -u unattended-upgrades.service | tail -n 200
+          exit 1
+        fi
+        exit "$(cat "$RUNNER_TEMP/setup-postgres.status")"
+
+    - name: Setup clover database
+      shell: bash
+      run: |
+        createuser -U postgres clover
+        createuser -U postgres clover_password
+        bundle exec rake setup_database\[test,true\]
+>>>>>>> 349df59215e95356f45b7cb32b421f4aeb57dfe6

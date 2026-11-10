@@ -44,7 +44,7 @@ RSpec.describe CloverAdmin do
     project = account.projects.first
     click_link project.name
     expect(page.title).to eq "Ubicloud Admin - Project #{project.ubid}"
-    expect(object_data).to eq(billable: "true", billing_info_id: "", feature_flags: "{}", gcp_dedicated_subnet_vpcs: "false", name: "Default", reputation: "new", visible: "true")
+    expect(object_data).to eq(billable: "true", billing_info_id: "", cutoff_at: "", feature_flags: "{}", gcp_dedicated_subnet_vpcs: "false", name: "Default", reputation: "new", visible: "true")
 
     subject_tag = project.subject_tags.first
     click_link subject_tag.name
@@ -527,14 +527,14 @@ RSpec.describe CloverAdmin do
     page.refresh
     within(".association", text: "ssh_public_keys") do
       expect(find("details summary h3").text).to eq "ssh_public_keys (11)"
-      expect(page.all("details:not([open]) ul li", visible: false).length).to eq 11
+      expect(page.all("details:not([open]) ul li", visible: :all).length).to eq 11
     end
 
     Array.new(90) { |i| SshPublicKey.create(name: "key-#{i + 11}", public_key: "k v", project_id: project.id) }
     page.refresh
     within(".association", text: "ssh_public_keys") do
       expect(find("details summary h3").text).to eq "ssh_public_keys (100+)"
-      expect(page.all("details ul li", visible: false).length).to eq 101
+      expect(page.all("details ul li", visible: :all).length).to eq 101
     end
   end
 
@@ -1256,7 +1256,7 @@ RSpec.describe CloverAdmin do
     fill_in "UBID, UUID, or prefix:term", with: st.ubid
     click_button "Show Object"
 
-    find("#action-list input[name=_csrf]", visible: false).set("")
+    find("#action-list input[name=_csrf]", visible: :all).set("")
     click_button "Schedule Strand to Run Immediately"
     expect(page.title).to eq "Ubicloud Admin - Invalid Security Token"
     expect(page).to have_flash_error("An invalid security token submitted with this request, please try again")
@@ -1723,7 +1723,7 @@ RSpec.describe CloverAdmin do
 
   it "supports provisioning spare GitHubRunners for all runners on a VmHost" do
     vmh = create_vm_host
-    ins = GithubInstallation.create(installation_id: 123, name: "test-installation", type: "User")
+    ins = GithubInstallation.create(installation_id: 123, name: "test-installation", type: "User", project_id: Project.create(name: "test").id)
     create_vm(vm_host_id: vmh.id, name: "customer-vm")
     2.times do |i|
       runner_vm = create_vm(vm_host_id: vmh.id, name: "runner-vm-#{i}")
@@ -1962,7 +1962,7 @@ RSpec.describe CloverAdmin do
   end
 
   it "supports provisioning spare GitHubRunner" do
-    ins = GithubInstallation.create(installation_id: 123, name: "test-installation", type: "User")
+    ins = GithubInstallation.create(installation_id: 123, name: "test-installation", type: "User", project_id: Project.create(name: "test").id)
     ghr = GithubRunner.create(repository_name: "test-repo", label: "ubicloud", installation_id: ins.id)
 
     fill_in "UBID, UUID, or prefix:term", with: ghr.ubid
@@ -2043,6 +2043,29 @@ RSpec.describe CloverAdmin do
     expect(page).to have_flash_notice "Moved GitHub installation to US and scheduled cache resets for its repositories"
     expect(ins.reload.allocator_preferences).to eq({"family_filter" => ["premium", "standard"], "location_filter" => [Location::LEASEWEB_WDC02_ID]})
     expect(repository.reload.semaphores.map(&:name)).to eq ["reset_blob_storage"]
+  end
+
+  it "supports setting extra cache storage for GithubRepository" do
+    project = Project.create(name: "test")
+    ins = GithubInstallation.create(installation_id: 123, name: "test-org", type: "Organization", project_id: project.id)
+    repo = GithubRepository.create(name: "test-org/test-repo", installation_id: ins.id)
+
+    visit "/model/GithubRepository/#{repo.ubid}"
+    click_link "Set Extra Cache Storage"
+    expect(page).to have_field("extra_cache_storage_gib", placeholder: "GiB on top of the 100 GiB default, blank for none")
+    fill_in "extra_cache_storage_gib", with: "300"
+    click_button "Set Extra Cache Storage"
+    expect(page.title).to eq "Ubicloud Admin - GithubRepository #{repo.ubid}"
+    expect(page).to have_flash_notice "Set extra cache storage"
+    expect(repo.reload.extra_cache_storage_gib).to eq 300
+    expect(repo.active_billing_record.amount).to eq 300
+
+    click_link "Set Extra Cache Storage"
+    expect(page).to have_field("extra_cache_storage_gib", with: "300")
+    fill_in "extra_cache_storage_gib", with: ""
+    click_button "Set Extra Cache Storage"
+    expect(page).to have_flash_notice "Set extra cache storage"
+    expect(repo.reload.extra_cache_storage_gib).to be_nil
   end
 
   it "links to GitHub page for GithubRepository" do
@@ -2703,7 +2726,7 @@ RSpec.describe CloverAdmin do
 
     it "shows error for an invalid class/semaphore selection" do
       # The select only offers valid options, so submit a tampered request directly.
-      csrf = find("#start-semaphore-rollout input[name=_csrf]", visible: false).value
+      csrf = find("#start-semaphore-rollout input[name=_csrf]", visible: :all).value
       page.driver.submit :post, "/rollouts/start/RolloutSemaphore", _csrf: csrf, class_semaphore: "Page bad", increment: "increment", gap: "60"
 
       expect(page).to have_flash_error("invalid semaphore for class")
@@ -3023,7 +3046,7 @@ RSpec.describe CloverAdmin do
 
     it "shows error for an unsupported kubernetes version" do
       # The select only offers valid options, so submit a tampered request directly.
-      csrf = find("#start-kubernetes-node-image input[name=_csrf]", visible: false).value
+      csrf = find("#start-kubernetes-node-image input[name=_csrf]", visible: :all).value
       page.driver.submit :post, "/kubernetes-node-image", _csrf: csrf,
         kubernetes_version: "v0.1", location_id: Option.kubernetes_locations.first.ubid, image_version: "20260730.1.0"
 
@@ -3032,7 +3055,7 @@ RSpec.describe CloverAdmin do
     end
 
     it "shows error for a location without kubernetes" do
-      csrf = find("#start-kubernetes-node-image input[name=_csrf]", visible: false).value
+      csrf = find("#start-kubernetes-node-image input[name=_csrf]", visible: :all).value
       page.driver.submit :post, "/kubernetes-node-image", _csrf: csrf,
         kubernetes_version: Option.kubernetes_versions.first, location_id: Location[Location::HETZNER_HEL1_ID].ubid, image_version: "20260730.1.0"
 
@@ -3504,6 +3527,60 @@ RSpec.describe CloverAdmin do
     ]
   end
 
+  it "shows US fleet installations, quotas, hosts and runner capacity" do
+    wdc02 = Location::LEASEWEB_WDC02_ID
+    big = Project.create(name: "big")
+    big.add_quota(quota_id: ProjectQuota.default_quotas["GithubRunnerVCpu"]["id"], value: 1000)
+    small = Project.create(name: "small", reputation: "limited")
+    us_only = GithubInstallation.create(installation_id: 1, name: "big-us-only", type: "Organization", project_id: big.id, allocator_preferences: {"location_filter" => [wdc02]})
+    GithubInstallation.create(installation_id: 2, name: "big-prefers-us", type: "Organization", project_id: big.id, allocator_preferences: {"location_preference" => [wdc02]})
+    GithubInstallation.create(installation_id: 3, name: "small-us-or-eu", type: "Organization", project_id: small.id, allocator_preferences: {"location_filter" => [wdc02, Location::HETZNER_FSN1_ID]})
+    GithubInstallation.create(installation_id: 4, name: "eu-only", type: "Organization", project_id: small.id, allocator_preferences: {"location_filter" => [Location::HETZNER_FSN1_ID]})
+
+    rows = ->(table) { page.all(".#{table} tbody tr").map { it.all("td").map(&:text) } }
+
+    click_link "US Fleet"
+    expect(page.title).to eq "Ubicloud Admin - US Fleet"
+    expect(page.all(".us-fleet-quota-table thead th").map(&:text)).to eq ["GithubRunnerVCpu Quota", "x64 Runner vCPUs", "Quota / Fleet"]
+    expect(rows.call("us-fleet-quota-table")).to eq [["1128", "0", "-"]]
+
+    x64_runner = create_vm_host(location_id: wdc02, data_center: "WDC02-A", total_cores: 48, total_cpus: 96, used_cores: 8)
+    BootImage.create(name: "github-ubuntu-2404", version: "1", vm_host_id: x64_runner.id, size_gib: 75, activated_at: Time.now)
+    x64_draining = create_vm_host(location_id: wdc02, data_center: "WDC02-A", allocation_state: "draining", total_cores: 48, total_cpus: 96, used_cores: 2)
+    BootImage.create(name: "github-ubuntu-2404", version: "1", vm_host_id: x64_draining.id, size_gib: 75, activated_at: Time.now)
+    x64_no_runner = create_vm_host(location_id: wdc02, data_center: "WDC02-B", total_cores: 48, total_cpus: 96, used_cores: 4)
+    BootImage.create(name: "ubuntu-noble", version: "1", vm_host_id: x64_no_runner.id, size_gib: 14, activated_at: Time.now)
+    BootImage.create(name: "github-ubuntu-2404", version: "1", vm_host_id: x64_no_runner.id, size_gib: 75)
+    arm_runner = create_vm_host(location_id: wdc02, data_center: "WDC02-B", arch: "arm64", total_cores: 80, total_cpus: 80, used_cores: 10, used_hugepages_1g: 40, total_hugepages_1g: 300)
+    BootImage.create(name: "github-ubuntu-2404", version: "1", vm_host_id: arm_runner.id, size_gib: 75, activated_at: Time.now)
+    fsn1_runner = create_vm_host(location_id: Location::HETZNER_FSN1_ID, total_cpus: 96)
+    BootImage.create(name: "github-ubuntu-2404", version: "1", vm_host_id: fsn1_runner.id, size_gib: 75, activated_at: Time.now)
+
+    page.refresh
+    expect(rows.call("us-fleet-quota-table")).to eq [["1128", "96", "11.75x"]]
+    expect(page.all(".us-fleet-installation-table thead th").map(&:text)).to eq ["Installation", "Project", "Reputation", "US Only", "GithubRunnerVCpu Quota"]
+    expect(rows.call("us-fleet-installation-table")).to eq [
+      ["big-prefers-us", "big", "new", "false", "1000"],
+      ["big-us-only", "big", "new", "true", "1000"],
+      ["small-us-or-eu", "small", "limited", "false", "128"],
+    ]
+    expect(page.all(".us-fleet-capacity-table thead th").map(&:text)).to eq ["Arch", "Hosts", "vCPUs", "Hugepages"]
+    expect(rows.call("us-fleet-capacity-table")).to eq [
+      ["x64", "1", "16 / 96", "16 / 375"],
+      ["arm64", "1", "10 / 80", "40 / 300"],
+    ]
+    expect(page.all(".us-fleet-host-table thead th").map(&:text)).to eq ["Host", "State", "Arch", "Family", "Data Center", "vCPUs", "Hugepages"]
+    expect(rows.call("us-fleet-host-table")).to eq [
+      [x64_runner.ubid, "accepting", "x64", "standard", "WDC02-A", "16 / 96", "16 / 375"],
+      [x64_no_runner.ubid, "accepting", "x64", "standard", "WDC02-B", "8 / 96", "16 / 375"],
+      [x64_draining.ubid, "draining", "x64", "standard", "WDC02-A", "4 / 96", "16 / 375"],
+      [arm_runner.ubid, "accepting", "arm64", "standard", "WDC02-B", "10 / 80", "40 / 300"],
+    ]
+
+    click_link "big-us-only"
+    expect(page.title).to eq "Ubicloud Admin - GithubInstallation #{us_only.ubid}"
+  end
+
   it "shows unavailable VMs" do
     project = Project.create(name: "test")
     vm = create_vm(project_id: project.id, name: "active-vm")
@@ -3568,7 +3645,7 @@ RSpec.describe CloverAdmin do
 
     expect(page).to have_content("active-vm")
     expect(page).to have_content("archived-vm")
-    expect(page.find_field("days").value).to eq "10"
+    expect(page).to have_field("days", with: "10")
   end
 
   it "shows a message when no data available" do
@@ -3577,7 +3654,7 @@ RSpec.describe CloverAdmin do
     click_button "Show Virtual Machines"
 
     expect(page).to have_content("No data available for Virtual Machines table")
-    expect(page.find_field("days").value).to eq "5"
+    expect(page).to have_field("days", with: "5")
   end
 
   describe "theme" do
@@ -3699,7 +3776,7 @@ RSpec.describe CloverAdmin do
         fill_in "days", with: "30"
         click_button "Find Archived Record"
       end
-      expect(page.find_field("days").value).to eq "15"
+      expect(page).to have_field("days", with: "15")
 
       # Test default (5) when no value provided
       within("#archived_record_form") do
@@ -3707,7 +3784,7 @@ RSpec.describe CloverAdmin do
         fill_in "days", with: nil
         click_button "Find Archived Record"
       end
-      expect(page.find_field("days").value).to eq "5"
+      expect(page).to have_field("days", with: "5")
     end
   end
 

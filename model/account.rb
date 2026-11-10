@@ -12,6 +12,7 @@ class Account < Sequel::Model(:accounts)
   one_through_one :default_project, class: :Project, join_table: :account_default_project, left_key: :id, right_key: :project_id
 
   plugin :association_dependencies,
+    api_keys: :destroy,
     projects: :nullify,
     sent_invitations: :destroy,
     usage_alerts: :destroy
@@ -21,7 +22,7 @@ class Account < Sequel::Model(:accounts)
 
   alias_method :admin_label, :email
 
-  FREE_MAIL_DOMAINS = %w[gmail.com outlook.com hotmail.com yahoo.com icloud.com protonmail.com proton.me].freeze
+  FREE_EMAIL_SUFFIXES = %w[@gmail.com @outlook.com @hotmail.com @yahoo.com @icloud.com @protonmail.com @proton.me].freeze
 
   def self.open_with_email(email)
     exclude(status_id: 3)[email:]
@@ -31,11 +32,25 @@ class Account < Sequel::Model(:accounts)
     identities.map(&:provider).join(", ")
   end
 
+<<<<<<< HEAD
   def create_project_with_default_policy(name, reputation: "new", default_policy: true, project_id: nil)
     reputation = "limited" if FREE_MAIL_DOMAINS.any? { email.end_with?("@#{it}") } && projects.none? { it.reputation == "verified" }
     project = Project.new(name:, reputation:)
     project.id = project_id if project_id
     project.save_changes
+=======
+  def free_email?
+    email.downcase.end_with?(*FREE_EMAIL_SUFFIXES)
+  end
+
+  def lift_limited_reputation
+    Project.where(id: projects_dataset.select(:id), reputation: "limited").update(reputation: "new")
+  end
+
+  def create_project_with_default_policy(name, reputation: "new", default_policy: true)
+    reputation = "limited" if free_email? && projects.none? { it.reputation == "verified" }
+    project = Project.create(name:, reputation:)
+>>>>>>> 349df59215e95356f45b7cb32b421f4aeb57dfe6
     add_project(project)
 
     if default_policy

@@ -134,6 +134,15 @@ RSpec.describe Prog::Github::GithubRepositoryNexus do
       expect { nx.check_queued_jobs(nap_seconds: 0) }.to nap(0)
     end
 
+    it "does not poll jobs if the project has hit spending cutoff" do
+      project.update(cutoff_at: Time.now)
+      expect(client).not_to receive(:repository_workflow_runs)
+      expect {
+        expect(nx.check_queued_jobs(nap_seconds: nil)).to be_nil
+      }.not_to change(GithubRunner, :count)
+      expect(nx.polling_interval).to eq(5 * 60)
+    end
+
     it "does not poll jobs if the project is not active" do
       project.update(visible: false)
       expect(nx.check_queued_jobs(nap_seconds: nil)).to be_nil
@@ -144,6 +153,7 @@ RSpec.describe Prog::Github::GithubRepositoryNexus do
   describe ".cleanup_cache" do
     let(:blob_storage_client) { instance_double(Aws::S3::Client) }
     let(:bucket) { repository.bucket_name }
+    let(:runner) { GithubRunner.create(installation_id: installation.id, repository_id: repository.id, repository_name: repository.name, label: "ubicloud") }
 
     before do
       allow(Aws::S3::Client).to receive(:new).and_return(blob_storage_client)
@@ -163,14 +173,27 @@ RSpec.describe Prog::Github::GithubRepositoryNexus do
       expect(ten_days_old).not_to exist
     end
 
-    it "deletes cache entries created 30 minutes ago but not committed yet" do
-      cache_entry = create_cache_entry(created_at: now - 15 * 60, committed_at: nil)
-      thirty_five_minutes_old = create_cache_entry(created_at: now - 35 * 60, committed_at: nil)
-      expect(blob_storage_client).to receive(:delete_object).with(bucket:, key: thirty_five_minutes_old.blob_key)
-      expect(blob_storage_client).to receive(:abort_multipart_upload).with(bucket:, key: thirty_five_minutes_old.blob_key, upload_id: thirty_five_minutes_old.upload_id)
+    it "deletes cache entries created 90 minutes ago but not committed yet" do
+      cache_entry = create_cache_entry(created_at: now - 80 * 60, committed_at: nil, created_by: runner.id)
+      hundred_minutes_old = create_cache_entry(created_at: now - 100 * 60, committed_at: nil, created_by: runner.id)
+      expect(blob_storage_client).to receive(:delete_object).with(bucket:, key: hundred_minutes_old.blob_key)
+      expect(blob_storage_client).to receive(:abort_multipart_upload).with(bucket:, key: hundred_minutes_old.blob_key, upload_id: hundred_minutes_old.upload_id)
       expect { nx.cleanup_cache }.to nap(5 * 60)
       expect(cache_entry).to exist
-      expect(thirty_five_minutes_old).not_to exist
+      expect(hundred_minutes_old).not_to exist
+    end
+
+    it "deletes uncommitted cache entries whose runner is gone" do
+      gone_runner_id = GithubRunner.generate_uuid
+      cache_entry = create_cache_entry(committed_at: nil, created_by: runner.id)
+      committed_entry = create_cache_entry(created_by: gone_runner_id)
+      runner_gone = create_cache_entry(committed_at: nil, created_by: gone_runner_id)
+      expect(blob_storage_client).to receive(:delete_object).with(bucket:, key: runner_gone.blob_key)
+      expect(blob_storage_client).to receive(:abort_multipart_upload).with(bucket:, key: runner_gone.blob_key, upload_id: runner_gone.upload_id)
+      expect { nx.cleanup_cache }.to nap(5 * 60)
+      expect(cache_entry).to exist
+      expect(committed_entry).to exist
+      expect(runner_gone).not_to exist
     end
 
     it "deletes cache entries that older than 7 days not accessed yet" do
@@ -210,6 +233,16 @@ RSpec.describe Prog::Github::GithubRepositoryNexus do
       expect(blob_storage_client).to receive(:delete_object).with(bucket:, key: two_gib_cache.blob_key)
       expect(blob_storage_client).to receive(:delete_object).with(bucket:, key: three_gib_cache.blob_key)
       expect { nx.cleanup_cache }.to nap(5 * 60)
+    end
+
+    it "deletes oldest cache entries if the total usage exceeds the limit with extra storage" do
+      repository.update(extra_cache_storage_gib: 20)
+      hundred_nineteen_gib_cache = create_cache_entry(created_at: now - 10 * 60, size: 119 * 1024 * 1024 * 1024)
+      two_gib_cache = create_cache_entry(created_at: now - 11 * 60, size: 2 * 1024 * 1024 * 1024)
+      expect(blob_storage_client).to receive(:delete_object).with(bucket:, key: two_gib_cache.blob_key)
+      expect { nx.cleanup_cache }.to nap(5 * 60)
+      expect(hundred_nineteen_gib_cache).to exist
+      expect(two_gib_cache).not_to exist
     end
 
     it "sets no_cache_since when cache entries become empty" do
@@ -349,6 +382,14 @@ RSpec.describe Prog::Github::GithubRepositoryNexus do
   end
 
   describe "#reset_blob_storage" do
+    it "registers a deadline that scales with the cache entries and hops to recreate_blob_storage" do
+      GithubCacheEntry.create(repository_id: repository.id, key: "k1", version: "v1", scope: "main", upload_id: "upload-1", committed_at: Time.now, created_by: "3c9a861c-ab14-8218-a175-875ebb652f7b")
+      expect { nx.reset_blob_storage }.to hop("recreate_blob_storage")
+      expect(Time.new(nx.deadline_at)).to be_within(5).of(now + 401)
+    end
+  end
+
+  describe "#recreate_blob_storage" do
     let(:blob_storage_client) { instance_double(Aws::S3::Client) }
     let(:cloudflare_client) { instance_double(CloudflareClient) }
     let(:no_uploads) { instance_double(Aws::S3::Types::ListMultipartUploadsOutput, uploads: []) }
@@ -364,7 +405,7 @@ RSpec.describe Prog::Github::GithubRepositoryNexus do
       nx.incr_reset_blob_storage
       entry = GithubCacheEntry.create(repository_id: repository.id, key: "k1", version: "v1", scope: "main", upload_id: "upload-1", committed_at: Time.now, created_by: "3c9a861c-ab14-8218-a175-875ebb652f7b")
       expect(blob_storage_client).to receive(:delete_object).with(bucket: repository.bucket_name, key: entry.blob_key)
-      expect { nx.reset_blob_storage }.to nap(0)
+      expect { nx.recreate_blob_storage }.to nap(0)
       expect(entry.exists?).to be(false)
 
       expect(blob_storage_client).to receive(:list_multipart_uploads).and_return(no_uploads)
@@ -373,7 +414,7 @@ RSpec.describe Prog::Github::GithubRepositoryNexus do
       new_bucket_name = "#{repository.ubid}-enam"
       expect(blob_storage_client).to receive(:create_bucket).with({bucket: new_bucket_name, create_bucket_configuration: {location_constraint: "enam"}})
       expect(cloudflare_client).to receive(:create_token).with("#{new_bucket_name}-token", instance_of(Array)).and_return(["new-key", "new-secret"])
-      expect { nx.reset_blob_storage }.to hop("wait")
+      expect { nx.recreate_blob_storage }.to hop("wait")
       repository.reload
       expect(repository.bucket_name).to eq(new_bucket_name)
       expect(repository.access_key).to eq("new-key")
@@ -384,21 +425,31 @@ RSpec.describe Prog::Github::GithubRepositoryNexus do
       repository.update(access_key: "access-key")
       expect(blob_storage_client).to receive(:list_multipart_uploads).and_return(no_uploads)
       expect(blob_storage_client).to receive(:delete_bucket).and_raise(Aws::S3::Errors::BucketNotEmpty.new(nil, nil))
-      expect { nx.reset_blob_storage }.to nap(5)
+      expect { nx.recreate_blob_storage }.to nap(5)
       expect(repository.reload.access_key).to eq("access-key")
     end
 
     it "hops to wait if the repository has no blob storage" do
       nx.incr_reset_blob_storage
-      expect { nx.reset_blob_storage }.to hop("wait")
+      expect { nx.recreate_blob_storage }.to hop("wait")
       expect(Semaphore.where(strand_id: repository.id, name: "reset_blob_storage").count).to eq(0)
     end
   end
 
   describe "#destroy" do
+    it "registers a deadline that scales with the cache entries and hops to destroy_cache_entries" do
+      GithubCacheEntry.create(repository_id: repository.id, key: "k1", version: "v1", scope: "main", upload_id: "upload-1", committed_at: Time.now, created_by: "3c9a861c-ab14-8218-a175-875ebb652f7b")
+      nx.incr_destroy
+      expect { nx.destroy }.to hop("destroy_cache_entries")
+      expect(Time.new(nx.deadline_at)).to be_within(5).of(now + 401)
+      expect(Semaphore.where(strand_id: repository.id, name: "destroy").count).to eq(0)
+    end
+  end
+
+  describe "#destroy_cache_entries" do
     it "does not destroy if has active runner" do
       GithubRunner.create(repository_id: repository.id, repository_name: "ubicloud/ubicloud", label: "ubicloud")
-      expect { nx.destroy }.to nap(2 * 60)
+      expect { nx.destroy_cache_entries }.to nap(2 * 60)
     end
 
     it "destroys cache entries one at a time, then blob storage if has one" do
@@ -413,18 +464,27 @@ RSpec.describe Prog::Github::GithubRepositoryNexus do
       end
       expect(nx.github_repository).to receive(:destroy_blob_storage)
 
-      expect { nx.destroy }.to nap(0)
+      expect { nx.destroy_cache_entries }.to nap(0)
       expect(repository.cache_entries_dataset.count).to eq 1
-      expect { nx.destroy }.to nap(0)
+      expect { nx.destroy_cache_entries }.to nap(0)
       expect(repository.cache_entries_dataset.count).to eq 0
-      expect { nx.destroy }.to exit({"msg" => "github repository destroyed"})
+      expect { nx.destroy_cache_entries }.to exit({"msg" => "github repository destroyed"})
+      expect(repository).not_to exist
+    end
+
+    it "finalizes the cache storage billing record" do
+      repository.update_extra_cache_storage_gib(300)
+      record = repository.reload.active_billing_record
+      record.update(span: Sequel.pg_range((now - 60 * 60)..nil))
+      expect { nx.destroy_cache_entries }.to exit({"msg" => "github repository destroyed"})
+      expect(record.reload.span.unbounded_end?).to be(false)
       expect(repository).not_to exist
     end
 
     it "deletes blob storage outside of the transaction and destroys records inside the transaction" do
       entry = GithubCacheEntry.create(repository_id: repository.id, key: "k1", version: "v1", scope: "main", upload_id: "upload-123", committed_at: Time.now, created_by: "3c9a861c-ab14-8218-a175-875ebb652f7b")
       st = nx.strand
-      st.update(label: "destroy")
+      st.update(label: "destroy_cache_entries")
       repository.incr_destroying
       in_transaction = false
       allow(DB).to receive(:transaction).and_wrap_original do |m, *args, **kwargs, &block|
@@ -461,9 +521,19 @@ RSpec.describe Prog::Github::GithubRepositoryNexus do
     end
 
     it "deletes resource and pops" do
-      expect(nx).to receive(:decr_destroy)
-      expect { nx.destroy }.to exit({"msg" => "github repository destroyed"})
+      expect { nx.destroy_cache_entries }.to exit({"msg" => "github repository destroyed"})
       expect(repository.exists?).to be false
+    end
+  end
+
+  describe "#cache_entry_deletion_budget" do
+    it "allows 400 seconds plus a second per cache entry of the repository" do
+      other_repository = GithubRepository.create(name: "ubicloud/other", last_job_at: Time.now, installation_id: installation.id)
+      GithubCacheEntry.create(repository_id: other_repository.id, key: "k1", version: "v1", scope: "main", upload_id: "upload-other", committed_at: Time.now, created_by: "3c9a861c-ab14-8218-a175-875ebb652f7b")
+      2.times do
+        GithubCacheEntry.create(repository_id: repository.id, key: "k#{it}", version: "v1", scope: "main", upload_id: "upload-#{it}", committed_at: Time.now, created_by: "3c9a861c-ab14-8218-a175-875ebb652f7b")
+      end
+      expect(nx.cache_entry_deletion_budget).to eq 402
     end
   end
 end

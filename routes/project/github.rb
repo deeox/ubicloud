@@ -133,12 +133,11 @@ class Clover
         @entries_by_repo = @installation
           .cache_entries_dataset
           .exclude(committed_at: nil)
-          .eager(:repository)
+          .eager(repository: :installation)
           .reverse(:created_at)
           .all
-          .group_by { it.repository.ubid }
+          .group_by(&:repository)
 
-        @quota_per_repo = "#{@installation.cache_storage_gib} GB"
         view "github/cache"
       end
 
@@ -185,7 +184,7 @@ class Clover
 
           r.on "cache" do
             r.get api? do
-              paginated_result(repository.cache_entries_dataset.order(:id), Serializers::GithubCacheEntry, installation:, repository:)
+              paginated_result(repository.cache_entries_dataset.exclude(committed_at: nil).order(:id), Serializers::GithubCacheEntry, installation:, repository:)
             end
 
             r.delete true do
