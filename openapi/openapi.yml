@@ -4922,10 +4922,14 @@ components:
                   vcpu: 2
                   memory_gib: 8
                   storage_size_gib: 256
+                  storage_types:
+                    - local-nvme
                 - name: standard-4
                   vcpu: 4
                   memory_gib: 16
                   storage_size_gib: 512
+                  storage_types:
+                    - local-nvme
             - name: burstable
               display_name: Shared CPU
               category: general-purpose
@@ -4934,6 +4938,8 @@ components:
                   vcpu: 1
                   memory_gib: 2
                   storage_size_gib: 64
+                  storage_types:
+                    - local-nvme
       additionalProperties: false
       required:
         - name
@@ -4988,6 +4994,20 @@ components:
           description: Storage capacity in GiB
           type: integer
           example: 128
+        storage_types:
+          description: Values a create request accepts as storage_type for this size, in this project and location. local-nvme keeps the data on the local disks; the others are network volume types
+          type: array
+          items:
+            type: string
+            enum:
+              - local-nvme
+              - gp3
+              - io2
+              - hyperdisk-balanced
+          example:
+            - local-nvme
+            - gp3
+            - io2
         network_storage:
           description: Network volume for this size, present when network storage is enabled. IOPS and throughput are fixed; the size is chosen between min_size_gib and max_size_gib
           type: object
@@ -5021,6 +5041,7 @@ components:
         - vcpu
         - memory_gib
         - storage_size_gib
+        - storage_types
     PostgresCapabilities:
       description: 'Tree of valid option combinations and metadata for each option value. The option_tree encodes parent-child dependencies: traverse from location -> family -> size -> storage_size -> ha_type'
       type: object

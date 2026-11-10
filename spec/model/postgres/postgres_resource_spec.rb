@@ -2157,6 +2157,15 @@ RSpec.describe PostgresResource do
         expect(allowed_storage.select { it["size"] == "i8g.48xlarge" }.map { it["storage_size"] }).to eq([45000])
         expect(allowed_storage.select { it["size"] == "i8ge.48xlarge" }.map { it["storage_size"] }).to eq([120000])
       end
+
+      it "hides an EBS-only family from projects without network storage" do
+        config = Option::AWS_FAMILY_VM_CONFIG
+        stub_const("Option::AWS_FAMILY_VM_CONFIG", config.merge("i8g" => config.fetch("i8g").merge(nvme_storage: false)))
+        expect(aws_sizes(project).grep(/\Ai8g\./)).to be_empty
+
+        project.set_ff_postgres_network_backed_storage(true)
+        expect(aws_sizes(project)).to include("i8g.large")
+      end
     end
   end
 

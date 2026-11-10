@@ -53,24 +53,90 @@ RSpec.describe NetworkStorage do
     end
   end
 
+  def stub_family_storage(family, **kinds)
+    config = Option::AWS_FAMILY_VM_CONFIG
+    stub_const("Option::AWS_FAMILY_VM_CONFIG", config.merge(family => config.fetch(family).merge(kinds)))
+  end
+
+  describe ".storage_types" do
+    it "offers only local NVMe without the network storage flag" do
+      expect(described_class.storage_types(project, aws_location, "m8gd.large")).to eq(["local-nvme"])
+    end
+
+    it "adds the location's volume types with the flag" do
+      project.set_ff_postgres_network_backed_storage(true)
+      expect(described_class.storage_types(project, aws_location, "m8gd.large")).to eq(["local-nvme", "gp3", "io2"])
+      expect(described_class.storage_types(project, Location[name: "gcp-us-central1"], "c4a-standard-8")).to eq(["local-nvme", "hyperdisk-balanced"])
+      expect(described_class.storage_types(project, Location[Location::HETZNER_FSN1_ID], "standard-2")).to eq(["local-nvme"])
+    end
+
+    it "leaves out the storage kinds the family's config turns off" do
+      project.set_ff_postgres_network_backed_storage(true)
+      stub_family_storage("m8gd", nvme_storage: false)
+      expect(described_class.storage_types(project, aws_location, "m8gd.large")).to eq(["gp3", "io2"])
+      stub_family_storage("m8gd", ebs_storage: false)
+      expect(described_class.storage_types(project, aws_location, "m8gd.large")).to eq(["local-nvme"])
+    end
+  end
+
   describe ".size_metadata" do
-    it "is empty without the network storage flag" do
-      expect(described_class.size_metadata(project, aws_location, "m8gd.large")).to eq({})
+    it "lists only the storage types without the network storage flag" do
+      expect(described_class.size_metadata(project, aws_location, "m8gd.large")).to eq(storage_types: ["local-nvme"])
     end
 
-    it "is empty for sizes without a profile" do
+    it "has no profile for sizes without one" do
       project.set_ff_postgres_network_backed_storage(true)
-      expect(described_class.size_metadata(project, aws_location, "standard-2")).to eq({})
+      expect(described_class.size_metadata(project, Location[Location::HETZNER_FSN1_ID], "standard-2")).to eq(storage_types: ["local-nvme"])
     end
 
-    it "is empty where the location cannot provision the profile's volume type" do
+    it "has no profile where the location cannot provision the profile's volume type" do
       project.set_ff_postgres_network_backed_storage(true)
-      expect(described_class.size_metadata(project, Location[name: "gcp-us-central1"], "m8gd.large")).to eq({})
+      expect(described_class.size_metadata(project, Location[name: "gcp-us-central1"], "m8gd.large")).not_to have_key(:network_storage)
     end
 
-    it "lists the profile per volume type with the flag" do
+    it "lists the profile of the first volume type with the flag" do
       project.set_ff_postgres_network_backed_storage(true)
-      expect(described_class.size_metadata(project, aws_location, "m8gd.large")).to eq(network_storage: {volume_type: "gp3", iops: 3600, throughput_mibps: 125, min_size_gib: 118, max_size_gib: 1888})
+      expect(described_class.size_metadata(project, aws_location, "m8gd.large")).to eq(
+        storage_types: ["local-nvme", "gp3", "io2"],
+        network_storage: {volume_type: "gp3", iops: 3600, throughput_mibps: 125, min_size_gib: 118, max_size_gib: 1888},
+      )
+    end
+
+    it "has no profile when the family's config turns EBS off" do
+      project.set_ff_postgres_network_backed_storage(true)
+      stub_family_storage("m8gd", ebs_storage: false)
+      expect(described_class.size_metadata(project, aws_location, "m8gd.large")).to eq(storage_types: ["local-nvme"])
+    end
+  end
+
+  describe ".family_allows?" do
+    it "offers every AWS Postgres family on both storage kinds" do
+      Option::POSTGRES_FAMILY_OPTIONS.each_key.select { Option::AWS_FAMILY_OPTIONS.include?(it) }.each do |family|
+        expect([false, true].map { described_class.family_allows?(family, network: it) }).to eq([true, true]), family
+      end
+    end
+
+    it "reads each storage kind from the family's config" do
+      stub_family_storage("m8id", nvme_storage: false)
+      expect([false, true].map { described_class.family_allows?("m8id", network: it) }).to eq([false, true])
+    end
+
+    it "leaves families from other providers unrestricted" do
+      expect(described_class.family_allows?("c4-standard", network: true)).to be true
+    end
+  end
+
+  describe ".family_offered?" do
+    it "offers an EBS-only family only to projects with network storage" do
+      stub_family_storage("m8id", nvme_storage: false)
+      expect(described_class.family_offered?(project, "m8id")).to be false
+      project.set_ff_postgres_network_backed_storage(true)
+      expect(described_class.family_offered?(project, "m8id")).to be true
+    end
+
+    it "offers an NVMe family without network storage" do
+      stub_family_storage("m8id", ebs_storage: false)
+      expect(described_class.family_offered?(project, "m8id")).to be true
     end
   end
 

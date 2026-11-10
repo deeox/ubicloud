@@ -150,11 +150,11 @@ RSpec.describe Clover, "postgres-location" do
         Location.create(name: "us-east-2", provider: "aws", ui_name: "AWS", display_name: "display-aws-region-1", visible: true)
       end
 
-      it "omits network storage from sizes without the flag" do
-        expect(m8gd_sizes["m8gd.large"]).to eq("name" => "m8gd.large", "vcpu" => 2, "memory_gib" => 8, "storage_size_gib" => 118)
+      it "offers only local NVMe in sizes without the flag" do
+        expect(m8gd_sizes["m8gd.large"]).to eq("name" => "m8gd.large", "vcpu" => 2, "memory_gib" => 8, "storage_size_gib" => 118, "storage_types" => ["local-nvme"])
       end
 
-      it "includes the network storage profile in sizes with the flag" do
+      it "includes the network storage types and profile in sizes with the flag" do
         project.set_ff_postgres_network_backed_storage(true)
 
         expect(m8gd_sizes["m8gd.large"]).to eq(
@@ -162,8 +162,17 @@ RSpec.describe Clover, "postgres-location" do
           "vcpu" => 2,
           "memory_gib" => 8,
           "storage_size_gib" => 118,
+          "storage_types" => ["local-nvme", "gp3", "io2"],
           "network_storage" => {"volume_type" => "gp3", "iops" => 3600, "throughput_mibps" => 125, "min_size_gib" => 118, "max_size_gib" => 1888},
         )
+      end
+
+      it "leaves local NVMe out of the storage types of an EBS-only family" do
+        project.set_ff_postgres_network_backed_storage(true)
+        config = Option::AWS_FAMILY_VM_CONFIG
+        stub_const("Option::AWS_FAMILY_VM_CONFIG", config.merge("m8gd" => config.fetch("m8gd").merge(nvme_storage: false)))
+
+        expect(m8gd_sizes["m8gd.large"]["storage_types"]).to eq(["gp3", "io2"])
       end
     end
   end
