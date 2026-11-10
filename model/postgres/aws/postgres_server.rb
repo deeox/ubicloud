@@ -28,9 +28,31 @@ class PostgresServer < Sequel::Model
 
     def aws_attach_s3_policy_if_needed
       if Config.aws_postgres_iam_access && vm.aws_instance.iam_role
+        return _aws_attach_cross_region_s3_policy if vm.location_id != timeline.location_id
+
         client.attach_role_policy(role_name: vm.aws_instance.iam_role, policy_arn: timeline.aws_s3_policy_arn)
         _aws_detach_parent_s3_policy
       end
+    end
+
+    # The role is in another account than the bucket, so it needs a grant on both sides.
+    def _aws_attach_cross_region_s3_policy
+      iam_client = vm.location.location_credential_aws.iam_client
+      policy_name = _aws_cross_region_s3_policy_name(timeline)
+      begin
+        iam_client.create_policy(policy_name:, policy_document: timeline.download_blob_storage_policy.to_json, tags: Util.aws_tags(policy_name))
+      rescue ::Aws::IAM::Errors::EntityAlreadyExists
+      end
+      iam_client.attach_role_policy(role_name: vm.aws_instance.iam_role, policy_arn: _aws_cross_region_s3_policy_arn(timeline))
+      timeline.refresh_aws_bucket_policy
+    end
+
+    def _aws_cross_region_s3_policy_name(tl)
+      "#{vm.name}-#{tl.ubid}"
+    end
+
+    def _aws_cross_region_s3_policy_arn(tl)
+      "arn:aws:iam::#{vm.location.location_credential_aws.aws_iam_account_id}:policy/#{_aws_cross_region_s3_policy_name(tl)}"
     end
 
     def _aws_detach_parent_s3_policy
@@ -38,8 +60,22 @@ class PostgresServer < Sequel::Model
     rescue ::Aws::IAM::Errors::NoSuchEntity
     end
 
+    # A same-region policy dies with the VM's role. VM cleanup only detaches,
+    # so the cross-region one is deleted here.
     def aws_detach_s3_policy(detached_timeline)
-      # No-op: the S3 policy is attached to the VM's IAM role and dies with it.
+      return if vm.location_id == detached_timeline.location_id || !vm.aws_instance&.iam_role
+
+      iam_client = vm.location.location_credential_aws.iam_client
+      policy_arn = _aws_cross_region_s3_policy_arn(detached_timeline)
+      begin
+        iam_client.detach_role_policy(role_name: vm.aws_instance.iam_role, policy_arn:)
+      rescue ::Aws::IAM::Errors::NoSuchEntity
+      end
+      begin
+        iam_client.delete_policy(policy_arn:)
+      rescue ::Aws::IAM::Errors::NoSuchEntity
+      end
+      detached_timeline.refresh_aws_bucket_policy(except: self)
     end
 
     def aws_increment_s3_new_timeline
