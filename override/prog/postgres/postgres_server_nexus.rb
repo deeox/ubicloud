@@ -348,16 +348,39 @@ AccuracySec=1s
 WantedBy=timers.target
 TIMER
 
+      vm.sshable.cmd("sudo mkdir -p /etc/systemd/system/pg-sample@pg_advisor.timer.d /etc/systemd/system/pg-sample@pg_advisor.service.d")
+      # An empty OnUnitActiveSec= clears all inherited timer settings, OnBootSec included.
+      vm.sshable.write_file("/etc/systemd/system/pg-sample@pg_advisor.timer.d/override.conf", <<TIMER)
+[Timer]
+OnUnitActiveSec=
+OnBootSec=30s
+OnUnitActiveSec=1h
+TIMER
+      # Customer roles can shadow catalog functions from public; client PGOPTIONS override ALTER DATABASE ... SET search_path.
+      # DateStyle and TimeZone keep the ::text timestamps ISO and UTC whatever a database sets.
+      # PGCONNECT_TIMEOUT bounds a hung connection attempt, so one stuck database cannot hold the run until TimeoutStartSec.
+      vm.sshable.write_file("/etc/systemd/system/pg-sample@pg_advisor.service.d/override.conf", <<SERVICE)
+[Service]
+Environment="PGOPTIONS=-c statement_timeout=10000 -c lock_timeout=2000 -c default_transaction_read_only=on -c search_path=pg_catalog -c DateStyle=ISO -c TimeZone=UTC"
+Environment="PGCONNECT_TIMEOUT=10"
+TimeoutStartSec=10min
+SERVICE
+
       vm.sshable.cmd("sudo systemctl daemon-reload")
       vm.sshable.cmd("sudo systemctl enable --now pg-write-availability.timer")
-      if Config.postgres_otel_otlp_export_enabled && Config.postgres_pg_blocking_sampling_enabled && postgres_server.resource.blocking_queries_enabled?
-        vm.sshable.cmd("sudo systemctl enable --now pg-sample@pg_blocking.timer")
-      else
-        vm.sshable.cmd("sudo systemctl disable --now pg-sample@pg_blocking.timer")
-        # A running sample would recreate the metric removed below.
-        vm.sshable.cmd("sudo systemctl stop pg-sample@pg_blocking.service")
-        # Otherwise node_exporter exports a stale success time forever.
-        vm.sshable.cmd("sudo rm -f /var/lib/node_exporter/pg_sample_pg_blocking.prom")
+      {
+        "pg_blocking" => Config.postgres_pg_blocking_sampling_enabled && resource.blocking_queries_enabled?,
+        "pg_advisor" => Config.postgres_pg_advisor_sampling_enabled && resource.performance_advisor_enabled? && !postgres_server.read_replica?,
+      }.each do |sample, enabled|
+        if Config.postgres_otel_otlp_export_enabled && enabled
+          vm.sshable.cmd("sudo systemctl enable --now pg-sample@:sample.timer", sample:)
+        else
+          vm.sshable.cmd("sudo systemctl disable --now pg-sample@:sample.timer", sample:)
+          # A running sample would recreate the metric removed below.
+          vm.sshable.cmd("sudo systemctl stop pg-sample@:sample.service", sample:)
+          # Otherwise node_exporter exports a stale success time forever.
+          vm.sshable.cmd("sudo rm -f /var/lib/node_exporter/pg_sample_:sample.prom", sample:)
+        end
       end
     end
 
@@ -384,7 +407,7 @@ AUTH
 
       destination = postgres_server.resource.otel_otlp_destination
 
-      pg_samples_receiver = if Config.postgres_pg_blocking_sampling_enabled
+      pg_samples_receiver = if Config.postgres_pg_blocking_sampling_enabled || Config.postgres_pg_advisor_sampling_enabled
         <<RECEIVER.chomp
   filelog/pg_samples:
     include:

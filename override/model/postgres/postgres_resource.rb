@@ -21,6 +21,7 @@ class PostgresResource
 
   module TagKey
     BLOCKING_QUERIES_ENABLED = "chc_postgres_blocking_queries_enabled"
+    PERFORMANCE_ADVISOR_ENABLED = "chc_postgres_performance_advisor_enabled"
   end
 
   module PrependClassMethods
@@ -141,17 +142,24 @@ class PostgresResource
     end
 
     def blocking_queries_enabled?
-      blocking_queries_tag?(tags)
+      true_tag?(tags, TagKey::BLOCKING_QUERIES_ENABLED)
+    end
+
+    def performance_advisor_enabled?
+      true_tag?(tags, TagKey::PERFORMANCE_ADVISOR_ENABLED)
     end
 
     # Compare the locked stored row; callers may save tags read before a toggle.
     def around_update
       return super unless changed_columns.include?(:tags)
-      was_enabled = stored_blocking_queries_enabled?
+      stored_tags = this.for_update.get(:tags)
+      blocking_was = true_tag?(stored_tags, TagKey::BLOCKING_QUERIES_ENABLED)
+      advisor_was = true_tag?(stored_tags, TagKey::PERFORMANCE_ADVISOR_ENABLED)
       super
-      return if blocking_queries_enabled? == was_enabled
+      blocking_flipped = blocking_queries_enabled? != blocking_was
+      return unless blocking_flipped || performance_advisor_enabled? != advisor_was
       server_incr("configure_metrics")
-      read_replicas.each { it.set_blocking_queries_tag(!was_enabled) }
+      read_replicas.each { it.set_blocking_queries_tag(!blocking_was) } if blocking_flipped
     end
 
     # Rebuild from the locked row, so a concurrent tag write survives.
@@ -205,12 +213,8 @@ class PostgresResource
 
     private
 
-    def blocking_queries_tag?(tag_list)
-      tag_list.any? { it["key"] == TagKey::BLOCKING_QUERIES_ENABLED && it["value"] == "true" }
-    end
-
-    def stored_blocking_queries_enabled?
-      blocking_queries_tag?(this.for_update.get(:tags))
+    def true_tag?(tag_list, key)
+      tag_list.any? { it["key"] == key && it["value"] == "true" }
     end
   end
 end

@@ -413,6 +413,23 @@ RSpec.describe PostgresResource::PrependMethods do # rubocop:disable RSpec/SpecF
     end
   end
 
+  describe "#performance_advisor_enabled?" do
+    it "returns true when the advisor tag is true" do
+      resource.update(tags: Sequel.pg_jsonb([{"key" => "chc_postgres_performance_advisor_enabled", "value" => "true"}]))
+      expect(resource.performance_advisor_enabled?).to be(true)
+    end
+
+    it "returns false when the advisor tag is absent" do
+      resource.update(tags: Sequel.pg_jsonb([{"key" => "chc_postgres_blocking_queries_enabled", "value" => "true"}]))
+      expect(resource.performance_advisor_enabled?).to be(false)
+    end
+
+    it "returns false when the advisor tag has another value" do
+      resource.update(tags: Sequel.pg_jsonb([{"key" => "chc_postgres_performance_advisor_enabled", "value" => "TRUE"}]))
+      expect(resource.performance_advisor_enabled?).to be(false)
+    end
+  end
+
   describe "#around_update" do
     let(:opt_in) { {"key" => "chc_postgres_blocking_queries_enabled", "value" => "true"} }
     let(:servers) { [create_postgres_server(resource:), create_postgres_server(resource:, is_representative: false)] }
@@ -468,6 +485,40 @@ RSpec.describe PostgresResource::PrependMethods do # rubocop:disable RSpec/SpecF
       expect(configure_metrics_count).to eq(2)
     end
 
+    describe "with the performance advisor tag" do
+      let(:advisor) { {"key" => "chc_postgres_performance_advisor_enabled", "value" => "true"} }
+
+      it "reruns configure_metrics on every server when the advisor tag is added" do
+        resource.update(tags: Sequel.pg_jsonb([advisor]))
+        expect(configure_metrics_count).to eq(2)
+      end
+
+      it "reruns configure_metrics on every server when the advisor tag is removed" do
+        PostgresResource.where(id: resource.id).update(tags: Sequel.pg_jsonb([advisor]))
+        resource.reload.update(tags: Sequel.pg_jsonb([]))
+        expect(configure_metrics_count).to eq(2)
+      end
+
+      it "reruns configure_metrics when the advisor tag changes to another value" do
+        PostgresResource.where(id: resource.id).update(tags: Sequel.pg_jsonb([advisor]))
+        resource.reload.update(tags: Sequel.pg_jsonb([advisor.merge("value" => "false")]))
+        expect(configure_metrics_count).to eq(2)
+      end
+
+      it "reruns configure_metrics once when the advisor tag and the opt-in flip together" do
+        resource.update(tags: Sequel.pg_jsonb([advisor, opt_in]))
+        expect(configure_metrics_count).to eq(2)
+      end
+
+      it "reruns configure_metrics when a stale tag list drops a concurrent advisor tag" do
+        stale_tags = resource.tags
+        PostgresResource.where(id: resource.id).update(tags: Sequel.pg_jsonb([advisor]))
+        resource.update(tags: Sequel.pg_jsonb(stale_tags + [{"key" => "env", "value" => "prod"}]))
+        expect(resource.reload.performance_advisor_enabled?).to be(false)
+        expect(configure_metrics_count).to eq(2)
+      end
+    end
+
     describe "with a read replica" do
       let(:env_tag) { {"key" => "env", "value" => "replica"} }
       let(:replica) { create_postgres_resource(project:, location_id:).update(parent_id: resource.id, tags: Sequel.pg_jsonb([env_tag])) }
@@ -512,6 +563,13 @@ RSpec.describe PostgresResource::PrependMethods do # rubocop:disable RSpec/SpecF
         resource.update(tags: Sequel.pg_jsonb([opt_in]))
         expect(replica.reload.blocking_queries_enabled?).to be(false)
         expect(replica_configure_metrics_count).to eq(0)
+      end
+
+      it "keeps the advisor tag off the replica" do
+        resource.update(tags: Sequel.pg_jsonb([{"key" => "chc_postgres_performance_advisor_enabled", "value" => "true"}]))
+        expect(replica.reload.tags).to eq([env_tag])
+        expect(replica_configure_metrics_count).to eq(0)
+        expect(configure_metrics_count).to eq(2)
       end
     end
   end

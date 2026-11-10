@@ -201,56 +201,89 @@ RSpec.describe Prog::Postgres::PostgresServerNexus::PrependMethods do # rubocop:
       expect(sshable).to receive(:write_file).with("/etc/systemd/system/pg-write-availability.timer", include("OnUnitActiveSec"))
       expect(sshable).to receive(:write_file).with("/etc/systemd/system/pg-sample@.service", include("User=ubi_monitoring", "Group=otelcol", "StateDirectory=pg-samples/%i", "statement_timeout=3000", "pg-sample %i"))
       expect(sshable).to receive(:write_file).with("/etc/systemd/system/pg-sample@.timer", include("OnUnitActiveSec=30s"))
-      expect(sshable).to receive(:_cmd).with("sudo systemctl daemon-reload")
+      expect(sshable).to receive(:_cmd).with("sudo mkdir -p /etc/systemd/system/pg-sample@pg_advisor.timer.d /etc/systemd/system/pg-sample@pg_advisor.service.d").ordered
+      expect(sshable).to receive(:write_file).with("/etc/systemd/system/pg-sample@pg_advisor.timer.d/override.conf", "[Timer]\nOnUnitActiveSec=\nOnBootSec=30s\nOnUnitActiveSec=1h\n").ordered
+      expect(sshable).to receive(:write_file).with("/etc/systemd/system/pg-sample@pg_advisor.service.d/override.conf", <<~SERVICE).ordered
+        [Service]
+        Environment="PGOPTIONS=-c statement_timeout=10000 -c lock_timeout=2000 -c default_transaction_read_only=on -c search_path=pg_catalog -c DateStyle=ISO -c TimeZone=UTC"
+        Environment="PGCONNECT_TIMEOUT=10"
+        TimeoutStartSec=10min
+      SERVICE
+      expect(sshable).to receive(:_cmd).with("sudo systemctl daemon-reload").ordered
       expect(sshable).to receive(:_cmd).with("sudo systemctl enable --now pg-write-availability.timer")
     end
 
-    def expect_pg_blocking_sampling_off
-      expect(sshable).to receive(:_cmd).with("sudo systemctl disable --now pg-sample@pg_blocking.timer").ordered
-      expect(sshable).to receive(:_cmd).with("sudo systemctl stop pg-sample@pg_blocking.service").ordered
-      expect(sshable).to receive(:_cmd).with("sudo rm -f /var/lib/node_exporter/pg_sample_pg_blocking.prom").ordered
+    def expect_sampling_off(sample)
+      expect(sshable).to receive(:_cmd).with("sudo systemctl disable --now pg-sample@#{sample}.timer").ordered
+      expect(sshable).to receive(:_cmd).with("sudo systemctl stop pg-sample@#{sample}.service").ordered
+      expect(sshable).to receive(:_cmd).with("sudo rm -f /var/lib/node_exporter/pg_sample_#{sample}.prom").ordered
     end
 
-    def enable_sampling(otlp_export: true, sampling: true)
-      allow(Config).to receive_messages(postgres_otel_otlp_export_enabled: otlp_export, postgres_pg_blocking_sampling_enabled: sampling)
+    def expect_sampling_on(sample)
+      expect(sshable).to receive(:_cmd).with("sudo systemctl enable --now pg-sample@#{sample}.timer")
     end
 
-    def opt_in
-      postgres_resource.update(tags: Sequel.pg_jsonb([{"key" => "chc_postgres_blocking_queries_enabled", "value" => "true"}]))
+    def enable_sampling(otlp_export: true, blocking: true, advisor: true)
+      allow(Config).to receive_messages(postgres_otel_otlp_export_enabled: otlp_export, postgres_pg_blocking_sampling_enabled: blocking, postgres_pg_advisor_sampling_enabled: advisor)
     end
 
-    it "writes the probe and sample units, enables the write-availability timer, and keeps pg_blocking sampling off" do
-      enable_sampling(sampling: false)
-      opt_in
-      expect_pg_blocking_sampling_off
+    def tag(*keys)
+      postgres_resource.update(tags: Sequel.pg_jsonb(keys.map { {"key" => it, "value" => "true"} }))
+    end
+
+    it "writes the probe and sample units, enables the write-availability timer, and keeps sampling off" do
+      enable_sampling(blocking: false, advisor: false)
+      tag("chc_postgres_blocking_queries_enabled", "chc_postgres_performance_advisor_enabled")
+      expect_sampling_off("pg_blocking")
+      expect_sampling_off("pg_advisor")
       nx.setup_override_metrics
     end
 
-    it "keeps pg_blocking sampling off without OTLP export" do
+    it "keeps sampling off without OTLP export" do
       enable_sampling(otlp_export: false)
-      opt_in
-      expect_pg_blocking_sampling_off
+      tag("chc_postgres_blocking_queries_enabled", "chc_postgres_performance_advisor_enabled")
+      expect_sampling_off("pg_blocking")
+      expect_sampling_off("pg_advisor")
       nx.setup_override_metrics
     end
 
-    it "keeps pg_blocking sampling off when the instance has not opted in" do
+    it "keeps sampling off when the instance has opted in to neither" do
       enable_sampling
-      expect_pg_blocking_sampling_off
-      nx.setup_override_metrics
-    end
-
-    it "enables the pg_blocking sample timer on an opted-in read replica" do
-      enable_sampling
-      opt_in
-      postgres_resource.update(parent_id: create_postgres_resource(project:, location_id:).id)
-      expect(sshable).to receive(:_cmd).with("sudo systemctl enable --now pg-sample@pg_blocking.timer")
+      expect_sampling_off("pg_blocking")
+      expect_sampling_off("pg_advisor")
       nx.setup_override_metrics
     end
 
     it "enables the pg_blocking sample timer when sampling is enabled and the instance opted in" do
       enable_sampling
-      opt_in
-      expect(sshable).to receive(:_cmd).with("sudo systemctl enable --now pg-sample@pg_blocking.timer")
+      tag("chc_postgres_blocking_queries_enabled")
+      expect_sampling_on("pg_blocking")
+      expect_sampling_off("pg_advisor")
+      nx.setup_override_metrics
+    end
+
+    it "enables the pg_advisor sample timer when sampling is enabled and the instance has the advisor tag" do
+      enable_sampling
+      tag("chc_postgres_performance_advisor_enabled")
+      expect_sampling_off("pg_blocking")
+      expect_sampling_on("pg_advisor")
+      nx.setup_override_metrics
+    end
+
+    it "keeps pg_advisor sampling off while only pg_blocking sampling is enabled" do
+      enable_sampling(advisor: false)
+      tag("chc_postgres_blocking_queries_enabled", "chc_postgres_performance_advisor_enabled")
+      expect_sampling_on("pg_blocking")
+      expect_sampling_off("pg_advisor")
+      nx.setup_override_metrics
+    end
+
+    it "enables only the pg_blocking sample timer on a read replica" do
+      enable_sampling
+      tag("chc_postgres_blocking_queries_enabled", "chc_postgres_performance_advisor_enabled")
+      postgres_resource.update(parent_id: create_postgres_resource(project:, location_id:).id)
+      expect_sampling_on("pg_blocking")
+      expect_sampling_off("pg_advisor")
       nx.setup_override_metrics
     end
   end
@@ -438,9 +471,36 @@ RSpec.describe Prog::Postgres::PostgresServerNexus::PrependMethods do # rubocop:
       nx.setup_otel
     end
 
-    [false, true].each do |sampling_enabled|
-      it "generates a valid otelcol-contrib config with pg_blocking sampling #{sampling_enabled ? "enabled" : "disabled"}", no_otel_binary: false do
-        expect(Config).to receive(:postgres_pg_blocking_sampling_enabled).and_return(sampling_enabled)
+    it "ships pg sample files when only pg_advisor sampling is enabled" do
+      expect(Config).to receive_messages(postgres_pg_blocking_sampling_enabled: false, postgres_pg_advisor_sampling_enabled: true)
+      OtelOtlpDestination.create_with_id(postgres_server.resource.location, otlp_data_endpoint: "https://otel.example.com:4317", otlp_arrow_endpoint: "https://otel.example.com:4317", logs_endpoint: "https://otel.example.com:4317", metrics_endpoint: "https://otel.example.com:4317", auth_audience: "https://otel.example.com:4317")
+
+      expect(sshable).to receive(:write_file).with("/home/otelcol/otel-config-override.yaml", anything, user: "otelcol") do |_, content, _|
+        config = YAML.safe_load(content)
+        expect(config.dig("receivers", "filelog/pg_samples", "include")).to eq(["/var/lib/pg-samples/*/*.json"])
+        expect(config.dig("service", "pipelines", "logs/from_node_logs", "receivers")).to eq(["filelog/postgresql_json", "journald", "filelog/pg_samples"])
+      end
+
+      nx.setup_otel
+    end
+
+    it "leaves pg sample files unread when no sampling is enabled" do
+      expect(Config).to receive_messages(postgres_pg_blocking_sampling_enabled: false, postgres_pg_advisor_sampling_enabled: false)
+      OtelOtlpDestination.create_with_id(postgres_server.resource.location, otlp_data_endpoint: "https://otel.example.com:4317", otlp_arrow_endpoint: "https://otel.example.com:4317", logs_endpoint: "https://otel.example.com:4317", metrics_endpoint: "https://otel.example.com:4317", auth_audience: "https://otel.example.com:4317")
+
+      expect(sshable).to receive(:write_file).with("/home/otelcol/otel-config-override.yaml", anything, user: "otelcol") do |_, content, _|
+        config = YAML.safe_load(content)
+        expect(config["receivers"]).not_to have_key("filelog/pg_samples")
+        expect(config.dig("service", "pipelines", "logs/from_node_logs", "receivers")).to eq(["filelog/postgresql_json", "journald"])
+      end
+
+      nx.setup_otel
+    end
+
+    # The advisor flag is read only while blocking sampling is off.
+    [[false, false], [true, false], [false, true]].each do |blocking, advisor|
+      it "generates a valid otelcol-contrib config with pg_blocking sampling #{blocking ? "enabled" : "disabled"} and pg_advisor sampling #{advisor ? "enabled" : "disabled"}", no_otel_binary: false do
+        allow(Config).to receive_messages(postgres_pg_blocking_sampling_enabled: blocking, postgres_pg_advisor_sampling_enabled: advisor)
         OtelOtlpDestination.create_with_id(postgres_server.resource.location, otlp_data_endpoint: "https://otel.example.com:4317", otlp_arrow_endpoint: "https://otel.example.com:4317", logs_endpoint: "https://otel.example.com:4317", metrics_endpoint: "https://otel.example.com:4317", auth_audience: "https://otel.example.com:4317")
 
         configs = {}
