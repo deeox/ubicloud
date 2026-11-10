@@ -8,7 +8,7 @@ RSpec.describe PostgresResource::PrependMethods do # rubocop:disable RSpec/SpecF
   let(:resource) { create_postgres_resource(project:, location_id:) }
 
   describe "storage configuration" do
-    let(:gp3) { PostgresResource.build_storage_configuration("gp3", 4096, 16_000, 500, vm_size: "m8gd.large") }
+    let(:gp3) { PostgresResource.build_storage_configuration("gp3", 4096, 16_000, 500, cache: "bcache", vm_size: "m8gd.large") }
 
     it "reads the local offering out of an absent configuration" do
       expect(resource.target_storage_configuration).to be_nil
@@ -78,6 +78,23 @@ RSpec.describe PostgresResource::PrependMethods do # rubocop:disable RSpec/SpecF
         resource.update(target_storage_configuration: gp3)
         resource.destroy
         expect(PostgresStorageConfiguration.where(owner_id: resource.id).count).to eq(0)
+      end
+    end
+
+    describe "jolt cache" do
+      let(:jolt) { PostgresResource.build_storage_configuration("gp3", 4096, 16_000, 500, cache: "jolt", vm_size: "m8gd.large") }
+
+      it "fronts the network volume with jolt at /dat and reports the resource's cache" do
+        expect(jolt["logical_volumes"].last).to eq("id" => "dat", "kind" => "jolt", "profile" => "unordered_writeback", "cache" => "cache-dev", "members" => ["data-0"])
+        resource.update(target_storage_configuration: gp3)
+        expect(resource.storage_cache).to eq("bcache")
+        resource.update(target_storage_configuration: jolt)
+        expect(resource.storage_cache).to eq("jolt")
+      end
+
+      it "keeps the cache through copies" do
+        resource.update(target_vm_size: "m8gd.large", target_storage_configuration: jolt)
+        expect(PostgresStorageConfiguration.cache_kind(resource.copy_storage_configuration)).to eq("jolt")
       end
     end
 
@@ -155,7 +172,7 @@ RSpec.describe PostgresResource::PrependMethods do # rubocop:disable RSpec/SpecF
       }
       let(:timeline) { create_postgres_timeline(location_id: aws_location.id) }
       let(:aws_resource) { create_postgres_resource(project:, location_id: aws_location.id) }
-      let(:small_gp3) { PostgresResource.build_storage_configuration("gp3", 112, 3000, 125, vm_size: "m8gd.large") }
+      let(:small_gp3) { PostgresResource.build_storage_configuration("gp3", 112, 3000, 125, cache: "bcache", vm_size: "m8gd.large") }
 
       def server_with_storage(size_gib, network:)
         aws_resource.update(target_storage_size_gib: size_gib)
@@ -278,7 +295,7 @@ RSpec.describe PostgresResource::PrependMethods do # rubocop:disable RSpec/SpecF
     end
 
     it "accepts a resource with a volume type" do
-      resource.update(target_storage_configuration: PostgresResource.build_storage_configuration("gp3", 4096, nil, nil, vm_size: "m8gd.large"))
+      resource.update(target_storage_configuration: PostgresResource.build_storage_configuration("gp3", 4096, nil, nil, cache: "bcache", vm_size: "m8gd.large"))
       expect(network_backed?(resource)).to be(true)
     end
   end

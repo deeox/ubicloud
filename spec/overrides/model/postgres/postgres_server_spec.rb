@@ -39,7 +39,7 @@ RSpec.describe PostgresServer::PrependMethods do # rubocop:disable RSpec/SpecFil
   end
 
   describe "network-backed storage" do
-    let(:gp3) { PostgresResource.build_storage_configuration("gp3", 4096, nil, nil, vm_size: "m8gd.large") }
+    let(:gp3) { PostgresResource.build_storage_configuration("gp3", 4096, nil, nil, cache: "bcache", vm_size: "m8gd.large") }
 
     let(:aws_location) {
       Location.create(name: "us-east-1", project:, display_name: "aws-us-east-1", ui_name: "aws-us-east-1", provider: "aws", visible: true)
@@ -80,9 +80,29 @@ RSpec.describe PostgresServer::PrependMethods do # rubocop:disable RSpec/SpecFil
         postgres_server.resource.refresh
         expect(postgres_server.needs_recycling?).to be false
 
-        resource.update(target_storage_configuration: PostgresResource.build_storage_configuration("io2", 4096, 16_000, nil, vm_size: "m8gd.large"))
+        resource.update(target_storage_configuration: PostgresResource.build_storage_configuration("io2", 4096, 16_000, nil, cache: "bcache", vm_size: "m8gd.large"))
         postgres_server.resource.refresh
         expect(postgres_server.needs_recycling?).to be true
+      end
+    end
+
+    describe "#jolt_cache?" do
+      it "is false for a local-storage server" do
+        expect(postgres_server.jolt_cache?).to be false
+      end
+
+      it "is false for a volume linked to no configuration" do
+        attach_volume("gp3", 4096)
+        expect(postgres_server.jolt_cache?).to be false
+      end
+
+      it "reads the server's own configuration, not the resource's target" do
+        jolt = PostgresResource.build_storage_configuration("gp3", 4096, nil, nil, cache: "jolt", vm_size: "m8gd.large")
+        resource.update(target_storage_configuration: jolt)
+        attach_volume("gp3", 4096, configuration_id: jolt["id"])
+        expect(postgres_server.jolt_cache?).to be true
+        resource.update(target_storage_configuration: PostgresResource.build_storage_configuration("gp3", 4096, nil, nil, cache: "bcache", vm_size: "m8gd.large"))
+        expect(postgres_server.jolt_cache?).to be true
       end
     end
 
@@ -110,7 +130,7 @@ RSpec.describe PostgresServer::PrependMethods do # rubocop:disable RSpec/SpecFil
 
       it "replaces a server once the resource moves to a newer configuration" do
         network_backed!
-        postgres_server.resource.update(target_storage_configuration: PostgresResource.build_storage_configuration("io2", 4096, 16_000, nil, vm_size: "m8gd.large"))
+        postgres_server.resource.update(target_storage_configuration: PostgresResource.build_storage_configuration("io2", 4096, 16_000, nil, cache: "bcache", vm_size: "m8gd.large"))
         expect(postgres_server.storage_layout_mismatch?).to be true
       end
     end

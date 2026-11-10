@@ -359,6 +359,7 @@ class Project < Sequel::Model
     :postgres_walg_optimized_config_disabled,
     :postgres_walg_direct_io_disabled,
     :postgres_network_backed_storage,
+    :postgres_jolt_cache,
     :cache_proxy_download_url,
     :postgres_aws_ssh_ipv6,
     :chc_postgres_deactivate_lockout,

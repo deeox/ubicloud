@@ -138,10 +138,24 @@ module NetworkStorage
       size_gib: params.pos_int("network_volume_size_gib"),
       iops: params.pos_int("network_volume_iops"),
       throughput_mibps: params.pos_int("network_volume_throughput_mibps"),
+      cache: requested_cache(params),
     }
   end
 
-  def self.requested_configuration(storage_type:, size_gib:, iops:, throughput_mibps:, location:, project:, size:)
+  # The cache selected by the request's tags, or nil if unspecified.
+  def self.requested_cache(params)
+    return unless (tag = params.array(:Hash, "tags")&.find { it["key"] == PostgresResource::TagKey::STORAGE_CACHE })
+
+    cache = tag["value"]
+    unless PostgresStorageConfiguration::Kind::CACHES.include?(cache)
+      fail Validation::ValidationFailed.new({tags: "#{PostgresResource::TagKey::STORAGE_CACHE} must be one of #{PostgresStorageConfiguration::Kind::CACHES.join(", ")}"})
+    end
+    cache
+  end
+
+  # kept_cache is the cache the resource already has, which the project
+  # flag does not take away.
+  def self.requested_configuration(storage_type:, size_gib:, iops:, throughput_mibps:, cache:, location:, project:, size:, kept_cache: nil)
     storage_type ||= LOCAL_NVME
     if storage_type == LOCAL_NVME
       if size_gib || iops || throughput_mibps
@@ -171,7 +185,13 @@ module NetworkStorage
       fail Validation::ValidationFailed.new(e.details.to_h { |key, value| [API_KEYS.fetch(key, key), value] })
     end
 
-    PostgresResource.build_storage_configuration(storage_type, size_gib, iops, throughput_mibps, vm_size: size)
+    cache ||= PostgresStorageConfiguration::Kind::BCACHE
+    # Without the project flag, nothing newly selects jolt; resources that
+    # have it keep it, and their replicas and restores inherit it.
+    if cache == PostgresStorageConfiguration::Kind::JOLT && cache != kept_cache && !project.get_ff_postgres_jolt_cache
+      fail Validation::ValidationFailed.new({tags: "jolt is not available for this project"})
+    end
+    PostgresResource.build_storage_configuration(storage_type, size_gib, iops, throughput_mibps, vm_size: size, cache:)
   end
 
   # The local disks of a PostgreSQL size. Every AWS and GCP size has them;
@@ -215,12 +235,13 @@ module NetworkStorage
       keeps_type = fields[:storage_type].nil? || fields[:storage_type] == pg.storage_type
       fields[:storage_type] ||= pg.storage_type
       fields[:size_gib] ||= pg.network_volume_size_gib
+      fields[:cache] ||= pg.storage_cache
       if keeps_type
         fields[:iops] ||= pg.network_volume_iops
         fields[:throughput_mibps] ||= pg.network_volume_throughput_mibps
       end
     end
-    requested = requested_configuration(**fields, location: pg.location, project:, size:)
+    requested = requested_configuration(**fields, location: pg.location, project:, size:, kept_cache: (pg.storage_cache if pg.network_backed?))
     if PostgresStorageConfiguration.same_devices?(requested, current)
       ensure_local_fits_after_switch!(pg, target_storage_size_gib)
       return current

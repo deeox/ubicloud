@@ -41,7 +41,7 @@ RSpec.describe Prog::Storage::AwsNetworkVolumeNexus do
   # Record the volume's storage configuration through a Postgres resource.
   # If given, the block modifies the data device before recording.
   def provision_for(configuration)
-    yield configuration[PostgresStorageConfiguration::LOGICAL_VOLUMES].last if block_given?
+    yield configuration[PostgresStorageConfiguration::JsonField::LOGICAL_VOLUMES].last if block_given?
     create_postgres_resource(project:, location_id: location.id).update(target_storage_configuration: configuration)
     network_volume.update(storage_configuration_id: configuration["id"])
   end
@@ -115,12 +115,12 @@ RSpec.describe Prog::Storage::AwsNetworkVolumeNexus do
       end
 
       it "waits as inconsistent behind bcache in any other mode" do
-        provision_for(bcache) { it[PostgresStorageConfiguration::PROFILE] = "writeback" }
+        provision_for(bcache) { it[PostgresStorageConfiguration::JsonField::PROFILE] = "writeback" }
         expect { nx.attach }.to hop("wait_inconsistent")
       end
 
       it "waits as inconsistent behind any other cache" do
-        provision_for(bcache) { it[PostgresStorageConfiguration::KIND] = "jolt" }
+        provision_for(bcache) { it[PostgresStorageConfiguration::JsonField::KIND] = "jolt" }
         expect { nx.attach }.to hop("wait_inconsistent")
       end
     end

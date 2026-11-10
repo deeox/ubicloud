@@ -22,7 +22,7 @@ RSpec.describe Prog::Postgres::PostgresResourceNexus::PrependMethods do # ruboco
 
   describe ".unarchive" do
     it "refuses a network-backed resource, whose storage configuration the archive cannot restore" do
-      postgres_resource.update(target_storage_configuration: PostgresResource.build_storage_configuration("gp3", 4096, nil, nil, vm_size: "m8gd.large"))
+      postgres_resource.update(target_storage_configuration: PostgresResource.build_storage_configuration("gp3", 4096, nil, nil, cache: "bcache", vm_size: "m8gd.large"))
       id = postgres_resource.id
       postgres_resource.destroy
 

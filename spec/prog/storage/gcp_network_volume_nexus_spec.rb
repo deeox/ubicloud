@@ -154,7 +154,7 @@ RSpec.describe Prog::Storage::GcpNetworkVolumeNexus do
 
     it "proceeds as inconsistent behind a cache that may hold writes the disk lacks" do
       configuration = PostgresStorageConfiguration.bcache_spec(PostgresStorageConfiguration::LocalDisks.new(1, 375), volume_type: "hyperdisk-balanced", size_gib: 64, iops: 3000, throughput_mibps: 140)
-      configuration[PostgresStorageConfiguration::LOGICAL_VOLUMES].last[PostgresStorageConfiguration::KIND] = "jolt"
+      configuration[PostgresStorageConfiguration::JsonField::LOGICAL_VOLUMES].last[PostgresStorageConfiguration::JsonField::KIND] = "jolt"
       create_postgres_resource(project:, location_id: gcp_location.id).update(target_storage_configuration: configuration)
       gcp_network_volume.update(provider_id: "testvm-1", storage_configuration_id: configuration["id"])
       expect(disks_client).to receive(:get).and_return(Google::Cloud::Compute::V1::Disk.new(users: ["instances/testvm"], self_link: "x"))

@@ -5,9 +5,9 @@ require "fileutils"
 require "open3"
 
 # rubocop:disable RSpec/DescribeClass
-RSpec.describe "bcache-assemble" do
+RSpec.describe "cache-assemble for bcache" do
   # rubocop:enable RSpec/DescribeClass
-  let(:script) { File.expand_path("../bin/bcache-assemble", __dir__) }
+  let(:script) { File.expand_path("../bin/cache-assemble", __dir__) }
   let(:tmpdir) { File.realpath(Dir.mktmpdir) }
   let(:bin) { File.join(tmpdir, "bin") }
   let(:sysfs) { File.join(tmpdir, "sys") }
@@ -80,14 +80,14 @@ RSpec.describe "bcache-assemble" do
   def run(data_dev:, cache_glob:)
     env = {
       "PATH" => "#{bin}:#{ENV["PATH"]}",
-      "BCACHE_ENV" => File.join(tmpdir, "bcache.env"),
       "SYSFS" => sysfs, "WAL_MNT" => File.join(tmpdir, "wal"), "DAT_MNT" => File.join(tmpdir, "dat"),
       "BCACHE_DEV" => File.join(dev, "bcache0"), "MD_DEV" => File.join(dev, "md0"),
       "IS_DEV" => "-e", "DEV_DIR" => dev, "BACKING_DEV" => data_dev,
     }
-    File.write(env["BCACHE_ENV"], "DATA_DEVICE=#{data_dev}\nCACHE_GLOB=#{cache_glob}\n")
+    env_file = File.join(tmpdir, "bcache.env")
+    File.write(env_file, "CACHE_KIND=bcache\nDATA_DEVICE=#{data_dev}\nCACHE_GLOB=#{cache_glob}\n")
     FileUtils.touch(File.join(dev, "bcache0"))   # appears once the backing device registers
-    Open3.capture3(env, "bash", script)
+    Open3.capture3(env, "bash", script, env_file)
   end
 
   def call_log = File.read(calls)

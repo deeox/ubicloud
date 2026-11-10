@@ -171,4 +171,26 @@ RSpec.describe NetworkStorage do
       expect { described_class.validate_volume_config("hyperdisk-balanced", 32, 16_000, 140) }.not_to raise_error
     end
   end
+
+  describe ".requested_configuration" do
+    let(:location) { Location.create(name: "us-west-2", provider: "aws", project_id: project.id, display_name: "aws-us-west-2", ui_name: "aws-us-west-2", visible: true) }
+
+    before { project.set_ff_postgres_network_backed_storage(true) }
+
+    def request(cache)
+      described_class.requested_configuration(storage_type: "gp3", size_gib: 100, iops: nil, throughput_mibps: nil, cache:,
+        location:, project:, size: "m8gd.large")
+    end
+
+    it "refuses jolt where the project lacks the jolt flag" do
+      expect { request("jolt") }
+        .to raise_error(Validation::ValidationFailed) { expect(it.details[:tags]).to eq("jolt is not available for this project") }
+    end
+
+    it "builds jolt with the jolt flag, and bcache without it" do
+      expect(PostgresStorageConfiguration.cache_kind(request(nil))).to eq("bcache")
+      project.set_ff_postgres_jolt_cache(true)
+      expect(PostgresStorageConfiguration.cache_kind(request("jolt"))).to eq("jolt")
+    end
+  end
 end

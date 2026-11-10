@@ -10,8 +10,8 @@ fail "cache device glob required" if cache_glob.nil? || cache_glob.empty?
 
 r "which make-bcache || { sudo apt-get update && sudo apt-get install -y bcache-tools; }"
 
-File.write("/etc/ubicloud-bcache.env", "DATA_DEVICE=#{data_device}\nCACHE_GLOB=#{cache_glob}\n")
-r "sudo install -m 0755 postgres/bin/bcache-assemble /usr/local/bin/ubicloud-bcache-assemble"
+File.write("/etc/ubicloud-bcache.env", "CACHE_KIND=bcache\nDATA_DEVICE=#{data_device}\nCACHE_GLOB=#{cache_glob}\n")
+r "sudo install -m 0755 postgres/bin/cache-assemble /usr/local/bin/ubicloud-cache-assemble"
 
 File.write("/etc/systemd/system/ubicloud-bcache.service", <<~UNIT)
   [Unit]
@@ -23,7 +23,7 @@ File.write("/etc/systemd/system/ubicloud-bcache.service", <<~UNIT)
   [Service]
   Type=oneshot
   RemainAfterExit=yes
-  ExecStart=/usr/local/bin/ubicloud-bcache-assemble
+  ExecStart=/usr/local/bin/ubicloud-cache-assemble /etc/ubicloud-bcache.env
 
   [Install]
   WantedBy=multi-user.target
@@ -44,4 +44,4 @@ r "sudo systemctl daemon-reload"
 r "sudo systemctl enable ubicloud-bcache.service"
 
 # The control plane formats and mounts bcache0 after assembly.
-r "sudo /usr/local/bin/ubicloud-bcache-assemble"
+r "sudo /usr/local/bin/ubicloud-cache-assemble /etc/ubicloud-bcache.env"

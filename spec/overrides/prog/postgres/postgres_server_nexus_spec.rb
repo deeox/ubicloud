@@ -22,7 +22,19 @@ RSpec.describe Prog::Postgres::PostgresServerNexus::PrependMethods do # rubocop:
   end
 
   describe "network-backed storage" do
-    let(:gp3) { PostgresResource.build_storage_configuration("gp3", 4096, 16_000, 500, vm_size: "m8gd.large") }
+    let(:gp3) { PostgresResource.build_storage_configuration("gp3", 4096, 16_000, 500, cache: "bcache", vm_size: "m8gd.large") }
+    let(:jolt) { PostgresResource.build_storage_configuration("gp3", 4096, 16_000, 500, cache: "jolt", vm_size: "m8gd.large") }
+
+    # Network storage lays out the local disks of an AWS size.
+    before { postgres_resource.update(target_vm_size: "m8gd.large") }
+
+    def attach_jolt_volume
+      postgres_resource.update(target_storage_configuration: jolt)
+      nv = NetworkVolume.create(location_id: server.vm.location_id, size_gib: 4096, storage_configuration_id: jolt["id"], storage_configuration_volume: "data-0")
+      server.vm.vm_storage_volumes_dataset.exclude(boot: true).update(network_volume_id: nv.id)
+      server.vm.associations.delete(:vm_storage_volumes)
+      nv
+    end
 
     # Mounting follows the server's own volumes rather than the resource's target.
     def attach_network_volume
@@ -59,15 +71,26 @@ RSpec.describe Prog::Postgres::PostgresServerNexus::PrependMethods do # rubocop:
         expect(nx.data_mount_options).to eq("defaults,noatime,nofail")
       end
 
+      it "ties the mount to the unit that creates the jolt device" do
+        attach_jolt_volume
+        expect(nx.data_mount_options).to eq("defaults,noatime,nofail,x-systemd.requires=ubicloud-jolt.service")
+      end
+
       it "leaves local storage with upstream's options" do
         expect(nx.data_mount_options).to eq("defaults,noatime")
       end
     end
 
+    describe "#setup_bcache" do
+      it "moves strands persisted at the old label to setup_cache" do
+        expect { nx.setup_bcache }.to hop("setup_cache")
+      end
+    end
+
     describe "#mount_data_disk" do
-      it "diverts to bcache assembly when a network volume holds the data" do
+      it "diverts to cache assembly when a network volume holds the data" do
         attach_network_volume
-        expect { nx.mount_data_disk }.to hop("setup_bcache")
+        expect { nx.mount_data_disk }.to hop("setup_cache")
       end
 
       it "runs upstream for local storage" do
@@ -86,7 +109,61 @@ RSpec.describe Prog::Postgres::PostgresServerNexus::PrependMethods do # rubocop:
       end
     end
 
-    describe "#setup_bcache" do
+    describe "#setup_cache with jolt" do
+      let(:aws_location) {
+        Location.create(name: "us-west-2", provider: "aws", project_id: project.id,
+          display_name: "aws-us-west-2", ui_name: "aws-us-west-2", visible: true)
+      }
+
+      before do
+        volume = attach_jolt_volume
+        AwsVolume.create_with_id(volume, volume_type: "gp3", provisioned_iops: 16_000)
+        server.vm.update(location_id: aws_location.id)
+        volume.update(location_id: aws_location.id, provider_id: "vol-0abc123")
+      end
+
+      it "runs the assembler over the network volume and the instance store" do
+        expect(sshable).to receive(:d_check).with("setup_jolt").and_return("NotStarted")
+        expect(sshable).to receive(:d_run).with(
+          "setup_jolt", "sudo", "postgres/bin/setup-jolt",
+          "/dev/disk/by-id/nvme-Amazon_Elastic_Block_Store_vol0abc123",
+          "/dev/disk/by-id/nvme-Amazon_EC2_NVMe_Instance_Storage*",
+        )
+        expect { nx.setup_cache }.to nap(5)
+      end
+
+      it "waits while the assembler is still running" do
+        expect(sshable).to receive(:d_check).with("setup_jolt").and_return("InProgress")
+        expect(sshable).not_to receive(:d_run)
+        expect { nx.setup_cache }.to nap(5)
+      end
+
+      it "formats the mapped device" do
+        expect(sshable).to receive(:d_check).with("setup_jolt").and_return("Succeeded")
+        expect(sshable).to receive(:d_check).with("format_disk").and_return("NotStarted")
+        expect(sshable).to receive(:d_run).with("format_disk", "sudo", "mkfs", "--type", "ext4", "/dev/mapper/jolt-dat")
+        expect { nx.setup_cache }.to nap(5)
+      end
+
+      it "waits while the format is still running" do
+        expect(sshable).to receive(:d_check).with("setup_jolt").and_return("Succeeded")
+        expect(sshable).to receive(:d_check).with("format_disk").and_return("InProgress")
+        expect(sshable).not_to receive(:d_run)
+        expect { nx.setup_cache }.to nap(5)
+      end
+
+      it "mounts the mapped device by path, records the WAL filesystem size, and moves on" do
+        expect(sshable).to receive(:d_check).with("setup_jolt").and_return("Succeeded")
+        expect(sshable).to receive(:d_check).with("format_disk").and_return("Succeeded")
+        expect(sshable).to receive(:_cmd).with("sudo postgres/bin/mount-dat-by-path /dev/mapper/jolt-dat 838860 defaults,noatime,nofail,x-systemd.requires\\=ubicloud-jolt.service")
+        expect(sshable).to receive(:_cmd).with("findmnt -bno SIZE /wal").and_return((64 * 1024**3).to_s)
+
+        expect { nx.setup_cache }.to hop("run_init_script")
+        expect(nx.strand.stack.first["wal_mount_size_gib"]).to eq 64
+      end
+    end
+
+    describe "#setup_cache with bcache" do
       let(:network_volume) {
         NetworkVolume.create(location_id: server.vm.location_id, size_gib: 4096).tap {
           AwsVolume.create_with_id(it, volume_type: "gp3", provisioned_iops: 16_000)
@@ -113,27 +190,27 @@ RSpec.describe Prog::Postgres::PostgresServerNexus::PrependMethods do # rubocop:
           "/dev/disk/by-id/nvme-Amazon_Elastic_Block_Store_vol0abc123",
           "/dev/disk/by-id/nvme-Amazon_EC2_NVMe_Instance_Storage*",
         )
-        expect { nx.setup_bcache }.to nap(5)
+        expect { nx.setup_cache }.to nap(5)
       end
 
       it "formats the assembled cache device" do
         expect(sshable).to receive(:d_check).with("setup_bcache").and_return("Succeeded")
         expect(sshable).to receive(:d_check).with("format_disk").and_return("NotStarted")
         expect(sshable).to receive(:d_run).with("format_disk", "sudo", "mkfs", "--type", "ext4", "/dev/bcache0")
-        expect { nx.setup_bcache }.to nap(5)
+        expect { nx.setup_cache }.to nap(5)
       end
 
       it "waits while the assembler is still running" do
         expect(sshable).to receive(:d_check).with("setup_bcache").and_return("InProgress")
         expect(sshable).not_to receive(:d_run)
-        expect { nx.setup_bcache }.to nap(5)
+        expect { nx.setup_cache }.to nap(5)
       end
 
       it "waits while the format is still running" do
         expect(sshable).to receive(:d_check).with("setup_bcache").and_return("Succeeded")
         expect(sshable).to receive(:d_check).with("format_disk").and_return("InProgress")
         expect(sshable).not_to receive(:d_run)
-        expect { nx.setup_bcache }.to nap(5)
+        expect { nx.setup_cache }.to nap(5)
       end
 
       it "mounts the cache device, records the WAL filesystem size, and moves on" do
@@ -146,7 +223,7 @@ RSpec.describe Prog::Postgres::PostgresServerNexus::PrependMethods do # rubocop:
         expect(sshable).to receive(:_cmd).with("sudo mount /dat")
         expect(sshable).to receive(:_cmd).with("findmnt -bno SIZE /wal").and_return((64 * 1024**3).to_s)
 
-        expect { nx.setup_bcache }.to hop("run_init_script")
+        expect { nx.setup_cache }.to hop("run_init_script")
         expect(nx.strand.stack.first["wal_mount_size_gib"]).to eq 64
       end
     end

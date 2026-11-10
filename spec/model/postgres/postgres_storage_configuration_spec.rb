@@ -8,6 +8,10 @@ RSpec.describe PostgresStorageConfiguration do
     described_class.bcache_spec(described_class::LocalDisks.new(count, size_gb), volume_type: "gp3", size_gib: 1000, iops: 3000, throughput_mibps: 125)
   end
 
+  def jolt(count, size_gb)
+    described_class.jolt_spec(described_class::LocalDisks.new(count, size_gb), volume_type: "gp3", size_gib: 1000, iops: 3000, throughput_mibps: 125)
+  end
+
   let(:one_disk) { bcache(1, 950) }
 
   describe ".data_device_spec" do
@@ -76,6 +80,37 @@ RSpec.describe PostgresStorageConfiguration do
       expect(described_class.same_devices?(first, other)).to be false
       expect(described_class.same_devices?(nil, nil)).to be true
       expect(described_class.same_devices?(first, nil)).to be false
+    end
+  end
+
+  describe ".jolt_spec" do
+    it "caches on the single disk's remainder" do
+      config = jolt(1, 950)
+      expect(config["mounts"]).to eq("/wal" => "wal", "/dat" => "dat")
+      expect(config["logical_volumes"]).to eq([{"id" => "dat", "kind" => "jolt", "profile" => "unordered_writeback", "cache" => "cache-dev", "members" => ["data-0"]}])
+      StorageConfigurationGrammar.validate!(config)
+    end
+
+    it "stripes the cache over the first disk's remainder and the other disks" do
+      config = jolt(3, 950)
+      expect(config["logical_volumes"]).to eq([
+        {"id" => "cache-raid", "kind" => "md_raid0", "members" => ["cache-dev", "nvme1", "nvme2"]},
+        {"id" => "dat", "kind" => "jolt", "profile" => "unordered_writeback", "cache" => "cache-raid", "members" => ["data-0"]},
+      ])
+      StorageConfigurationGrammar.validate!(config)
+    end
+
+    it "gives /wal the whole first disk when its share fills it" do
+      config = jolt(4, 1425)
+      expect(config["mounts"]).to eq("/wal" => "nvme0", "/dat" => "dat")
+      expect(config["logical_volumes"].first["members"]).to eq(["nvme1", "nvme2", "nvme3"])
+      StorageConfigurationGrammar.validate!(config)
+    end
+
+    it "caches straight on the second disk when it is the only one left" do
+      config = jolt(2, 10)
+      expect(config["logical_volumes"].last["cache"]).to eq("nvme1")
+      StorageConfigurationGrammar.validate!(config)
     end
   end
 

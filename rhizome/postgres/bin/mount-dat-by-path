@@ -1,0 +1,19 @@
+#!/bin/env ruby
+# frozen_string_literal: true
+
+# Mounts /dat from a device by its path, not its UUID: jolt's mapped device
+# shares its backing volume's filesystem UUID, so a UUID lookup could bypass
+# the cache. Safe to run again: each step leaves a finished one alone.
+
+require_relative "../../common/lib/util"
+
+if ARGV.count != 3
+  fail "Wrong number of arguments. Expected 3 (device, reserve blocks, mount options), Given #{ARGV.count}"
+end
+
+device, reserve_blocks, options = ARGV
+
+r "sudo", "tune2fs", device, "-r", reserve_blocks
+r "sudo", "mkdir", "-p", "/dat"
+r "sudo", "common/bin/add_to_fstab", device, "/dat", "ext4", options, "0", "0"
+r "sudo", "mount", "/dat" unless File.foreach("/proc/mounts").any? { |line| line.split[1] == "/dat" }

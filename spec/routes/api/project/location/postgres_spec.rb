@@ -92,6 +92,13 @@ RSpec.describe Clover, "postgres" do
     end
 
     describe "create" do
+      # Serializing the restore point lists the timeline's backup bucket.
+      def stub_backups
+        s3 = instance_double(Aws::S3::Client)
+        allow(Aws::S3::Client).to receive(:new).and_return(s3)
+        allow(s3).to receive(:list_objects_v2).and_return(instance_double(Aws::S3::Types::ListObjectsV2Output, contents: [], is_truncated: false))
+      end
+
       it "success" do
         post "/project/#{project.ubid}/location/eu-central-h1/postgres/test-postgres-no-ha", {
           size: "standard-2",
@@ -282,10 +289,7 @@ RSpec.describe Clover, "postgres" do
       it "persists the requested configuration as one object" do
         project.set_ff_postgres_network_backed_storage(true)
         create_private_location(project:)
-        # Serializing the restore point lists the timeline's backup bucket.
-        s3 = instance_double(Aws::S3::Client)
-        allow(Aws::S3::Client).to receive(:new).and_return(s3)
-        allow(s3).to receive(:list_objects_v2).and_return(instance_double(Aws::S3::Types::ListObjectsV2Output, contents: [], is_truncated: false))
+        stub_backups
 
         post "/project/#{project.ubid}/location/aws-us-west-2/postgres/test-postgres-config", {
           size: "m8gd.large",
@@ -303,6 +307,71 @@ RSpec.describe Clover, "postgres" do
         expect(pg.network_volume_iops).to eq(16000)
         expect(pg.network_volume_throughput_mibps).to eq(500)
         expect(PostgresStorageConfiguration[pg.storage_configuration_id].owner_id).to eq(pg.id)
+      end
+
+      describe "with the jolt cache" do
+        def create_on_gp3(name, **params)
+          post "/project/#{project.ubid}/location/aws-us-west-2/postgres/#{name}", {size: "m8gd.large", storage_size: 118, storage_type: "gp3", network_volume_size_gib: 4096, **params}.to_json
+        end
+
+        before do
+          project.set_ff_postgres_network_backed_storage(true)
+          project.set_ff_postgres_jolt_cache(true)
+          create_private_location(project:)
+          stub_backups
+        end
+
+        it "refuses jolt where the project lacks the jolt flag" do
+          project.set_ff_postgres_jolt_cache(false)
+          create_on_gp3("test-postgres-no-jolt", tags: [{key: "chc_postgres_storage_cache", value: "jolt"}])
+          expect(last_response).to have_api_error(400, "Validation failed for following fields: tags")
+        end
+
+        it "puts network storage behind jolt when the storage cache tag asks" do
+          create_on_gp3("test-postgres-jolt", tags: [{key: "chc_postgres_storage_cache", value: "jolt"}])
+
+          expect(last_response.status).to eq(200)
+          pg = PostgresResource.first(name: "test-postgres-jolt")
+          expect([pg.storage_cache, pg.target_image_family]).to eq(["jolt", "ubuntu-2604"])
+          expect(pg.representative_server.network_volume.storage_configuration_id).to eq(pg.storage_configuration_id)
+        end
+
+        it "keeps a resource's cache when a resize omits the tag" do
+          create_on_gp3("test-postgres-jolt", tags: [{key: "chc_postgres_storage_cache", value: "jolt"}])
+          pg = PostgresResource.first(name: "test-postgres-jolt")
+
+          patch "/project/#{project.ubid}/location/aws-us-west-2/postgres/test-postgres-jolt", {network_volume_size_gib: 8192}.to_json
+          expect(last_response.status).to eq(200)
+          expect([pg.reload.storage_cache, pg.network_volume_size_gib]).to eq(["jolt", 8192])
+        end
+
+        it "keeps a resource's cache when new tags leave out the storage cache tag" do
+          create_on_gp3("test-postgres-jolt", tags: [{key: "chc_postgres_storage_cache", value: "jolt"}])
+          pg = PostgresResource.first(name: "test-postgres-jolt")
+          configuration_id = pg.storage_configuration_id
+
+          patch "/project/#{project.ubid}/location/aws-us-west-2/postgres/test-postgres-jolt", {tags: [{key: "team", value: "db"}]}.to_json
+          expect(last_response.status).to eq(200)
+          expect([pg.reload.storage_cache, pg.storage_configuration_id]).to eq(["jolt", configuration_id])
+        end
+
+        it "defaults to bcache" do
+          create_on_gp3("test-postgres-bcache")
+
+          expect(last_response.status).to eq(200)
+          expect(PostgresResource.first(name: "test-postgres-bcache").storage_cache).to eq("bcache")
+        end
+
+        it "refuses a storage cache tag naming a cache it does not build" do
+          create_on_gp3("test-postgres-lvmcache", tags: [{key: "chc_postgres_storage_cache", value: "lvmcache"}])
+          expect(last_response).to have_api_error(400, "Validation failed for following fields: tags")
+        end
+
+        it "accepts the storage cache tag on local storage, where it has nothing to select" do
+          post "/project/#{project.ubid}/location/aws-us-west-2/postgres/test-postgres-local-jolt", {size: "m8gd.large", storage_size: 118, tags: [{key: "chc_postgres_storage_cache", value: "jolt"}]}.to_json
+          expect(last_response.status).to eq(200)
+          expect(PostgresResource.first(name: "test-postgres-local-jolt").network_backed?).to be false
+        end
       end
 
       it "fails for configuration outside the volume type's envelope" do
@@ -363,9 +432,7 @@ RSpec.describe Clover, "postgres" do
         let(:aws_pg) {
           project.set_ff_postgres_network_backed_storage(true)
           create_private_location(project:)
-          s3 = instance_double(Aws::S3::Client)
-          allow(Aws::S3::Client).to receive(:new).and_return(s3)
-          allow(s3).to receive(:list_objects_v2).and_return(instance_double(Aws::S3::Types::ListObjectsV2Output, contents: [], is_truncated: false))
+          stub_backups
           post "/project/#{project.ubid}/location/aws-us-west-2/postgres/test-postgres-layout", {size: "m8gd.large", storage_size: 118}.to_json
           expect(last_response.status).to eq(200)
           PostgresResource.first(name: "test-postgres-layout")
@@ -437,6 +504,57 @@ RSpec.describe Clover, "postgres" do
           expect(aws_pg.network_volume_size_gib).to eq(4096)
           expect(aws_pg.network_volume_iops).to eq(16_000)
           expect(aws_pg.representative_server.needs_recycling?).to be true
+        end
+
+        it "moves a resource onto jolt when the tag asks" do
+          project.set_ff_postgres_jolt_cache(true)
+          patch_layout(storage_type: "gp3", network_volume_size_gib: 4096, tags: [{key: "chc_postgres_storage_cache", value: "jolt"}])
+
+          expect(last_response.status).to eq(200)
+          expect(aws_pg.reload.storage_cache).to eq("jolt")
+        end
+
+        it "replaces servers to switch a network resource from bcache to jolt when the tag changes" do
+          project.set_ff_postgres_jolt_cache(true)
+          patch_layout(storage_type: "gp3", network_volume_size_gib: 4096)
+          configuration_id = aws_pg.reload.storage_configuration_id
+          expect(aws_pg.storage_cache).to eq("bcache")
+
+          patch_layout(tags: [{key: "chc_postgres_storage_cache", value: "jolt"}])
+          expect(last_response.status).to eq(200)
+          expect(aws_pg.reload.storage_cache).to eq("jolt")
+          expect(aws_pg.storage_configuration_id).not_to eq(configuration_id)
+          expect(aws_pg.network_volume_size_gib).to eq(4096)
+          expect(aws_pg.representative_server.needs_recycling?).to be true
+        end
+
+        it "switches a network resource from jolt back to bcache when the tag changes" do
+          project.set_ff_postgres_jolt_cache(true)
+          patch_layout(storage_type: "gp3", network_volume_size_gib: 4096, tags: [{key: "chc_postgres_storage_cache", value: "jolt"}])
+          expect(aws_pg.reload.storage_cache).to eq("jolt")
+
+          patch_layout(tags: [{key: "chc_postgres_storage_cache", value: "bcache"}])
+          expect(last_response.status).to eq(200)
+          expect(aws_pg.reload.storage_cache).to eq("bcache")
+        end
+
+        it "keeps an existing jolt resource working after the project loses the jolt flag" do
+          project.set_ff_postgres_jolt_cache(true)
+          patch_layout(storage_type: "gp3", network_volume_size_gib: 4096, tags: [{key: "chc_postgres_storage_cache", value: "jolt"}])
+          project.set_ff_postgres_jolt_cache(false)
+
+          patch_layout(network_volume_size_gib: 8192)
+          expect(last_response.status).to eq(200)
+          expect([aws_pg.reload.storage_cache, aws_pg.network_volume_size_gib]).to eq(["jolt", 8192])
+        end
+
+        it "keeps jolt when the volume type changes" do
+          project.set_ff_postgres_jolt_cache(true)
+          patch_layout(storage_type: "gp3", network_volume_size_gib: 4096, tags: [{key: "chc_postgres_storage_cache", value: "jolt"}])
+
+          patch_layout(storage_type: "io2")
+          expect(last_response.status).to eq(200)
+          expect([aws_pg.reload.storage_type, aws_pg.storage_cache]).to eq(["io2", "jolt"])
         end
 
         it "keeps the layout and its generation when the request names no storage type" do

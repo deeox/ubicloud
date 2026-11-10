@@ -5,6 +5,7 @@ require "yaml"
 class Prog::Postgres::PostgresServerNexus
   label :setup_otel_collector
   label :setup_bcache
+  label :setup_cache
   label :connect_listener
 
   frame_accessor :otel_token_jwt, :wal_shadow_switchover, :wal_shadow_deadline, :wal_mount_size_gib, :listener_next_label
@@ -207,32 +208,57 @@ class Prog::Postgres::PostgresServerNexus
     end
 
     def mount_data_disk
-      hop_setup_bcache if postgres_server.network_backed?
+      hop_setup_cache if postgres_server.network_backed?
       super
     end
 
-    # nofail lets boot reach the unit that assembles the bcache device.
+    # nofail lets boot reach the unit that assembles the cache device.
     def data_mount_options
-      postgres_server.network_backed? ? "#{super},nofail" : super
+      return super unless postgres_server.network_backed?
+      # jolt's unit creates the mapped device /dat lives on.
+      postgres_server.jolt_cache? ? "#{super},nofail,x-systemd.requires=ubicloud-jolt.service" : "#{super},nofail"
     end
 
+    BCACHE_DEVICE = "/dev/bcache0"
+    JOLT_DEVICE = "/dev/mapper/jolt-dat"
+    # ext4's 4 KiB blocks in a GiB.
+    BLOCKS_PER_GIB = 1024**3 / 4096
+
+    # A strand provisioning across the deploy that added setup_cache can
+    # still sit at this label.
+    # TODO: drop setup_bcache once no strand can be at it.
     def setup_bcache
-      case vm.sshable.d_check("setup_bcache")
+      hop_setup_cache
+    end
+
+    # Runs the cache's assembler, then formats and mounts the device it maps.
+    def setup_cache
+      jolt = postgres_server.jolt_cache?
+      unit, script, device = jolt ? ["setup_jolt", "postgres/bin/setup-jolt", JOLT_DEVICE] : ["setup_bcache", "postgres/bin/setup-bcache", BCACHE_DEVICE]
+      case vm.sshable.d_check(unit)
       when "Succeeded"
         case vm.sshable.d_check("format_disk")
         when "Succeeded"
-          mount_data_device("/dev/bcache0")
+          jolt ? mount_dat_by_path(device) : mount_data_device(device)
           self.wal_mount_size_gib = postgres_server.measure_wal_mount_size_gib
           hop_run_init_script
         when "Failed", "NotStarted"
-          vm.sshable.d_run("format_disk", "sudo", "mkfs", "--type", "ext4", "/dev/bcache0")
+          vm.sshable.d_run("format_disk", "sudo", "mkfs", "--type", "ext4", device)
         end
       when "Failed", "NotStarted"
         data_device = postgres_server.data_volumes.find(&:network_volume_id).device_path
-        vm.sshable.d_run("setup_bcache", "sudo", "postgres/bin/setup-bcache", data_device, postgres_server.instance_store_device_glob)
+        vm.sshable.d_run(unit, "sudo", script, data_device, postgres_server.instance_store_device_glob)
       end
 
       nap 5
+    end
+
+    # jolt's mapped device shares its backing volume's filesystem UUID;
+    # mount /dat by device path so a UUID lookup cannot bypass the cache.
+    def mount_dat_by_path(device)
+      # ext4 reserves 5% for root by default; cap it at 50 GiB, as upstream does.
+      reserve_blocks = [(postgres_server.storage_size_gib * BLOCKS_PER_GIB * 0.05).to_i, 50 * BLOCKS_PER_GIB].min
+      vm.sshable.cmd("sudo postgres/bin/mount-dat-by-path :device :reserve_blocks :options", device:, reserve_blocks:, options: data_mount_options)
     end
 
     def run_post_installation_script

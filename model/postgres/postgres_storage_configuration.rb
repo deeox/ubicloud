@@ -50,12 +50,23 @@ class PostgresStorageConfiguration < Sequel::Model
     LOCAL_DISK = "local_disk"
     NETWORK_VOLUME = "network_volume"
     BCACHE = "bcache"
+    JOLT = "jolt"
     MD_RAID0 = "md_raid0"
+    # Kinds that cache a network volume on local disks.
+    CACHES = [BCACHE, JOLT].freeze
   end
 
+  # How far a cache's backing volumes may trail it.
   module Profile
-    # bcache writes through to the network volume.
+    # The backing volume is always up to date with the cache,
+    # and can be resumed directly.
     WRITETHROUGH = "writethrough"
+    # The backing volume trails the cache,
+    # but can be recovered by WAL replay.
+    ORDERED_WRITEBACK = "ordered_writeback"
+    # The backing volume trails the cache and may hold writes out of order;
+    # never restore from it.
+    UNORDERED_WRITEBACK = "unordered_writeback"
   end
 
   FORMAT_VERSION = 2
@@ -77,15 +88,18 @@ class PostgresStorageConfiguration < Sequel::Model
   # A server's local disks, all one size.
   LocalDisks = Struct.new(:count, :size_gb)
 
-  include JsonField
-
   def self.bcache_spec(local_disks, volume_type:, size_gib:, iops:, throughput_mibps:)
     data = network_volume_spec(DEFAULT_DATA_VOLUME_ID, volume_type, size_gib, iops, throughput_mibps)
-    configuration_spec(local_disks, [data]) { |cache| {ID => "dat", KIND => Kind::BCACHE, PROFILE => Profile::WRITETHROUGH, CACHE => cache, BACKING => DEFAULT_DATA_VOLUME_ID} }
+    configuration_spec(local_disks, [data]) { |cache| {JsonField::ID => "dat", JsonField::KIND => Kind::BCACHE, JsonField::PROFILE => Profile::WRITETHROUGH, JsonField::CACHE => cache, JsonField::BACKING => DEFAULT_DATA_VOLUME_ID} }
+  end
+
+  def self.jolt_spec(local_disks, volume_type:, size_gib:, iops:, throughput_mibps:)
+    data = network_volume_spec(DEFAULT_DATA_VOLUME_ID, volume_type, size_gib, iops, throughput_mibps)
+    configuration_spec(local_disks, [data]) { |cache| {JsonField::ID => "dat", JsonField::KIND => Kind::JOLT, JsonField::PROFILE => Profile::UNORDERED_WRITEBACK, JsonField::CACHE => cache, JsonField::MEMBERS => [DEFAULT_DATA_VOLUME_ID]} }
   end
 
   def self.network_volume_spec(id, volume_type, size_gib, iops, throughput_mibps)
-    {ID => id, KIND => Kind::NETWORK_VOLUME, VOLUME_TYPE => volume_type, SIZE_GIB => size_gib, IOPS => iops, THROUGHPUT_MIBPS => throughput_mibps}
+    {JsonField::ID => id, JsonField::KIND => Kind::NETWORK_VOLUME, JsonField::VOLUME_TYPE => volume_type, JsonField::SIZE_GIB => size_gib, JsonField::IOPS => iops, JsonField::THROUGHPUT_MIBPS => throughput_mibps}
   end
 
   # Lays out the local disks as the guest assembles them.
@@ -93,14 +107,14 @@ class PostgresStorageConfiguration < Sequel::Model
     wal, cache, partitions, arrays = local_layout(local_disks)
     dat = yield(cache)
     {
-      KIND => Kind::STORAGE_CONFIGURATION,
-      VERSION => FORMAT_VERSION,
-      ID => SecureRandom.uuid,
-      CREATED_AT => Time.now.utc.iso8601(6),
-      VOLUMES => Array.new(local_disks.count) { {ID => "nvme#{it}", KIND => Kind::LOCAL_DISK, DISK => it} } + network_volumes,
-      PARTITIONS => partitions,
-      LOGICAL_VOLUMES => arrays + [dat],
-      MOUNTS => {WAL_PATH => wal, DATA_PATH => dat[ID]},
+      JsonField::KIND => Kind::STORAGE_CONFIGURATION,
+      JsonField::VERSION => FORMAT_VERSION,
+      JsonField::ID => SecureRandom.uuid,
+      JsonField::CREATED_AT => Time.now.utc.iso8601(6),
+      JsonField::VOLUMES => Array.new(local_disks.count) { {JsonField::ID => "nvme#{it}", JsonField::KIND => Kind::LOCAL_DISK, JsonField::DISK => it} } + network_volumes,
+      JsonField::PARTITIONS => partitions,
+      JsonField::LOGICAL_VOLUMES => arrays + [dat],
+      JsonField::MOUNTS => {WAL_PATH => wal, DATA_PATH => dat[JsonField::ID]},
     }
   end
 
@@ -117,35 +131,37 @@ class PostgresStorageConfiguration < Sequel::Model
       wal = "wal"
       caches = ["cache-dev"] + disks.drop(1)
       partitions = [
-        {ID => "wal", ON => disks.first, SIZE => {SHARE => local_disks.count * WAL_SHARE_OF_LOCAL_DISKS, MIN_GIB => WAL_MIN_GIB}},
-        {ID => "cache-dev", ON => disks.first, SIZE => PartitionSize::REST},
+        {JsonField::ID => "wal", JsonField::ON => disks.first, JsonField::SIZE => {JsonField::SHARE => local_disks.count * WAL_SHARE_OF_LOCAL_DISKS, JsonField::MIN_GIB => WAL_MIN_GIB}},
+        {JsonField::ID => "cache-dev", JsonField::ON => disks.first, JsonField::SIZE => PartitionSize::REST},
       ]
     end
     return [wal, caches.first, partitions, []] if caches.one?
 
-    [wal, "cache-raid", partitions, [{ID => "cache-raid", KIND => Kind::MD_RAID0, MEMBERS => caches}]]
+    [wal, "cache-raid", partitions, [{JsonField::ID => "cache-raid", JsonField::KIND => Kind::MD_RAID0, JsonField::MEMBERS => caches}]]
   end
 
   def self.network_volume_specs(configuration)
-    configuration.fetch(VOLUMES, [].freeze).select { it[KIND] == Kind::NETWORK_VOLUME }
+    configuration.fetch(JsonField::VOLUMES, [].freeze).select { it[JsonField::KIND] == Kind::NETWORK_VOLUME }
   end
 
-  def self.network?(configuration) = configuration&.dig(KIND) == Kind::STORAGE_CONFIGURATION
+  def self.network?(configuration) = configuration&.dig(JsonField::KIND) == Kind::STORAGE_CONFIGURATION
 
   def self.data_device_spec(configuration)
     return unless configuration
 
-    dat = configuration.dig(MOUNTS, DATA_PATH)
-    configuration.fetch(LOGICAL_VOLUMES, [].freeze).find { it[ID] == dat }
+    dat = configuration.dig(JsonField::MOUNTS, DATA_PATH)
+    configuration.fetch(JsonField::LOGICAL_VOLUMES, [].freeze).find { it[JsonField::ID] == dat }
   end
 
-  def self.find_network_volume_spec(configuration, id) = network_volume_specs(configuration).find { it[ID] == id }
+  def self.find_network_volume_spec(configuration, id) = network_volume_specs(configuration).find { it[JsonField::ID] == id }
 
-  def self.network_size_gib(configuration) = network_volume_specs(configuration).sum { it[SIZE_GIB] }
+  def self.cache_kind(configuration) = data_device_spec(configuration)&.[](JsonField::KIND)
+
+  def self.network_size_gib(configuration) = network_volume_specs(configuration).sum { it[JsonField::SIZE_GIB] }
 
   # Ignores the generation fields.
   def self.same_devices?(a, b)
-    generation = [ID, CREATED_AT]
+    generation = [JsonField::ID, JsonField::CREATED_AT]
     a&.except(*generation) == b&.except(*generation)
   end
 end

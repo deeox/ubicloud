@@ -22,12 +22,18 @@ class PostgresResource
   module TagKey
     BLOCKING_QUERIES_ENABLED = "chc_postgres_blocking_queries_enabled"
     PERFORMANCE_ADVISOR_ENABLED = "chc_postgres_performance_advisor_enabled"
+    # Selects the network volume's cache: bcache or jolt.
+    STORAGE_CACHE = "chc_postgres_storage_cache"
   end
 
   module PrependClassMethods
-    # bcache over one network volume, laid out over vm_size's local disks.
-    def build_storage_configuration(volume_type, size_gib, iops, throughput_mibps, vm_size:)
-      PostgresStorageConfiguration.bcache_spec(NetworkStorage.local_disks(vm_size), volume_type:, size_gib:, iops:, throughput_mibps:)
+    def build_storage_configuration(volume_type, size_gib, iops, throughput_mibps, vm_size:, cache:)
+      disks = NetworkStorage.local_disks(vm_size)
+      if cache == PostgresStorageConfiguration::Kind::JOLT
+        PostgresStorageConfiguration.jolt_spec(disks, volume_type:, size_gib:, iops:, throughput_mibps:)
+      else
+        PostgresStorageConfiguration.bcache_spec(disks, volume_type:, size_gib:, iops:, throughput_mibps:)
+      end
     end
   end
 
@@ -51,6 +57,8 @@ class PostgresResource
 
     def storage_configuration_id = storage_configuration[PostgresStorageConfiguration::JsonField::ID]
 
+    def storage_cache = PostgresStorageConfiguration.cache_kind(storage_configuration) || PostgresStorageConfiguration::Kind::BCACHE
+
     # Convergence replaces servers on another layout; read replicas follow.
     def update_storage_configuration(configuration)
       # Read replicas get fresh configuration IDs below, which recycles their
@@ -66,7 +74,7 @@ class PostgresResource
     def copy_storage_configuration(vm_size: target_vm_size)
       return unless network_backed?
 
-      self.class.build_storage_configuration(storage_type, network_volume_size_gib, network_volume_iops, network_volume_throughput_mibps, vm_size:)
+      self.class.build_storage_configuration(storage_type, network_volume_size_gib, network_volume_iops, network_volume_throughput_mibps, vm_size:, cache: storage_cache)
     end
 
     # target_storage_size_gib sizes the local cache, not the network volume.
