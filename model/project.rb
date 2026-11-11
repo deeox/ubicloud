@@ -374,6 +374,8 @@ class Project < Sequel::Model
     :private_link_service_aws,
     :private_link_service_gcp,
     :postgres_vpc_endpoint,
+    :postgres_net_cpu_tuning_x64,
+    :postgres_net_cpu_tuning_arm64,
   )
 end
 
