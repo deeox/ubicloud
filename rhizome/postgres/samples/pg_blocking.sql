@@ -18,7 +18,6 @@ pair AS (
 -- Lock-queue pairs grow quadratically; take every session's first blocker before any second.
 capped AS (
   SELECT pair.*,
-         count(*) OVER () AS total_pairs,
          row_number() OVER (PARTITION BY pair.session_pid ORDER BY pair.blocking_pid) AS n
   FROM pair
   WHERE pair.session_pid IN (SELECT pid FROM pg_stat_activity
@@ -51,8 +50,7 @@ SELECT now() AS sampled_at,
        capped.blocking_pid IN (SELECT session_pid FROM pair) AS blocking_is_waiting,
        coalesce(blocking.usename IN ('ubi_monitoring', 'ubi_replication')
                 OR blocking.datname = 'ubi_admin', false) AS blocking_internal,
-       blocking.query_id AS blocking_query_id,
-       capped.total_pairs
+       blocking.query_id AS blocking_query_id
 FROM capped
 JOIN pg_stat_activity blocked ON blocked.pid = capped.session_pid
 LEFT JOIN pg_stat_activity blocking ON blocking.pid = capped.blocking_pid
