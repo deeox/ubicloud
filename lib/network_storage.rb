@@ -114,18 +114,15 @@ module NetworkStorage
     }.to_h.freeze,
   }.freeze
 
-  # Whether an AWS family offers Postgres on local NVMe (network: false) or on
-  # a network volume (network: true), per its offered_with_nvme_storage and
-  # offered_with_network_storage keys in Option::AWS_FAMILY_VM_CONFIG.
-  # Families from other providers are not restricted here.
+  # Whether the AWS family's config offers the storage kind. Other providers
+  # are not restricted.
   def self.family_allows?(family, network:)
     return true unless (config = Option::AWS_FAMILY_VM_CONFIG[family])
 
     config.fetch(network ? :offered_with_network_storage : :offered_with_nvme_storage)
   end
 
-  # Whether the project can create the family on some storage kind, given
-  # that network storage also needs the project's network storage flag.
+  # Whether the project can create the family on some storage kind.
   def self.family_offered?(project, family)
     family_allows?(family, network: false) ||
       (!!project.get_ff_postgres_network_backed_storage && family_allows?(family, network: true))
@@ -138,9 +135,8 @@ module NetworkStorage
     fail Validation::ValidationFailed.new({storage_type: "#{network ? "Network" : "Local NVMe"} storage is not available for the #{family} family"})
   end
 
-  # A size's storage fields in the location listing: whether a create request
-  # can put it on local NVMe and on a network volume in this project and
-  # location, and the profile of the first volume type that has one.
+  # The storage kinds a size offers in the location listing, and its network
+  # volume profile.
   def self.size_metadata(project, location, size)
     family = Option::POSTGRES_SIZE_OPTIONS.fetch(size).family
     volume_types = volume_types(location)
@@ -248,10 +244,8 @@ module NetworkStorage
     pg.network_backed? || pg.representative_server.network_backed? || PostgresStorageConfiguration.network?(configuration)
   end
 
-  # A resize checks the family's storage kinds only when it moves to another
-  # family or storage kind, so turning a kind off in a family's config does not
-  # block other changes to databases already on it. A project that loses
-  # network storage still loses network-only families, through family_offered?.
+  # Checks the family's storage kinds only when the family or storage kind
+  # changes.
   def self.resized_storage_configuration(pg, params, project:, target_storage_size_gib:, size:)
     configuration = resolve_resized_configuration(pg, params, project:, target_storage_size_gib:, size:)
     network = PostgresStorageConfiguration.network?(configuration)

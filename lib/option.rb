@@ -96,11 +96,8 @@ module Option
   i_families_local_storage_vcpus = [2, 4, 8, 16, 32, 48, 64, 96, 192]
   ie_families_local_storage_vcpus = [2, 4, 8, 12, 24, 48, 72, 96, 192]
 
-  # Postgres families list their sizes in this order. Families with local
-  # disks say which Postgres storage kinds they offer:
-  # offered_with_nvme_storage keeps the data on the local disks, and
-  # offered_with_network_storage keeps it on a network volume with the local
-  # disks as cache. Families without local disks never back Postgres.
+  # Postgres families list their sizes in this order. The offered_with_* keys
+  # set which Postgres storage kinds a family offers.
   AWS_FAMILY_VM_CONFIG = {
     # Compute optimized: vcpu * 2 memory
     "c6gd" => {vcpus: generic_local_storage_vcpus, mem_ratio: 2, arch: "arm64", offered_with_nvme_storage: true, offered_with_network_storage: true},

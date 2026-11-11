@@ -439,8 +439,7 @@ RSpec.configure do |config|
       "#{now} #{now - age}\n#{content}"
     end
 
-    # Overrides an AWS family's Postgres storage kinds, such as
-    # offered_with_nvme_storage: false.
+    # Overrides an AWS family's offered_with_* keys.
     def stub_family_storage(family, **kinds)
       config = Option::AWS_FAMILY_VM_CONFIG
       stub_const("Option::AWS_FAMILY_VM_CONFIG", config.merge(family => config.fetch(family).merge(kinds)))
