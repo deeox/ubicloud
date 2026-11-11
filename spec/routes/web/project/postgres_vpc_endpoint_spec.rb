@@ -164,7 +164,7 @@ RSpec.describe Clover, "postgres vpc-endpoint" do
     expect(ve.reload.dns_record_names).to eq ["b.vpce.clickhouse-dev.com"]
 
     ve.update(dns_records: Sequel.pg_array(["b.vpce.clickhouse-dev.com"], :text))
-    page.driver.post "#{project.path}#{pg.path}/vpc-endpoint/#{ve.ubid}/private-dns", {private_dns_zone: "other.clickhouse-dev.com", dns_records: "x.other.clickhouse-dev.com", _csrf: find("input[name=_csrf]", match: :first, visible: false).value}
+    page.driver.post "#{project.path}#{pg.path}/vpc-endpoint/#{ve.ubid}/private-dns", {private_dns_zone: "other.clickhouse-dev.com", dns_records: "x.other.clickhouse-dev.com", _csrf: find("#vpc-endpoint-#{ve.ubid} input[name=_csrf]", match: :first, visible: :all).value}
     expect(page.status_code).to eq 400
     expect(ve.reload.private_dns_zone.name).to eq "vpce.clickhouse-dev.com"
   end

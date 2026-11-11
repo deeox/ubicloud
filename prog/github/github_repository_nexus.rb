@@ -35,10 +35,12 @@ class Prog::Github::GithubRepositoryNexus < Prog::Base
   end
 
   def check_queued_jobs(nap_seconds:)
-    unless github_repository.installation.project.active?
+    project = github_repository.installation.project
+    unless project.active?
       @polling_interval = 24 * 60 * 60
       return
     end
+    return if project.cutoff?
     deadline = clock_time + 80
     client = github_repository.installation.client(auto_paginate: true)
     created_after = (Time.now - 7 * 24 * 60 * 60).utc.strftime("%Y-%m-%d")
@@ -118,21 +120,23 @@ class Prog::Github::GithubRepositoryNexus < Prog::Base
       .limit(200)
       .destroy_where(cond)
 
-    # Destroy cache entries if it is created 30 minutes ago
-    # but couldn't committed yet. 30 minutes decided as during
-    # our performance tests uploading 10GB of data (which is
-    # the max size for a single cache entry) takes ~8 minutes at most.
-    # To be on the safe side, ~2x buffer is added.
+    # Destroy cache entries still uncommitted 30 minutes after their upload URLs expired.
     cond = Sequel.expr(committed_at: nil)
     github_repository.cache_entries_dataset
-      .where { created_at < Time.now - 30 * 60 }
+      .where { created_at < Time.now - GithubCacheEntry.presigned_url_expires_in - 30 * 60 }
+      .limit(200)
+      .destroy_where(cond)
+
+    # Destroy uncommitted cache entries whose runner is gone, as nothing can finish their upload.
+    github_repository.cache_entries_dataset
+      .exclude(GithubRunner.where(id: Sequel[:github_cache_entry][:created_by]).exists)
       .limit(200)
       .destroy_where(cond)
 
     # Destroy oldest cache entries if the total usage exceeds the limit.
     dataset = github_repository.cache_entries_dataset.exclude(size: nil)
     total_usage = dataset.sum(:size).to_i
-    storage_limit = github_repository.installation.cache_storage_gib * 1024 * 1024 * 1024
+    storage_limit = github_repository.cache_storage_gib * 1024 * 1024 * 1024
     if total_usage > storage_limit
       dataset.order(:created_at).limit(200).all do |oldest_entry|
         oldest_entry.destroy
@@ -189,8 +193,11 @@ class Prog::Github::GithubRepositoryNexus < Prog::Base
   end
 
   label def reset_blob_storage
-    register_deadline("wait", 60 * 60)
+    register_deadline("wait", cache_entry_deletion_budget)
+    hop_recreate_blob_storage
+  end
 
+  label def recreate_blob_storage
     if github_repository.access_key
       destroy_next_cache_entry_and_nap
       begin
@@ -208,7 +215,11 @@ class Prog::Github::GithubRepositoryNexus < Prog::Base
   label def destroy
     decr_destroy
 
-    register_deadline(nil, 400)
+    register_deadline(nil, cache_entry_deletion_budget)
+    hop_destroy_cache_entries
+  end
+
+  label def destroy_cache_entries
     unless github_repository.runners.empty?
       Clog.emit("Cannot destroy repository with active runners", {not_destroyed_repository: {repository_name: github_repository.name}})
       start_transaction { nap 2 * 60 }
@@ -218,9 +229,14 @@ class Prog::Github::GithubRepositoryNexus < Prog::Base
     github_repository.destroy_blob_storage if github_repository.access_key
 
     start_transaction do
+      github_repository.active_billing_record&.finalize
       github_repository.destroy
       pop "github repository destroyed"
     end
+  end
+
+  def cache_entry_deletion_budget
+    400 + github_repository.cache_entries_dataset.count
   end
 
   def destroy_next_cache_entry_and_nap

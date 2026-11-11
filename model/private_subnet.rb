@@ -28,6 +28,7 @@ class PrivateSubnet < Sequel::Model
     NetAddr::IPv4Net.parse("172.16.0.0/16"),
     NetAddr::IPv4Net.parse("172.17.0.0/16"),
     NetAddr::IPv4Net.parse("172.18.0.0/16"),
+    NetAddr::IPv4Net.parse("172.31.0.0/16"),
   ].freeze
 
   DEFAULT_AWS_SUBNET_PREFIX_LEN = 16
@@ -67,6 +68,10 @@ class PrivateSubnet < Sequel::Model
   def dedicated_mgmt_security_group?
     ps_aws = private_subnet_aws_resource
     !ps_aws.mgmt_security_group_id.nil? && ps_aws.mgmt_security_group_id != ps_aws.user_security_group_id
+  end
+
+  def self.gcp_management_subnet(location)
+    first(project_id: Config.postgres_service_project_id, location_id: location.id, name: GCP_MANAGEMENT_SUBNET_NAME)
   end
 
   def gcp_management?

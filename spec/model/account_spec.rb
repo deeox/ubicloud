@@ -14,6 +14,16 @@ RSpec.describe Account do
     expect(ace).not_to be_exists
   end
 
+  it "destroys personal access tokens and their access control entries" do
+    project = account.create_project_with_default_policy("project-1", default_policy: false)
+    pat = ApiKey.create_personal_access_token(account, project:)
+    ace = AccessControlEntry.create(project_id: project.id, subject_id: pat.id)
+
+    account.destroy
+    expect(pat).not_to exist
+    expect(ace).not_to exist
+  end
+
   it "suspend" do
     now = Time.now
     expect(Time).to receive(:now).and_return(now).at_least(:once)
@@ -70,6 +80,12 @@ RSpec.describe Account do
 
     it "sets reputation limited if the email is from gmail" do
       account.email = "test@gmail.com"
+      project = account.create_project_with_default_policy("project-2")
+      expect(project.reputation).to eq("limited")
+    end
+
+    it "sets reputation limited if the email domain is from gmail with uppercase letters" do
+      account.email = "test@GMail.com"
       project = account.create_project_with_default_policy("project-2")
       expect(project.reputation).to eq("limited")
     end
