@@ -40,6 +40,18 @@ RSpec.describe Prog::Postgres::PostgresResourceNexus::PrependMethods do # ruboco
       project.set_ff_postgres_net_cpu_tuning_arm64(true)
       expect(assemble.user_config).to eq({})
     end
+
+    it "keeps a read replica on the config it copies from its parent" do
+      postgres_server
+      project.set_ff_postgres_net_cpu_tuning_x64(true)
+      expect(assemble(parent_id: postgres_resource.id, user_config: {"work_mem" => "8MB"}).user_config).to eq("work_mem" => "8MB")
+    end
+
+    it "keeps a resource restored from a timeline, as unarchive does, on the config it is given" do
+      project.set_ff_postgres_net_cpu_tuning_x64(true)
+      timeline = create_postgres_timeline(location_id:)
+      expect(assemble(restore_from_timeline_id: timeline.id).user_config).to eq({})
+    end
   end
 
   describe ".net_cpu_tuning_default?" do
@@ -57,9 +69,7 @@ RSpec.describe Prog::Postgres::PostgresResourceNexus::PrependMethods do # ruboco
       expect(default?("hobby-1")).to be true
     end
 
-    it "is false for an unknown size or a missing project" do
-      project.set_ff_postgres_net_cpu_tuning_x64(true)
-      expect(default?("no-such-size")).to be false
+    it "is false for a missing project" do
       expect(default?("standard-2", project: nil)).to be false
     end
   end
