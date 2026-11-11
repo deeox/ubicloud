@@ -127,7 +127,7 @@ RSpec.describe Prog::Postgres::PostgresServerNexus::PrependMethods do # rubocop:
         expect(sshable).to receive(:d_run).with(
           "setup_jolt", "sudo", "postgres/bin/setup-jolt",
           "/dev/disk/by-id/nvme-Amazon_Elastic_Block_Store_vol0abc123",
-          "/dev/disk/by-id/nvme-Amazon_EC2_NVMe_Instance_Storage*",
+          "/dev/disk/by-id/nvme-Amazon_EC2_NVMe_Instance_Storage*", "unordered_writeback",
         )
         expect { nx.setup_cache }.to nap(5)
       end

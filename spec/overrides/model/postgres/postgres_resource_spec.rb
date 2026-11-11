@@ -96,6 +96,15 @@ RSpec.describe PostgresResource::PrependMethods do # rubocop:disable RSpec/SpecF
         resource.update(target_vm_size: "m8gd.large", target_storage_configuration: jolt)
         expect(PostgresStorageConfiguration.cache_kind(resource.copy_storage_configuration)).to eq("jolt")
       end
+
+      it "keeps jolt's profile through copies, and copies onto another cache when asked" do
+        ordered = PostgresResource.build_storage_configuration("gp3", 4096, 16_000, 500, cache: "jolt_ordered", vm_size: "m8gd.large")
+        resource.update(target_vm_size: "m8gd.large", target_storage_configuration: ordered)
+        expect(PostgresStorageConfiguration.cache_choice(resource.copy_storage_configuration)).to eq("jolt_ordered")
+
+        resource.update_storage_configuration(resource.copy_storage_configuration(cache: "jolt"))
+        expect(resource.reload.storage_cache).to eq("jolt")
+      end
     end
 
     describe "#update_storage_configuration" do

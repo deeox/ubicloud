@@ -51,6 +51,9 @@ class PostgresServer
     # resource's target during a switch.
     def jolt_cache? = network_backed? && PostgresStorageConfiguration.cache_kind(network_volume.storage_configuration&.configuration) == PostgresStorageConfiguration::Kind::JOLT
 
+    # The jolt profile of the server's own volume.
+    def jolt_profile = PostgresStorageConfiguration.data_device_spec(network_volume.storage_configuration.configuration)[PostgresStorageConfiguration::JsonField::PROFILE]
+
     def needs_recycling?
       super || storage_layout_mismatch?
     end

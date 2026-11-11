@@ -52,8 +52,6 @@ class PostgresStorageConfiguration < Sequel::Model
     BCACHE = "bcache"
     JOLT = "jolt"
     MD_RAID0 = "md_raid0"
-    # Kinds that cache a network volume on local disks.
-    CACHES = [BCACHE, JOLT].freeze
   end
 
   # How far a cache's backing volumes may trail it.
@@ -68,6 +66,16 @@ class PostgresStorageConfiguration < Sequel::Model
     # never restore from it.
     UNORDERED_WRITEBACK = "unordered_writeback"
   end
+
+  # Values of the chc_postgres_storage_cache tag, each a cache kind and the
+  # profile it runs with. The first value for a pair is the one read back.
+  CACHE_CHOICES = {
+    "bcache" => [Kind::BCACHE, Profile::WRITETHROUGH],
+    "jolt" => [Kind::JOLT, Profile::UNORDERED_WRITEBACK],
+    "jolt_unordered" => [Kind::JOLT, Profile::UNORDERED_WRITEBACK],
+    "jolt_ordered" => [Kind::JOLT, Profile::ORDERED_WRITEBACK],
+  }.freeze
+  DEFAULT_CACHE_CHOICE = "bcache"
 
   FORMAT_VERSION = 2
 
@@ -93,9 +101,9 @@ class PostgresStorageConfiguration < Sequel::Model
     configuration_spec(local_disks, [data]) { |cache| {JsonField::ID => "dat", JsonField::KIND => Kind::BCACHE, JsonField::PROFILE => Profile::WRITETHROUGH, JsonField::CACHE => cache, JsonField::BACKING => DEFAULT_DATA_VOLUME_ID} }
   end
 
-  def self.jolt_spec(local_disks, volume_type:, size_gib:, iops:, throughput_mibps:)
+  def self.jolt_spec(local_disks, volume_type:, size_gib:, iops:, throughput_mibps:, profile:)
     data = network_volume_spec(DEFAULT_DATA_VOLUME_ID, volume_type, size_gib, iops, throughput_mibps)
-    configuration_spec(local_disks, [data]) { |cache| {JsonField::ID => "dat", JsonField::KIND => Kind::JOLT, JsonField::PROFILE => Profile::UNORDERED_WRITEBACK, JsonField::CACHE => cache, JsonField::MEMBERS => [DEFAULT_DATA_VOLUME_ID]} }
+    configuration_spec(local_disks, [data]) { |cache| {JsonField::ID => "dat", JsonField::KIND => Kind::JOLT, JsonField::PROFILE => profile, JsonField::CACHE => cache, JsonField::MEMBERS => [DEFAULT_DATA_VOLUME_ID]} }
   end
 
   def self.network_volume_spec(id, volume_type, size_gib, iops, throughput_mibps)
@@ -156,6 +164,13 @@ class PostgresStorageConfiguration < Sequel::Model
   def self.find_network_volume_spec(configuration, id) = network_volume_specs(configuration).find { it[JsonField::ID] == id }
 
   def self.cache_kind(configuration) = data_device_spec(configuration)&.[](JsonField::KIND)
+
+  # The chc_postgres_storage_cache value the configuration was built from.
+  def self.cache_choice(configuration)
+    return unless (spec = data_device_spec(configuration))
+
+    CACHE_CHOICES.key([spec[JsonField::KIND], spec[JsonField::PROFILE]])
+  end
 
   def self.network_size_gib(configuration) = network_volume_specs(configuration).sum { it[JsonField::SIZE_GIB] }
 

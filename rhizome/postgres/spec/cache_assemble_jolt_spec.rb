@@ -81,7 +81,7 @@ RSpec.describe "cache-assemble for jolt" do
       "MD_DEV" => File.join(dev, "md0"), "IS_DEV" => "-e", "DEV_DIR" => dev,
     }
     env_file = File.join(tmpdir, "jolt.env")
-    File.write(env_file, "CACHE_KIND=jolt\nDATA_DEVICE=#{data}\nCACHE_GLOB=#{glob}\nJOLT_MODULE=#{jolt_module}\nJOLT_PROFILE=writeback-norecover\n")
+    File.write(env_file, "CACHE_KIND=jolt\nDATA_DEVICE=#{data}\nCACHE_GLOB=#{glob}\nJOLT_MODULE=#{jolt_module}\nJOLT_PROFILE=writeback-unordered\n")
     Open3.capture3(env, "bash", script, env_file)
   end
 
@@ -91,7 +91,7 @@ RSpec.describe "cache-assemble for jolt" do
 
   def mkjolt_call(verb, *caches)
     "mkjolt #{verb} --name jolt-dat --record #{cache_ready} --cache #{caches.join(" ")} --backing #{data} " \
-      "--profile writeback-norecover --module #{jolt_module} --array #{File.join(dev, "md0")}"
+      "--profile writeback-unordered --module #{jolt_module} --array #{File.join(dev, "md0")}"
   end
 
   def expect_clean(result)

@@ -336,6 +336,21 @@ RSpec.describe Clover, "postgres" do
           expect(pg.representative_server.network_volume.storage_configuration_id).to eq(pg.storage_configuration_id)
         end
 
+        it "runs jolt ordered when the storage cache tag asks for jolt_ordered" do
+          create_on_gp3("test-postgres-jolt", tags: [{key: "chc_postgres_storage_cache", value: "jolt_ordered"}])
+
+          expect(last_response.status).to eq(200)
+          pg = PostgresResource.first(name: "test-postgres-jolt")
+          expect([pg.storage_cache, PostgresStorageConfiguration.data_device_spec(pg.storage_configuration)["profile"]]).to eq(["jolt_ordered", "ordered_writeback"])
+        end
+
+        it "reads jolt_unordered back as jolt" do
+          create_on_gp3("test-postgres-jolt", tags: [{key: "chc_postgres_storage_cache", value: "jolt_unordered"}])
+
+          expect(last_response.status).to eq(200)
+          expect(PostgresResource.first(name: "test-postgres-jolt").storage_cache).to eq("jolt")
+        end
+
         it "keeps a resource's cache when a resize omits the tag" do
           create_on_gp3("test-postgres-jolt", tags: [{key: "chc_postgres_storage_cache", value: "jolt"}])
           pg = PostgresResource.first(name: "test-postgres-jolt")
@@ -546,6 +561,21 @@ RSpec.describe Clover, "postgres" do
           patch_layout(network_volume_size_gib: 8192)
           expect(last_response.status).to eq(200)
           expect([aws_pg.reload.storage_cache, aws_pg.network_volume_size_gib]).to eq(["jolt", 8192])
+        end
+
+        it "switches jolt's mode by tag after the project loses the jolt flag" do
+          project.set_ff_postgres_jolt_cache(true)
+          patch_layout(storage_type: "gp3", network_volume_size_gib: 4096, tags: [{key: "chc_postgres_storage_cache", value: "jolt_ordered"}])
+          project.set_ff_postgres_jolt_cache(false)
+
+          # Plain jolt is unordered, so re-sending it leaves ordered mode.
+          patch_layout(tags: [{key: "chc_postgres_storage_cache", value: "jolt"}])
+          expect(last_response.status).to eq(200)
+          expect(aws_pg.reload.storage_cache).to eq("jolt")
+
+          patch_layout(tags: [{key: "chc_postgres_storage_cache", value: "jolt_ordered"}])
+          expect(last_response.status).to eq(200)
+          expect(aws_pg.reload.storage_cache).to eq("jolt_ordered")
         end
 
         it "keeps jolt when the volume type changes" do

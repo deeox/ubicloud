@@ -86,6 +86,22 @@ RSpec.describe PostgresServer::PrependMethods do # rubocop:disable RSpec/SpecFil
       end
     end
 
+    describe "#jolt_profile" do
+      it "reads the profile of the server's own volume" do
+        ordered = PostgresResource.build_storage_configuration("gp3", 4096, nil, nil, cache: "jolt_ordered", vm_size: "m8gd.large")
+        resource.update(target_storage_configuration: ordered)
+        attach_volume("gp3", 4096, configuration_id: ordered["id"])
+        expect(postgres_server.jolt_profile).to eq("ordered_writeback")
+      end
+
+      it "reads unordered jolt's profile" do
+        unordered = PostgresResource.build_storage_configuration("gp3", 4096, nil, nil, cache: "jolt", vm_size: "m8gd.large")
+        resource.update(target_storage_configuration: unordered)
+        attach_volume("gp3", 4096, configuration_id: unordered["id"])
+        expect(postgres_server.jolt_profile).to eq("unordered_writeback")
+      end
+    end
+
     describe "#jolt_cache?" do
       it "is false for a local-storage server" do
         expect(postgres_server.jolt_cache?).to be false

@@ -8,8 +8,8 @@ RSpec.describe PostgresStorageConfiguration do
     described_class.bcache_spec(described_class::LocalDisks.new(count, size_gb), volume_type: "gp3", size_gib: 1000, iops: 3000, throughput_mibps: 125)
   end
 
-  def jolt(count, size_gb)
-    described_class.jolt_spec(described_class::LocalDisks.new(count, size_gb), volume_type: "gp3", size_gib: 1000, iops: 3000, throughput_mibps: 125)
+  def jolt(count, size_gb, profile: described_class::Profile::UNORDERED_WRITEBACK)
+    described_class.jolt_spec(described_class::LocalDisks.new(count, size_gb), volume_type: "gp3", size_gib: 1000, iops: 3000, throughput_mibps: 125, profile:)
   end
 
   let(:one_disk) { bcache(1, 950) }
@@ -111,6 +111,18 @@ RSpec.describe PostgresStorageConfiguration do
       config = jolt(2, 10)
       expect(config["logical_volumes"].last["cache"]).to eq("nvme1")
       StorageConfigurationGrammar.validate!(config)
+    end
+  end
+
+  describe ".cache_choice" do
+    it "names the storage cache tag value a configuration was built from" do
+      expect(described_class.cache_choice(one_disk)).to eq("bcache")
+      expect(described_class.cache_choice(jolt(1, 950))).to eq("jolt")
+      expect(described_class.cache_choice(jolt(1, 950, profile: described_class::Profile::ORDERED_WRITEBACK))).to eq("jolt_ordered")
+    end
+
+    it "names none without a configuration" do
+      expect(described_class.cache_choice(nil)).to be_nil
     end
   end
 

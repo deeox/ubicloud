@@ -13,7 +13,7 @@
 # Local NVMe does not survive stop/start, so a stopped server comes back with
 # an empty WAL filesystem and must be recovered by failover or backup restore.
 # jolt's record lives on the WAL filesystem, so the next run creates its cache
-# afresh. With norecover and no backup cuts, jolt's network volume alone is
+# afresh. With unordered jolt and no backup cuts, the network volume alone is
 # never consistent.
 
 set -euo pipefail

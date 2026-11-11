@@ -147,8 +147,8 @@ module NetworkStorage
     return unless (tag = params.array(:Hash, "tags")&.find { it["key"] == PostgresResource::TagKey::STORAGE_CACHE })
 
     cache = tag["value"]
-    unless PostgresStorageConfiguration::Kind::CACHES.include?(cache)
-      fail Validation::ValidationFailed.new({tags: "#{PostgresResource::TagKey::STORAGE_CACHE} must be one of #{PostgresStorageConfiguration::Kind::CACHES.join(", ")}"})
+    unless PostgresStorageConfiguration::CACHE_CHOICES.key?(cache)
+      fail Validation::ValidationFailed.new({tags: "#{PostgresResource::TagKey::STORAGE_CACHE} must be one of #{PostgresStorageConfiguration::CACHE_CHOICES.keys.join(", ")}"})
     end
     cache
   end
@@ -185,10 +185,13 @@ module NetworkStorage
       fail Validation::ValidationFailed.new(e.details.to_h { |key, value| [API_KEYS.fetch(key, key), value] })
     end
 
-    cache ||= PostgresStorageConfiguration::Kind::BCACHE
+    cache ||= PostgresStorageConfiguration::DEFAULT_CACHE_CHOICE
     # Without the project flag, nothing newly selects jolt; resources that
-    # have it keep it, and their replicas and restores inherit it.
-    if cache == PostgresStorageConfiguration::Kind::JOLT && cache != kept_cache && !project.get_ff_postgres_jolt_cache
+    # have it keep it, may change its mode, and pass it to their replicas and
+    # restores.
+    kind, = PostgresStorageConfiguration::CACHE_CHOICES.fetch(cache)
+    kept_kind, = PostgresStorageConfiguration::CACHE_CHOICES[kept_cache]
+    if kind == PostgresStorageConfiguration::Kind::JOLT && kept_kind != kind && !project.get_ff_postgres_jolt_cache
       fail Validation::ValidationFailed.new({tags: "jolt is not available for this project"})
     end
     PostgresResource.build_storage_configuration(storage_type, size_gib, iops, throughput_mibps, vm_size: size, cache:)

@@ -247,7 +247,8 @@ class Prog::Postgres::PostgresServerNexus
         end
       when "Failed", "NotStarted"
         data_device = postgres_server.data_volumes.find(&:network_volume_id).device_path
-        vm.sshable.d_run(unit, "sudo", script, data_device, postgres_server.instance_store_device_glob)
+        profile = jolt ? [postgres_server.jolt_profile] : []
+        vm.sshable.d_run(unit, "sudo", script, data_device, postgres_server.instance_store_device_glob, *profile)
       end
 
       nap 5
