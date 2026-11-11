@@ -4913,33 +4913,6 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/VmFamily'
-          example:
-            - name: standard
-              display_name: Dedicated CPU
-              category: general-purpose
-              sizes:
-                - name: standard-2
-                  vcpu: 2
-                  memory_gib: 8
-                  storage_size_gib: 256
-                  offered_with_nvme_storage: true
-                  offered_with_network_storage: false
-                - name: standard-4
-                  vcpu: 4
-                  memory_gib: 16
-                  storage_size_gib: 512
-                  offered_with_nvme_storage: true
-                  offered_with_network_storage: false
-            - name: burstable
-              display_name: Shared CPU
-              category: general-purpose
-              sizes:
-                - name: burstable-1
-                  vcpu: 1
-                  memory_gib: 2
-                  storage_size_gib: 64
-                  offered_with_nvme_storage: true
-                  offered_with_network_storage: false
       additionalProperties: false
       required:
         - name
@@ -4953,9 +4926,9 @@ components:
       type: object
       properties:
         name:
-          description: Family identifier (e.g., standard, burstable, m8gd, i8g)
+          description: Family identifier (e.g., m8gd, i8g)
           type: string
-          example: standard
+          example: m8gd
         display_name:
           description: Human-readable family description
           type: string
@@ -4981,7 +4954,7 @@ components:
         name:
           description: VM size identifier
           type: string
-          example: standard-2
+          example: m8gd.large
         vcpu:
           description: Number of virtual CPUs
           type: integer

@@ -88,17 +88,17 @@ RSpec.describe NetworkStorage do
   describe ".family_allows?" do
     it "offers every AWS Postgres family on both storage kinds" do
       aws_families = Option::POSTGRES_FAMILY_OPTIONS.each_key.select { Option::AWS_FAMILY_OPTIONS.include?(it) }
-      expect(aws_families.reject { described_class.family_allows?(it, network: false) }).to be_empty
-      expect(aws_families.reject { described_class.family_allows?(it, network: true) }).to be_empty
+      expect(aws_families.reject { described_class.family_allows?(it, network_storage: false) }).to be_empty
+      expect(aws_families.reject { described_class.family_allows?(it, network_storage: true) }).to be_empty
     end
 
     it "reads each storage kind from the family's config" do
       stub_family_storage("m8id", offered_with_nvme_storage: false)
-      expect([false, true].map { described_class.family_allows?("m8id", network: it) }).to eq([false, true])
+      expect([false, true].map { described_class.family_allows?("m8id", network_storage: it) }).to eq([false, true])
     end
 
     it "leaves families from other providers unrestricted" do
-      expect(described_class.family_allows?("c4-standard", network: true)).to be true
+      expect(described_class.family_allows?("c4-standard", network_storage: true)).to be true
     end
   end
 
