@@ -212,17 +212,6 @@ RSpec.describe PostgresServer::PrependMethods do # rubocop:disable RSpec/SpecFil
       end
     end
 
-    describe "#checkpoint_timeout_min" do
-      {1 => [5, 5], 2 => [10, 10], 3 => [10, 10], 4 => [15, 20], 8 => [15, 30], 12 => [15, 30], 14 => [15, 30], 16 => [20, 40], 24 => [20, 40], 64 => [20, 40]}.each do |vcpus, (non_ha, ha)|
-        it "is #{non_ha} min without HA and #{ha} min with HA at #{vcpus} vCPUs" do
-          vm.update(vcpus:)
-          expect(postgres_server.checkpoint_timeout_min).to eq(non_ha)
-          resource.update(ha_type: PostgresResource::HaType::ASYNC)
-          expect(postgres_server.reload.checkpoint_timeout_min).to eq(ha)
-        end
-      end
-    end
-
     describe "#archival_backlog_threshold" do
       it "sizes the backlog from the data volume for local storage" do
         expect(postgres_server.archival_backlog_threshold)
@@ -292,6 +281,17 @@ RSpec.describe PostgresServer::PrependMethods do # rubocop:disable RSpec/SpecFil
       parent = create_postgres_resource(project:, location_id: location.id)
       resource.update(parent_id: parent.id)
       expect(postgres_server.pg_stat_ch_extra_attributes).to include("read_replica_type:regional")
+    end
+  end
+
+  describe "#checkpoint_timeout_minutes" do
+    {1 => [5, 5], 2 => [10, 10], 3 => [10, 10], 4 => [15, 20], 7 => [15, 20], 8 => [15, 30], 12 => [15, 30], 15 => [15, 30], 16 => [20, 40], 24 => [20, 40], 64 => [20, 40]}.each do |vcpus, (non_ha, ha)|
+      it "is #{non_ha} min without HA and #{ha} min with HA at #{vcpus} vCPUs" do
+        vm.update(vcpus:)
+        expect(postgres_server.checkpoint_timeout_minutes).to eq(non_ha)
+        resource.update(ha_type: PostgresResource::HaType::ASYNC)
+        expect(postgres_server.reload.checkpoint_timeout_minutes).to eq(ha)
+      end
     end
   end
 
