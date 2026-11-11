@@ -2157,6 +2157,11 @@ RSpec.describe PostgresResource do
         expect(allowed_storage.select { it["size"] == "i8g.48xlarge" }.map { it["storage_size"] }).to eq([45000])
         expect(allowed_storage.select { it["size"] == "i8ge.48xlarge" }.map { it["storage_size"] }).to eq([120000])
       end
+
+      it "lists a network-only family for projects without network storage" do
+        stub_family_storage("i8g", offered_with_nvme_storage: false)
+        expect(aws_sizes(project)).to include("i8g.large")
+      end
     end
   end
 

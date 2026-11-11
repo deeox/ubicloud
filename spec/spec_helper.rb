@@ -439,6 +439,12 @@ RSpec.configure do |config|
       "#{now} #{now - age}\n#{content}"
     end
 
+    # Overrides an AWS family's offered_with_* keys.
+    def stub_family_storage(family, **kinds)
+      config = Option::AWS_FAMILY_VM_CONFIG
+      stub_const("Option::AWS_FAMILY_VM_CONFIG", config.merge(family => config.fetch(family).merge(kinds)))
+    end
+
     def add_ipv4_to_vm(vm, ipv4)
       host = create_vm_host(total_cores: 10, used_cores: 3)
       cidr = IPAddr.new(ipv4)

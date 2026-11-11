@@ -114,22 +114,42 @@ module NetworkStorage
     }.to_h.freeze,
   }.freeze
 
-  # The size's profile for the first volume type the location offers, or {}.
-  def self.size_metadata(project, location, size)
-    return {}.freeze unless project.get_ff_postgres_network_backed_storage
+  # Whether the AWS family's config offers the storage kind. Other providers
+  # are not restricted.
+  def self.family_allows?(family, network_storage:)
+    return true unless (config = Option::AWS_FAMILY_VM_CONFIG[family])
 
-    volume_types(location).each do |volume_type|
-      if (profile = SIZE_PROFILES.dig(volume_type, size))
-        return {network_storage: {volume_type:, **profile.to_h}}
-      end
+    config.fetch(network_storage ? :offered_with_network_storage : :offered_with_nvme_storage)
+  end
+
+  def self.ensure_family_allows!(size, network_storage:)
+    family = Option::POSTGRES_SIZE_OPTIONS.fetch(size).family
+    return if family_allows?(family, network_storage:)
+
+    fail Validation::ValidationFailed.new({storage_type: "#{network_storage ? "Network" : "Local NVMe"} storage is not available for the #{family} family"})
+  end
+
+  # The storage kinds a size offers in the location listing, and its network
+  # volume profile.
+  def self.size_metadata(project, location, size)
+    family = Option::POSTGRES_SIZE_OPTIONS.fetch(size).family
+    volume_types = volume_types(location)
+    metadata = {
+      offered_with_nvme_storage: family_allows?(family, network_storage: false),
+      offered_with_network_storage: !!project.get_ff_postgres_network_backed_storage && family_allows?(family, network_storage: true) && !volume_types.empty?,
+    }
+    if metadata[:offered_with_network_storage] && (volume_type = volume_types.find { SIZE_PROFILES.dig(it, size) })
+      metadata[:network_storage] = {volume_type:, **SIZE_PROFILES.dig(volume_type, size).to_h}
     end
-    {}.freeze
+    metadata
   end
 
   # The target_storage_configuration a PostgreSQL create request asks for, or
   # nil for local storage.
   def self.storage_configuration(params, location:, project:, size:)
-    requested_configuration(**requested_fields(params), location:, project:, size:)
+    configuration = requested_configuration(**requested_fields(params), location:, project:, size:)
+    ensure_family_allows!(size, network_storage: PostgresStorageConfiguration.network?(configuration))
+    configuration
   end
 
   def self.requested_fields(params)
@@ -218,7 +238,19 @@ module NetworkStorage
     pg.network_backed? || pg.representative_server.network_backed? || PostgresStorageConfiguration.network?(configuration)
   end
 
+  # Checks the family's storage kinds only when the family or storage kind
+  # changes.
   def self.resized_storage_configuration(pg, params, project:, target_storage_size_gib:, size:)
+    configuration = resolve_resized_configuration(pg, params, project:, target_storage_size_gib:, size:)
+    network_storage = PostgresStorageConfiguration.network?(configuration)
+    family = Option::POSTGRES_SIZE_OPTIONS.fetch(size).family
+    unless family == Option::POSTGRES_SIZE_OPTIONS.fetch(pg.target_vm_size).family && network_storage == pg.network_backed?
+      ensure_family_allows!(size, network_storage:)
+    end
+    configuration
+  end
+
+  def self.resolve_resized_configuration(pg, params, project:, target_storage_size_gib:, size:)
     current = pg.target_storage_configuration
     fields = requested_fields(params)
     if fields.values.none?
@@ -260,6 +292,8 @@ module NetworkStorage
     ensure_holds_data!(pg, new_size_gib, field)
     requested
   end
+
+  private_class_method :resolve_resized_configuration
 
   # A switch back to local storage may still be replacing servers on network
   # volumes, whose usage is measured in GiB.

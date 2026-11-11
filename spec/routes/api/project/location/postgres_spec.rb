@@ -443,6 +443,32 @@ RSpec.describe Clover, "postgres" do
         expect(last_response).to have_api_error(400, "Validation failed for following fields: network_volume_size_gib")
       end
 
+      it "fails for network storage on a family whose config turns EBS off" do
+        project.set_ff_postgres_network_backed_storage(true)
+        stub_family_storage("m8gd", offered_with_network_storage: false)
+        create_private_location(project:)
+
+        post "/project/#{project.ubid}/location/aws-us-west-2/postgres/test-postgres-no-ebs", {
+          size: "m8gd.large",
+          storage_size: 118,
+          storage_type: "gp3",
+          network_volume_size_gib: 4096,
+        }.to_json
+        expect(last_response).to have_api_error(400, "Validation failed for following fields: storage_type", {"storage_type" => "Network storage is not available for the m8gd family"})
+      end
+
+      it "fails for local storage on a family whose config turns NVMe off" do
+        project.set_ff_postgres_network_backed_storage(true)
+        stub_family_storage("m8gd", offered_with_nvme_storage: false)
+        create_private_location(project:)
+
+        post "/project/#{project.ubid}/location/aws-us-west-2/postgres/test-postgres-no-nvme", {
+          size: "m8gd.large",
+          storage_size: 118,
+        }.to_json
+        expect(last_response).to have_api_error(400, "Validation failed for following fields: storage_type", {"storage_type" => "Local NVMe storage is not available for the m8gd family"})
+      end
+
       describe "switching storage layouts" do
         let(:aws_pg) {
           project.set_ff_postgres_network_backed_storage(true)
@@ -616,6 +642,26 @@ RSpec.describe Clover, "postgres" do
           patch_layout(storage_type: "io2")
           expect(last_response.status).to eq(200)
           expect([aws_pg.reload.storage_type, aws_pg.network_volume_size_gib, aws_pg.network_volume_iops, aws_pg.network_volume_throughput_mibps]).to eq(["io2", 4096, nil, nil])
+        end
+
+        it "refuses a move onto a storage kind the family's config turns off" do
+          stub_family_storage("m8gd", offered_with_network_storage: false)
+          patch_layout(storage_type: "gp3", network_volume_size_gib: 4096)
+          expect(last_response).to have_api_error(400, "Validation failed for following fields: storage_type", {"storage_type" => "Network storage is not available for the m8gd family"})
+          expect(aws_pg.reload.network_backed?).to be false
+        end
+
+        it "refuses moving a local database into an EBS-only family" do
+          project.set_ff_enable_m6id(true)
+          stub_family_storage("m6id", offered_with_nvme_storage: false)
+          patch_layout(size: "m6id.large", storage_size: 118)
+          expect(last_response).to have_api_error(400, "Validation failed for following fields: storage_type", {"storage_type" => "Local NVMe storage is not available for the m6id family"})
+        end
+
+        it "keeps changing an existing database after its family's config turns its storage kind off" do
+          stub_family_storage("m8gd", offered_with_nvme_storage: false)
+          patch_layout(tags: [{key: "env", value: "staging"}])
+          expect(last_response.status).to eq(200)
         end
 
         it "refuses network volume settings on local storage that name no network storage type" do

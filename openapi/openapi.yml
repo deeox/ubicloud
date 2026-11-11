@@ -4913,27 +4913,6 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/VmFamily'
-          example:
-            - name: standard
-              display_name: Dedicated CPU
-              category: general-purpose
-              sizes:
-                - name: standard-2
-                  vcpu: 2
-                  memory_gib: 8
-                  storage_size_gib: 256
-                - name: standard-4
-                  vcpu: 4
-                  memory_gib: 16
-                  storage_size_gib: 512
-            - name: burstable
-              display_name: Shared CPU
-              category: general-purpose
-              sizes:
-                - name: burstable-1
-                  vcpu: 1
-                  memory_gib: 2
-                  storage_size_gib: 64
       additionalProperties: false
       required:
         - name
@@ -4947,9 +4926,9 @@ components:
       type: object
       properties:
         name:
-          description: Family identifier (e.g., standard, burstable, m8gd, i8g)
+          description: Family identifier (e.g., m8gd, i8g)
           type: string
-          example: standard
+          example: m8gd
         display_name:
           description: Human-readable family description
           type: string
@@ -4975,7 +4954,7 @@ components:
         name:
           description: VM size identifier
           type: string
-          example: standard-2
+          example: m8gd.large
         vcpu:
           description: Number of virtual CPUs
           type: integer
@@ -4988,6 +4967,14 @@ components:
           description: Storage capacity in GiB
           type: integer
           example: 128
+        offered_with_nvme_storage:
+          description: Whether a create request can keep this size's data on its local NVMe disks (storage_type omitted or local-nvme)
+          type: boolean
+          example: true
+        offered_with_network_storage:
+          description: Whether a create request can put this size's data on a network volume in this project and location, with the local NVMe as cache
+          type: boolean
+          example: true
         network_storage:
           description: Network volume for this size, present when network storage is enabled. IOPS and throughput are fixed; the size is chosen between min_size_gib and max_size_gib
           type: object
@@ -5021,6 +5008,8 @@ components:
         - vcpu
         - memory_gib
         - storage_size_gib
+        - offered_with_nvme_storage
+        - offered_with_network_storage
     PostgresCapabilities:
       description: 'Tree of valid option combinations and metadata for each option value. The option_tree encodes parent-child dependencies: traverse from location -> family -> size -> storage_size -> ha_type'
       type: object

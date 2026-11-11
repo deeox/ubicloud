@@ -54,23 +54,51 @@ RSpec.describe NetworkStorage do
   end
 
   describe ".size_metadata" do
-    it "is empty without the network storage flag" do
-      expect(described_class.size_metadata(project, aws_location, "m8gd.large")).to eq({})
+    let(:m8gd_profile) { {volume_type: "gp3", iops: 3600, throughput_mibps: 125, min_size_gib: 118, max_size_gib: 1888} }
+
+    it "offers only local NVMe without the network storage flag" do
+      expect(described_class.size_metadata(project, aws_location, "m8gd.large")).to eq(offered_with_nvme_storage: true, offered_with_network_storage: false)
     end
 
-    it "is empty for sizes without a profile" do
+    it "offers network storage and its profile with the flag" do
       project.set_ff_postgres_network_backed_storage(true)
-      expect(described_class.size_metadata(project, aws_location, "standard-2")).to eq({})
+      expect(described_class.size_metadata(project, aws_location, "m8gd.large")).to eq(offered_with_nvme_storage: true, offered_with_network_storage: true, network_storage: m8gd_profile)
     end
 
-    it "is empty where the location cannot provision the profile's volume type" do
+    it "offers network storage without a profile where none covers the location's volume types" do
       project.set_ff_postgres_network_backed_storage(true)
-      expect(described_class.size_metadata(project, Location[name: "gcp-us-central1"], "m8gd.large")).to eq({})
+      expect(described_class.size_metadata(project, Location[name: "gcp-us-central1"], "c4a-standard-8")).to eq(offered_with_nvme_storage: true, offered_with_network_storage: true)
     end
 
-    it "lists the profile per volume type with the flag" do
+    it "offers no network storage where the location has no volume types" do
       project.set_ff_postgres_network_backed_storage(true)
-      expect(described_class.size_metadata(project, aws_location, "m8gd.large")).to eq(network_storage: {volume_type: "gp3", iops: 3600, throughput_mibps: 125, min_size_gib: 118, max_size_gib: 1888})
+      expect(described_class.size_metadata(project, Location[Location::HETZNER_FSN1_ID], "standard-2")).to eq(offered_with_nvme_storage: true, offered_with_network_storage: false)
+    end
+
+    it "follows the storage kinds the family's config offers" do
+      project.set_ff_postgres_network_backed_storage(true)
+      stub_family_storage("m8gd", offered_with_nvme_storage: false)
+      expect(described_class.size_metadata(project, aws_location, "m8gd.large")).to eq(offered_with_nvme_storage: false, offered_with_network_storage: true, network_storage: m8gd_profile)
+
+      stub_family_storage("m8gd", offered_with_nvme_storage: true, offered_with_network_storage: false)
+      expect(described_class.size_metadata(project, aws_location, "m8gd.large")).to eq(offered_with_nvme_storage: true, offered_with_network_storage: false)
+    end
+  end
+
+  describe ".family_allows?" do
+    it "offers every AWS Postgres family on both storage kinds" do
+      aws_families = Option::POSTGRES_FAMILY_OPTIONS.each_key.select { Option::AWS_FAMILY_OPTIONS.include?(it) }
+      expect(aws_families.reject { described_class.family_allows?(it, network_storage: false) }).to be_empty
+      expect(aws_families.reject { described_class.family_allows?(it, network_storage: true) }).to be_empty
+    end
+
+    it "reads each storage kind from the family's config" do
+      stub_family_storage("m8id", offered_with_nvme_storage: false)
+      expect([false, true].map { described_class.family_allows?("m8id", network_storage: it) }).to eq([false, true])
+    end
+
+    it "leaves families from other providers unrestricted" do
+      expect(described_class.family_allows?("c4-standard", network_storage: true)).to be true
     end
   end
 

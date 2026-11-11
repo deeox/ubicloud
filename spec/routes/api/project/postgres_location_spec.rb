@@ -150,11 +150,11 @@ RSpec.describe Clover, "postgres-location" do
         Location.create(name: "us-east-2", provider: "aws", ui_name: "AWS", display_name: "display-aws-region-1", visible: true)
       end
 
-      it "omits network storage from sizes without the flag" do
-        expect(m8gd_sizes["m8gd.large"]).to eq("name" => "m8gd.large", "vcpu" => 2, "memory_gib" => 8, "storage_size_gib" => 118)
+      it "offers only local NVMe in sizes without the flag" do
+        expect(m8gd_sizes["m8gd.large"]).to eq("name" => "m8gd.large", "vcpu" => 2, "memory_gib" => 8, "storage_size_gib" => 118, "offered_with_nvme_storage" => true, "offered_with_network_storage" => false)
       end
 
-      it "includes the network storage profile in sizes with the flag" do
+      it "offers network storage and its profile in sizes with the flag" do
         project.set_ff_postgres_network_backed_storage(true)
 
         expect(m8gd_sizes["m8gd.large"]).to eq(
@@ -162,8 +162,24 @@ RSpec.describe Clover, "postgres-location" do
           "vcpu" => 2,
           "memory_gib" => 8,
           "storage_size_gib" => 118,
+          "offered_with_nvme_storage" => true,
+          "offered_with_network_storage" => true,
           "network_storage" => {"volume_type" => "gp3", "iops" => 3600, "throughput_mibps" => 125, "min_size_gib" => 118, "max_size_gib" => 1888},
         )
+      end
+
+      it "does not offer local NVMe in sizes of a network-only family" do
+        project.set_ff_postgres_network_backed_storage(true)
+        stub_family_storage("m8gd", offered_with_nvme_storage: false)
+
+        expect(m8gd_sizes["m8gd.large"].slice("offered_with_nvme_storage", "offered_with_network_storage")).to eq("offered_with_nvme_storage" => false, "offered_with_network_storage" => true)
+      end
+
+      it "offers no storage in sizes of a network-only family without the flag" do
+        stub_family_storage("m8gd", offered_with_nvme_storage: false)
+
+        expect(m8gd_sizes["m8gd.large"]).to include("offered_with_nvme_storage" => false, "offered_with_network_storage" => false)
+        expect(m8gd_sizes["m8gd.large"]).not_to have_key("network_storage")
       end
     end
   end
