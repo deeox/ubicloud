@@ -212,6 +212,17 @@ RSpec.describe PostgresServer::PrependMethods do # rubocop:disable RSpec/SpecFil
       end
     end
 
+    describe "#checkpoint_timeout_min" do
+      {1 => [5, 5], 2 => [10, 10], 3 => [10, 10], 4 => [15, 20], 8 => [15, 30], 12 => [15, 30], 14 => [15, 30], 16 => [20, 40], 24 => [20, 40], 64 => [20, 40]}.each do |vcpus, (non_ha, ha)|
+        it "is #{non_ha} min without HA and #{ha} min with HA at #{vcpus} vCPUs" do
+          vm.update(vcpus:)
+          expect(postgres_server.checkpoint_timeout_min).to eq(non_ha)
+          resource.update(ha_type: PostgresResource::HaType::ASYNC)
+          expect(postgres_server.reload.checkpoint_timeout_min).to eq(ha)
+        end
+      end
+    end
+
     describe "#archival_backlog_threshold" do
       it "sizes the backlog from the data volume for local storage" do
         expect(postgres_server.archival_backlog_threshold)
@@ -311,6 +322,26 @@ RSpec.describe PostgresServer::PrependMethods do # rubocop:disable RSpec/SpecFil
 
     it "appends pg_stat_ch to shared_preload_libraries" do
       expect(postgres_server.configure_hash[:configs]["shared_preload_libraries"]).to eq("'pg_cron,pg_stat_statements,pg_stat_ch'")
+    end
+
+    it "leaves checkpoint_timeout at the PostgreSQL default without the tuning flag" do
+      expect(postgres_server.configure_hash[:configs]).not_to have_key("checkpoint_timeout")
+    end
+
+    it "sets the scaled checkpoint_timeout with the tuning flag" do
+      project.set_ff_postgres_checkpoint_timeout_tuning(true)
+      vm.update(vcpus: 16)
+      resource.update(ha_type: PostgresResource::HaType::SYNC)
+      expect(postgres_server.configure_hash[:configs]["checkpoint_timeout"]).to eq("40min")
+    end
+
+    it "keeps a customer's checkpoint_timeout in the user config over the tuned default" do
+      project.set_ff_postgres_checkpoint_timeout_tuning(true)
+      vm.update(vcpus: 2)
+      resource.update(user_config: {"checkpoint_timeout" => "30min"})
+      configure_hash = postgres_server.configure_hash
+      expect(configure_hash[:configs]["checkpoint_timeout"]).to eq("10min")
+      expect(configure_hash[:user_config]["checkpoint_timeout"]).to eq("30min")
     end
 
     it "overrides the base configure_hash" do

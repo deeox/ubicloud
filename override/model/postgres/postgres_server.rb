@@ -94,6 +94,16 @@ class PostgresServer
       ((wal_mount_size_gib || MIN_WAL_MOUNT_SIZE_GIB) / 8).clamp(1, super)
     end
 
+    # checkpoint_timeout in minutes, scaled by VM size and HA type.
+    def checkpoint_timeout_min
+      steps = Math.log2(vm.vcpus).floor
+      if resource.ha_type == PostgresResource::HaType::NONE
+        (vm.vcpus >= 16) ? 20 : (5 * (steps + 1)).clamp(5, 15)
+      else
+        (10 * steps).clamp(5, 40)
+      end
+    end
+
     # WAL backlog must fit on the filesystem holding the segments.
     def archival_backlog_threshold
       return super unless (backlog_device_gib = wal_mount_size_gib)
@@ -157,6 +167,7 @@ class PostgresServer
       }
       base_libs = result[:configs]["shared_preload_libraries"].tr("'", "")
       extra_configs["shared_preload_libraries"] = "'#{base_libs},pg_stat_ch'"
+      extra_configs["checkpoint_timeout"] = "#{checkpoint_timeout_min}min" if resource.project.get_ff_postgres_checkpoint_timeout_tuning
       configs = result[:configs].merge(extra_configs)
       # SYNC_WAL_LISTENER: the wal-listener listener joins the `ANY 1` synchronous quorum as a
       # second acker once it is caught up (base already lists the streaming standbys).
