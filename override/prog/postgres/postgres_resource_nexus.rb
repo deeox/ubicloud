@@ -9,6 +9,26 @@ class Prog::Postgres::PostgresResourceNexus
   frame_accessor :billing_deactivate_kicked_off_at
 
   module PrependClassMethods
+    # Defaults a new resource's ubicloud.net_cpu_tuning to on when the project
+    # flag for its architecture is set, unless the customer chose a value.
+    def assemble(project_id:, target_vm_size:, user_config: {}, **)
+      if !user_config.key?("ubicloud.net_cpu_tuning") && net_cpu_tuning_default?(Project[project_id], target_vm_size)
+        user_config = user_config.merge("ubicloud.net_cpu_tuning" => "on")
+      end
+
+      super
+    end
+
+    def net_cpu_tuning_default?(project, target_vm_size)
+      return false unless project
+
+      case Option::VmSizes.find { it.name == target_vm_size.gsub("hobby", "burstable") }&.arch
+      when "x64" then !!project.get_ff_postgres_net_cpu_tuning_x64
+      when "arm64" then !!project.get_ff_postgres_net_cpu_tuning_arm64
+      else false
+      end
+    end
+
     # Unarchive rebuilds from fixed archived fields that omit the storage
     # configuration. Refuse network-backed resources to avoid silently
     # rebuilding them on local disks.

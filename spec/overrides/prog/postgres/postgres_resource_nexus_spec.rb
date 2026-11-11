@@ -20,6 +20,50 @@ RSpec.describe Prog::Postgres::PostgresResourceNexus::PrependMethods do # ruboco
     project.set_ff_chc_postgres_deactivate_lockout(true)
   end
 
+  describe ".assemble" do
+    def assemble(**)
+      Prog::Postgres::PostgresResourceNexus.assemble(project_id: project.id, location_id:, name: "pg-name", target_vm_size: "standard-2", target_storage_size_gib: 128, **).subject
+    end
+
+    it "turns ubicloud.net_cpu_tuning on for a new resource of a flagged architecture" do
+      project.set_ff_postgres_net_cpu_tuning_x64(true)
+      expect(assemble.user_config).to eq("ubicloud.net_cpu_tuning" => "on")
+    end
+
+    it "keeps the customer's ubicloud.net_cpu_tuning" do
+      project.set_ff_postgres_net_cpu_tuning_x64(true)
+      expect(assemble(user_config: {"ubicloud.net_cpu_tuning" => "off", "work_mem" => "8MB"}).user_config)
+        .to eq("ubicloud.net_cpu_tuning" => "off", "work_mem" => "8MB")
+    end
+
+    it "leaves ubicloud.net_cpu_tuning unset when only the other architecture is flagged" do
+      project.set_ff_postgres_net_cpu_tuning_arm64(true)
+      expect(assemble.user_config).to eq({})
+    end
+  end
+
+  describe ".net_cpu_tuning_default?" do
+    def default?(target_vm_size, project: self.project)
+      Prog::Postgres::PostgresResourceNexus.net_cpu_tuning_default?(project, target_vm_size)
+    end
+
+    it "follows the flag of the size's architecture" do
+      project.set_ff_postgres_net_cpu_tuning_arm64(true)
+      expect(default?("m8gd.large")).to be true
+      expect(default?("c4a-standard-4")).to be true
+      expect(default?("m8id.xlarge")).to be false
+      project.set_ff_postgres_net_cpu_tuning_x64(true)
+      expect(default?("m8id.xlarge")).to be true
+      expect(default?("hobby-1")).to be true
+    end
+
+    it "is false for an unknown size or a missing project" do
+      project.set_ff_postgres_net_cpu_tuning_x64(true)
+      expect(default?("no-such-size")).to be false
+      expect(default?("standard-2", project: nil)).to be false
+    end
+  end
+
   describe ".unarchive" do
     it "refuses a network-backed resource, whose storage configuration the archive cannot restore" do
       postgres_resource.update(target_storage_configuration: PostgresResource.build_storage_configuration("gp3", 4096, nil, nil, cache: "bcache", vm_size: "m8gd.large"))
