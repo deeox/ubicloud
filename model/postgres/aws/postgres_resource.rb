@@ -13,7 +13,6 @@ class PostgresResource < Sequel::Model
             family = e[:family]
             next unless postgres_families.include?(family)
             next unless ["m8gd", "i8g"].include?(family) || project.send(:"get_ff_enable_#{family}")
-            next unless NetworkStorage.family_offered?(project, family)
             next if e[:size].end_with?(GATED_SIZE_SUFFIX) && !allow_48xlarge
             [family, e[:size]]
           },

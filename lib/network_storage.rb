@@ -122,12 +122,6 @@ module NetworkStorage
     config.fetch(network_storage ? :offered_with_network_storage : :offered_with_nvme_storage)
   end
 
-  # Whether the project can create the family on some storage kind.
-  def self.family_offered?(project, family)
-    family_allows?(family, network_storage: false) ||
-      (!!project.get_ff_postgres_network_backed_storage && family_allows?(family, network_storage: true))
-  end
-
   def self.ensure_family_allows!(size, network_storage:)
     family = Option::POSTGRES_SIZE_OPTIONS.fetch(size).family
     return if family_allows?(family, network_storage:)

@@ -102,20 +102,6 @@ RSpec.describe NetworkStorage do
     end
   end
 
-  describe ".family_offered?" do
-    it "offers an EBS-only family only to projects with network storage" do
-      stub_family_storage("m8id", offered_with_nvme_storage: false)
-      expect(described_class.family_offered?(project, "m8id")).to be false
-      project.set_ff_postgres_network_backed_storage(true)
-      expect(described_class.family_offered?(project, "m8id")).to be true
-    end
-
-    it "offers an NVMe family without network storage" do
-      stub_family_storage("m8id", offered_with_network_storage: false)
-      expect(described_class.family_offered?(project, "m8id")).to be true
-    end
-  end
-
   describe ".local_disks" do
     it "reads one disk holding all of a single-disk type's local storage" do
       expect(described_class.local_disks("m8gd.4xlarge").to_a).to eq([1, 950])

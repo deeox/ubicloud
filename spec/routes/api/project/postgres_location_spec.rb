@@ -174,6 +174,13 @@ RSpec.describe Clover, "postgres-location" do
 
         expect(m8gd_sizes["m8gd.large"].slice("offered_with_nvme_storage", "offered_with_network_storage")).to eq("offered_with_nvme_storage" => false, "offered_with_network_storage" => true)
       end
+
+      it "offers no storage in sizes of a network-only family without the flag" do
+        stub_family_storage("m8gd", offered_with_nvme_storage: false)
+
+        expect(m8gd_sizes["m8gd.large"]).to include("offered_with_nvme_storage" => false, "offered_with_network_storage" => false)
+        expect(m8gd_sizes["m8gd.large"]).not_to have_key("network_storage")
+      end
     end
   end
 end
