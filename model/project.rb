@@ -376,6 +376,7 @@ class Project < Sequel::Model
     :postgres_vpc_endpoint,
     :postgres_net_cpu_tuning_x64,
     :postgres_net_cpu_tuning_arm64,
+    :postgres_checkpoint_timeout_tuning,
   )
 end
 
