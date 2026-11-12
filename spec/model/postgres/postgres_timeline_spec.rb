@@ -497,7 +497,7 @@ PGDATA=/dat/17/data
         let(:project) { Project.create(name: "xregion") }
         let(:replica_location) { create_aws_location(name: "us-west-2") }
         let(:leader) { server_in(postgres_timeline.location, timeline_access: "push") }
-        let!(:replica) { server_in(replica_location) }
+        let(:replica) { server_in(replica_location) }
         let(:replica_role) { "arn:aws:iam::replica-account:role/#{replica.vm.name}" }
 
         def server_in(location, timeline_access: "fetch", iam_role: true, aws_instance: true)
@@ -510,7 +510,17 @@ PGDATA=/dat/17/data
         def sids = policies.last["Statement"].map { it["Sid"] }
 
         before do
+          replica
           allow(Aws::STS::Client).to receive(:new).and_return(Aws::STS::Client.new(stub_responses: {get_caller_identity: {account: "replica-account"}}))
+        end
+
+        it "looks up each replica location's account once" do
+          server_in(replica_location)
+          expect(Aws::STS::Client).to receive(:new).once.and_return(Aws::STS::Client.new(stub_responses: {get_caller_identity: {account: "replica-account"}}))
+
+          postgres_timeline.refresh_aws_bucket_policy
+
+          expect(policies.last["Statement"].last["Condition"]["ArnEquals"]["aws:PrincipalArn"].size).to eq(2)
         end
 
         it "grants the replica's exact role read-only access, from its own account" do

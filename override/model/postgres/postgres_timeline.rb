@@ -205,7 +205,8 @@ class PostgresTimeline
     # Cross-account reads need a bucket grant. Granting the account but matching
     # the role keeps other roles out and works before the role exists.
     def aws_cross_region_replica_statements(except)
-      replicas = PostgresServer.where(timeline_id: id).exclude(id: except&.id).all
+      replicas = PostgresServer.where(timeline_id: id).exclude(id: except&.id)
+        .eager(vm: [:aws_instance, {location: :location_credential_aws}]).all
         .select { it.vm.location_id != location_id && it.vm.aws_instance&.iam_role }
       return [] if replicas.empty?
 

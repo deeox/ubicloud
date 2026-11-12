@@ -2289,44 +2289,54 @@ RSpec.describe PostgresServer do
         loc
       }
       let(:iam_client) { Aws::IAM::Client.new(stub_responses: true) }
+      let(:s3_client) { Aws::S3::Client.new(stub_responses: true) }
       let(:policy_name) { "#{vm.name}-#{timeline.ubid}" }
       let(:policy_arn) { "arn:aws:iam::replica-account:policy/#{policy_name}" }
 
+      def bucket_grants
+        policy = JSON.parse(s3_client.api_requests.find { it[:operation_name] == :put_bucket_policy }[:params][:policy])
+        policy["Statement"].select { it["Sid"].start_with?("CrossRegionReplicaRead") }.map { it["Condition"]["ArnEquals"]["aws:PrincipalArn"] }
+      end
+
       before do
+        location.update(provider: "aws")
+        LocationCredentialAws.create_with_id(location, access_key: "k", secret_key: "s")
         resource.update(location_id: replica_location.id)
         vm.update(location_id: replica_location.id)
         AwsInstance.create_with_id(vm, iam_role: "role")
-        allow(postgres_server.vm.location.location_credential_aws).to receive_messages(iam_client:, aws_iam_account_id: "replica-account")
+        allow(Aws::IAM::Client).to receive(:new).and_return(iam_client)
+        allow(Aws::STS::Client).to receive(:new).and_return(Aws::STS::Client.new(stub_responses: {get_caller_identity: {account: "replica-account"}}))
+        allow(Aws::S3::Client).to receive(:new).and_return(s3_client)
       end
 
       it "creates a read-only policy in the replica's account, attaches it, and grants it on the bucket" do
         expect(Config).to receive(:aws_postgres_iam_access).and_return(true)
         expect(iam_client).to receive(:create_policy).with(policy_name:, policy_document: timeline.download_blob_storage_policy.to_json, tags: Util.aws_tags(policy_name)).and_call_original
         expect(iam_client).to receive(:attach_role_policy).with(role_name: "role", policy_arn:)
-        expect(postgres_server.timeline).to receive(:refresh_aws_bucket_policy).with(no_args)
         postgres_server.attach_s3_policy_if_needed
+        expect(bucket_grants).to eq([["arn:aws:iam::replica-account:role/role"]] * 2)
       end
 
       it "reuses the policy an earlier attempt created" do
         expect(Config).to receive(:aws_postgres_iam_access).and_return(true)
         iam_client.stub_responses(:create_policy, "EntityAlreadyExists")
         expect(iam_client).to receive(:attach_role_policy).with(role_name: "role", policy_arn:)
-        expect(postgres_server.timeline).to receive(:refresh_aws_bucket_policy)
         postgres_server.attach_s3_policy_if_needed
+        expect(bucket_grants.size).to eq(2)
       end
 
       it "deletes the policy and drops the bucket grant on detach" do
         expect(iam_client).to receive(:detach_role_policy).with(role_name: "role", policy_arn:).ordered.and_call_original
         expect(iam_client).to receive(:delete_policy).with(policy_arn:).ordered.and_call_original
-        expect(timeline).to receive(:refresh_aws_bucket_policy).with(except: postgres_server).ordered
         postgres_server.detach_s3_policy(timeline)
+        expect(bucket_grants).to eq([])
       end
 
       it "still drops the bucket grant when the policy is already gone" do
         iam_client.stub_responses(:detach_role_policy, "NoSuchEntity")
         iam_client.stub_responses(:delete_policy, "NoSuchEntity")
-        expect(timeline).to receive(:refresh_aws_bucket_policy).with(except: postgres_server)
         postgres_server.detach_s3_policy(timeline)
+        expect(bucket_grants).to eq([])
       end
 
       it "leaves a same-region timeline's policy to die with the role" do
