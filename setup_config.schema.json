@@ -116,6 +116,19 @@
           "type": "boolean",
           "description": "Whether the location is enabled in the project's Postgres UI (the visible_postgres_locations feature flag). Defaults to true. Only gcp locations are gated this way; aws locations are always visible."
         },
+        "dns_nameservers": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "type": "string", "pattern": "^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?(\\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+\\.?$" },
+          "description": "Hostnames served as the location DNS zone's apex NS records; the first one is also the SOA MNAME. Unset keeps the default apex (NS = DNS server name, SOA MNAME = ns.<zone>) and restores it if values were set before."
+        },
+        "dns_soa_email": {
+          "type": "string",
+          "format": "email",
+          "pattern": "^[A-Za-z0-9_+-]+(\\.[A-Za-z0-9_+-]+)*@[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?(\\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$",
+          "description": "Contact email served as the location DNS zone's SOA RNAME. Unset keeps the default (<zone>) and restores it if a value was set before."
+        },
         "otel_otlp_destination": { "$ref": "#/definitions/OtelOtlpDestinationConfig" },
         "wal_listener_cluster": { "$ref": "#/definitions/WalListenerClusterConfig" },
         "capacity_reservation": { "$ref": "#/definitions/CapacityReservationConfig" },

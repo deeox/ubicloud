@@ -397,6 +397,8 @@ module UbicloudSetup
         dns_zone.add_dns_server dns_server
       end
       ensure_dns_zone_strand(dns_zone)
+      # After the strand exists: the rectify_apex semaphore is only set on an existing strand.
+      dns_zone.update_apex(apex_nameservers: location.dns_nameservers, soa_email: location.dns_soa_email)
       ex_location = Location.where(name: location.region, ui_name: location.account_name).first
 
       # Provision DNS server VMs
@@ -440,7 +442,10 @@ module UbicloudSetup
   # `role` (assume-role). GCP locations use `gcp_project_id` + `service_account_email`
   # (service-account impersonation; no stored key). `project_visible` (default true) gates
   # a gcp location in the project's visible_postgres_locations ff (the gcp UI gate).
-  LocationConfig = Struct.new(:account_name, :name, :region, :role, :dns_suffix, :otel_otlp_destination, :wal_listener_cluster, :capacity_reservation, :provider, :gcp_project_id, :service_account_email, :project_visible)
+  # `dns_nameservers` (list) become the DNS zone's apex NS records, the first one also
+  # the SOA MNAME; `dns_soa_email` becomes the SOA RNAME. Unset means the defaults
+  # (NS = dns server name, SOA = ns.<zone> / <zone>), restored if previously set.
+  LocationConfig = Struct.new(:account_name, :name, :region, :role, :dns_suffix, :otel_otlp_destination, :wal_listener_cluster, :capacity_reservation, :provider, :gcp_project_id, :service_account_email, :project_visible, :dns_nameservers, :dns_soa_email)
   OtelOtlpDestinationConfig = Struct.new(:otlp_data_endpoint, :otlp_arrow_endpoint, :logs_endpoint, :metrics_endpoint, :auth_audience)
   # Per-location wal-listener cluster (EKS or GKE, regional). Mirrors OtelOtlpDestinationConfig.
   # `zones` is the CSV of zones the wal-listener node pool spans: zone IDs on EKS
