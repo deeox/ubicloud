@@ -86,9 +86,9 @@ RSpec.describe NetworkStorage do
   end
 
   describe ".family_allows?" do
-    it "offers every AWS Postgres family on both storage kinds" do
+    it "offers m6idn and m8idb on EBS only, and every other AWS Postgres family on both kinds" do
       aws_families = Option::POSTGRES_FAMILY_OPTIONS.each_key.select { Option::AWS_FAMILY_OPTIONS.include?(it) }
-      expect(aws_families.reject { described_class.family_allows?(it, network_storage: false) }).to be_empty
+      expect(aws_families.reject { described_class.family_allows?(it, network_storage: false) }).to contain_exactly("m6idn", "m8idb")
       expect(aws_families.reject { described_class.family_allows?(it, network_storage: true) }).to be_empty
     end
 
