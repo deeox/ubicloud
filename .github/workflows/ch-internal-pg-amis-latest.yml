@@ -25,7 +25,7 @@ env:
   POSTGRES_AMI_REPO: ClickHouse/postgres-vm-images
   # -- PostgreSQL major versions each image supports. Single source of truth,
   # -- consumed by build-pg-amis-yaml.sh and build-pg-gce-images-yaml.sh.
-  PG_VERSIONS: "16 17 18"
+  PG_VERSIONS: "16 17 18 19"
   # -- Ubuntu releases (image families ubuntu-<release>) to pick up from a build.
   # -- A release the build did not produce is skipped and keeps its current values.
   UBUNTU_RELEASES: "2204 2604"
