@@ -918,7 +918,7 @@ Allowed Option Values:
           n2-highmem-4xssd-16 n2-highmem-4xssd-32 n2-highmem-8xssd-2
           n2-highmem-8xssd-4 n2-highmem-8xssd-8 n2-highmem-8xssd-16
     Storage Size: 16 32 64 128 256 512 1024 2048 4096
-    Version: 18 17 16
+    Version: 19 18 17 16
 
 
 Delete a PostgreSQL firewall rule
