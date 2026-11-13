@@ -62,7 +62,7 @@ RSpec.describe Clover, "postgres-location" do
       )
       family_names = aws_families.map { |f| f["name"] }
       expect(family_names).to eq(family_names.uniq)
-      expect(aws["available_postgres_versions"]).to contain_exactly("18", "17", "16")
+      expect(aws["available_postgres_versions"]).to contain_exactly("19", "18", "17", "16")
     end
 
     it "reports wal_listener_supported only where a wal-listener cluster is registered" do
