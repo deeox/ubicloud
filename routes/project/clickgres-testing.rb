@@ -62,7 +62,12 @@ class Clover
         # PostgresResource and PostgresServer have one_to_one :strand, key: :id —
         # strand.id equals the model's id, so we don't need to load the strand.
         strand_ids = pg.servers.map(&:id) + [pg.id]
-        pending = DB[:semaphore].where(strand_id: strand_ids).exclude(name: ["checkup", "use_different_az"]).select_map(:name).uniq
+        persistent = %w[
+          checkup use_different_az ignore_instance_size_mismatch
+          storage_auto_scale_action_performed_80 storage_auto_scale_action_performed_85
+          storage_auto_scale_action_performed_90 storage_auto_scale_canceled
+        ]
+        pending = DB[:semaphore].where(strand_id: strand_ids).exclude(name: persistent).select_map(:name).uniq
         reasons << "pending_semaphores" if pending.any?
 
         {converged: reasons.empty?, reasons:, pending_semaphores: pending}
