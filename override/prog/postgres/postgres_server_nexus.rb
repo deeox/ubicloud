@@ -349,6 +349,36 @@ WantedBy=timers.target
 TIMER
       vm.sshable.write_file("/etc/systemd/system/pg-write-availability.timer", write_availability_timer)
 
+      vm.sshable.write_file("/etc/systemd/system/pgbouncer-metrics.service", <<SERVICE)
+[Unit]
+Description=PgBouncer Metrics Collection
+
+[Service]
+Type=oneshot
+User=ubi_monitoring
+# Same privilege model as pg-collect-metrics
+AmbientCapabilities=CAP_DAC_READ_SEARCH
+NoNewPrivileges=true
+# The collector probes every instance at once, each bounded at 3s.
+TimeoutStartSec=15s
+ExecStart=/usr/bin/env ruby /home/ubi/postgres/bin/collect-pgbouncer-metrics #{postgres_server.pgbouncer_instances}
+StandardOutput=journal
+StandardError=journal
+SERVICE
+
+      vm.sshable.write_file("/etc/systemd/system/pgbouncer-metrics.timer", <<TIMER)
+[Unit]
+Description=Run PgBouncer Metrics Collection periodically
+
+[Timer]
+OnBootSec=30s
+OnUnitActiveSec=30s
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target
+TIMER
+
       vm.sshable.write_file("/etc/systemd/system/pg-sample@.service", <<SERVICE)
 [Unit]
 Description=Postgres sample %i
@@ -403,6 +433,13 @@ SERVICE
 
       vm.sshable.cmd("sudo systemctl daemon-reload")
       vm.sshable.cmd("sudo systemctl enable --now pg-write-availability.timer")
+      if Config.postgres_pgbouncer_metrics_enabled && resource.pgbouncer_metrics_enabled?
+        vm.sshable.cmd("sudo systemctl enable --now pgbouncer-metrics.timer")
+      else
+        vm.sshable.cmd("sudo systemctl disable --now pgbouncer-metrics.timer")
+        vm.sshable.cmd("sudo systemctl stop pgbouncer-metrics.service")
+        vm.sshable.cmd("sudo rm -f /var/lib/node_exporter/pgbouncer.prom")
+      end
       {
         "pg_blocking" => Config.postgres_pg_blocking_sampling_enabled && resource.blocking_queries_enabled?,
         "pg_advisor" => Config.postgres_pg_advisor_sampling_enabled && resource.performance_advisor_enabled? && !postgres_server.read_replica?,

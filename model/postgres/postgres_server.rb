@@ -174,11 +174,15 @@ class PostgresServer < Sequel::Model
       cert_auth_users: resource.cert_auth_users,
       identity: resource.identity,
       hosts: "#{resource.representative_server.vm.private_ipv4} #{resource.private_hostname}",
-      pgbouncer_instances: (vm.vcpus / 2.0).ceil.clamp(1, 8),
+      pgbouncer_instances:,
       metrics_config:,
       disk_throughput_baseline_mbps:,
       strict_overcommit: !resource.skip_strict_memory_overcommit_set?,
     }
+  end
+
+  def pgbouncer_instances
+    (vm.vcpus / 2.0).ceil.clamp(1, 8)
   end
 
   def user_config

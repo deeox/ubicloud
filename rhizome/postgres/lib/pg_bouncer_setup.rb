@@ -3,6 +3,11 @@
 require_relative "../../common/lib/util"
 
 class PgBouncerSetup
+  SYSTEM_STATS_USERS = %w[postgres ubi_monitoring].freeze
+  # Each instance listens on its own unix socket in SOCKET_DIR, at PORT_BASE + its peer_id.
+  SOCKET_DIR = "/tmp"
+  PORT_BASE = 50000
+
   def initialize(version, max_connections, num_instances, user_config)
     @version = version
     @max_connections = max_connections
@@ -49,7 +54,7 @@ Description=Sockets for PgBouncer
 
 [Socket]
 ListenStream=6432
-ListenStream=/tmp/.s.PGSQL.%i
+ListenStream=#{SOCKET_DIR}/.s.PGSQL.%i
 
 ReusePort=true
 
@@ -65,13 +70,13 @@ PGBOUNCER_SOCKET
   end
 
   def port_num(id)
-    50000 + id
+    PORT_BASE + id
   end
 
   def peer_config
     peers = (1..@num_instances.to_i).map do |i|
       # host is the socket directory, pgbouncer appends /.s.PGSQL.<port> itself.
-      "#{i} = host=/tmp port=#{port_num(i)}"
+      "#{i} = host=#{SOCKET_DIR} port=#{port_num(i)}"
     end.join("\n")
 
     <<PGBOUNCER_PEER
@@ -110,18 +115,22 @@ client_tls_cert_file = /etc/ssl/certs/server.crt
 client_tls_key_file = /etc/ssl/certs/server.key
 
 user = postgres
-stats_users = postgres
+stats_users = #{stats_users}
 
 pool_mode = transaction
 
 max_client_conn = #{5000 / @num_instances.to_i}
 max_db_connections = #{@max_connections.to_i / @num_instances.to_i}
 
-#{@user_config.map { |k, v| "#{k} = #{v}" }.join("\n")}
+#{@user_config.except("stats_users").map { |k, v| "#{k} = #{v}" }.join("\n")}
 
 ; Peer configuration, to correctly forward cancellation requests.
 #{peer_config}
 PGBOUNCER_CONFIG
+  end
+
+  def stats_users
+    [*SYSTEM_STATS_USERS, @user_config["stats_users"]].compact.join(", ")
   end
 
   def create_pgbouncer_config

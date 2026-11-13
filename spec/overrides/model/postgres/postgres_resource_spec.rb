@@ -479,6 +479,23 @@ RSpec.describe PostgresResource::PrependMethods do # rubocop:disable RSpec/SpecF
     end
   end
 
+  describe "#pgbouncer_metrics_enabled?" do
+    it "returns true when the opt-in tag is true" do
+      resource.update(tags: Sequel.pg_jsonb([{"key" => "chc_postgres_pgbouncer_metrics_enabled", "value" => "true"}]))
+      expect(resource.pgbouncer_metrics_enabled?).to be(true)
+    end
+
+    it "returns false when the opt-in tag is absent" do
+      resource.update(tags: Sequel.pg_jsonb([{"key" => "chc_postgres_blocking_queries_enabled", "value" => "true"}]))
+      expect(resource.pgbouncer_metrics_enabled?).to be(false)
+    end
+
+    it "returns false when the opt-in tag has another value" do
+      resource.update(tags: Sequel.pg_jsonb([{"key" => "chc_postgres_pgbouncer_metrics_enabled", "value" => "yes"}]))
+      expect(resource.pgbouncer_metrics_enabled?).to be(false)
+    end
+  end
+
   describe "#around_update" do
     let(:opt_in) { {"key" => "chc_postgres_blocking_queries_enabled", "value" => "true"} }
     let(:servers) { [create_postgres_server(resource:), create_postgres_server(resource:, is_representative: false)] }
@@ -487,11 +504,16 @@ RSpec.describe PostgresResource::PrependMethods do # rubocop:disable RSpec/SpecF
       Semaphore.where(strand_id: servers.map(&:id), name: "configure_metrics").count
     end
 
+    def configure_count
+      Semaphore.where(strand_id: servers.map(&:id), name: "configure").count
+    end
+
     before { servers }
 
     it "reruns configure_metrics on every server when the opt-in tag is added" do
       resource.update(tags: Sequel.pg_jsonb([opt_in]))
       expect(configure_metrics_count).to eq(2)
+      expect(configure_count).to eq(0)
     end
 
     it "reruns configure_metrics on every server when the opt-in tag is removed" do
@@ -568,6 +590,23 @@ RSpec.describe PostgresResource::PrependMethods do # rubocop:disable RSpec/SpecF
       end
     end
 
+    describe "with the pgbouncer metrics tag" do
+      let(:pgbouncer) { {"key" => "chc_postgres_pgbouncer_metrics_enabled", "value" => "true"} }
+
+      it "reruns configure and configure_metrics on every server when the tag is added" do
+        resource.update(tags: Sequel.pg_jsonb([pgbouncer]))
+        expect(configure_count).to eq(2)
+        expect(configure_metrics_count).to eq(2)
+      end
+
+      it "reruns only configure_metrics on every server when the tag is removed" do
+        PostgresResource.where(id: resource.id).update(tags: Sequel.pg_jsonb([pgbouncer]))
+        resource.reload.update(tags: Sequel.pg_jsonb([]))
+        expect(configure_count).to eq(0)
+        expect(configure_metrics_count).to eq(2)
+      end
+    end
+
     describe "with a read replica" do
       let(:env_tag) { {"key" => "env", "value" => "replica"} }
       let(:replica) { create_postgres_resource(project:, location_id:).update(parent_id: resource.id, tags: Sequel.pg_jsonb([env_tag])) }
@@ -603,7 +642,7 @@ RSpec.describe PostgresResource::PrependMethods do # rubocop:disable RSpec/SpecF
         stale_replica = PostgresResource[replica.id]
         deactivated = {"key" => "chc_state", "value" => "deactivated"}
         PostgresResource.where(id: replica.id).update(tags: Sequel.pg_jsonb([env_tag, deactivated]))
-        stale_replica.set_blocking_queries_tag(true)
+        stale_replica.set_opt_in_tags("chc_postgres_blocking_queries_enabled" => true)
         expect(replica.reload.tags).to contain_exactly(env_tag, deactivated, opt_in)
       end
 
@@ -612,6 +651,29 @@ RSpec.describe PostgresResource::PrependMethods do # rubocop:disable RSpec/SpecF
         resource.update(tags: Sequel.pg_jsonb([opt_in]))
         expect(replica.reload.blocking_queries_enabled?).to be(false)
         expect(replica_configure_metrics_count).to eq(0)
+      end
+
+      it "gives the replica the pgbouncer metrics tag and reruns configure_metrics on its servers" do
+        pgbouncer = {"key" => "chc_postgres_pgbouncer_metrics_enabled", "value" => "true"}
+        resource.update(tags: Sequel.pg_jsonb([pgbouncer]))
+        expect(replica.reload.tags).to contain_exactly(env_tag, pgbouncer)
+        expect(replica_configure_metrics_count).to eq(1)
+      end
+
+      it "removes the pgbouncer metrics tag from the replica and keeps its other tags" do
+        pgbouncer = {"key" => "chc_postgres_pgbouncer_metrics_enabled", "value" => "true"}
+        PostgresResource.where(id: [resource.id, replica.id]).update(tags: Sequel.pg_jsonb([env_tag, pgbouncer]))
+        resource.reload.update(tags: Sequel.pg_jsonb([env_tag]))
+        expect(replica.reload.tags).to eq([env_tag])
+        expect(replica_configure_metrics_count).to eq(1)
+      end
+
+      it "applies both opt-ins to the replica in one update" do
+        pgbouncer = {"key" => "chc_postgres_pgbouncer_metrics_enabled", "value" => "true"}
+        resource.update(tags: Sequel.pg_jsonb([opt_in, pgbouncer]))
+        expect(replica.reload.tags).to contain_exactly(env_tag, opt_in, pgbouncer)
+        expect(replica_configure_metrics_count).to eq(1)
+        expect(Semaphore.where(strand_id: replica_server.id, name: "configure").count).to eq(1)
       end
 
       it "keeps the advisor tag off the replica" do

@@ -53,6 +53,17 @@ RSpec.describe PgBouncerSetup do
       expect(config).to include("reserve_pool_size = 5")
     end
 
+    it "lets postgres and ubi_monitoring run SHOW commands" do
+      expect(config).to include("stats_users = postgres, ubi_monitoring\n")
+    end
+
+    it "merges user stats_users into the system ones instead of replacing them" do
+      config = described_class.new(version, max_connections, num_instances, {"stats_users" => "app, reporter"}).pgbouncer_ini_content(1)
+
+      expect(config).to include("stats_users = postgres, ubi_monitoring, app, reporter\n")
+      expect(config.scan(/^stats_users/).size).to eq(1)
+    end
+
     it "configures auth_type as hba" do
       expect(config).to include("auth_type = hba")
     end

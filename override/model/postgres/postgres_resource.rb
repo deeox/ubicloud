@@ -22,6 +22,7 @@ class PostgresResource
   module TagKey
     BLOCKING_QUERIES_ENABLED = "chc_postgres_blocking_queries_enabled"
     PERFORMANCE_ADVISOR_ENABLED = "chc_postgres_performance_advisor_enabled"
+    PGBOUNCER_METRICS_ENABLED = "chc_postgres_pgbouncer_metrics_enabled"
     # Selects the network volume's cache and its profile, one of
     # PostgresStorageConfiguration::CACHE_CHOICES.
     STORAGE_CACHE = "chc_postgres_storage_cache"
@@ -165,25 +166,39 @@ class PostgresResource
       true_tag?(tags, TagKey::PERFORMANCE_ADVISOR_ENABLED)
     end
 
+    def pgbouncer_metrics_enabled?
+      true_tag?(tags, TagKey::PGBOUNCER_METRICS_ENABLED)
+    end
+
     # Compare the locked stored row; callers may save tags read before a toggle.
     def around_update
       return super unless changed_columns.include?(:tags)
       stored_tags = this.for_update.get(:tags)
       blocking_was = true_tag?(stored_tags, TagKey::BLOCKING_QUERIES_ENABLED)
       advisor_was = true_tag?(stored_tags, TagKey::PERFORMANCE_ADVISOR_ENABLED)
+      pgbouncer_was = true_tag?(stored_tags, TagKey::PGBOUNCER_METRICS_ENABLED)
       super
       blocking_flipped = blocking_queries_enabled? != blocking_was
-      return unless blocking_flipped || performance_advisor_enabled? != advisor_was
-      server_incr("configure_metrics")
-      read_replicas.each { it.set_blocking_queries_tag(!blocking_was) } if blocking_flipped
+      pgbouncer_flipped = pgbouncer_metrics_enabled? != pgbouncer_was
+      return unless blocking_flipped || pgbouncer_flipped || performance_advisor_enabled? != advisor_was
+      if pgbouncer_flipped && !pgbouncer_was
+        # Only configure writes the stats_users that lets the collector log in.
+        server_incr("configure", "configure_metrics")
+      else
+        server_incr("configure_metrics")
+      end
+      replica_tags = {}
+      replica_tags[TagKey::BLOCKING_QUERIES_ENABLED] = !blocking_was if blocking_flipped
+      replica_tags[TagKey::PGBOUNCER_METRICS_ENABLED] = !pgbouncer_was if pgbouncer_flipped
+      read_replicas.each { it.set_opt_in_tags(replica_tags) } unless replica_tags.empty?
     end
 
     # Rebuild from the locked row, so a concurrent tag write survives.
-    def set_blocking_queries_tag(enabled)
+    def set_opt_in_tags(enabled_by_key)
       lock!
-      other_tags = tags.reject { it["key"] == TagKey::BLOCKING_QUERIES_ENABLED }
-      opt_in = enabled ? [{"key" => TagKey::BLOCKING_QUERIES_ENABLED, "value" => "true"}] : []
-      update(tags: Sequel.pg_jsonb(other_tags + opt_in))
+      other_tags = tags.reject { enabled_by_key.key?(it["key"]) }
+      opt_ins = enabled_by_key.filter_map { |key, enabled| {"key" => key, "value" => "true"} if enabled }
+      update(tags: Sequel.pg_jsonb(other_tags + opt_ins))
     end
 
     # Both chc_state and chc_deactivated_at tags present. Handler ran end-to-end.

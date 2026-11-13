@@ -241,6 +241,7 @@ module Config
   optional :postgres_otel_otlp_export_additional_metadata_field, string
   override :postgres_pg_blocking_sampling_enabled, false, bool
   override :postgres_pg_advisor_sampling_enabled, false, bool
+  override :postgres_pgbouncer_metrics_enabled, false, bool
   override :postgres_cp_metrics_export_enabled, false, bool
   optional :postgres_cp_metrics_oidc_provider_id, uuid
   override :postgres_cp_metrics_export_nap_seconds, 30, int

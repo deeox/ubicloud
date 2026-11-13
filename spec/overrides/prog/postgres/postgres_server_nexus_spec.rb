@@ -307,9 +307,14 @@ RSpec.describe Prog::Postgres::PostgresServerNexus::PrependMethods do # rubocop:
   end
 
   describe "#setup_override_metrics" do
+    let(:pgbouncer_metrics) { false }
+
     before do
+      server.vm.update(vcpus: 4)
       expect(sshable).to receive(:write_file).with("/etc/systemd/system/pg-write-availability.service", include("User=ubi_monitoring", "collect-pg-write-availability"))
       expect(sshable).to receive(:write_file).with("/etc/systemd/system/pg-write-availability.timer", include("OnUnitActiveSec"))
+      expect(sshable).to receive(:write_file).with("/etc/systemd/system/pgbouncer-metrics.service", include("User=ubi_monitoring", "AmbientCapabilities=CAP_DAC_READ_SEARCH", "TimeoutStartSec=15s", "collect-pgbouncer-metrics 2\n"))
+      expect(sshable).to receive(:write_file).with("/etc/systemd/system/pgbouncer-metrics.timer", include("OnUnitActiveSec=30s"))
       expect(sshable).to receive(:write_file).with("/etc/systemd/system/pg-sample@.service", include("User=ubi_monitoring", "Group=otelcol", "StateDirectory=pg-samples/%i", "statement_timeout=3000", "pg-sample %i"))
       expect(sshable).to receive(:write_file).with("/etc/systemd/system/pg-sample@.timer", include("OnUnitActiveSec=30s"))
       expect(sshable).to receive(:_cmd).with("sudo mkdir -p /etc/systemd/system/pg-sample@pg_advisor.timer.d /etc/systemd/system/pg-sample@pg_advisor.service.d").ordered
@@ -322,6 +327,13 @@ RSpec.describe Prog::Postgres::PostgresServerNexus::PrependMethods do # rubocop:
       SERVICE
       expect(sshable).to receive(:_cmd).with("sudo systemctl daemon-reload").ordered
       expect(sshable).to receive(:_cmd).with("sudo systemctl enable --now pg-write-availability.timer")
+      if pgbouncer_metrics
+        expect(sshable).to receive(:_cmd).with("sudo systemctl enable --now pgbouncer-metrics.timer").ordered
+      else
+        expect(sshable).to receive(:_cmd).with("sudo systemctl disable --now pgbouncer-metrics.timer").ordered
+        expect(sshable).to receive(:_cmd).with("sudo systemctl stop pgbouncer-metrics.service").ordered
+        expect(sshable).to receive(:_cmd).with("sudo rm -f /var/lib/node_exporter/pgbouncer.prom").ordered
+      end
     end
 
     def expect_sampling_off(sample)
@@ -396,6 +408,32 @@ RSpec.describe Prog::Postgres::PostgresServerNexus::PrependMethods do # rubocop:
       expect_sampling_on("pg_blocking")
       expect_sampling_off("pg_advisor")
       nx.setup_override_metrics
+    end
+
+    it "keeps pgbouncer metrics off when the instance opted in but the environment switch is off" do
+      tag("chc_postgres_pgbouncer_metrics_enabled")
+      expect_sampling_off("pg_blocking")
+      expect_sampling_off("pg_advisor")
+      nx.setup_override_metrics
+    end
+
+    it "keeps pgbouncer metrics off when the environment switch is on but the instance has not opted in" do
+      allow(Config).to receive(:postgres_pgbouncer_metrics_enabled).and_return(true)
+      expect_sampling_off("pg_blocking")
+      expect_sampling_off("pg_advisor")
+      nx.setup_override_metrics
+    end
+
+    describe "with pgbouncer metrics on" do
+      let(:pgbouncer_metrics) { true }
+
+      it "enables the pgbouncer metrics timer when the switch is on and the instance opted in" do
+        allow(Config).to receive(:postgres_pgbouncer_metrics_enabled).and_return(true)
+        tag("chc_postgres_pgbouncer_metrics_enabled")
+        expect_sampling_off("pg_blocking")
+        expect_sampling_off("pg_advisor")
+        nx.setup_override_metrics
+      end
     end
   end
 

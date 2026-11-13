@@ -1,0 +1,6 @@
+#!/bin/env ruby
+# frozen_string_literal: true
+
+require_relative "../lib/pg_bouncer_metrics"
+
+PgBouncerMetrics.new(Integer(ARGV.fetch(0), 10)).run

@@ -497,6 +497,16 @@ RSpec.describe PostgresServer do
     end
   end
 
+  describe "#pgbouncer_instances" do
+    it "runs one instance per two vCPUs, between one and eight" do
+      counts = [1, 2, 3, 16, 32].map do |vcpus|
+        postgres_server.vm.update(vcpus:)
+        postgres_server.pgbouncer_instances
+      end
+      expect(counts).to eq([1, 1, 2, 8, 8])
+    end
+  end
+
   describe "#trigger_failover" do
     it "logs error when server is not primary" do
       expect(postgres_server).to receive(:is_representative).and_return(false)
