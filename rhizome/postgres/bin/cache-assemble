@@ -7,8 +7,9 @@
 #
 #   cache-assemble <env file>
 #
-# The env file sets CACHE_KIND (bcache or jolt), DATA_DEVICE and CACHE_GLOB,
-# and for jolt JOLT_MODULE and JOLT_PROFILE.
+# The env file sets CACHE_KIND (bcache or jolt) and CACHE_GLOB; for bcache
+# DATA_DEVICE, and for jolt DATA_DEVICES (space-separated, in member order),
+# JOLT_MODULE and JOLT_PROFILE.
 #
 # Local NVMe does not survive stop/start, so a stopped server comes back with
 # an empty WAL filesystem and must be recovered by failover or backup restore.
@@ -183,9 +184,12 @@ assemble_bcache() {
 assemble_jolt() {
   # mkjolt waits up to a minute for each device it is given, the backing
   # volume included, and exits 4 if one never appears.
-  local cache_ready_file="$WAL_MNT/jolt-cache-ready" verb=create
+  local cache_ready_file="$WAL_MNT/jolt-cache-ready" verb=create backing=() d
   [ ! -e "$cache_ready_file" ] || verb=assemble
-  "$MKJOLT" "$verb" --name "$JOLT_NAME" --record "$cache_ready_file" --cache "${cache_links[@]}" --backing "$DATA_DEVICE" \
+  # Unquoted, DATA_DEVICES splits into the volumes in member order, which
+  # jolt stripes by.
+  for d in $DATA_DEVICES; do backing+=(--backing "$d"); done
+  "$MKJOLT" "$verb" --name "$JOLT_NAME" --record "$cache_ready_file" --cache "${cache_links[@]}" "${backing[@]}" \
     --profile "$JOLT_PROFILE" --module "$JOLT_MODULE" --array "$MD_DEV"
   udevadm settle 2>/dev/null || true
 }

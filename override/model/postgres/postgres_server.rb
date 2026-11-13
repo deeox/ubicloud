@@ -51,6 +51,12 @@ class PostgresServer
     # resource's target during a switch.
     def jolt_cache? = network_backed? && PostgresStorageConfiguration.cache_kind(network_volume.storage_configuration&.configuration) == PostgresStorageConfiguration::Kind::JOLT
 
+    # Device paths in stripe order, which jolt stripes by.
+    def network_device_paths
+      by_id = vm.vm_storage_volumes_dataset.exclude(network_volume_id: nil).eager(:network_volume).all.to_h { [it.network_volume.storage_configuration_volume, it.device_path] }
+      PostgresStorageConfiguration.network_volume_specs(network_volume.storage_configuration.configuration).map { by_id.fetch(it[PostgresStorageConfiguration::JsonField::ID]) }
+    end
+
     # The jolt profile of the server's own volume.
     def jolt_profile = PostgresStorageConfiguration.data_device_spec(network_volume.storage_configuration.configuration)[PostgresStorageConfiguration::JsonField::PROFILE]
 

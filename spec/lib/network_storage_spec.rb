@@ -122,6 +122,17 @@ RSpec.describe NetworkStorage do
   end
 
   describe ".validate_volume_config" do
+    it "accepts a stripe whose shares are each within the provider's limits" do
+      expect { described_class.validate_volume_config("gp3", 4 * 65_536, nil, nil, stripes: 4) }.not_to raise_error
+    end
+
+    it "applies the provider's limits to each striped volume's share" do
+      expect { described_class.validate_volume_config("gp3", 4 * 65_536 + 1, nil, nil, stripes: 4) }
+        .to raise_error(Validation::ValidationFailed) { |e|
+          expect(e.details[:network_volume_size_gib]).to eq("Each of 4 striped volumes: Size for gp3 must be between 1 and 65536 GiB.")
+        }
+    end
+
     it "succeeds when no configuration is requested" do
       expect { described_class.validate_volume_config("gp3", 256, nil, nil) }.not_to raise_error
     end

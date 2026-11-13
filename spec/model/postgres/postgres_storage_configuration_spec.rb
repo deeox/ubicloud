@@ -8,8 +8,8 @@ RSpec.describe PostgresStorageConfiguration do
     described_class.bcache_spec(described_class::LocalDisks.new(count, size_gb), volume_type: "gp3", size_gib: 1000, iops: 3000, throughput_mibps: 125)
   end
 
-  def jolt(count, size_gb, profile: described_class::Profile::UNORDERED_WRITEBACK)
-    described_class.jolt_spec(described_class::LocalDisks.new(count, size_gb), volume_type: "gp3", size_gib: 1000, iops: 3000, throughput_mibps: 125, profile:)
+  def jolt(count, size_gb, profile: described_class::Profile::UNORDERED_WRITEBACK, stripes: 1)
+    described_class.jolt_spec(described_class::LocalDisks.new(count, size_gb), volume_type: "gp3", size_gib: 1000, iops: 3000, throughput_mibps: 125, profile:, stripes:)
   end
 
   let(:one_disk) { bcache(1, 950) }
@@ -84,10 +84,35 @@ RSpec.describe PostgresStorageConfiguration do
   end
 
   describe ".jolt_spec" do
+    it "stripes across network volumes that split the totals, rounding each share up to gp3's included minimum" do
+      config = jolt(1, 950, stripes: 4)
+      expect(described_class.network_volume_specs(config).map { it.slice("id", "size_gib", "iops", "throughput_mibps") }).to eq(
+        %w[data-0 data-1 data-2 data-3].map { {"id" => it, "size_gib" => 250, "iops" => 3000, "throughput_mibps" => 125} },
+      )
+      expect(described_class.data_device_spec(config)["volume_ids"]).to eq(%w[data-0 data-1 data-2 data-3])
+      StorageConfigurationGrammar.validate!(config)
+    end
+
+    it "splits shares above the minimum evenly, rounding up" do
+      config = described_class.jolt_spec(described_class::LocalDisks.new(1, 950), volume_type: "gp3", size_gib: 1001, iops: 16_001, throughput_mibps: 1001, profile: described_class::Profile::UNORDERED_WRITEBACK, stripes: 4)
+      expect(described_class.network_volume_specs(config).first.slice("size_gib", "iops", "throughput_mibps")).to eq("size_gib" => 251, "iops" => 4001, "throughput_mibps" => 251)
+    end
+
+    it "leaves io2's throughput to the provider" do
+      config = described_class.jolt_spec(described_class::LocalDisks.new(1, 950), volume_type: "io2", size_gib: 1000, iops: 200, throughput_mibps: nil, profile: described_class::Profile::UNORDERED_WRITEBACK, stripes: 4)
+      expect(described_class.network_volume_specs(config).first.slice("iops", "throughput_mibps")).to eq("iops" => 100, "throughput_mibps" => nil)
+    end
+
+    it "lists network volumes in the order the data device names them" do
+      config = jolt(1, 950, stripes: 3)
+      shuffled = config.merge("volumes" => config["volumes"].reverse)
+      expect(described_class.network_volume_specs(shuffled).map { it["id"] }).to eq(%w[data-0 data-1 data-2])
+    end
+
     it "caches on the single disk's remainder" do
       config = jolt(1, 950)
       expect(config["mounts"]).to eq("/wal" => "wal", "/dat" => "dat")
-      expect(config["logical_volumes"]).to eq([{"id" => "dat", "kind" => "jolt", "profile" => "unordered_writeback", "cache" => "cache-dev", "members" => ["data-0"]}])
+      expect(config["logical_volumes"]).to eq([{"id" => "dat", "kind" => "jolt", "profile" => "unordered_writeback", "cache" => "cache-dev", "volume_ids" => ["data-0"]}])
       StorageConfigurationGrammar.validate!(config)
     end
 
@@ -95,7 +120,7 @@ RSpec.describe PostgresStorageConfiguration do
       config = jolt(3, 950)
       expect(config["logical_volumes"]).to eq([
         {"id" => "cache-raid", "kind" => "md_raid0", "members" => ["cache-dev", "nvme1", "nvme2"]},
-        {"id" => "dat", "kind" => "jolt", "profile" => "unordered_writeback", "cache" => "cache-raid", "members" => ["data-0"]},
+        {"id" => "dat", "kind" => "jolt", "profile" => "unordered_writeback", "cache" => "cache-raid", "volume_ids" => ["data-0"]},
       ])
       StorageConfigurationGrammar.validate!(config)
     end

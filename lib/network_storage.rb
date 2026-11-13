@@ -183,7 +183,7 @@ module NetworkStorage
 
   # kept_cache is the cache the resource already has, which the project
   # flag does not take away.
-  def self.requested_configuration(storage_type:, size_gib:, iops:, throughput_mibps:, cache:, location:, project:, size:, kept_cache: nil)
+  def self.requested_configuration(storage_type:, size_gib:, iops:, throughput_mibps:, cache:, location:, project:, size:, kept_cache: nil, kept_stripes: 1)
     storage_type ||= LOCAL_NVME
     if storage_type == LOCAL_NVME
       if size_gib || iops || throughput_mibps
@@ -207,22 +207,24 @@ module NetworkStorage
       fail Validation::ValidationFailed.new({network_volume_size_gib: "network_volume_size_gib must be at least #{min_size_gib} GiB"})
     end
 
+    cache ||= PostgresStorageConfiguration::DEFAULT_CACHE_CHOICE
+    kind, = PostgresStorageConfiguration::CACHE_CHOICES.fetch(cache)
+    # A jolt resource keeps its stripe; bcache fronts one volume.
+    stripes = (kind == PostgresStorageConfiguration::Kind::JOLT) ? kept_stripes : 1
     begin
-      validate_volume_config(storage_type, size_gib, iops, throughput_mibps)
+      validate_volume_config(storage_type, size_gib, iops, throughput_mibps, stripes:)
     rescue Validation::ValidationFailed => e
       fail Validation::ValidationFailed.new(e.details.to_h { |key, value| [API_KEYS.fetch(key, key), value] })
     end
 
-    cache ||= PostgresStorageConfiguration::DEFAULT_CACHE_CHOICE
     # Without the project flag, nothing newly selects jolt; resources that
     # have it keep it, may change its mode, and pass it to their replicas and
     # restores.
-    kind, = PostgresStorageConfiguration::CACHE_CHOICES.fetch(cache)
     kept_kind, = PostgresStorageConfiguration::CACHE_CHOICES[kept_cache]
     if kind == PostgresStorageConfiguration::Kind::JOLT && kept_kind != kind && !project.get_ff_postgres_jolt_cache
       fail Validation::ValidationFailed.new({tags: "jolt is not available for this project"})
     end
-    PostgresResource.build_storage_configuration(storage_type, size_gib, iops, throughput_mibps, vm_size: size, cache:)
+    PostgresResource.build_storage_configuration(storage_type, size_gib, iops, throughput_mibps, vm_size: size, cache:, stripes:)
   end
 
   # The local disks of a PostgreSQL size. Every AWS and GCP size has them;
@@ -284,7 +286,7 @@ module NetworkStorage
         fields[:throughput_mibps] ||= pg.network_volume_throughput_mibps
       end
     end
-    requested = requested_configuration(**fields, location: pg.location, project:, size:, kept_cache: (pg.storage_cache if pg.network_backed?))
+    requested = requested_configuration(**fields, location: pg.location, project:, size:, kept_cache: (pg.storage_cache if pg.network_backed?), kept_stripes: (stays_network ? pg.network_volume_count : 1))
     if PostgresStorageConfiguration.same_devices?(requested, current)
       ensure_local_fits_after_switch!(pg, target_storage_size_gib)
       return current
@@ -332,13 +334,21 @@ module NetworkStorage
   def self.validate_storage_volume(volume)
     iops, throughput_mibps = volume.values_at(:provisioned_iops, :provisioned_throughput_mibps)
     if (volume_type = volume[:network_volume_type])
-      validate_volume_config(volume_type, volume[:size_gib], iops, throughput_mibps)
+      validate_single_volume_config(volume_type, volume[:size_gib], iops, throughput_mibps)
     elsif iops || throughput_mibps
       fail Validation::ValidationFailed.new({storage_volumes: "Provisioned IOPS and throughput require a network volume type."})
     end
   end
 
-  def self.validate_volume_config(volume_type, size_gib, iops, throughput_mibps)
+  # Provider limits apply to each stripe's rounded-up share.
+  def self.validate_volume_config(volume_type, size_gib, iops, throughput_mibps, stripes: 1)
+    validate_single_volume_config(volume_type, *PostgresStorageConfiguration.stripe_values(volume_type, size_gib, iops, throughput_mibps, stripes))
+  rescue Validation::ValidationFailed => e
+    raise if stripes == 1
+    fail Validation::ValidationFailed.new(e.details.to_h.transform_values { "Each of #{stripes} striped volumes: #{it}" })
+  end
+
+  def self.validate_single_volume_config(volume_type, size_gib, iops, throughput_mibps)
     limits = NetworkVolume::LIMITS[volume_type]
     fail Validation::ValidationFailed.new({network_volume_type: "Unsupported network volume type: #{volume_type}"}) unless limits
 

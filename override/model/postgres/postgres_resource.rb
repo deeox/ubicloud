@@ -28,12 +28,13 @@ class PostgresResource
   end
 
   module PrependClassMethods
-    def build_storage_configuration(volume_type, size_gib, iops, throughput_mibps, vm_size:, cache:)
+    def build_storage_configuration(volume_type, size_gib, iops, throughput_mibps, vm_size:, cache:, stripes: 1)
       disks = NetworkStorage.local_disks(vm_size)
       kind, profile = PostgresStorageConfiguration::CACHE_CHOICES.fetch(cache)
       if kind == PostgresStorageConfiguration::Kind::JOLT
-        PostgresStorageConfiguration.jolt_spec(disks, volume_type:, size_gib:, iops:, throughput_mibps:, profile:)
+        PostgresStorageConfiguration.jolt_spec(disks, volume_type:, size_gib:, iops:, throughput_mibps:, profile:, stripes:)
       else
+        fail ArgumentError, "bcache fronts one network volume" unless stripes == 1
         PostgresStorageConfiguration.bcache_spec(disks, volume_type:, size_gib:, iops:, throughput_mibps:)
       end
     end
@@ -51,11 +52,16 @@ class PostgresResource
 
     def storage_type = data_volume_spec[PostgresStorageConfiguration::JsonField::VOLUME_TYPE] || NetworkStorage::LOCAL_NVME
 
-    def network_volume_size_gib = data_volume_spec[PostgresStorageConfiguration::JsonField::SIZE_GIB]
+    # Totals across the stripes, or nil where none is set.
+    def network_volume_size_gib = network_volume_total(PostgresStorageConfiguration::JsonField::SIZE_GIB)
 
-    def network_volume_iops = data_volume_spec[PostgresStorageConfiguration::JsonField::IOPS]
+    def network_volume_iops = network_volume_total(PostgresStorageConfiguration::JsonField::IOPS)
 
-    def network_volume_throughput_mibps = data_volume_spec[PostgresStorageConfiguration::JsonField::THROUGHPUT_MIBPS]
+    def network_volume_throughput_mibps = network_volume_total(PostgresStorageConfiguration::JsonField::THROUGHPUT_MIBPS)
+
+    def network_volume_total(field) = PostgresStorageConfiguration.network_volume_specs(storage_configuration).filter_map { it[field] }.sum.nonzero?
+
+    def network_volume_count = PostgresStorageConfiguration.network_volume_specs(storage_configuration).size
 
     def storage_configuration_id = storage_configuration[PostgresStorageConfiguration::JsonField::ID]
 
@@ -73,10 +79,10 @@ class PostgresResource
 
     # Replicas and forks inherit storage settings with a fresh configuration
     # ID, laid out for vm_size's local disks.
-    def copy_storage_configuration(vm_size: target_vm_size, cache: storage_cache)
+    def copy_storage_configuration(vm_size: target_vm_size, cache: storage_cache, stripes: network_volume_count)
       return unless network_backed?
 
-      self.class.build_storage_configuration(storage_type, network_volume_size_gib, network_volume_iops, network_volume_throughput_mibps, vm_size:, cache:)
+      self.class.build_storage_configuration(storage_type, network_volume_size_gib, network_volume_iops, network_volume_throughput_mibps, vm_size:, cache:, stripes:)
     end
 
     # target_storage_size_gib sizes the local cache, not the network volume.

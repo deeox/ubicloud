@@ -21,6 +21,7 @@ RSpec.describe "cache-assemble for jolt" do
   let(:size_dir) { File.join(tmpdir, "sizes") }
   let(:jolt_module) { "/usr/local/lib/jolt/dm-jolt-n32.ko" }
   let(:data) { "#{byid}/nvme-Amazon_Elastic_Block_Store_vol0abc" }
+  let(:datas) { [data] }
 
   def stub(name, body)
     path = File.join(bin, name)
@@ -81,7 +82,7 @@ RSpec.describe "cache-assemble for jolt" do
       "MD_DEV" => File.join(dev, "md0"), "IS_DEV" => "-e", "DEV_DIR" => dev,
     }
     env_file = File.join(tmpdir, "jolt.env")
-    File.write(env_file, "CACHE_KIND=jolt\nDATA_DEVICE=#{data}\nCACHE_GLOB=#{glob}\nJOLT_MODULE=#{jolt_module}\nJOLT_PROFILE=writeback-unordered\n")
+    File.write(env_file, "CACHE_KIND=jolt\nDATA_DEVICES=\"#{datas.join(" ")}\"\nCACHE_GLOB=#{glob}\nJOLT_MODULE=#{jolt_module}\nJOLT_PROFILE=writeback-unordered\n")
     Open3.capture3(env, "bash", script, env_file)
   end
 
@@ -90,7 +91,7 @@ RSpec.describe "cache-assemble for jolt" do
   def cache_ready = File.join(tmpdir, "wal", "jolt-cache-ready")
 
   def mkjolt_call(verb, *caches)
-    "mkjolt #{verb} --name jolt-dat --record #{cache_ready} --cache #{caches.join(" ")} --backing #{data} " \
+    "mkjolt #{verb} --name jolt-dat --record #{cache_ready} --cache #{caches.join(" ")} #{datas.map { |d| "--backing #{d}" }.join(" ")} " \
       "--profile writeback-unordered --module #{jolt_module} --array #{File.join(dev, "md0")}"
   end
 
@@ -115,6 +116,15 @@ RSpec.describe "cache-assemble for jolt" do
     it "creates the cache on the rest of the local disk, named once by its stable link, skipping aliases and partition links" do
       expect_clean(run)
       expect(call_log).to include(mkjolt_call("create", "#{local_link}-part2"))
+    end
+
+    context "with striped network volumes" do
+      let(:datas) { %w[vol0abc vol0def vol0123].map { |v| "#{byid}/nvme-Amazon_Elastic_Block_Store_#{v}" } }
+
+      it "hands mkjolt every network volume, in slot order" do
+        expect_clean(run)
+        expect(call_log).to include(mkjolt_call("create", "#{local_link}-part2"))
+      end
     end
 
     it "keeps WAL on its own partition, sized at a quarter of local storage" do

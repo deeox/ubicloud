@@ -14,19 +14,23 @@ class Prog::Postgres::PostgresServerNexus
   WAL_SHADOW_PROMOTION_GATE_TIMEOUT = 2 * 60
 
   module PrependClassMethods
-    # The VM nexus uses the data volume's request to provision network storage.
+    # Replaces upstream's data volume request with one per configured network
+    # volume, in stripe order.
     def storage_volumes(postgres_resource)
       volumes = super
       return volumes unless postgres_resource.network_backed?
 
-      volumes.last.merge!(
-        network_volume_type: postgres_resource.storage_type,
-        provisioned_iops: postgres_resource.network_volume_iops,
-        provisioned_throughput_mibps: postgres_resource.network_volume_throughput_mibps,
-        storage_configuration_id: postgres_resource.storage_configuration_id,
-        storage_configuration_volume: PostgresStorageConfiguration::DEFAULT_DATA_VOLUME_ID,
-      )
-      volumes
+      data = volumes.pop
+      volumes + PostgresStorageConfiguration.network_volume_specs(postgres_resource.storage_configuration).map do |spec|
+        data.merge(
+          size_gib: spec[PostgresStorageConfiguration::JsonField::SIZE_GIB],
+          network_volume_type: spec[PostgresStorageConfiguration::JsonField::VOLUME_TYPE],
+          provisioned_iops: spec[PostgresStorageConfiguration::JsonField::IOPS],
+          provisioned_throughput_mibps: spec[PostgresStorageConfiguration::JsonField::THROUGHPUT_MIBPS],
+          storage_configuration_id: postgres_resource.storage_configuration_id,
+          storage_configuration_volume: spec[PostgresStorageConfiguration::JsonField::ID],
+        )
+      end
     end
   end
 
@@ -246,9 +250,13 @@ class Prog::Postgres::PostgresServerNexus
           vm.sshable.d_run("format_disk", "sudo", "mkfs", "--type", "ext4", device)
         end
       when "Failed", "NotStarted"
-        data_device = postgres_server.data_volumes.find(&:network_volume_id).device_path
-        profile = jolt ? [postgres_server.jolt_profile] : []
-        vm.sshable.d_run(unit, "sudo", script, data_device, postgres_server.instance_store_device_glob, *profile)
+        glob = postgres_server.instance_store_device_glob
+        args = if jolt
+          [glob, postgres_server.jolt_profile, *postgres_server.network_device_paths]
+        else
+          [postgres_server.data_volumes.find(&:network_volume_id).device_path, glob]
+        end
+        vm.sshable.d_run(unit, "sudo", script, *args)
       end
 
       nap 5

@@ -39,6 +39,8 @@ class PostgresStorageConfiguration < Sequel::Model
     CACHE = "cache"
     BACKING = "backing"
     MEMBERS = "members"
+    # The network volumes a jolt device stripes across, in stripe order.
+    VOLUME_IDS = "volume_ids"
     # Names the parameters a logical volume's module runs with.
     PROFILE = "profile"
   end
@@ -87,7 +89,9 @@ class PostgresStorageConfiguration < Sequel::Model
   DATA_PATH = "/dat"
   WAL_PATH = "/wal"
 
-  DEFAULT_DATA_VOLUME_ID = "data-0"
+  def self.data_volume_id(index) = "data-#{index}"
+
+  DEFAULT_DATA_VOLUME_ID = data_volume_id(0)
 
   WAL_SHARE_OF_LOCAL_DISKS = 0.25
   WAL_MIN_GIB = 16
@@ -101,9 +105,22 @@ class PostgresStorageConfiguration < Sequel::Model
     configuration_spec(local_disks, [data]) { |cache| {JsonField::ID => "dat", JsonField::KIND => Kind::BCACHE, JsonField::PROFILE => Profile::WRITETHROUGH, JsonField::CACHE => cache, JsonField::BACKING => DEFAULT_DATA_VOLUME_ID} }
   end
 
-  def self.jolt_spec(local_disks, volume_type:, size_gib:, iops:, throughput_mibps:, profile:)
-    data = network_volume_spec(DEFAULT_DATA_VOLUME_ID, volume_type, size_gib, iops, throughput_mibps)
-    configuration_spec(local_disks, [data]) { |cache| {JsonField::ID => "dat", JsonField::KIND => Kind::JOLT, JsonField::PROFILE => profile, JsonField::CACHE => cache, JsonField::MEMBERS => [DEFAULT_DATA_VOLUME_ID]} }
+  def self.jolt_spec(local_disks, volume_type:, size_gib:, iops:, throughput_mibps:, profile:, stripes: 1)
+    share = stripe_values(volume_type, size_gib, iops, throughput_mibps, stripes)
+    volumes = Array.new(stripes) { network_volume_spec(data_volume_id(it), volume_type, *share) }
+    configuration_spec(local_disks, volumes) { |cache| {JsonField::ID => "dat", JsonField::KIND => Kind::JOLT, JsonField::PROFILE => profile, JsonField::CACHE => cache, JsonField::VOLUME_IDS => volumes.map { it[JsonField::ID] }} }
+  end
+
+  # In a stripe, shares round up to the volume type's minimum IOPS and
+  # throughput, which gp3 and Hyperdisk include at no cost.
+  def self.stripe_values(volume_type, size_gib, iops, throughput_mibps, stripes)
+    return [size_gib, iops, throughput_mibps] if stripes == 1
+
+    size_gib, iops, throughput_mibps = [size_gib, iops, throughput_mibps].map { it && (it + stripes - 1) / stripes }
+    limits = NetworkVolume::LIMITS.fetch(volume_type)
+    iops = [iops, limits.iops.begin].max if iops
+    throughput_mibps = [throughput_mibps, limits.throughput_mibps.begin].max if throughput_mibps && limits.configurable_throughput?
+    [size_gib, iops, throughput_mibps]
   end
 
   def self.network_volume_spec(id, volume_type, size_gib, iops, throughput_mibps)
@@ -148,8 +165,13 @@ class PostgresStorageConfiguration < Sequel::Model
     [wal, "cache-raid", partitions, [{JsonField::ID => "cache-raid", JsonField::KIND => Kind::MD_RAID0, JsonField::MEMBERS => caches}]]
   end
 
+  # In stripe order: the order the data device lists them, which jolt
+  # stripes by.
   def self.network_volume_specs(configuration)
-    configuration.fetch(JsonField::VOLUMES, [].freeze).select { it[JsonField::KIND] == Kind::NETWORK_VOLUME }
+    volumes = configuration.fetch(JsonField::VOLUMES, [].freeze).select { it[JsonField::KIND] == Kind::NETWORK_VOLUME }
+    dat = data_device_spec(configuration)
+    order = Array(dat&.[](JsonField::VOLUME_IDS) || dat&.[](JsonField::BACKING))
+    volumes.sort_by { order.index(it[JsonField::ID]) }
   end
 
   def self.network?(configuration) = configuration&.dig(JsonField::KIND) == Kind::STORAGE_CONFIGURATION

@@ -85,7 +85,7 @@ RSpec.describe PostgresResource::PrependMethods do # rubocop:disable RSpec/SpecF
       let(:jolt) { PostgresResource.build_storage_configuration("gp3", 4096, 16_000, 500, cache: "jolt", vm_size: "m8gd.large") }
 
       it "fronts the network volume with jolt at /dat and reports the resource's cache" do
-        expect(jolt["logical_volumes"].last).to eq("id" => "dat", "kind" => "jolt", "profile" => "unordered_writeback", "cache" => "cache-dev", "members" => ["data-0"])
+        expect(jolt["logical_volumes"].last).to eq("id" => "dat", "kind" => "jolt", "profile" => "unordered_writeback", "cache" => "cache-dev", "volume_ids" => ["data-0"])
         resource.update(target_storage_configuration: gp3)
         expect(resource.storage_cache).to eq("bcache")
         resource.update(target_storage_configuration: jolt)
@@ -130,6 +130,29 @@ RSpec.describe PostgresResource::PrependMethods do # rubocop:disable RSpec/SpecF
         configuration_id = replica.reload.storage_configuration_id
         resource.update_storage_configuration(resource.target_storage_configuration)
         expect(replica.reload.storage_configuration_id).to eq(configuration_id)
+      end
+    end
+
+    describe "striped jolt" do
+      let(:striped) { PostgresResource.build_storage_configuration("gp3", 4096, 16_000, 500, cache: "jolt", vm_size: "m8gd.large", stripes: 4) }
+
+      it "reports totals across the striped volumes" do
+        resource.update(target_vm_size: "m8gd.large", target_storage_configuration: striped)
+        expect([resource.network_volume_count, resource.network_volume_size_gib, resource.network_volume_iops, resource.network_volume_throughput_mibps]).to eq([4, 4096, 16_000, 500])
+      end
+
+      it "keeps the stripe through copies, and stripes from the console when asked" do
+        resource.update(target_vm_size: "m8gd.large", target_storage_configuration: striped)
+        expect(PostgresStorageConfiguration.network_volume_specs(resource.copy_storage_configuration).size).to eq(4)
+
+        resource.update_storage_configuration(resource.copy_storage_configuration(stripes: 1))
+        expect(resource.reload.network_volume_count).to eq(1)
+        expect(resource.network_volume_size_gib).to eq(4096)
+      end
+
+      it "refuses to stripe bcache" do
+        expect { PostgresResource.build_storage_configuration("gp3", 4096, nil, nil, cache: "bcache", vm_size: "m8gd.large", stripes: 2) }
+          .to raise_error(ArgumentError, "bcache fronts one network volume")
       end
     end
 

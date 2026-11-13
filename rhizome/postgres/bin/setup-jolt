@@ -5,9 +5,10 @@
 require_relative "../../common/lib/util"
 require_relative "../lib/jolt_kernel_hold"
 
-data_device, cache_glob, profile = ARGV
-fail "data device required" if data_device.nil? || data_device.empty?
+# The network volumes come last, in member order: jolt stripes by position.
+cache_glob, profile, *data_devices = ARGV
 fail "cache device glob required" if cache_glob.nil? || cache_glob.empty?
+fail "data device required" if data_devices.empty? || data_devices.any?(&:empty?)
 
 # Each chunk-size build registers "jolt", so modules stay outside depmod.
 # Load N=32 by path; require both the running and newest installed kernels
@@ -28,7 +29,7 @@ rm_if_exists "/etc/modprobe.d/dm-jolt.conf"
 
 File.write("/etc/ubicloud-jolt.env", <<~ENV)
   CACHE_KIND=jolt
-  DATA_DEVICE=#{data_device}
+  DATA_DEVICES="#{data_devices.join(" ")}"
   CACHE_GLOB=#{cache_glob}
   JOLT_MODULE=#{JOLT_MODULE}
   JOLT_PROFILE=#{jolt_profile}

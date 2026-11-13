@@ -14,7 +14,7 @@ module StorageConfigurationGrammar
   # each role accepts. Only compositions servers can assemble appear here.
   LOGICAL_INPUTS = {
     Kind::BCACHE => {CACHE => [:local], BACKING => [Kind::NETWORK_VOLUME]},
-    Kind::JOLT => {CACHE => [:local], MEMBERS => [Kind::NETWORK_VOLUME]},
+    Kind::JOLT => {CACHE => [:local], VOLUME_IDS => [Kind::NETWORK_VOLUME]},
     Kind::MD_RAID0 => {MEMBERS => [:local]},
   }.freeze
 

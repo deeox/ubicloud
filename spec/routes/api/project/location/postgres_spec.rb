@@ -604,6 +604,22 @@ RSpec.describe Clover, "postgres" do
           expect(aws_pg.reload.storage_cache).to eq("jolt_ordered")
         end
 
+        it "keeps a jolt stripe through a resize, checking each volume's share" do
+          project.set_ff_postgres_jolt_cache(true)
+          patch_layout(storage_type: "gp3", network_volume_size_gib: 4096, tags: [{key: "chc_postgres_storage_cache", value: "jolt"}])
+          aws_pg.reload.update_storage_configuration(aws_pg.copy_storage_configuration(stripes: 4))
+
+          # Over one gp3 volume's 65536 GiB, within four.
+          patch_layout(network_volume_size_gib: 100_000)
+          expect(last_response.status).to eq(200)
+          expect([aws_pg.reload.network_volume_count, aws_pg.network_volume_size_gib]).to eq([4, 100_000])
+
+          # Each share rounds up to gp3's included 3000 IOPS.
+          patch_layout(network_volume_iops: 4000)
+          expect(last_response.status).to eq(200)
+          expect(aws_pg.reload.network_volume_iops).to eq(12_000)
+        end
+
         it "keeps jolt when the volume type changes" do
           project.set_ff_postgres_jolt_cache(true)
           patch_layout(storage_type: "gp3", network_volume_size_gib: 4096, tags: [{key: "chc_postgres_storage_cache", value: "jolt"}])
