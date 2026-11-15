@@ -137,30 +137,31 @@ RSpec.describe Prog::Postgres::PostgresServerNexus::PrependMethods do # rubocop:
         expect(sshable).to receive(:d_check).with("setup_jolt").and_return("NotStarted")
         expect(sshable).to receive(:d_run).with(
           "setup_jolt", "sudo", "postgres/bin/setup-jolt",
-          "/dev/disk/by-id/nvme-Amazon_EC2_NVMe_Instance_Storage*", "unordered_writeback",
+          "/dev/disk/by-id/nvme-Amazon_EC2_NVMe_Instance_Storage*", "unordered_writeback", "32",
           "/dev/disk/by-id/nvme-Amazon_Elastic_Block_Store_vol0abc123",
         )
         expect { nx.setup_cache }.to nap(5)
       end
 
       it "passes striped volumes in slot order, whatever their disk order" do
-        striped = PostgresResource.build_storage_configuration("gp3", 4096, 16_000, 500, cache: "jolt", vm_size: "m8gd.large", stripes: 3)
+        striped = PostgresResource.build_storage_configuration("gp3", 4096, 16_000, 500, cache: "jolt", vm_size: "m8gd.large", stripes: 4)
         postgres_resource.update(target_storage_configuration: striped)
         first = server.vm.vm_storage_volumes_dataset.exclude(boot: true).first.network_volume
-        first.update(storage_configuration_id: striped["id"], storage_configuration_volume: "data-2")
-        {2 => "data-1", 3 => "data-0"}.each do |disk_index, slot|
-          nv = NetworkVolume.create(location_id: aws_location.id, size_gib: 1366, storage_configuration_id: striped["id"], storage_configuration_volume: slot, provider_id: "vol-0#{slot.delete("-")}")
+        first.update(storage_configuration_id: striped["id"], storage_configuration_volume: "data-3")
+        {2 => "data-2", 3 => "data-1", 4 => "data-0"}.each do |disk_index, slot|
+          nv = NetworkVolume.create(location_id: aws_location.id, size_gib: 1024, storage_configuration_id: striped["id"], storage_configuration_volume: slot, provider_id: "vol-0#{slot.delete("-")}")
           AwsVolume.create_with_id(nv, volume_type: "gp3")
-          VmStorageVolume.create(vm_id: server.vm.id, boot: false, size_gib: 1366, disk_index:, network_volume_id: nv.id)
+          VmStorageVolume.create(vm_id: server.vm.id, boot: false, size_gib: 1024, disk_index:, network_volume_id: nv.id)
         end
         server.vm.associations.delete(:vm_storage_volumes)
 
         expect(sshable).to receive(:d_check).with("setup_jolt").and_return("NotStarted")
         expect(sshable).to receive(:d_run).with(
           "setup_jolt", "sudo", "postgres/bin/setup-jolt",
-          "/dev/disk/by-id/nvme-Amazon_EC2_NVMe_Instance_Storage*", "unordered_writeback",
+          "/dev/disk/by-id/nvme-Amazon_EC2_NVMe_Instance_Storage*", "unordered_writeback", "32",
           "/dev/disk/by-id/nvme-Amazon_Elastic_Block_Store_vol0data0",
           "/dev/disk/by-id/nvme-Amazon_Elastic_Block_Store_vol0data1",
+          "/dev/disk/by-id/nvme-Amazon_Elastic_Block_Store_vol0data2",
           "/dev/disk/by-id/nvme-Amazon_Elastic_Block_Store_vol0abc123",
         )
         expect { nx.setup_cache }.to nap(5)

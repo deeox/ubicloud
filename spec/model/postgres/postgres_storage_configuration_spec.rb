@@ -84,6 +84,20 @@ RSpec.describe PostgresStorageConfiguration do
   end
 
   describe ".jolt_spec" do
+    it "records the chunk size whose module build the data device loads" do
+      config = described_class.jolt_spec(described_class::LocalDisks.new(1, 950), volume_type: "gp3", size_gib: 1000, iops: nil, throughput_mibps: nil, profile: described_class::Profile::UNORDERED_WRITEBACK, chunk_n: 64)
+      expect(described_class.data_device_spec(config)["chunk_n"]).to eq(64)
+    end
+
+    it "refuses a chunk size the image has no build for" do
+      expect { described_class.jolt_spec(described_class::LocalDisks.new(1, 950), volume_type: "gp3", size_gib: 1000, iops: nil, throughput_mibps: nil, profile: described_class::Profile::UNORDERED_WRITEBACK, chunk_n: 128) }
+        .to raise_error(ArgumentError, "jolt has no build for chunk size 128")
+    end
+
+    it "refuses a stripe count jolt cannot take" do
+      expect { jolt(1, 950, stripes: 3) }.to raise_error(ArgumentError, "jolt stripes across 1, 2, 4, 8 or 16 volumes, not 3")
+    end
+
     it "stripes across network volumes that split the totals, rounding each share up to gp3's included minimum" do
       config = jolt(1, 950, stripes: 4)
       expect(described_class.network_volume_specs(config).map { it.slice("id", "size_gib", "iops", "throughput_mibps") }).to eq(
@@ -104,15 +118,15 @@ RSpec.describe PostgresStorageConfiguration do
     end
 
     it "lists network volumes in the order the data device names them" do
-      config = jolt(1, 950, stripes: 3)
+      config = jolt(1, 950, stripes: 4)
       shuffled = config.merge("volumes" => config["volumes"].reverse)
-      expect(described_class.network_volume_specs(shuffled).map { it["id"] }).to eq(%w[data-0 data-1 data-2])
+      expect(described_class.network_volume_specs(shuffled).map { it["id"] }).to eq(%w[data-0 data-1 data-2 data-3])
     end
 
     it "caches on the single disk's remainder" do
       config = jolt(1, 950)
       expect(config["mounts"]).to eq("/wal" => "wal", "/dat" => "dat")
-      expect(config["logical_volumes"]).to eq([{"id" => "dat", "kind" => "jolt", "profile" => "unordered_writeback", "cache" => "cache-dev", "volume_ids" => ["data-0"]}])
+      expect(config["logical_volumes"]).to eq([{"id" => "dat", "kind" => "jolt", "profile" => "unordered_writeback", "chunk_n" => 32, "cache" => "cache-dev", "volume_ids" => ["data-0"]}])
       StorageConfigurationGrammar.validate!(config)
     end
 
@@ -120,7 +134,7 @@ RSpec.describe PostgresStorageConfiguration do
       config = jolt(3, 950)
       expect(config["logical_volumes"]).to eq([
         {"id" => "cache-raid", "kind" => "md_raid0", "members" => ["cache-dev", "nvme1", "nvme2"]},
-        {"id" => "dat", "kind" => "jolt", "profile" => "unordered_writeback", "cache" => "cache-raid", "volume_ids" => ["data-0"]},
+        {"id" => "dat", "kind" => "jolt", "profile" => "unordered_writeback", "chunk_n" => 32, "cache" => "cache-raid", "volume_ids" => ["data-0"]},
       ])
       StorageConfigurationGrammar.validate!(config)
     end

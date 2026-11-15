@@ -6,14 +6,15 @@ require_relative "../../common/lib/util"
 require_relative "../lib/jolt_kernel_hold"
 
 # The network volumes come last, in member order: jolt stripes by position.
-cache_glob, profile, *data_devices = ARGV
+cache_glob, profile, chunk_n, *data_devices = ARGV
 fail "cache device glob required" if cache_glob.nil? || cache_glob.empty?
+fail "jolt chunk size must be 2, 8, 16, 32 or 64" unless %w[2 8 16 32 64].include?(chunk_n)
 fail "data device required" if data_devices.empty? || data_devices.any?(&:empty?)
 
 # Each chunk-size build registers "jolt", so modules stay outside depmod.
-# Load N=32 by path; require both the running and newest installed kernels
-# to match the module, and hold the kernel packages.
-JOLT_MODULE = "/usr/local/lib/jolt/dm-jolt-n32.ko"
+# Load the configured build by path; require both the running and newest
+# installed kernels to match it, and hold the kernel packages.
+JOLT_MODULE = "/usr/local/lib/jolt/dm-jolt-n#{chunk_n}.ko"
 JoltKernelHold.apply(JOLT_MODULE)
 # mkjolt, shipped with the module, assembles the cache at every boot.
 MKJOLT = "/usr/local/sbin/mkjolt"

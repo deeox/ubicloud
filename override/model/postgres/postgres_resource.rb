@@ -31,11 +31,11 @@ class PostgresResource
   end
 
   module PrependClassMethods
-    def build_storage_configuration(volume_type, size_gib, iops, throughput_mibps, vm_size:, cache:, stripes: 1)
+    def build_storage_configuration(volume_type, size_gib, iops, throughput_mibps, vm_size:, cache:, stripes: 1, chunk_n: Jolt::DEFAULT_CHUNK_N)
       disks = NetworkStorage.local_disks(vm_size)
       kind, profile = PostgresStorageConfiguration::CACHE_CHOICES.fetch(cache)
       if kind == PostgresStorageConfiguration::Kind::JOLT
-        PostgresStorageConfiguration.jolt_spec(disks, volume_type:, size_gib:, iops:, throughput_mibps:, profile:, stripes:)
+        PostgresStorageConfiguration.jolt_spec(disks, volume_type:, size_gib:, iops:, throughput_mibps:, profile:, stripes:, chunk_n:)
       else
         fail ArgumentError, "bcache fronts one network volume" unless stripes == 1
         PostgresStorageConfiguration.bcache_spec(disks, volume_type:, size_gib:, iops:, throughput_mibps:)
@@ -68,6 +68,9 @@ class PostgresResource
 
     def storage_configuration_id = storage_configuration[PostgresStorageConfiguration::JsonField::ID]
 
+    # The configured chunk size, or the default where none is recorded.
+    def jolt_chunk_n = PostgresStorageConfiguration.data_device_spec(storage_configuration)&.[](PostgresStorageConfiguration::JsonField::CHUNK_N) || Jolt::DEFAULT_CHUNK_N
+
     def storage_cache = PostgresStorageConfiguration.cache_choice(storage_configuration) || PostgresStorageConfiguration::DEFAULT_CACHE_CHOICE
 
     # Convergence replaces servers on another layout; read replicas follow.
@@ -82,10 +85,10 @@ class PostgresResource
 
     # Replicas and forks inherit storage settings with a fresh configuration
     # ID, laid out for vm_size's local disks.
-    def copy_storage_configuration(vm_size: target_vm_size, cache: storage_cache, stripes: network_volume_count)
+    def copy_storage_configuration(vm_size: target_vm_size, cache: storage_cache, stripes: network_volume_count, chunk_n: jolt_chunk_n)
       return unless network_backed?
 
-      self.class.build_storage_configuration(storage_type, network_volume_size_gib, network_volume_iops, network_volume_throughput_mibps, vm_size:, cache:, stripes:)
+      self.class.build_storage_configuration(storage_type, network_volume_size_gib, network_volume_iops, network_volume_throughput_mibps, vm_size:, cache:, stripes:, chunk_n:)
     end
 
     # target_storage_size_gib sizes the local cache, not the network volume.

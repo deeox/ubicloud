@@ -252,7 +252,7 @@ class Prog::Postgres::PostgresServerNexus
       when "Failed", "NotStarted"
         glob = postgres_server.instance_store_device_glob
         args = if jolt
-          [glob, postgres_server.jolt_profile, *postgres_server.network_device_paths]
+          [glob, postgres_server.jolt_profile, postgres_server.jolt_chunk_n.to_s, *postgres_server.network_device_paths]
         else
           [postgres_server.data_volumes.find(&:network_volume_id).device_path, glob]
         end

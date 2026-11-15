@@ -85,7 +85,7 @@ RSpec.describe PostgresResource::PrependMethods do # rubocop:disable RSpec/SpecF
       let(:jolt) { PostgresResource.build_storage_configuration("gp3", 4096, 16_000, 500, cache: "jolt", vm_size: "m8gd.large") }
 
       it "fronts the network volume with jolt at /dat and reports the resource's cache" do
-        expect(jolt["logical_volumes"].last).to eq("id" => "dat", "kind" => "jolt", "profile" => "unordered_writeback", "cache" => "cache-dev", "volume_ids" => ["data-0"])
+        expect(jolt["logical_volumes"].last).to eq("id" => "dat", "kind" => "jolt", "profile" => "unordered_writeback", "chunk_n" => 32, "cache" => "cache-dev", "volume_ids" => ["data-0"])
         resource.update(target_storage_configuration: gp3)
         expect(resource.storage_cache).to eq("bcache")
         resource.update(target_storage_configuration: jolt)
@@ -130,6 +130,15 @@ RSpec.describe PostgresResource::PrependMethods do # rubocop:disable RSpec/SpecF
         configuration_id = replica.reload.storage_configuration_id
         resource.update_storage_configuration(resource.target_storage_configuration)
         expect(replica.reload.storage_configuration_id).to eq(configuration_id)
+      end
+    end
+
+    describe "#jolt_chunk_n" do
+      it "keeps the chunk size through copies, and defaults where the cache is not jolt" do
+        expect(resource.jolt_chunk_n).to eq(32)
+        resource.update(target_vm_size: "m8gd.large", target_storage_configuration: PostgresResource.build_storage_configuration("gp3", 4096, nil, nil, cache: "jolt", vm_size: "m8gd.large", chunk_n: 16))
+        expect(resource.jolt_chunk_n).to eq(16)
+        expect(PostgresStorageConfiguration.data_device_spec(resource.copy_storage_configuration)["chunk_n"]).to eq(16)
       end
     end
 
