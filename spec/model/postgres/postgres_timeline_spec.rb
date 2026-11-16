@@ -492,6 +492,86 @@ PGDATA=/dat/17/data
         upstream_policy, _, revoked_policy = policies
         expect(revoked_policy).to eq(upstream_policy)
       end
+
+      describe "cross-region replicas" do
+        let(:project) { Project.create(name: "xregion") }
+        let(:replica_location) { create_aws_location(name: "us-west-2") }
+        let(:leader) { server_in(postgres_timeline.location, timeline_access: "push") }
+        let(:replica) { server_in(replica_location) }
+        let(:replica_role) { "arn:aws:iam::replica-account:role/#{replica.vm.name}" }
+
+        def server_in(location, timeline_access: "fetch", iam_role: true, aws_instance: true)
+          vm = create_vm(project_id: project.id, location_id: location.id, name: "vm#{SecureRandom.hex(4)}")
+          AwsInstance.create_with_id(vm, iam_role: iam_role ? vm.name : nil) if aws_instance
+          PostgresServer.create(timeline: postgres_timeline, resource: create_postgres_resource(project:, location_id: location.id), vm_id: vm.id,
+            is_representative: timeline_access == "push", synchronization_status: "ready", timeline_access:, version: "16")
+        end
+
+        def sids = policies.last["Statement"].map { it["Sid"] }
+
+        before do
+          replica
+          allow(Aws::STS::Client).to receive(:new).and_return(Aws::STS::Client.new(stub_responses: {get_caller_identity: {account: "replica-account"}}))
+        end
+
+        it "looks up each replica location's account once" do
+          server_in(replica_location)
+          expect(Aws::STS::Client).to receive(:new).once.and_return(Aws::STS::Client.new(stub_responses: {get_caller_identity: {account: "replica-account"}}))
+
+          postgres_timeline.refresh_aws_bucket_policy
+
+          expect(policies.last["Statement"].last["Condition"]["ArnEquals"]["aws:PrincipalArn"].size).to eq(2)
+        end
+
+        it "grants the replica's exact role read-only access, from its own account" do
+          postgres_timeline.refresh_aws_bucket_policy
+
+          read_statements = policies.last["Statement"].select { it["Sid"].start_with?("CrossRegionReplicaRead") }
+          expect(read_statements).to eq(JSON.parse(postgres_timeline.download_blob_storage_policy[:Statement].map.with_index { |s, i|
+            s.merge(Sid: "CrossRegionReplicaRead#{i}", Principal: {AWS: ["arn:aws:iam::replica-account:root"]}, Condition: {ArnEquals: {"aws:PrincipalArn": [replica_role]}})
+          }.to_json))
+        end
+
+        it "leaves out the leaving server, same-region servers, and servers without a role" do
+          leader
+          server_in(replica_location, iam_role: false)
+          server_in(replica_location, aws_instance: false)
+
+          postgres_timeline.refresh_aws_bucket_policy(except: replica)
+
+          expect(sids).to eq(["DenyInsecureTransport"])
+        end
+
+        it "keeps the replica grant when the listener is granted or revoked" do
+          postgres_timeline.grant_listener_s3_bucket_access
+          expect(sids).to include("WalListenerWriteDRTail", "CrossRegionReplicaRead0")
+
+          postgres_timeline.revoke_listener_s3_bucket_access
+          expect(sids).to eq(["DenyInsecureTransport", "CrossRegionReplicaRead0", "CrossRegionReplicaRead1"])
+        end
+
+        it "keeps the listener's statements while its listener is live, and drops them once it starts tearing down" do
+          listener = PostgresWalListener.create(postgres_resource_id: leader.resource.id, name: "listener", connection_status: "connected")
+          Strand.create_with_id(listener, prog: "Postgres::PostgresWalListenerNexus", label: "wait")
+
+          postgres_timeline.refresh_aws_bucket_policy
+          expect(sids).to include("WalListenerWriteDRTail")
+
+          listener.strand.update(label: "wait_pod_deleted")
+          postgres_timeline.reload.refresh_aws_bucket_policy
+          expect(sids).not_to include("WalListenerWriteDRTail")
+
+          listener.strand.update(label: "wait")
+          listener.incr_destroy
+          postgres_timeline.reload.refresh_aws_bucket_policy
+          expect(sids).not_to include("WalListenerWriteDRTail")
+        end
+
+        it "does nothing once the bucket is gone" do
+          allow(s3_client).to receive(:put_bucket_policy).and_raise(Aws::S3::Errors::NoSuchBucket.new(nil, "gone"))
+          expect(postgres_timeline.refresh_aws_bucket_policy).to be_nil
+        end
+      end
     end
 
     describe "#set_lifecycle_policy" do
@@ -1033,6 +1113,15 @@ PGDATA=/dat/17/data
 
         expect_scoped([member])
       end
+    end
+  end
+
+  describe "#refresh_aws_bucket_policy (override)" do
+    it "is a no-op when the timeline has no location" do
+      postgres_timeline.update(location_id: nil)
+      expect(postgres_timeline).not_to receive(:blob_storage_client)
+
+      expect(postgres_timeline.refresh_aws_bucket_policy).to be_nil
     end
   end
 

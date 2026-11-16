@@ -146,29 +146,50 @@ class PostgresTimeline
       send(:"#{provider_dispatcher_group_name}_revoke_listener_s3_bucket_access")
     end
 
+    def aws_listener_principal
+      location.wal_listener_cluster&.aws&.s3_principal_arn
+    end
+
     def aws_grant_listener_s3_bucket_access
-      principal = location.wal_listener_cluster&.aws&.s3_principal_arn
+      principal = aws_listener_principal
       return if principal.to_s.empty?
 
-      # Keys follow the listener's layout (wal-listener uploader.rs). A wal_005/
-      # PUT without If-None-Match is denied, so existing segments can't be overwritten.
-      put_aws_bucket_policy(
+      put_aws_bucket_policy(*aws_listener_statements(principal))
+    end
+
+    # Keys follow the listener's layout (wal-listener uploader.rs). A wal_005/
+    # PUT without If-None-Match is denied, so existing segments can't be overwritten.
+    def aws_listener_statements(principal)
+      [
         {Sid: "WalListenerCreateArchiveSegments", Effect: "Allow", Principal: {AWS: principal}, Action: "s3:PutObject", Resource: "arn:aws:s3:::#{ubid}/wal_005/*", Condition: {Null: {"s3:if-none-match": "false"}}},
         {Sid: "WalListenerWriteDRTail", Effect: "Allow", Principal: {AWS: principal}, Action: "s3:PutObject", Resource: "arn:aws:s3:::#{ubid}/dr-tail/*"},
         {Sid: "WalListenerManageStamp", Effect: "Allow", Principal: {AWS: principal}, Action: ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"], Resource: "arn:aws:s3:::#{ubid}/listener-state.json"},
-      )
+      ]
+    end
+
+    # except: a leaving server whose row still exists.
+    def refresh_aws_bucket_policy(except: nil)
+      return unless location
+
+      principal = aws_listener_principal
+      listener = leader&.resource&.wal_listener
+      # Listener destroy clears its semaphore before revoking, so check the label too.
+      keep_listener = !principal.to_s.empty? && listener && !listener.destroy_set? &&
+        !%w[destroy wait_pod_deleted drop_slot].include?(listener.strand.label)
+      put_aws_bucket_policy(*(aws_listener_statements(principal) if keep_listener), except:)
+    rescue ::Aws::S3::Errors::NoSuchBucket
     end
 
     def aws_revoke_listener_s3_bucket_access
-      return if location.wal_listener_cluster&.aws&.s3_principal_arn.to_s.empty?
+      return if aws_listener_principal.to_s.empty?
 
       put_aws_bucket_policy
     end
 
     # A bucket has a single policy, so the listener's statements replace the
     # one aws_create_bucket puts, and must carry its DenyInsecureTransport
-    # statement along.
-    def put_aws_bucket_policy(*statements)
+    # statement and replica grants along.
+    def put_aws_bucket_policy(*statements, except: nil)
       deny_insecure_transport = {
         Sid: "DenyInsecureTransport",
         Effect: "Deny",
@@ -177,8 +198,23 @@ class PostgresTimeline
         Resource: ["arn:aws:s3:::#{ubid}", "arn:aws:s3:::#{ubid}/*"],
         Condition: {Bool: {"aws:SecureTransport": "false"}},
       }
-      policy = {Version: "2012-10-17", Statement: [deny_insecure_transport, *statements]}
+      policy = {Version: "2012-10-17", Statement: [deny_insecure_transport, *statements, *aws_cross_region_replica_statements(except)]}
       blob_storage_client.put_bucket_policy(bucket: ubid, policy: policy.to_json)
+    end
+
+    # Cross-account reads need a bucket grant. Granting the account but matching
+    # the role keeps other roles out and works before the role exists.
+    def aws_cross_region_replica_statements(except)
+      replicas = PostgresServer.where(timeline_id: id).exclude(id: except&.id)
+        .eager(vm: [:aws_instance, {location: :location_credential_aws}]).all
+        .select { it.vm.location_id != location_id && it.vm.aws_instance&.iam_role }
+      return [] if replicas.empty?
+
+      accounts = replicas.map { it.vm.location.location_credential_aws.aws_iam_account_id }
+      roles = replicas.zip(accounts).map { |server, account| "arn:aws:iam::#{account}:role/#{server.vm.aws_instance.iam_role}" }
+      download_blob_storage_policy[:Statement].map.with_index do |statement, i|
+        statement.merge(Sid: "CrossRegionReplicaRead#{i}", Principal: {AWS: accounts.uniq.map { "arn:aws:iam::#{it}:root" }}, Condition: {ArnEquals: {"aws:PrincipalArn": roles}})
+      end
     end
 
     def gcp_create_bucket
