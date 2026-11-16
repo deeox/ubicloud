@@ -482,6 +482,15 @@ class PostgresServer < Sequel::Model
   # reports it. Match it here to tell the two apart.
   MONITORING_ACCESS_DENIED = /permission denied for database|CONNECT privilege|authentication failed for user "ubi_monitoring"|role "ubi_monitoring" does not exist/
 
+  REPLICATION_ACCESS_DENIED = Sequel.lit(<<~SQL)
+    CASE WHEN NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'ubi_replication') THEN 1
+      ELSE (SELECT count(*) FROM pg_database
+             WHERE NOT datistemplate AND datallowconn
+               AND NOT has_database_privilege('ubi_replication', oid, 'CONNECT'))
+         + CASE WHEN pg_has_role('ubi_replication', 'pg_read_all_data', 'member') THEN 0 ELSE 1 END
+    END
+  SQL
+
   def check_pulse(session:, previous_pulse:)
     access_denied = false
     reading = begin
@@ -493,10 +502,20 @@ class PostgresServer < Sequel::Model
       "down"
     end
     pulse = aggregate_readings(previous_pulse:, reading:, data: {last_known_lsn:})
+    minute_tick = pulse[:reading] == "up" && pulse[:reading_rpt] % 12 == 1
+
+    # Stays outside the transaction: a stalled tunnel must not hold one open.
+    denied = if minute_tick && primary?
+      begin
+        session[:db_connection].get(REPLICATION_ACCESS_DENIED.as(:denied))
+      rescue Sequel::Error => ex
+        Clog.emit("Failed to check replication access privileges", {replication_access_check_error: Util.exception_to_hash(ex, into: {ubid:})})
+        nil
+      end
+    end
 
     DB.transaction do
       if pulse[:reading] == "up"
-        minute_tick = pulse[:reading_rpt] % 12 == 1
         session[:lsn_catch_up_in_progress] = lsn_catch_up_in_progress? if minute_tick
         if minute_tick || session[:lsn_catch_up_in_progress]
           begin
@@ -504,6 +523,18 @@ class PostgresServer < Sequel::Model
           rescue Sequel::Error => ex
             Clog.emit("Failed to update last known lsn", {lsn_update_error: Util.exception_to_hash(ex, into: {ubid:, last_known_lsn:})})
           end
+        end
+
+        if denied&.positive?
+          if session[:replication_access_denied_since].nil?
+            session[:replication_access_denied_since] = Time.now
+            incr_configure
+          elsif Time.now - session[:replication_access_denied_since] > 5 * 60
+            Prog::PageNexus.assemble("Postgres replication role lost its data access privileges", ["PGReplicationAccessDenied", resource.id], resource.ubid, resource_id: resource.id, severity: "error")
+          end
+        elsif denied
+          session[:replication_access_denied_since] = nil
+          Page.from_tag_parts("PGReplicationAccessDenied", resource.id)&.incr_resolve
         end
       end
 

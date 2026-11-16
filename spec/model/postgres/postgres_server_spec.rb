@@ -27,6 +27,10 @@ RSpec.describe PostgresServer do
 
   let(:vm) { create_hosted_vm(project, private_subnet, "dummy-vm") }
 
+  let(:lsn_query) { ->(arg) { DB.literal(arg).include?("pg_current_wal_lsn") } }
+
+  let(:denial_query) { ->(arg) { DB.literal(arg).include?("ubi_replication") } }
+
   let(:location) {
     Location.create(
       name: "us-west-2",
@@ -1150,10 +1154,130 @@ RSpec.describe PostgresServer do
 
   it "resolves the privilege page once the pulse reads up again" do
     page = instance_double(Page)
+    session = {db_connection: instance_double(Sequel::Postgres::Database)}
+
+    expect(session[:db_connection]).to receive(:get).with(lsn_query).and_return("0/0")
+    expect(session[:db_connection]).to receive(:get).with(denial_query).and_return(0)
+    expect(Page).to receive(:from_tag_parts).with("PGReplicationAccessDenied", resource.id).and_return(nil)
     expect(Page).to receive(:from_tag_parts).with("PGMonitoringAccessDenied", postgres_server.id).and_return(page)
     expect(page).to receive(:incr_resolve)
 
-    postgres_server.check_pulse(session: {db_connection: DB}, previous_pulse: {})
+    postgres_server.check_pulse(session:, previous_pulse: {})
+  end
+
+  it "asks configure to heal when ubi_replication loses its data access" do
+    session = {ssh_session: Net::SSH::Connection::Session.allocate, db_connection: instance_double(Sequel::Postgres::Database)}
+    Strand.create_with_id(postgres_server, prog: "Postgres::PostgresServerNexus", label: "wait")
+
+    expect(session[:db_connection]).to receive(:get).with(lsn_query).and_return("0/0")
+    expect(session[:db_connection]).to receive(:get).with(denial_query).and_return(1)
+    expect(Prog::PageNexus).not_to receive(:assemble)
+
+    postgres_server.check_pulse(session:, previous_pulse: {})
+
+    expect(Semaphore.where(strand_id: postgres_server.id, name: "configure").count).to eq(1)
+    expect(session[:replication_access_denied_since]).to be_a(Time)
+  end
+
+  it "counts a missing ubi_replication role as denied" do
+    expect(DB.get(described_class::REPLICATION_ACCESS_DENIED.as(:denied))).to eq(1)
+  end
+
+  it "waits out the heal window before paging for lost access" do
+    denied_since = Time.now - 60
+    session = {db_connection: instance_double(Sequel::Postgres::Database), replication_access_denied_since: denied_since}
+
+    expect(session[:db_connection]).to receive(:get).with(lsn_query).and_return("0/0")
+    expect(session[:db_connection]).to receive(:get).with(denial_query).and_return(1)
+    expect(Prog::PageNexus).not_to receive(:assemble)
+
+    postgres_server.check_pulse(session:, previous_pulse: {})
+
+    expect(session[:replication_access_denied_since]).to eq(denied_since)
+    expect(Semaphore.where(strand_id: postgres_server.id, name: "configure")).to be_empty
+  end
+
+  it "pages the resource, not the server, when the denial outlasts the heal window" do
+    session = {
+      ssh_session: Net::SSH::Connection::Session.allocate,
+      db_connection: instance_double(Sequel::Postgres::Database),
+      replication_access_denied_since: Time.now - 6 * 60,
+    }
+
+    expect(session[:db_connection]).to receive(:get).with(lsn_query).and_return("0/0")
+    expect(session[:db_connection]).to receive(:get).with(denial_query).and_return(2)
+
+    postgres_server.check_pulse(session:, previous_pulse: {})
+
+    page = Page.from_tag_parts("PGReplicationAccessDenied", resource.id)
+    expect(page.summary).to eq("Postgres replication role lost its data access privileges")
+    expect(page.severity).to eq("error")
+    expect(page.details["related_resources"]).to eq([resource.ubid])
+    expect(page.resource_id).to eq(resource.id)
+    expect(Semaphore.where(strand_id: postgres_server.id, name: "configure")).to be_empty
+  end
+
+  it "lets a new primary resolve the page a demoted one opened" do
+    session = {
+      ssh_session: Net::SSH::Connection::Session.allocate,
+      db_connection: instance_double(Sequel::Postgres::Database),
+      replication_access_denied_since: Time.now - 6 * 60,
+    }
+    expect(session[:db_connection]).to receive(:get).with(lsn_query).and_return("0/0")
+    expect(session[:db_connection]).to receive(:get).with(denial_query).and_return(2)
+    postgres_server.check_pulse(session:, previous_pulse: {})
+
+    postgres_server.update(timeline_access: "fetch")
+    promoted = described_class.create(timeline:, resource:, is_representative: false, synchronization_status: "ready", timeline_access: "push", version: "16")
+
+    other_session = {ssh_session: Net::SSH::Connection::Session.allocate, db_connection: instance_double(Sequel::Postgres::Database)}
+    expect(other_session[:db_connection]).to receive(:get).with(lsn_query).and_return("0/0")
+    expect(other_session[:db_connection]).to receive(:get).with(denial_query).and_return(0)
+
+    promoted.check_pulse(session: other_session, previous_pulse: {})
+
+    expect(Semaphore.where(strand_id: Page.from_tag_parts("PGReplicationAccessDenied", resource.id).id, name: "resolve").count).to eq(1)
+  end
+
+  it "clears the denial clock once the privileges come back" do
+    session = {db_connection: instance_double(Sequel::Postgres::Database), replication_access_denied_since: Time.now - 6 * 60}
+    Prog::PageNexus.assemble("Postgres replication role lost its data access privileges", ["PGReplicationAccessDenied", resource.id], resource.ubid, resource_id: resource.id, severity: "error")
+
+    expect(session[:db_connection]).to receive(:get).with(lsn_query).and_return("0/0")
+    expect(session[:db_connection]).to receive(:get).with(denial_query).and_return(0)
+
+    postgres_server.check_pulse(session:, previous_pulse: {})
+
+    expect(session[:replication_access_denied_since]).to be_nil
+    expect(Semaphore.where(strand_id: Page.from_tag_parts("PGReplicationAccessDenied", resource.id).id, name: "resolve").count).to eq(1)
+  end
+
+  it "neither heals nor pages when the access check itself fails" do
+    session = {ssh_session: Net::SSH::Connection::Session.allocate, db_connection: instance_double(Sequel::Postgres::Database)}
+    Strand.create_with_id(postgres_server, prog: "Postgres::PostgresServerNexus", label: "wait")
+
+    expect(session[:db_connection]).to receive(:get).with(lsn_query).and_return("0/0")
+    expect(session[:db_connection]).to receive(:get).with(denial_query).and_raise(Sequel::DatabaseError)
+    expect(Prog::PageNexus).not_to receive(:assemble)
+
+    postgres_server.check_pulse(session:, previous_pulse: {})
+
+    expect(Semaphore.where(strand_id: postgres_server.id, name: "configure")).to be_empty
+    expect(session[:replication_access_denied_since]).to be_nil
+  end
+
+  it "does not check access on a standby, whose privileges replicate from the primary" do
+    postgres_server
+    standby = described_class.create(timeline:, resource:, is_representative: false, synchronization_status: "ready", timeline_access: "fetch", version: "16")
+    Strand.create_with_id(standby, prog: "Postgres::PostgresServerNexus", label: "wait")
+    session = {ssh_session: Net::SSH::Connection::Session.allocate, db_connection: instance_double(Sequel::Postgres::Database)}
+
+    expect(session[:db_connection]).to receive(:get).with(lsn_query).and_return("0/0")
+    expect(session[:db_connection]).not_to receive(:get).with(denial_query)
+
+    standby.check_pulse(session:, previous_pulse: {})
+
+    expect(Semaphore.where(name: "configure")).to be_empty
   end
 
   it "increments checkup semaphore if pulse is down for a while and the resource is not upgrading" do
@@ -1219,7 +1343,8 @@ RSpec.describe PostgresServer do
     after { postgres_server.lsn_monitor_ds.delete }
 
     def pulse_twice
-      expect(session[:db_connection]).to receive(:get).and_return("1/5", "1/6")
+      expect(session[:db_connection]).to receive(:get).with(lsn_query).and_return("1/5", "1/6")
+      expect(session[:db_connection]).to receive(:get).with(denial_query).and_return(0)
       pulse = postgres_server.check_pulse(session:, previous_pulse: {})
       expect(pulse[:reading_rpt]).to eq(1)
       expect(postgres_server.check_pulse(session:, previous_pulse: pulse)[:reading_rpt]).to eq(2)
