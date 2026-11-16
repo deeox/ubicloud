@@ -268,6 +268,47 @@ class PostgresServer
 
     private
 
+    # The role is in another account than the bucket, so it needs a grant on both sides.
+    def aws_attach_s3_policy_if_needed
+      return super if vm.location_id == timeline.location_id
+      return unless Config.aws_postgres_iam_access && vm.aws_instance.iam_role
+
+      iam_client = vm.location.location_credential_aws.iam_client
+      policy_name = aws_cross_region_s3_policy_name(timeline)
+      begin
+        iam_client.create_policy(policy_name:, policy_document: timeline.download_blob_storage_policy.to_json, tags: Util.aws_tags(policy_name))
+      rescue ::Aws::IAM::Errors::EntityAlreadyExists
+      end
+      iam_client.attach_role_policy(role_name: vm.aws_instance.iam_role, policy_arn: aws_cross_region_s3_policy_arn(timeline))
+      timeline.refresh_aws_bucket_policy
+    end
+
+    # A same-region policy dies with the VM's role. VM cleanup only detaches,
+    # so the cross-region one is deleted here.
+    def aws_detach_s3_policy(detached_timeline)
+      return if vm.location_id == detached_timeline.location_id || !vm.aws_instance&.iam_role
+
+      iam_client = vm.location.location_credential_aws.iam_client
+      policy_arn = aws_cross_region_s3_policy_arn(detached_timeline)
+      begin
+        iam_client.detach_role_policy(role_name: vm.aws_instance.iam_role, policy_arn:)
+      rescue ::Aws::IAM::Errors::NoSuchEntity
+      end
+      begin
+        iam_client.delete_policy(policy_arn:)
+      rescue ::Aws::IAM::Errors::NoSuchEntity
+      end
+      detached_timeline.refresh_aws_bucket_policy(except: self)
+    end
+
+    def aws_cross_region_s3_policy_name(tl)
+      "#{vm.name}-#{tl.ubid}-xregion-read"
+    end
+
+    def aws_cross_region_s3_policy_arn(tl)
+      "arn:aws:iam::#{vm.location.location_credential_aws.aws_iam_account_id}:policy/#{aws_cross_region_s3_policy_name(tl)}"
+    end
+
     # Best-effort: a monitor database outage must not fail a failover or restore.
     def drop_backup_metrics
       cp_metric_monitor_ds.where(metric_name: [BACKUP_BUCKET_SIZE_METRIC, BACKUP_BILLABLE_METRIC]).delete
