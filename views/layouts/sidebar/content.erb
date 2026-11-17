@@ -63,13 +63,15 @@
               is_active: request.path.start_with?("#{@project.path}/machine-image"),
               icon: "hero-rectangle-stack"
             ) %>
-            <%== part(
-              "layouts/sidebar/item",
-              name: "Web Shell",
-              url: "#{@project.path}/cli",
-              is_active: request.path.start_with?("#{@project.path}/cli"),
-              icon: "shell"
-            ) %>
+            <% if Config.enable_cli %>
+              <%== part(
+                "layouts/sidebar/item",
+                name: "Web Shell",
+                url: "#{@project.path}/cli",
+                is_active: request.path.start_with?("#{@project.path}/cli"),
+                icon: "shell"
+              ) %>
+            <% end %>
           <% else %>
             <%== part(
               "layouts/sidebar/item",

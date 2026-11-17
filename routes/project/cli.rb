@@ -4,6 +4,8 @@ class Clover
   ubi_version = File.read(File.expand_path("../../../cli/version.txt", __FILE__)).chomp.freeze
 
   hash_branch(:project_prefix, "cli") do |r|
+    next unless Config.enable_cli
+
     r.web do
       r.is do
         no_authorization_needed

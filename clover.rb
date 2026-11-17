@@ -1094,6 +1094,10 @@ class Clover < Roda
   # simplecov:enable
 
   route do |r|
+    # Treat /cli as a nonexistent path when the CLI is disabled, before any of
+    # the /cli-specific auth special-casing below can fingerprint the backend.
+    next if r.path_info == "/cli" && !Config.enable_cli
+
     if api?
       unless /\ABearer:?\s+pat-/i.match?(env["HTTP_AUTHORIZATION"].to_s)
         if r.path_info == "/cli"

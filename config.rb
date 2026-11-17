@@ -86,6 +86,9 @@ module Config
   override :clover_freeze, false, bool
   optional :override_dir, string
 
+  # This fork keeps the CLI off; expose it only in test, or with ENABLE_CLI=true.
+  override :enable_cli, test?, bool
+
   # simplecov:disable
   override :mail_driver, (production? ? :smtp : :logger), symbol
   override :mail_from, (production? ? nil : "dev@example.com"), string
