@@ -16,14 +16,9 @@ class Prog::Postgres::PostgresResourceNexus < Prog::Base
 
   def self.assemble(project_id:, location_id:, name:, target_vm_size:, target_storage_size_gib:,
     target_version: nil,
-<<<<<<< HEAD
     ha_type: PostgresResource::HaType::NONE, target_storage_configuration: nil,
     parent_id: nil, tags: [], restore_target: nil, with_firewall_rules: true,
-    user_config: {}, pgbouncer_user_config: {}, private_subnet_name: nil, init_script: nil,
-=======
-    ha_type: PostgresResource::HaType::NONE, parent_id: nil, tags: [], restore_target: nil, with_firewall_rules: true,
     user_config: {}, pgbouncer_user_config: {}, private_subnet_name: nil, private_subnet_ipv4_range: nil, init_script: nil,
->>>>>>> 72e510b48a7e98130c3898680625441522c955c4
     hostname_version: Config.postgres_hostname_version_default, restore_from_timeline_id: nil,
     target_image_family: Config.postgres_default_image_family,
     preferred_availability_zone_id: nil, required_availability_zone_id: nil)

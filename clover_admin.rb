@@ -1213,12 +1213,8 @@ class CloverAdmin < Roda
     metal
   ].freeze
 
-<<<<<<< HEAD
   CAPACITY_RESERVATION_PROGS = %w[CapacityReservation].freeze
-  SETUP_VM_HOST_PROVIDERS = [HostProvider::HETZNER_PROVIDER_NAME, *HostProvider::LEASEWEB_PROVIDER_NAMES].freeze
-=======
   SETUP_VM_HOST_PROVIDERS = HostProvider::API_PROVIDER_NAMES
->>>>>>> 72e510b48a7e98130c3898680625441522c955c4
 
   plugin :autoforme do
     # simplecov:disable

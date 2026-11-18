@@ -43,11 +43,8 @@ class PostgresResource < Sequel::Model
     :destroy, :refresh_certificates, :use_different_az, :check_disk_usage,
     :storage_auto_scale_action_performed_80, :storage_auto_scale_action_performed_85, :storage_auto_scale_action_performed_90,
     :storage_auto_scale_canceled, :storage_auto_scale_not_cancellable, :skip_strict_memory_overcommit,
-<<<<<<< HEAD
-    :billing_deactivate, :mark_billing_deactivated, :mark_billing_activated, :bypass_maintenance_window, :cert_renewed
-=======
-    :bypass_maintenance_window, :cert_renewed, :use_dual_nic
->>>>>>> 72e510b48a7e98130c3898680625441522c955c4
+    :billing_deactivate, :mark_billing_deactivated, :mark_billing_activated, :bypass_maintenance_window, :cert_renewed,
+    :use_dual_nic
   include ObjectTag::Cleanup
 
   ServerExclusionFilters = Struct.new(:exclude_host_ids, :exclude_data_centers, :exclude_availability_zones, :availability_zone, :availability_zone_required)

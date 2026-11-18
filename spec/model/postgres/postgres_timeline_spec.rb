@@ -946,7 +946,6 @@ PGDATA=/dat/17/data
     end
   end
 
-<<<<<<< HEAD
   # GCS bindings helpers for the listener grant and revoke specs below.
   def objects
     "projects/_/buckets/#{postgres_timeline.ubid}/objects"
@@ -1245,7 +1244,8 @@ PGDATA=/dat/17/data
         expect(postgres_timeline.revoke_listener_s3_bucket_access).to be_nil
       end
     end
-=======
+  end
+
   describe "#latest_completed_backup_lsn" do
     def sentinel(name, age, size: 392) = instance_double(Minio::Client::Blob, key: "basebackups_005/#{name}_backup_stop_sentinel.json", last_modified: Time.now - age, size:)
 
@@ -1377,6 +1377,5 @@ PGDATA=/dat/17/data
     }
 
     expect(postgres_timeline.get_object("basebackups_005/x_backup_stop_sentinel.json")).to eq("{}")
->>>>>>> 72e510b48a7e98130c3898680625441522c955c4
   end
 end

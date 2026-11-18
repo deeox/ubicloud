@@ -377,15 +377,12 @@ class Project < Sequel::Model
     :chc_postgres_sync_wal_listener,
     :private_link_service_aws,
     :private_link_service_gcp,
-<<<<<<< HEAD
     :postgres_vpc_endpoint,
     :postgres_net_cpu_tuning_x64,
     :postgres_net_cpu_tuning_arm64,
     :postgres_checkpoint_timeout_tuning,
-=======
     :postgres_gcp_dual_nic,
     :postgres_gcp_ssh_ipv6,
->>>>>>> 72e510b48a7e98130c3898680625441522c955c4
   )
 end
 

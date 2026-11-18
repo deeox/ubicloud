@@ -92,13 +92,13 @@ RSpec.describe Clover, "postgres" do
     end
 
     describe "create" do
-<<<<<<< HEAD
       # Serializing the restore point lists the timeline's backup bucket.
       def stub_backups
         s3 = instance_double(Aws::S3::Client)
         allow(Aws::S3::Client).to receive(:new).and_return(s3)
         allow(s3).to receive(:list_objects_v2).and_return(instance_double(Aws::S3::Types::ListObjectsV2Output, contents: [], is_truncated: false))
-=======
+      end
+
       it "with a private subnet IPv4 range" do
         post "/project/#{project.ubid}/location/eu-central-h1/postgres/test-postgres-range", {
           size: "standard-2",
@@ -119,7 +119,6 @@ RSpec.describe Clover, "postgres" do
 
         expect(last_response).to have_api_error(400, "Validation failed for following fields: private_subnet_ipv4_range")
         expect(PostgresResource.where(name: "test-postgres-range").count).to eq(0)
->>>>>>> 72e510b48a7e98130c3898680625441522c955c4
       end
 
       it "success" do
@@ -1137,7 +1136,6 @@ RSpec.describe Clover, "postgres" do
         expect(last_response.status).to eq(200)
       end
 
-<<<<<<< HEAD
       it "read-replica carries the parent's whole storage configuration" do
         expect(PostgresTimeline).to receive(:earliest_restore_time).and_return(true)
         allow(Prog::Postgres::PostgresResourceNexus).to receive(:assemble).and_call_original
@@ -1150,7 +1148,8 @@ RSpec.describe Clover, "postgres" do
         }.to_json
 
         expect(last_response.status).to eq(200)
-=======
+      end
+
       it "read-replica with a private subnet IPv4 range" do
         expect(PostgresTimeline).to receive(:earliest_restore_time).and_return(true)
 
@@ -1161,7 +1160,6 @@ RSpec.describe Clover, "postgres" do
 
         expect(last_response.status).to eq(200)
         expect(PostgresResource.first(name: "my-read-replica-with-range").private_subnet.net4.to_s).to eq("172.17.0.0/20")
->>>>>>> 72e510b48a7e98130c3898680625441522c955c4
       end
 
       it "read-replica inherits init_script from parent" do

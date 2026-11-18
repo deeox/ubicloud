@@ -219,17 +219,10 @@ def test_gcp(options, test_cases)
       st
     end
   end
-<<<<<<< HEAD
   if options[:test_cases].include?("postgres_n2")
-    tests_to_wait << DB.transaction do
+    tests_to_wait << with_gcp_dual_nic do
       st = Prog::Test::PostgresResource.assemble(provider: "gcp", family: "n2-highmem-4xssd", gcp_location_name: "gcp-us-east4")
       Project[st.stack.first["postgres_test_project_id"]].set_ff_enable_n2_highmem_4xssd(true)
-=======
-  if options[:test_cases].include?("postgres_n2d")
-    tests_to_wait << with_gcp_dual_nic do
-      st = Prog::Test::PostgresResource.assemble(provider: "gcp", family: "n2d-highmem", gcp_location_name: "gcp-us-east4")
-      Project[st.stack.first["postgres_test_project_id"]].set_ff_enable_n2d_highmem(true)
->>>>>>> 72e510b48a7e98130c3898680625441522c955c4
       st
     end
   end

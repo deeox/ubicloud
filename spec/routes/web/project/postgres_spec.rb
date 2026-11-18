@@ -122,8 +122,6 @@ RSpec.describe Clover, "postgres" do
         expect(PostgresResource.first.project_id).to eq(project.id)
       end
 
-<<<<<<< HEAD
-=======
       it "can create a PostgreSQL database with a private subnet IPv4 range" do
         visit "#{project.path}/postgres/create"
         fill_in "Name", with: "new-pg-db"
@@ -155,16 +153,6 @@ RSpec.describe Clover, "postgres" do
         expect(PostgresResource.count).to eq(0)
       end
 
-      it "prices n2d storage from the family's own rate on the create page" do
-        project.set_ff_enable_n2d_highmem(true)
-        project.set_ff_visible_postgres_locations(["gcp-us-central1"])
-        visit "#{project.path}/postgres/create"
-
-        rate = BillingRate.from_resource_properties("PostgresStorage", "standard-n2d-highmem", "gcp-us-central1")
-        expect(page.html).to include("$#{"%.2f" % (3000 * rate["unit_price"].to_f * 60 * 672)}/mo")
-      end
-
->>>>>>> 72e510b48a7e98130c3898680625441522c955c4
       it "cannot create new PostgreSQL database if project has hit spending cutoff" do
         cutoff_project(project)
         visit "#{project.path}/postgres/create"

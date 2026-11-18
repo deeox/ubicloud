@@ -19,7 +19,6 @@
   </div>
 </div>
 
-<<<<<<< HEAD
 <% if @project.get_ff_postgres_vpc_endpoint && (@pg.location.aws? || @pg.location.gcp?) %>
   <div class="p-6 border-t border-gray-200">
     <div class="md:flex md:items-center md:justify-between pb-2 lg:pb-4">
@@ -166,9 +165,11 @@
         </tbody>
       </table>
     </div>
-=======
+  </div>
+<% end %>
+
 <% if vpc_peering_enabled?(@pg.private_subnet) %>
-  <div class="p-6">
+  <div class="p-6 border-t border-gray-200">
     <div class="md:flex md:items-center md:justify-between pb-2 lg:pb-4">
       <div class="min-w-0 flex-1">
         <h3 class="text-2xl font-bold leading-7 text-gray-900 sm:truncate sm:text-2xl sm:tracking-tight">
@@ -197,6 +198,5 @@
         <% end %>
       </div>
     </div>
->>>>>>> 72e510b48a7e98130c3898680625441522c955c4
   </div>
 <% end %>
