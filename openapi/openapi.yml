@@ -2664,6 +2664,10 @@ paths:
           $ref: '#/components/responses/Error'
       tags:
         - VPC Peering
+  /project/{project_id}/location/{location}/storage-plan/postgres-bcache:
+    $ref: './openapi-clickgres.yml#/paths/~1project~1{project_id}~1location~1{location}~1storage-plan~1postgres-bcache'
+  /project/{project_id}/location/{location}/storage-plan/postgres-jolt:
+    $ref: './openapi-clickgres.yml#/paths/~1project~1{project_id}~1location~1{location}~1storage-plan~1postgres-jolt'
   /project/{project_id}/location/{location}/vm:
     get:
       operationId: listLocationVMs

@@ -160,6 +160,43 @@ module NetworkStorage
     configuration
   end
 
+  # Each storage plan route, with what its cache reads from a plan beyond
+  # the network volume fields: its cache choice and any settings of its own.
+  PLAN_CACHES = {
+    "postgres-jolt" => Jolt.method(:plan_settings),
+    "postgres-bcache" => ->(_params) { {cache: "bcache"} },
+  }.freeze
+
+  # The storage configuration a PostgreSQL create would build for the
+  # request, every default resolved. It is stored nowhere and has no
+  # generation; the resource that takes it writes its own.
+  def self.plan(route, params, location:, project:)
+    size = params.nonempty_str!("size")
+    option_tree, option_parents = PostgresResource.generate_postgres_options(project)
+    begin
+      Validation.validate_from_option_tree(option_tree, option_parents, {"location" => location, "family" => Option::POSTGRES_SIZE_OPTIONS[size]&.family, "size" => size})
+    rescue Validation::ValidationFailed => e
+      fail Validation::ValidationFailed.new({size: "Invalid size for this location."}) if e.details.key?(:family)
+
+      raise e
+    end
+
+    if (types = volume_types(location)).empty?
+      fail Validation::ValidationFailed.new({location: "#{location.display_name} offers no network storage, so there is no storage to plan"})
+    end
+    fields = requested_fields(params).except(:cache)
+    if fields[:storage_type] == LOCAL_NVME
+      fail Validation::ValidationFailed.new({storage_type: "A storage plan needs a network storage type. Available options: #{types.join(", ")}"})
+    end
+
+    settings = PLAN_CACHES.fetch(route).call(params)
+    ensure_family_allows!(size, network_storage: true)
+    # Without the project's jolt flag, the refusal is keyed tags, the field
+    # create selects jolt by; it goes with the flag.
+    configuration = requested_configuration(**fields, **settings, location:, project:, size:, plan: true)
+    configuration.except(PostgresStorageConfiguration::JsonField::ID, PostgresStorageConfiguration::JsonField::CREATED_AT)
+  end
+
   def self.requested_fields(params)
     {
       storage_type: params.nonempty_str("storage_type"),
@@ -183,7 +220,7 @@ module NetworkStorage
 
   # kept_cache is the cache the resource already has, which the project
   # flag does not take away.
-  def self.requested_configuration(storage_type:, size_gib:, iops:, throughput_mibps:, cache:, location:, project:, size:, kept_cache: nil, fixed_stripes: nil, chunk_n: nil)
+  def self.requested_configuration(storage_type:, size_gib:, iops:, throughput_mibps:, cache:, location:, project:, size:, kept_cache: nil, fixed_stripes: nil, stripes: nil, chunk_n: nil, plan: false)
     storage_type ||= LOCAL_NVME
     if storage_type == LOCAL_NVME
       if size_gib || iops || throughput_mibps
@@ -209,20 +246,19 @@ module NetworkStorage
 
     cache ||= PostgresStorageConfiguration::DEFAULT_CACHE_CHOICE
     kind, = PostgresStorageConfiguration::CACHE_CHOICES.fetch(cache)
-    # bcache fronts one volume. A jolt resource keeps its stripes; a new one
-    # gets the default stripes and chunk size, provisioned by default
-    # wherever the request leaves IOPS or throughput out.
-    stripes = 1
-    if kind == PostgresStorageConfiguration::Kind::JOLT
-      if fixed_stripes
-        stripes = fixed_stripes
-      else
-        stripes = Jolt.default_stripes(size, storage_type)
-        chunk_n ||= Jolt.default_chunk_n(size, size_gib, stripes)
-        default_iops, default_throughput_mibps = Jolt.default_provisioning(size, storage_type, size_gib, stripes, iops:)
-        iops ||= default_iops
-        throughput_mibps ||= default_throughput_mibps
-      end
+    # bcache fronts one volume. jolt lays out fixed_stripes as given;
+    # otherwise it takes the stripes requested or the default, defaulting
+    # the chunk size and provisioning wherever the request leaves them out.
+    if kind != PostgresStorageConfiguration::Kind::JOLT
+      stripes = 1
+    elsif fixed_stripes
+      stripes = fixed_stripes
+    else
+      stripes ||= Jolt.default_stripes(size, storage_type)
+      chunk_n ||= Jolt.default_chunk_n(size, size_gib, stripes)
+      default_iops, default_throughput_mibps = Jolt.default_provisioning(size, storage_type, size_gib, stripes, iops:)
+      iops ||= default_iops
+      throughput_mibps ||= default_throughput_mibps
     end
     begin
       validate_volume_config(storage_type, size_gib, iops, throughput_mibps, stripes:)
@@ -237,7 +273,8 @@ module NetworkStorage
     if kind == PostgresStorageConfiguration::Kind::JOLT && kept_kind != kind && !project.get_ff_postgres_jolt_cache
       fail Validation::ValidationFailed.new({tags: "jolt is not available for this project"})
     end
-    if stripes > Jolt::IMAGE_STRIPES
+    # A plan may lay out more stripes than the image assembles.
+    if !plan && stripes > Jolt::IMAGE_STRIPES
       fail Validation::ValidationFailed.new({size: "jolt in this image stripes across at most #{Jolt::IMAGE_STRIPES} volumes, not the #{stripes} this layout takes"})
     end
     PostgresResource.build_storage_configuration(storage_type, size_gib, iops, throughput_mibps, vm_size: size, cache:, stripes:, chunk_n: chunk_n || Jolt::DEFAULT_CHUNK_N)

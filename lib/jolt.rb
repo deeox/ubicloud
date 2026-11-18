@@ -105,6 +105,30 @@ module Jolt
     (slab * 1.065).ceil + 68 * cache_bytes / (4096 * chunk_n) + 3 * 2**20
   end
 
+  # API describes ordering; storage_configuration uses a full implementation
+  # name.
+  MODES = {"unordered" => "jolt", "ordered" => "jolt_ordered"}.freeze
+
+  # Default the selected mode, but leave unspecified stripe count and chunk
+  # size nil.
+  def self.plan_settings(params)
+    mode = params.nonempty_str("mode") || "unordered"
+    cache = MODES.fetch(mode) { fail Validation::ValidationFailed.new({mode: "mode must be one of #{MODES.keys.join(", ")}"}) }
+    stripes = params.int("stripes")
+    chunk_n = params.int("chunk_n")
+    ensure_takes!(stripes, chunk_n)
+    {cache:, stripes:, chunk_n:}
+  end
+
+  def self.ensure_takes!(stripes, chunk_n)
+    if stripes && !STRIPES.include?(stripes)
+      fail Validation::ValidationFailed.new({stripes: "jolt stripes across #{list(STRIPES)} volumes, not #{stripes}"})
+    end
+    if chunk_n && !CHUNK_NS.include?(chunk_n)
+      fail Validation::ValidationFailed.new({chunk_n: "jolt's chunk size is #{list(CHUNK_NS)}, not #{chunk_n}"})
+    end
+  end
+
   def self.aws_ebs_limits(vm_size, volume_type)
     Option::AWS_INSTANCE_TYPES.fetch(vm_size).fetch("ebs") if volume_type == NetworkVolume::VolumeType::GP3
   end
