@@ -183,7 +183,7 @@ module NetworkStorage
 
   # kept_cache is the cache the resource already has, which the project
   # flag does not take away.
-  def self.requested_configuration(storage_type:, size_gib:, iops:, throughput_mibps:, cache:, location:, project:, size:, kept_cache: nil, kept_stripes: 1)
+  def self.requested_configuration(storage_type:, size_gib:, iops:, throughput_mibps:, cache:, location:, project:, size:, kept_cache: nil, fixed_stripes: nil, chunk_n: nil)
     storage_type ||= LOCAL_NVME
     if storage_type == LOCAL_NVME
       if size_gib || iops || throughput_mibps
@@ -209,8 +209,21 @@ module NetworkStorage
 
     cache ||= PostgresStorageConfiguration::DEFAULT_CACHE_CHOICE
     kind, = PostgresStorageConfiguration::CACHE_CHOICES.fetch(cache)
-    # A jolt resource keeps its stripe; bcache fronts one volume.
-    stripes = (kind == PostgresStorageConfiguration::Kind::JOLT) ? kept_stripes : 1
+    # bcache fronts one volume. A jolt resource keeps its stripes; a new one
+    # gets the default stripes and chunk size, provisioned by default
+    # wherever the request leaves IOPS or throughput out.
+    stripes = 1
+    if kind == PostgresStorageConfiguration::Kind::JOLT
+      if fixed_stripes
+        stripes = fixed_stripes
+      else
+        stripes = Jolt.default_stripes(size, storage_type)
+        chunk_n ||= Jolt.default_chunk_n(size, size_gib, stripes)
+        default_iops, default_throughput_mibps = Jolt.default_provisioning(size, storage_type, size_gib, stripes, iops:)
+        iops ||= default_iops
+        throughput_mibps ||= default_throughput_mibps
+      end
+    end
     begin
       validate_volume_config(storage_type, size_gib, iops, throughput_mibps, stripes:)
     rescue Validation::ValidationFailed => e
@@ -224,7 +237,10 @@ module NetworkStorage
     if kind == PostgresStorageConfiguration::Kind::JOLT && kept_kind != kind && !project.get_ff_postgres_jolt_cache
       fail Validation::ValidationFailed.new({tags: "jolt is not available for this project"})
     end
-    PostgresResource.build_storage_configuration(storage_type, size_gib, iops, throughput_mibps, vm_size: size, cache:, stripes:)
+    if stripes > Jolt::IMAGE_STRIPES
+      fail Validation::ValidationFailed.new({size: "jolt in this image stripes across at most #{Jolt::IMAGE_STRIPES} volumes, not the #{stripes} this layout takes"})
+    end
+    PostgresResource.build_storage_configuration(storage_type, size_gib, iops, throughput_mibps, vm_size: size, cache:, stripes:, chunk_n: chunk_n || Jolt::DEFAULT_CHUNK_N)
   end
 
   # The local disks of a PostgreSQL size. Every AWS and GCP size has them;
@@ -276,6 +292,8 @@ module NetworkStorage
     # Omitted fields keep their values. IOPS and throughput carry over only
     # within a volume type because its limits determine valid values.
     stays_network = pg.network_backed? && fields[:storage_type] != LOCAL_NVME
+    # Only a jolt layout has stripes and a chunk size of its own to keep.
+    stays_jolt = stays_network && PostgresStorageConfiguration.cache_kind(current) == PostgresStorageConfiguration::Kind::JOLT
     if stays_network
       keeps_type = fields[:storage_type].nil? || fields[:storage_type] == pg.storage_type
       fields[:storage_type] ||= pg.storage_type
@@ -286,7 +304,7 @@ module NetworkStorage
         fields[:throughput_mibps] ||= pg.network_volume_throughput_mibps
       end
     end
-    requested = requested_configuration(**fields, location: pg.location, project:, size:, kept_cache: (pg.storage_cache if pg.network_backed?), kept_stripes: (stays_network ? pg.network_volume_count : 1))
+    requested = requested_configuration(**fields, location: pg.location, project:, size:, kept_cache: (pg.storage_cache if pg.network_backed?), fixed_stripes: (pg.network_volume_count if stays_jolt), chunk_n: (pg.jolt_chunk_n if stays_jolt))
     if PostgresStorageConfiguration.same_devices?(requested, current)
       ensure_local_fits_after_switch!(pg, target_storage_size_gib)
       return current
@@ -361,9 +379,10 @@ module NetworkStorage
         fail Validation::ValidationFailed.new({provisioned_iops: "IOPS for #{volume_type} must be between #{limits.iops.begin} and #{limits.iops.end}."})
       end
 
-      max_for_size = limits.max_iops_per_gib * size_gib.to_i
+      # A volume of any size takes the IOPS its type includes.
+      max_for_size = [limits.max_iops_per_gib * size_gib.to_i, limits.default_iops].max
       if iops > max_for_size
-        fail Validation::ValidationFailed.new({provisioned_iops: "IOPS for #{volume_type} cannot exceed #{limits.max_iops_per_gib} per GiB, which is #{max_for_size} at #{size_gib} GiB."})
+        fail Validation::ValidationFailed.new({provisioned_iops: "IOPS for #{volume_type} cannot exceed #{max_for_size} at #{size_gib} GiB."})
       end
     end
 

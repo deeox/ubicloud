@@ -382,6 +382,16 @@ RSpec.describe Clover, "postgres" do
           expect([pg.reload.storage_cache, pg.network_volume_size_gib]).to eq(["jolt", 8192])
         end
 
+        it "keeps a resource's stripes and chunk size when a resize names storage fields" do
+          create_on_gp3("test-postgres-jolt", tags: [{key: "chc_postgres_storage_cache", value: "jolt"}])
+          pg = PostgresResource.first(name: "test-postgres-jolt")
+          pg.update(target_storage_configuration: pg.copy_storage_configuration(stripes: 2, chunk_n: 16))
+
+          patch "/project/#{project.ubid}/location/aws-us-west-2/postgres/test-postgres-jolt", {network_volume_size_gib: 8192}.to_json
+          expect(last_response.status).to eq(200)
+          expect([pg.reload.network_volume_count, pg.jolt_chunk_n, pg.network_volume_size_gib]).to eq([2, 16, 8192])
+        end
+
         it "keeps a resource's cache when new tags leave out the storage cache tag" do
           create_on_gp3("test-postgres-jolt", tags: [{key: "chc_postgres_storage_cache", value: "jolt"}])
           pg = PostgresResource.first(name: "test-postgres-jolt")
@@ -574,7 +584,8 @@ RSpec.describe Clover, "postgres" do
           patch_layout(storage_type: "gp3", network_volume_size_gib: 4096, tags: [{key: "chc_postgres_storage_cache", value: "jolt"}])
 
           expect(last_response.status).to eq(200)
-          expect(aws_pg.reload.storage_cache).to eq("jolt")
+          # m8gd.large's 88.5 GB of cache holds under 0.9 of 4,096 GiB.
+          expect([aws_pg.reload.storage_cache, aws_pg.network_volume_count, aws_pg.jolt_chunk_n]).to eq(["jolt", 4, 2])
         end
 
         it "replaces servers to switch a network resource from bcache to jolt when the tag changes" do
@@ -585,7 +596,7 @@ RSpec.describe Clover, "postgres" do
 
           patch_layout(tags: [{key: "chc_postgres_storage_cache", value: "jolt"}])
           expect(last_response.status).to eq(200)
-          expect(aws_pg.reload.storage_cache).to eq("jolt")
+          expect([aws_pg.reload.storage_cache, aws_pg.network_volume_count, aws_pg.jolt_chunk_n]).to eq(["jolt", 4, 2])
           expect(aws_pg.storage_configuration_id).not_to eq(configuration_id)
           expect(aws_pg.network_volume_size_gib).to eq(4096)
           expect(aws_pg.representative_server.needs_recycling?).to be true

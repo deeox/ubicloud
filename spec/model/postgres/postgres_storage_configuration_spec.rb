@@ -83,6 +83,16 @@ RSpec.describe PostgresStorageConfiguration do
     end
   end
 
+  describe ".cache_size_gb" do
+    it "leaves the cache what /wal does not take" do
+      expect(described_class.cache_size_gb(described_class::LocalDisks.new(1, 950))).to eq(712.5)
+    end
+
+    it "leaves the cache the other disks where /wal takes the whole first one" do
+      expect(described_class.cache_size_gb(described_class::LocalDisks.new(4, 10))).to eq(30)
+    end
+  end
+
   describe ".jolt_spec" do
     it "records the chunk size whose module build the data device loads" do
       config = described_class.jolt_spec(described_class::LocalDisks.new(1, 950), volume_type: "gp3", size_gib: 1000, iops: nil, throughput_mibps: nil, profile: described_class::Profile::UNORDERED_WRITEBACK, chunk_n: 64)
@@ -95,7 +105,7 @@ RSpec.describe PostgresStorageConfiguration do
     end
 
     it "refuses a stripe count jolt cannot take" do
-      expect { jolt(1, 950, stripes: 3) }.to raise_error(ArgumentError, "jolt stripes across 1, 2, 4, 8 or 16 volumes, not 3")
+      expect { jolt(1, 950, stripes: 3) }.to raise_error(ArgumentError, "jolt stripes across 1, 2, 4, 8, 16, 32 or 64 volumes, not 3")
     end
 
     it "stripes across network volumes that split the totals, rounding each share up to gp3's included minimum" do

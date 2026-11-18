@@ -173,6 +173,11 @@ RSpec.describe NetworkStorage do
       expect { described_class.validate_volume_config("gp3", 32, 16_000, nil) }.not_to raise_error
     end
 
+    it "lets a volume too small for the ratio take the IOPS its type includes" do
+      expect { described_class.validate_volume_config("gp3", 4, 3000, nil) }.not_to raise_error
+      expect { described_class.validate_volume_config("gp3", 4, 3001, nil) }.to raise_error Validation::ValidationFailed
+    end
+
     it "fails when throughput is set for a type that derives it" do
       expect { described_class.validate_volume_config("io2", 256, 8000, 500) }.to raise_error Validation::ValidationFailed
       expect { described_class.validate_volume_config("io2", 256, 8000, nil) }.not_to raise_error
@@ -230,6 +235,47 @@ RSpec.describe NetworkStorage do
       expect(PostgresStorageConfiguration.cache_kind(request(nil))).to eq("bcache")
       project.set_ff_postgres_jolt_cache(true)
       expect(PostgresStorageConfiguration.cache_kind(request("jolt"))).to eq("jolt")
+    end
+
+    describe "jolt's default layout" do
+      before { project.set_ff_postgres_jolt_cache(true) }
+
+      def volumes(size: "m8gd.16xlarge", size_gib: 8000, iops: nil, throughput_mibps: nil, cache: "jolt", fixed_stripes: nil)
+        configuration = described_class.requested_configuration(storage_type: "gp3", size_gib:, iops:, throughput_mibps:, cache:,
+          location:, project:, size:, fixed_stripes:)
+        PostgresStorageConfiguration.network_volume_specs(configuration).map { it.slice("size_gib", "iops", "throughput_mibps") }
+      end
+
+      it "stripes a new resource by the instance's limits and provisions each stripe by default" do
+        expect(volumes(size: "m8gd.8xlarge")).to eq(Array.new(16) { {"size_gib" => 500, "iops" => 4375, "throughput_mibps" => 131} })
+      end
+
+      it "refuses a layout past the stripes the image assembles" do
+        # m8gd.16xlarge's baseline takes 32 stripes.
+        expect { volumes }.to raise_error(Validation::ValidationFailed) { expect(it.details).to eq(size: "jolt in this image stripes across at most 16 volumes, not the 32 this layout takes") }
+      end
+
+      it "provisions by default only what the request leaves out" do
+        expect(volumes(size: "m8gd.8xlarge", iops: 96_000).first).to eq({"size_gib" => 500, "iops" => 6000, "throughput_mibps" => 131})
+      end
+
+      it "accepts explicit IOPS on stripes too small for gp3's per-GiB ratio" do
+        expect(volumes(size: "m8gd.8xlarge", size_gib: 32, iops: 48_000)).to eq(Array.new(16) { {"size_gib" => 2, "iops" => 3000, "throughput_mibps" => 131} })
+      end
+
+      it "keeps a resource's stripes, and with them what it asks for" do
+        expect(volumes(fixed_stripes: 2)).to eq(Array.new(2) { {"size_gib" => 4000, "iops" => nil, "throughput_mibps" => nil} })
+      end
+
+      it "keeps a resource's chunk size" do
+        configuration = described_class.requested_configuration(storage_type: "gp3", size_gib: 8000, iops: nil, throughput_mibps: nil, cache: "jolt",
+          location:, project:, size: "m8gd.16xlarge", fixed_stripes: 8, chunk_n: 16)
+        expect(PostgresStorageConfiguration.data_device_spec(configuration)["chunk_n"]).to eq(16)
+      end
+
+      it "fronts bcache with one volume" do
+        expect(volumes(cache: nil)).to eq([{"size_gib" => 8000, "iops" => nil, "throughput_mibps" => nil}])
+      end
     end
   end
 end

@@ -1,0 +1,135 @@
+# frozen_string_literal: true
+
+RSpec.describe Jolt do
+  describe ".list" do
+    it "joins values for a message" do
+      expect(described_class.list([1, 2, 4])).to eq("1, 2 or 4")
+    end
+  end
+
+  describe ".default_stripes" do
+    it "takes the fewest gp3 volumes, from four, whose included IOPS and throughput cover the instance's EBS baseline" do
+      # m8gd.4xlarge's baseline of 20,000 IOPS is seven volumes' worth, so eight.
+      expect(described_class.default_stripes("m8gd.4xlarge", "gp3")).to eq(8)
+      # m8gd.large's 3,600 IOPS need two volumes, but a new resource gets at least four.
+      expect(described_class.default_stripes("m8gd.large", "gp3")).to eq(4)
+    end
+
+    it "plans past the stripes the image assembles" do
+      # m8gd.16xlarge's baseline of 80,000 IOPS is 27 volumes' worth.
+      expect(described_class.default_stripes("m8gd.16xlarge", "gp3")).to eq(32)
+    end
+
+    it "takes as many volumes as it may when none suffices" do
+      # m8idb.16xlarge's baseline of 240,000 IOPS is 80 volumes' worth.
+      expect(described_class.default_stripes("m8idb.16xlarge", "gp3")).to eq(64)
+    end
+
+    it "takes one volume off gp3" do
+      expect(described_class.default_stripes("m8gd.large", "io2")).to eq(1)
+    end
+  end
+
+  describe ".default_provisioning" do
+    it "provisions each stripe for its headroomed share of the baseline" do
+      # m8gd.4xlarge sustains 20,000 IOPS; at 8 stripes each takes 1.625 / 8
+      # of that: 4,063 IOPS.
+      expect(described_class.default_provisioning("m8gd.4xlarge", "gp3", 8000, 8)).to eq([32_504, nil])
+      # m8gd.16xlarge sustains 80,000 IOPS and 2,500 MB/s, its maximum too.
+      expect(described_class.default_provisioning("m8gd.16xlarge", "gp3", 8000, 16)).to eq([140_000, 4176])
+    end
+
+    it "caps IOPS at what a stripe's size takes, leaving the included IOPS" do
+      # 32 GiB over 16 stripes is 2 GiB each, which takes at most 1,000 IOPS.
+      expect(described_class.default_provisioning("m8gd.16xlarge", "gp3", 32, 16)).to eq([nil, 4176])
+    end
+
+    it "bounds the throughput default by the requested IOPS, which replace the IOPS default" do
+      # 3,000 IOPS per stripe allow 750 MiB/s, below the headroomed 1,789
+      # MiB/s each of 4 stripes would take of m8gd.48xlarge's baseline.
+      expect(described_class.default_provisioning("m8gd.48xlarge", "gp3", 8000, 4, iops: 12_000)).to eq([nil, 3000])
+    end
+
+    it "provisions nothing where each share fits in what the volume includes" do
+      expect(described_class.default_provisioning("m8gd.large", "gp3", 100, 4)).to eq([nil, nil])
+    end
+
+    it "provisions nothing off gp3" do
+      expect(described_class.default_provisioning("m8gd.16xlarge", "io2", 8000, 8)).to eq([nil, nil])
+    end
+  end
+
+  # Every AWS size with local NVMe that offers network storage, through
+  # 16xlarge, at the stripes a layout may plan.
+  describe "the default layout of each offered size" do
+    # gp3's list prices in terms of its storage: an IOPS-month past the
+    # included costs as much as 1/16 GiB-month, a MiB/s-month as much as 1/2.
+    gib_per_iops = 1r / 16
+    gib_per_mibps = 1r / 2
+
+    sizes = Option::POSTGRES_SIZE_OPTIONS.select do |size, option|
+      Option::AWS_FAMILY_VM_CONFIG.dig(option.family, :offered_with_network_storage) &&
+        Option::AWS_INSTANCE_TYPES.dig(size, "local_disks") && size =~ /\.(large|\d*xlarge)\z/ && size[/(\d+)xlarge/, 1].to_i <= 16
+    end.keys
+
+    it "covers every size" do
+      expect(sizes.size).to be > 100
+    end
+
+    sizes.each do |size|
+      it "meets #{size}'s EBS baseline for less than storage at NVMe parity" do
+        gp3 = NetworkVolume::LIMITS.fetch("gp3")
+        ebs = Option::AWS_INSTANCE_TYPES.fetch(size).fetch("ebs")
+        disks = NetworkStorage.local_disks(size)
+        size_gib = disks.count * disks.size_gb * 10**9 / 2**30
+        stripes = described_class.default_stripes(size, "gp3")
+        iops, mibps = described_class.default_provisioning(size, "gp3", size_gib, stripes)
+        iops ||= stripes * gp3.default_iops
+        mibps ||= stripes * gp3.default_throughput_mibps
+
+        expect(iops).to be >= ebs.fetch("baseline_iops")
+        expect(mibps).to be >= described_class.mbps_to_mibps(ebs.fetch("baseline_throughput_mbps"))
+        # m6idn and m8idb from 8xlarge pair a port built for EBS with small
+        # local disks, so storage at NVMe parity says little of their data.
+        next if size.start_with?("m6idn.", "m8idb.") && size[/(\d+)xlarge/, 1].to_i >= 8
+
+        paid = (iops - stripes * gp3.default_iops) * gib_per_iops + (mibps - stripes * gp3.default_throughput_mibps) * gib_per_mibps
+        expect(paid).to be < size_gib
+      end
+    end
+  end
+
+  describe ".default_chunk_n" do
+    it "keeps the default where the cache holds most of the backing data" do
+      # m8gd.large caches 88.5 GB, over 0.9 of 80 GiB.
+      expect(described_class.default_chunk_n("m8gd.large", 80, 4)).to eq(32)
+    end
+
+    it "takes the smallest chunk whose memory fits where the cache holds less" do
+      # N=2 takes about 13% of m8gd.large's 8 GiB at 4 stripes.
+      expect(described_class.default_chunk_n("m8gd.large", 100, 4)).to eq(2)
+    end
+
+    it "takes a larger smaller chunk where the smallest would not fit" do
+      # On i7i.8xlarge, N=2 would take about 17.5% of RAM, N=8 about 5%.
+      expect(described_class.default_chunk_n("i7i.8xlarge", 20_000, 16)).to eq(8)
+    end
+
+    it "keeps the default where no smaller chunk's memory would fit" do
+      # i8ge.large caches 937 GB on 16 GiB, where N=8 would take about 18%.
+      expect(described_class.default_chunk_n("i8ge.large", 4000, 4)).to eq(32)
+    end
+  end
+
+  describe ".memory_bytes" do
+    it "budgets a little over the measured footprint of an 84 GiB cache on one stripe at N=32" do
+      # Measured: 398.4 MiB; the budget adds the group pool's rounding.
+      expect(described_class.memory_bytes(84_399 * 2**20, 32, 1) / 2**20).to eq(406)
+    end
+
+    it "bounds the grace slab between 16 MiB and 1 GiB" do
+      expect(described_class.memory_bytes(2**30, 32, 0)).to eq((16 * 2**20 * 1.065).ceil + 68 * 2**30 / (4096 * 32) + 3 * 2**20)
+      expect(described_class.memory_bytes(1024 * 2**30, 32, 0)).to eq((2**30 * 1.065).ceil + 68 * 1024 * 2**30 / (4096 * 32) + 3 * 2**20)
+    end
+  end
+end

@@ -171,8 +171,7 @@ class PostgresStorageConfiguration < Sequel::Model
   # spans disks. Members of that array may differ in size.
   def self.local_layout(local_disks)
     disks = Array.new(local_disks.count) { "nvme#{it}" }
-    wal_gb = [local_disks.count * local_disks.size_gb * WAL_SHARE_OF_LOCAL_DISKS, WAL_MIN_GIB * GB_PER_GIB].max
-    if wal_gb >= local_disks.size_gb
+    if wal_size_gb(local_disks) >= local_disks.size_gb
       fail ArgumentError, "no local disk left for the cache" if local_disks.count == 1
       wal, caches, partitions = disks.first, disks.drop(1), []
     else
@@ -186,6 +185,15 @@ class PostgresStorageConfiguration < Sequel::Model
     return [wal, caches.first, partitions, []] if caches.one?
 
     [wal, "cache-raid", partitions, [{JsonField::ID => "cache-raid", JsonField::KIND => Kind::MD_RAID0, JsonField::MEMBERS => caches}]]
+  end
+
+  def self.wal_size_gb(local_disks) = [local_disks.count * local_disks.size_gb * WAL_SHARE_OF_LOCAL_DISKS, WAL_MIN_GIB * GB_PER_GIB].max
+
+  # The local storage left for the cache once /wal has its share, in GB.
+  def self.cache_size_gb(local_disks)
+    total_gb = local_disks.count * local_disks.size_gb
+    wal_gb = wal_size_gb(local_disks)
+    (wal_gb >= local_disks.size_gb) ? total_gb - local_disks.size_gb : total_gb - wal_gb
   end
 
   # In stripe order: the order the data device lists them, which jolt
