@@ -61,6 +61,7 @@ class UBID
   TYPE_RESOURCE_CREDIT = "r9"
   TYPE_GITHUB_INSTALLATION = "g1"
   TYPE_GITHUB_RUNNER = "gr"
+  TYPE_GITHUB_ACTIVE_WORKFLOW_RUN = "gw"
   TYPE_VM_POOL = "vp"
   TYPE_POSTGRES_RESOURCE = "pg"
   TYPE_POSTGRES_SERVER = "pv"
@@ -129,6 +130,7 @@ class UBID
   # TYPE_POSTGRES_WAL_SHADOW = "pw"
   # TYPE_POSTGRES_WAL_LISTENER = "w1"
   # TYPE_POSTGRES_VPC_ENDPOINT = "ve"
+  TYPE_VPC_PEERING = "px"
 
   # Common entropy-based type for everything else
   TYPE_ETC = "et"

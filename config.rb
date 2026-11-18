@@ -142,6 +142,7 @@ module Config
   override :pg_network_metering_enabled, false, bool
   optional :pg_network_metering_gcp_tier_map_path, string
   override :private_link_service_enabled, false, bool
+  override :vpc_peering_enabled, false, bool
   optional :git_commit_hash, string
   optional :ip_from_header, string
   optional :ubid_routing_stamp, match?(/\A[0-9a-hj-km-np-tv-z]{2}\z/)
@@ -162,7 +163,7 @@ module Config
   optional :github_runner_aws_spot_instance_max_price_per_vcpu, float
   override :github_runner_aws_spill_threshold_seconds, 30, int
   override :github_runner_aws_spill_vcpu_capacity, 100, int
-  override :github_runner_aws_spill_runner_capacity, 50, int
+  override :github_runner_aws_spill_installation_capacity, 50, int
   # 0 disables the limit on unallocated runner VMs
   override :github_runner_allocation_slots, 1000, int
 
@@ -253,6 +254,8 @@ module Config
   override :postgres_walg_direct_io_enabled, false, bool
   override :aws_postgres_blob_storage_iam_sweep, true, bool
   override :gcp_postgres_iam_access, false, bool
+  override :gcp_postgres_dual_nic, false, bool
+  override :gcp_postgres_mgmt_net4, "100.64.32.0/19", string
   override :postgres_internal_firewall_cidrs, "", array(string)
   optional :postgres_timeseries_match_name_export_regex, string
   override :walshadow_release_base_url, "https://github.com/ClickHouse/walshadow/releases/download", string
@@ -290,12 +293,12 @@ module Config
   optional :ubicloud_images_r2_access_key, string, clear: true
   optional :ubicloud_images_r2_secret_key, string, clear: true
 
-  override :github_ubuntu_2204_x64_aws_ami_version, "ami-06d3e99864b286766", string
-  override :github_ubuntu_2404_x64_aws_ami_version, "ami-0293aac3f1cbfe4c6", string
-  override :github_ubuntu_2604_x64_aws_ami_version, "ami-0c9c90d515f4cdddb", string
-  override :github_ubuntu_2204_arm64_aws_ami_version, "ami-0e9c89341de1180df", string
-  override :github_ubuntu_2404_arm64_aws_ami_version, "ami-0bd350cd62c8189a9", string
-  override :github_ubuntu_2604_arm64_aws_ami_version, "ami-0a3ac6a7ca9142d5c", string
+  override :github_ubuntu_2204_x64_aws_ami_version, "ami-029bfa2717bc076d5", string
+  override :github_ubuntu_2404_x64_aws_ami_version, "ami-0b366030b380c6f37", string
+  override :github_ubuntu_2604_x64_aws_ami_version, "ami-0cecbc34a4a386480", string
+  override :github_ubuntu_2204_arm64_aws_ami_version, "ami-09881ffe6d8b3f5f0", string
+  override :github_ubuntu_2404_arm64_aws_ami_version, "ami-07430566ab362965d", string
+  override :github_ubuntu_2604_arm64_aws_ami_version, "ami-0cda12701e090ac05", string
   override :postgres_gce_image_gcp_project_id, "ubicloud-images", string
 
   # Allocator

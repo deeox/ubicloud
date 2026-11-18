@@ -27,8 +27,6 @@ class Prog::Vnet::Gcp::SubnetNexus < Prog::Base
   # See doc/gcp_firewall_architecture.md for the full design.
   ALLOW_SUBNET_BASE_PRIORITY = 1000
 
-  MANAGEMENT_NET4 = "100.64.0.0/20"
-
   def self.assemble_management(location_id)
     unless (location = Location[location_id])&.gcp?
       fail "No existing GCP location"
@@ -42,7 +40,7 @@ class Prog::Vnet::Gcp::SubnetNexus < Prog::Base
     DB.transaction do
       PrivateSubnet.dataset.insert_conflict(target: key.keys).insert(
         id: PrivateSubnet.generate_uuid,
-        net4: MANAGEMENT_NET4,
+        net4: Config.gcp_postgres_mgmt_net4,
         net6: Prog::Vnet::SubnetNexus.random_private_ipv6(location, project).to_s,
         state: "waiting",
         **key,
@@ -53,7 +51,7 @@ class Prog::Vnet::Gcp::SubnetNexus < Prog::Base
   end
 
   label def start
-    register_deadline("wait", 5 * 60)
+    register_deadline("wait", 5 * 60, message: "finish setup")
 
     gcp_vpc = private_subnet.gcp_vpc ||
       ((private_subnet.gcp_management? || private_subnet.project.gcp_dedicated_subnet_vpcs) ? ensure_dedicated_vpc : ensure_shared_vpc)
@@ -176,9 +174,16 @@ class Prog::Vnet::Gcp::SubnetNexus < Prog::Base
   end
 
   label def destroy
+    peerings = private_subnet.vpc_peerings_dataset
+    unless peerings.empty?
+      VpcPeering.incr_destroy(peerings.not_deleting.select(:id))
+      Clog.emit("Cannot destroy subnet with VPC peerings, waiting for them to be destroyed", private_subnet)
+      nap 5
+    end
+
     # Dedicated VPC teardown happens inline in finish_destroy and can be slow.
     dedicated_vpc = private_subnet.gcp_vpc&.dedicated_for_subnet_id == private_subnet.id
-    register_deadline("destroy", dedicated_vpc ? 15 * 60 : 5 * 60)
+    register_deadline("destroy", dedicated_vpc ? 15 * 60 : 5 * 60, message: "finish destroying")
     decr_destroy
     private_subnet.remove_all_firewalls
 

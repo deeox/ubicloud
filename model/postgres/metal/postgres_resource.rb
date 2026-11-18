@@ -16,6 +16,11 @@ class PostgresResource < Sequel::Model
 
     private
 
+    def metal_private_dns_records
+      vm = representative_server.vm
+      {A: vm.private_ipv4_string, AAAA: vm.private_ipv6_string}
+    end
+
     def metal_boot_image(pg_version, arch, family)
       "postgres-#{family}"
     end
@@ -25,6 +30,21 @@ class PostgresResource < Sequel::Model
         .reject(&:is_representative)
         .select { |server| server.vm.vm_storage_volumes.filter { it.boot }.any? { it.boot_image.version >= UPGRADE_IMAGE_MIN_VERSIONS.dig(server.image_family, target_version) } }
         .max_by(&:created_at)
+    end
+
+    def metal_use_separate_management_nic?
+      false
+    end
+
+    def metal_ensure_management_subnet
+    end
+
+    def metal_management_nic_use_eip?
+      true
+    end
+
+    def metal_mgmt_ssh_via_user_security_group?
+      true
     end
 
     def metal_lockout_mechanisms

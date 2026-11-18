@@ -180,6 +180,12 @@ module AdminModelSpecHelper
       GithubRunner.create(installation_id: installation.id, repository_name: "test-repo", label: "ubicloud")
     end
 
+    def create_github_active_workflow_run
+      installation = GithubInstallation.create(installation_id: 123, name: "test-installation", type: "User")
+      repo = GithubRepository.create(installation_id: installation.id, name: "test-repo")
+      GithubActiveWorkflowRun.create(installation_id: installation.id, repository_id: repo.id, repository_name: "test-user/test-repo", run_id: 111, run_attempt: 1, create_date: Time.now.utc.to_date, head_branch: "main", head_repository_full_name: "test-user/test-repo", event: "push", status: "queued", display_title: "CI", commit_message: "cm", actor_login: "al", cache_scope: "main")
+    end
+
     def create_globally_blocked_dnsname
       GloballyBlockedDnsname.create(dns_name: "blocked.example.com")
     end
@@ -734,6 +740,22 @@ module AdminModelSpecHelper
     def create_vm_storage_volume
       vm = create_vm
       VmStorageVolume.create(vm_id: vm.id, boot: false, size_gib: 10, disk_index: 1)
+    end
+
+    def create_vpc_peering
+      ps = create_private_subnet
+      VpcPeering.create(private_subnet_id: ps.id, peer_account_id: "111122223333", peer_vpc_id: "vpc-0a1b2c3d4e5f60718", peer_cidrs: Sequel.pg_array(["10.200.0.0/16"], :cidr))
+    end
+
+    def create_vpc_peering_aws_resource
+      vp = create_vpc_peering
+      VpcPeeringAwsResource.create_with_id(vp, peer_region: "us-east-1", peering_connection_id: "pcx-0123456789abcdef0", requester_account_id: "999988887777", expires_at: Time.now + 7 * 24 * 60 * 60)
+    end
+
+    def create_vpc_peering_gcp_resource
+      ps = create_private_subnet
+      vp = VpcPeering.create(private_subnet_id: ps.id, peer_account_id: "customer-project", peer_vpc_id: "projects/customer-project/global/networks/customer-vpc")
+      VpcPeeringGcpResource.create_with_id(vp, peering_name: "ubicloud-#{vp.ubid}")
     end
 
     def create_network_volume

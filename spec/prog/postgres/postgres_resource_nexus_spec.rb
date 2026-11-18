@@ -255,6 +255,21 @@ RSpec.describe Prog::Postgres::PostgresResourceNexus do
       ]
     end
 
+    it "gives a new dual-NIC GCP resource a management NIC and no SSH rule in the internal firewall" do
+      allow(Config).to receive(:control_plane_outbound_cidrs).and_return(["1.2.3.4/32"])
+      gcp_location = Location[name: "gcp-us-central1"]
+      mgmt_subnet = PrivateSubnet.create(name: PrivateSubnet::GCP_MANAGEMENT_SUBNET_NAME, project_id: postgres_project.id,
+        location_id: gcp_location.id, net4: "100.64.0.0/20", net6: "fd1b:9793:dcef:cd0e::/64")
+      Strand.create_with_id(mgmt_subnet, prog: "Vnet::Gcp::SubnetNexus", label: "wait")
+      customer_project.set_ff_postgres_gcp_dual_nic(true)
+
+      pg = described_class.assemble(project_id: customer_project.id, location_id: gcp_location.id, name: "pg-name",
+        target_vm_size: "c4a-standard-4", target_storage_size_gib: 375).subject
+
+      expect(pg.representative_server.vm.management_nic.private_subnet_id).to eq(mgmt_subnet.id)
+      expect(pg.internal_firewall.firewall_rules.map { it.port_range.to_range }).not_to include(22...23)
+    end
+
     it "applies Config.postgres_internal_firewall_cidrs to the internal firewall" do
       expect(Config).to receive(:postgres_internal_firewall_cidrs).and_return(["3.143.188.173/32", "18.224.223.229/32"]).at_least(:once)
       pg = described_class.assemble(project_id: customer_project.id, location_id:, name: "pg-name", target_vm_size: "standard-2", target_storage_size_gib: 128).subject
@@ -623,6 +638,31 @@ RSpec.describe Prog::Postgres::PostgresResourceNexus do
       it "hops even if dns zone is not configured" do
         postgres_server
         expect { nx.refresh_dns_record }.to hop("wait")
+      end
+
+      it "publishes only the private A record for GCP and moves it to a new representative server" do
+        standby = create_postgres_server(resource: postgres_resource, is_representative: false)
+        primary_ip = postgres_server.vm.private_ipv4_string
+        standby_ip = standby.vm.private_ipv4_string
+        expect(standby_ip).not_to eq primary_ip
+        postgres_resource.update(location_id: Location[name: "gcp-us-central1"].id)
+        dns_zone = DnsZone.create(project_id: postgres_project.id, name: "pg.example.com")
+        dns_zone.insert_record(record_name: private_hostname, type: "AAAA", ttl: 10, data: "fd00::2")
+
+        expect { nx.refresh_dns_record }.to hop("wait")
+        records = DnsRecord.where(dns_zone_id: dns_zone.id, name: private_hostname)
+        expect(records.select_order_map([:type, :data, :tombstoned])).to eq [
+          ["A", primary_ip, false],
+          ["AAAA", "fd00::2", false],
+          ["AAAA", "fd00::2", true],
+        ]
+
+        postgres_server.update(is_representative: false)
+        standby.update(is_representative: true)
+        expect { described_class.new(st).refresh_dns_record }.to hop("wait")
+        expect(records.where(type: "A").select_map([:data, :tombstoned])).to contain_exactly(
+          [primary_ip, false], [primary_ip, true], [standby_ip, false],
+        )
       end
 
       it "hops to wait if initial_provisioning is not set even with dns zone" do
@@ -1164,7 +1204,7 @@ RSpec.describe Prog::Postgres::PostgresResourceNexus do
       Strand.create_with_id(pls, prog: "Vnet::Aws::PrivateLinkServiceNexus", label: "wait")
       st.update(label: "destroy")
       nx.incr_destroy
-      expect(nx).to receive(:register_deadline).with(nil, 20 * 60)
+      expect(nx).to receive(:register_deadline).with(nil, 20 * 60, message: "finish destroying")
       expect { nx.destroy }.to hop("wait_children_destroyed")
       expect(pls.destroy_set?).to be true
       expect(pls.reload.postgres_resource_id).to eq postgres_resource.id

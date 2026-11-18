@@ -32,6 +32,21 @@ RSpec.describe Prog::Vm::HostNexus do
       expect(st.subject.provider).to be_nil
     end
 
+    it "creates the given ipv4 subnets and populates their addresses" do
+      st = described_class.assemble("127.0.0.1", ipv4_subnets: ["89.117.242.160/28", "89.117.243.8/30"])
+      expect(st.subject.assigned_subnets.map { it.cidr.to_s }).to contain_exactly("127.0.0.1/32", "89.117.242.160/28", "89.117.243.8/30")
+      expect(st.subject.assigned_host_addresses.map { it.ip.to_s }).to eq(["127.0.0.1/32"])
+      expect(DB[:ipv4_address].select_order_map(:ip).map(&:to_s)).to eq((160..175).map { "89.117.242.#{it}" } + (8..11).map { "89.117.243.#{it}" })
+    end
+
+    it "creates the provider and the host address for a provider without an api" do
+      st = described_class.assemble("127.0.0.1", provider_name: "other", server_identifier: "1")
+      expect(st.subject.provider_name).to eq("other")
+      expect(st.subject.provider.server_identifier).to eq("1")
+      expect(st.subject.assigned_subnets.map { it.cidr.to_s }).to eq(["127.0.0.1/32"])
+      expect(st.subject.assigned_host_addresses.map { it.ip.to_s }).to eq(["127.0.0.1/32"])
+    end
+
     it "sets the server name and leaves the other provider api pulls to the strand for a hetzner host" do
       rename = stub_request(:post, "https://robot-ws.your-server.de/server/1").to_return(status: 200, body: "{}")
       st = described_class.assemble("127.0.0.1", provider_name: HostProvider::HETZNER_PROVIDER_NAME, server_identifier: "1")
@@ -70,6 +85,14 @@ RSpec.describe Prog::Vm::HostNexus do
 
       st = described_class.assemble("1.2.3.4", install_os: true)
       expect(st.stack.first["install_os"]).to be true
+
+      st = described_class.assemble("1.2.3.5", install_os: "Debian-1300-trixie-amd64-base.tar.gz")
+      expect(st.stack.first["install_os"]).to eq "Debian-1300-trixie-amd64-base.tar.gz"
+    end
+
+    it "stores ipv6_disabled on the host" do
+      expect(described_class.assemble("127.0.0.1").subject.ipv6_disabled).to be false
+      expect(described_class.assemble("1.2.3.4", ipv6_disabled: true).subject.ipv6_disabled).to be true
     end
   end
 
@@ -233,6 +256,11 @@ RSpec.describe Prog::Vm::HostNexus do
       expect { nx.start }.to hop("create_addresses")
     end
 
+    it "hops to setup_ssh_keys for a host whose provider has no api" do
+      st = described_class.assemble("192.168.0.2", provider_name: "other", server_identifier: "1")
+      expect { described_class.new(st).start }.to hop("setup_ssh_keys")
+    end
+
     it "hops to install_host_os when assembled with install_os" do
       st = described_class.assemble("192.168.0.2", install_os: true)
       expect { described_class.new(st).start }.to hop("install_host_os")
@@ -260,6 +288,16 @@ RSpec.describe Prog::Vm::HostNexus do
     it "hops to setup_ssh_keys without installing when the host is not on Hetzner" do
       st = described_class.assemble("192.168.0.2", install_os: true)
       expect { described_class.new(st).install_host_os }.to hop("setup_ssh_keys")
+    end
+
+    it "does not set os_image_filename when install_os is true" do
+      nx = described_class.new(assemble_hetzner_host(install_os: true))
+      expect { nx.install_host_os }.to hop("start", "Hetzner::InstallOs") { !it.strand_update_args[:stack].first.key?("os_image_filename") }
+    end
+
+    it "passes the image filename to Hetzner::InstallOs when install_os is a string" do
+      nx = described_class.new(assemble_hetzner_host(install_os: "Debian-1300-trixie-amd64-base.tar.gz"))
+      expect { nx.install_host_os }.to hop("start", "Hetzner::InstallOs") { it.strand_update_args[:stack].first["os_image_filename"] == "Debian-1300-trixie-amd64-base.tar.gz" }
     end
 
     it "returns to setup_ssh_keys once the OS is installed" do
@@ -329,6 +367,14 @@ RSpec.describe Prog::Vm::HostNexus do
     it "pushes a bootstrap rhizome process, returning to check_ip_reachability" do
       expect { nx.bootstrap_rhizome }.to hop("start", "BootstrapRhizome") { |hop|
         expect(hop.strand_update_args[:stack].first).to include("target_folder" => "host", "link" => ["Vm::HostNexus", "check_ip_reachability"])
+      }
+    end
+  end
+
+  describe "#configure_storage_trim" do
+    it "pushes the setup program, returning to wait" do
+      expect { nx.configure_storage_trim }.to hop("start", "SetupStorageTrim") { |hop|
+        expect(hop.strand_update_args[:stack].first).to include("link" => ["Vm::HostNexus", "wait"])
       }
     end
   end
@@ -424,12 +470,14 @@ RSpec.describe Prog::Vm::HostNexus do
         "InstallDnsmasq",
         "LearnCpu",
         "LearnMemory",
+        "LearnNetwork",
         "LearnOs",
         "LearnPci",
         "LearnStorage",
         "SetupCsumGuard",
         "SetupNftables",
         "SetupNodeExporter",
+        "SetupStorageTrim",
         "SetupSysstat",
         "Vm::PrepHost",
       ])
@@ -443,22 +491,6 @@ RSpec.describe Prog::Vm::HostNexus do
       expect { nx.prep }.to hop("wait_prep")
 
       expect(Strand.where(parent_id: st.id).select_map(:prog)).to include("SetupNdpProxy")
-    end
-
-    it "sets up the ndp proxy alongside LearnNetwork when net6 is not known yet" do
-      vm_host.update(ndp_needed: true)
-
-      expect { nx.prep }.to hop("wait_prep")
-
-      child_progs = Strand.where(parent_id: st.id).select_map(:prog)
-      expect(child_progs).to include("SetupNdpProxy", "LearnNetwork")
-    end
-
-    it "learns the network from the host if it is not set a-priori" do
-      expect { nx.prep }.to hop("wait_prep")
-
-      child_progs = Strand.where(parent_id: st.id).select_map(:prog)
-      expect(child_progs).to include("LearnNetwork")
     end
 
     it "passes format_storage to LearnStorage when assembled with install_os, regardless of provider" do
@@ -476,10 +508,11 @@ RSpec.describe Prog::Vm::HostNexus do
   end
 
   describe "#os_supports_slices?" do
-    it "returns true if the OS supports slices" do
+    it "returns true unless the OS is Ubuntu 22.04" do
       expect(nx.os_supports_slices?("ubuntu-22.04")).to be false
       expect(nx.os_supports_slices?("ubuntu-24.04")).to be true
       expect(nx.os_supports_slices?("ubuntu-26.04")).to be true
+      expect(nx.os_supports_slices?("debian-13")).to be true
     end
   end
 
@@ -626,6 +659,12 @@ RSpec.describe Prog::Vm::HostNexus do
       expect { nx.wait }.to hop("configure_metrics")
     end
 
+    it "hops to configure_storage_trim when needed" do
+      nx.incr_configure_storage_trim
+      expect { nx.wait }.to hop("configure_storage_trim")
+      expect(vm_host.configure_storage_trim_set?).to be false
+    end
+
     it "hops to enable_csum_guard when needed" do
       nx.incr_enable_csum_guard
       expect { nx.wait }.to hop("enable_csum_guard")
@@ -725,7 +764,7 @@ RSpec.describe Prog::Vm::HostNexus do
     end
 
     it "registers a short deadline if host is unavailable" do
-      expect(nx).to receive(:register_deadline).with("wait", 90)
+      expect(nx).to receive(:register_deadline).with("wait", 90, message: "become available")
       expect(nx).to receive(:available?).and_return(false)
       expect { nx.unavailable }.to nap(30)
     end
@@ -818,6 +857,7 @@ RSpec.describe Prog::Vm::HostNexus do
       expect(sshable).to receive(:_cmd).with("sudo tee /etc/systemd/system/vmhost-metrics.timer > /dev/null", stdin: "[Unit]\nDescription=Run VmHost Metrics Collection Periodically\n\n[Timer]\nOnBootSec=30s\nOnUnitActiveSec=15s\nAccuracySec=1s\n\n[Install]\nWantedBy=timers.target\n")
       expect(sshable).to receive(:_cmd).with("sudo systemctl daemon-reload")
       expect(sshable).to receive(:_cmd).with("sudo systemctl enable --now vmhost-metrics.timer")
+      expect(sshable).to receive(:_cmd).with("sudo host/bin/setup-nvme-write-metrics")
       expect { nx.configure_metrics }.to hop("wait")
     end
   end

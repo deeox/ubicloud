@@ -361,6 +361,8 @@ class Project < Sequel::Model
     :visible_locations,
     :visible_postgres_locations,
     :vm_public_ssh_keys,
+    :vpc_peering_aws,
+    :vpc_peering_gcp,
     :postgres_aws_use_different_azs_for_standbys,
     :postgres_backup_download_minio,
     :postgres_instance_type_fallback,
@@ -379,6 +381,8 @@ class Project < Sequel::Model
     :postgres_net_cpu_tuning_x64,
     :postgres_net_cpu_tuning_arm64,
     :postgres_checkpoint_timeout_tuning,
+    :postgres_gcp_dual_nic,
+    :postgres_gcp_ssh_ipv6,
   )
 end
 

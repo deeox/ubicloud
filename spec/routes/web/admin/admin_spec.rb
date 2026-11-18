@@ -897,8 +897,8 @@ RSpec.describe CloverAdmin do
       ["VmVCpu", "32", "16"],
       ["GithubRunnerVCpu", "400", "0"],
       ["GithubRunnerVCpuArm", "100", "0"],
-      ["GithubRunnerVCpuAws", "500", "0"],
-      ["GithubRunnerVCpuArmAws", "500", "0"],
+      ["GithubRunnerVCpuAws", "128", "0"],
+      ["GithubRunnerVCpuArmAws", "128", "0"],
       ["PostgresVCpu", "128", "0"],
       ["KubernetesVCpu", "32", "0"],
       ["MachineImageVersion", "16", "0"],
@@ -1660,8 +1660,8 @@ RSpec.describe CloverAdmin do
     expect(vmh.semaphores_dataset.select_map(:name)).to eq ["hardware_reset"]
   end
 
-  it "does not offer provider-backed actions for VmHosts without a provider" do
-    vmh = Prog::Vm::HostNexus.assemble("127.0.0.2").subject
+  it "does not offer provider-backed actions for VmHosts without a provider api" do
+    vmh = Prog::Vm::HostNexus.assemble("127.0.0.2", provider_name: "other", server_identifier: "1").subject
     fill_in "UBID, UUID, or prefix:term", with: vmh.ubid
     click_button "Show Object"
     expect(find_by_id("action-list").all("a").map(&:text)).not_to include("Hardware Reset", "Power On", "Power Status")
@@ -1756,7 +1756,7 @@ RSpec.describe CloverAdmin do
 
     download_strands = Strand.where(prog: "DownloadBootImage").all
     downloaded_names = download_strands.map { it.stack.first["image_name"] }.sort
-    expect(downloaded_names).to eq %w[almalinux-9 debian-12 github-ubuntu-2204 github-ubuntu-2404 postgres-ubuntu-2204 postgres-ubuntu-2604 ubuntu-jammy ubuntu-noble].freeze
+    expect(downloaded_names).to eq %w[almalinux-10 almalinux-9 debian-12 debian-13 github-ubuntu-2204 github-ubuntu-2404 postgres-ubuntu-2204 postgres-ubuntu-2604 ubuntu-jammy ubuntu-noble ubuntu-resolute].freeze
   end
 
   it "supports moving VmHost to github-runners location and downloading github images" do
@@ -1985,6 +1985,15 @@ RSpec.describe CloverAdmin do
     expect(page.title).to eq "Ubicloud Admin - GithubRunner #{runner.ubid}"
     expect(page.all(".workflow-job-table td").map(&:text))
       .to eq ["id", "60587328050", "name", "ubicloud-standard-2", "status", "in_progress"]
+  end
+
+  it "does not show workflow job for github runner as extra if job_id is set" do
+    workflow_job = {id: 60587328050, name: "ubicloud-standard-2", status: "in_progress"}
+    installation_id = GithubInstallation.create(installation_id: 123, name: "ubicloud", type: "User").id
+    runner = GithubRunner.create(repository_name: "ubicloud/ubicloud", label: "ubicloud-standard-2", installation_id:, workflow_job:, job_id: 60587328050)
+    visit "/model/GithubRunner/#{runner.ubid}"
+    expect(page.title).to eq "Ubicloud Admin - GithubRunner #{runner.ubid}"
+    expect(page.all(".workflow-job-table")).to be_empty
   end
 
   it "allows browsing and searching GithubRepository" do
@@ -3465,27 +3474,34 @@ RSpec.describe CloverAdmin do
     vm8 = create_vm(vcpus: 8, family: "m7a")
     GithubRunner.create(installation_id:, repository_name:, label: "ubicloud-standard-8", allocated_at: Time.now, vm_id: vm8.id, location_id: vm8.location_id)
     vm30 = create_vm(vcpus: 32, family: "m7a", allocated_at: Time.now)
-    GithubRunner.create(installation_id:, repository_name:, label: "ubicloud-standard-30", allocated_at: Time.now, vm_id: vm30.id, location_id: vm30.location_id)
+    GithubRunner.create(installation_id:, repository_name:, label: "ubicloud-standard-30", allocated_at: Time.now, vm_id: vm30.id, location_id: Location::HETZNER_HEL1_ID)
+    expect(Config).to receive(:github_runner_aws_location_id).and_return(Location::HETZNER_HEL1_ID)
     create_vm_host(location_id: Location::GITHUB_RUNNERS_ID, family: "standard", used_cores: 12, total_cores: 48)
     create_vm_host(location_id: Location::HETZNER_FSN1_ID, family: "premium", used_cores: 12, total_cores: 24)
-    create_vm(boot_image: Config.github_ubuntu_2204_x64_aws_ami_version, vcpus: 4)
-    create_vm(boot_image: Config.github_ubuntu_2404_x64_aws_ami_version, vcpus: 8)
-    create_vm(arch: "arm64", boot_image: Config.github_ubuntu_2404_arm64_aws_ami_version, vcpus: 16)
+    service_project = Project.create(name: "runner-service")
+    aws_location = Location.create(name: "eu-central-1", provider: "aws", project_id: service_project.id, display_name: "aws-eu-central-1", ui_name: "AWS Frankfurt", visible: true)
+    allow(Config).to receive_messages(github_runner_service_project_id: service_project.id, github_runner_aws_location_id: aws_location.id)
+    create_vm(project_id: service_project.id, location_id: aws_location.id, name: "aws-vm-1", vcpus: 4)
+    create_vm(project_id: service_project.id, location_id: aws_location.id, name: "aws-vm-2", vcpus: 8)
+    create_vm(project_id: service_project.id, location_id: aws_location.id, name: "aws-vm-3", arch: "arm64", vcpus: 16)
+    installation.add_private_subnet(PrivateSubnet.create(name: "aws-ps", project_id: project.id, location_id: aws_location.id, net4: "10.0.0.0/26", net6: "fd10::/64"))
+    installation.add_private_subnet(PrivateSubnet.create(name: "metal-ps", project_id: project.id, location_id: Location::HETZNER_FSN1_ID, net4: "10.0.1.0/26", net6: "fd11::/64"))
 
     click_link "GitHub Runner VM Usage"
     expect(page.title).to eq "Ubicloud Admin - GitHub Runner x64 VM Usage"
     expect(page).to have_link "Show arm64"
-    expect(page).to have_css("p", exact_text: "standard: vcpu 25.0%, hugepage 4.27%, spilled vcpus 12, spilled runners 2 - premium: vcpu 50.0%, hugepage 4.27%")
+    expect(page).to have_css("p", exact_text: "standard: vcpu 25.0%, hugepage 4.27%, spilled vcpus 12, spilled runners 2, total AWS VPCs 1 - premium: vcpu 50.0%, hugepage 4.27%")
+    expect(page).to have_css(".github-runner-usage details#github-runner-usage-family-sizes:not([open]) summary", text: "Show sizes")
     expect(page.all("#content td").map(&:text)).to eq [
-      "TOTAL", "", "400", "500",
+      "TOTAL", "", "400",
       "2", "1", "1", "0", "1", "0",
-      "46 / 46", "34 / 46",
+      "46 / 46", "34 / 46", "30 / 128",
       "1", "0", "0", "0", "0", "0",
       "0", "1", "0", "0", "0",
       "0", "0", "1", "0", "1",
-      "test-installation", "true", "400", "500",
+      "test-installation", "premium", "400",
       "2", "1", "1", "0", "1", "0",
-      "46 / 46", "34 / 46",
+      "46 / 46", "34 / 46", "30 / 128",
       "1", "0", "0", "0", "0", "0",
       "0", "1", "0", "0", "0",
       "0", "0", "1", "0", "1",
@@ -3500,27 +3516,39 @@ RSpec.describe CloverAdmin do
     expect(page.all("#content td").map(&:text)).to eq []
 
     project = Project.create(name: "test-project")
-    installation = GithubInstallation.create(installation_id: 123, name: "test-installation", type: "User", project_id: project.id)
+    project.set_ff_no_alien_runners(true)
+    installation = GithubInstallation.create(installation_id: 123, name: "test-installation", type: "User", project_id: project.id, allocator_preferences: {"family_filter" => ["standard"]})
     GithubRunner.create(installation_id: installation.id, repository_name: "test-repo", label: "ubicloud-arm")
     GithubRunner.create(installation_id: installation.id, repository_name: "test-repo", label: "ubicloud")
+    other_installation = GithubInstallation.create(installation_id: 456, name: "other-installation", type: "User", project_id: Project.create(name: "other-project").id)
+    2.times { GithubRunner.create(installation_id: other_installation.id, repository_name: "test-repo", label: "ubicloud-arm") }
     create_vm_host(arch: "arm64", location_id: Location::GITHUB_RUNNERS_ID, family: "standard", used_cores: 6, total_cores: 24)
-    create_vm(arch: "arm64", boot_image: Config.github_ubuntu_2204_arm64_aws_ami_version, vcpus: 8)
+    service_project = Project.create(name: "runner-service")
+    aws_location = Location.create(name: "eu-central-1", provider: "aws", project_id: service_project.id, display_name: "aws-eu-central-1", ui_name: "AWS Frankfurt", visible: true)
+    allow(Config).to receive_messages(github_runner_service_project_id: service_project.id, github_runner_aws_location_id: aws_location.id)
+    create_vm(project_id: service_project.id, location_id: aws_location.id, name: "aws-vm", arch: "arm64", vcpus: 8)
 
     click_link "Show arm64"
 
     expect(page.title).to eq "Ubicloud Admin - GitHub Runner arm64 VM Usage"
     expect(page).to have_link "Show x64"
-    expect(page).to have_css("p", exact_text: "standard: vcpu 25.0%, hugepage 4.27%, spilled vcpus 8, spilled runners 1")
+    expect(page).to have_css("p", exact_text: "standard: vcpu 25.0%, hugepage 4.27%, spilled vcpus 8, spilled runners 1, total AWS VPCs 0")
     expect(page.all("#content td").map(&:text)).to eq [
-      "TOTAL", "", "100", "0",
-      "1", "0", "0", "0", "0", "0",
-      "0 / 2", "0 / 0",
+      "TOTAL", "", "200",
+      "3", "0", "0", "0", "0", "0",
+      "0 / 6", "0 / 0", "0 / 0",
       "0", "0", "0", "0", "0", "0",
       "0", "0", "0", "0", "0",
       "0", "0", "0", "0", "0",
-      "test-installation", "true", "100", "",
+      "other-installation", "premium", "100",
+      "2", "0", "0", "0", "0", "0",
+      "0 / 4", "0 / 0", "0 / 0",
+      "0", "0", "0", "0", "0", "0",
+      "0", "0", "0", "0", "0",
+      "0", "0", "0", "0", "0",
+      "test-installation", "standard", "100",
       "1", "0", "0", "0", "0", "0",
-      "0 / 2", "0 / 0",
+      "0 / 2", "0 / 0", "X",
       "0", "0", "0", "0", "0", "0",
       "0", "0", "0", "0", "0",
       "0", "0", "0", "0", "0",
@@ -4356,12 +4384,13 @@ RSpec.describe CloverAdmin do
   end
 
   it "shows VM Host Usage filtered by location" do
-    vm_host = create_vm_host(data_center: "FSN1-DC1", total_cores: 48, used_cores: 4, total_hugepages_1g: 375, used_hugepages_1g: 32)
+    vm_host = create_vm_host(data_center: "FSN1-DC1", total_cores: 48, used_cores: 4, total_hugepages_1g: 375, used_hugepages_1g: 32, os_version: "ubuntu-24.04")
     HostProvider.create do
       it.id = vm_host.id
       it.server_identifier = "123"
       it.provider_name = HostProvider::HETZNER_PROVIDER_NAME
     end
+    VmHostInventory.create(server_model: "AX102", uplink: "1Gbps") { it.id = vm_host.id }
     StorageDevice.create(name: "nvme0", total_storage_gib: 1000, available_storage_gib: 600, vm_host_id: vm_host.id)
     StorageDevice.create(name: "nvme1", total_storage_gib: 500, available_storage_gib: 100, vm_host_id: vm_host.id)
     BootImage.create(name: "ubuntu-jammy", version: "1", vm_host_id: vm_host.id, size_gib: 14)
@@ -4381,7 +4410,7 @@ RSpec.describe CloverAdmin do
 
     click_button "Search"
     headers = page.all(".vm-host-usage-table thead th").map(&:text)
-    expect(headers).to include("location", "provider")
+    expect(headers).to include("location", "provider", "os_version", "server_model", "uplink")
     expect(page.all(".vm-host-usage-table tbody tr").size).to eq 2
     expect(page.find(".vm-host-usage-table caption").text).to eq "VM Hosts (2)"
 
@@ -4390,7 +4419,7 @@ RSpec.describe CloverAdmin do
     row = page.all(".vm-host-usage-table tbody tr").map { it.all("td").map(&:text) }
     expect(row.size).to eq 1
     expect(page.find(".vm-host-usage-table caption").text).to eq "VM Hosts (1)"
-    expect(row.first).to include(vm_host.ubid, "accepting", "FSN1-DC1", "hetzner", "standard", "2", "4 / 48", "32 / 375", "800 / 1500", "0 / 0", "2")
+    expect(row.first).to include(vm_host.ubid, "accepting", "FSN1-DC1", "hetzner", "standard", "ubuntu-24.04", "AX102", "1Gbps", "2", "4 / 48", "32 / 375", "800 / 1500", "0 / 0", "2")
   end
 
   it "filters VM Host Usage by arch, total_cores, state and provider, composing filters" do
@@ -4566,6 +4595,87 @@ RSpec.describe CloverAdmin do
     within(".unpaid-invoice-table tbody tr:first-child") { click_button "Charge" }
     expect(page).to have_flash_notice("Invoice charged")
     expect(page.title).to eq "Ubicloud Admin - Invoice #{other_sep.ubid}"
+  end
+
+  it "lists completed prepayments from the Stripe payment link" do
+    expect(Config).to receive(:stripe_secret_key).with(no_args).and_return("secret_key")
+
+    sessions = [
+      Stripe::StripeObject.construct_from(
+        created: Time.utc(2026, 11, 10, 12, 34).to_i,
+        payment_intent: "pi_prepay_1",
+        customer: "cus_prepay_1",
+        customer_details: {email: "first@example.com"},
+        amount_total: 12_345,
+        currency: "usd",
+        payment_status: "paid",
+      ),
+      Stripe::StripeObject.construct_from(
+        created: Time.utc(2026, 11, 11, 1, 2).to_i,
+        payment_intent: "pi_prepay_2",
+        customer: nil,
+        customer_details: nil,
+        amount_total: 1_000,
+        currency: "usd",
+        payment_status: "paid",
+      ),
+    ]
+    checkout_sessions_service = instance_double(Stripe::Checkout::SessionService)
+    expect(checkout_sessions_service).to receive(:list)
+      .with({payment_link: "plink_1T1jl7KqCBxw0BKSFG3glmJG", status: "complete", limit: 100})
+      .and_return(instance_double(Stripe::ListObject, auto_paging_each: sessions.each))
+    expect(StripeClient).to receive(:checkout).with(no_args).and_return(instance_double(Stripe::CheckoutService, sessions: checkout_sessions_service))
+
+    click_link "Prepayments"
+    expect(page.title).to eq "Ubicloud Admin - Prepayments"
+    expect(page).to have_content("Completed checkout sessions for the last 100 payments made through the selected Stripe payment link.")
+    expect(page).to have_field("Payment Link ID", with: "plink_1T1jl7KqCBxw0BKSFG3glmJG")
+    expect(page.all(".prepayment-table thead th").map(&:text)).to eq ["Created", "Payment Intent", "Customer", "Email", "Amount", "Currency", "Status"]
+    expect(page.all(".prepayment-table tbody tr").map { it.all("td").map(&:text) }).to eq [
+      ["2026-11-10 12:34", "pi_prepay_1", "cus_prepay_1", "first@example.com", "123.45", "USD", "paid"],
+      ["2026-11-11 01:02", "pi_prepay_2", "", "", "10.00", "USD", "paid"],
+    ]
+  end
+
+  it "allows changing the prepayment payment link" do
+    expect(Config).to receive(:stripe_secret_key).with(no_args).twice.and_return("secret_key")
+
+    empty_list = -> { instance_double(Stripe::ListObject, auto_paging_each: [].each) }
+    checkout_sessions_service = instance_double(Stripe::Checkout::SessionService)
+    expect(checkout_sessions_service).to receive(:list)
+      .with({payment_link: "plink_1T1jl7KqCBxw0BKSFG3glmJG", status: "complete", limit: 100})
+      .and_return(empty_list.call)
+    expect(checkout_sessions_service).to receive(:list)
+      .with({payment_link: "plink_custom", status: "complete", limit: 100})
+      .and_return(empty_list.call)
+    expect(StripeClient).to receive(:checkout).with(no_args).twice.and_return(instance_double(Stripe::CheckoutService, sessions: checkout_sessions_service))
+
+    visit "/prepayments"
+    fill_in "Payment Link ID", with: "plink_custom"
+    click_button "Show Prepayments"
+
+    expect(page).to have_field("Payment Link ID", with: "plink_custom")
+    expect(page).to have_content("No data available")
+  end
+
+  it "shows an error when Stripe is not configured for prepayments" do
+    expect(Config).to receive(:stripe_secret_key).with(no_args).and_return(nil).at_least(:once)
+
+    visit "/prepayments"
+    expect(page).to have_flash_error("Stripe is not configured")
+    expect(page).to have_content("No data available")
+  end
+
+  it "shows an error when fetching prepayments fails" do
+    expect(Config).to receive(:stripe_secret_key).with(no_args).and_return("secret_key")
+    checkout_sessions_service = instance_double(Stripe::Checkout::SessionService)
+    expect(checkout_sessions_service).to receive(:list)
+      .with({payment_link: "plink_1T1jl7KqCBxw0BKSFG3glmJG", status: "complete", limit: 100})
+      .and_raise(Stripe::StripeError.new("network down"))
+    expect(StripeClient).to receive(:checkout).with(no_args).and_return(instance_double(Stripe::CheckoutService, sessions: checkout_sessions_service))
+
+    visit "/prepayments"
+    expect(page).to have_flash_error("Failed to fetch Stripe checkout sessions: network down")
   end
 
   it "shows accounts grouped by IP address, ordered by last account creation" do

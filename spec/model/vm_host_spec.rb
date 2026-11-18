@@ -20,6 +20,11 @@ RSpec.describe VmHost do
     vm_host.provider.api
   }
 
+  it "does not expose adders for storage backend associations" do
+    expect(vm_host).not_to respond_to(:add_spdk_installation)
+    expect(vm_host).not_to respond_to(:add_vhost_block_backend)
+  end
+
   describe "#ip6_random_vm_network" do
     it "can generate random ipv6 subnets" do
       expect(vm_host.ip6_random_vm_network.contains(vm_host.ip6)).to be false
@@ -100,7 +105,7 @@ RSpec.describe VmHost do
       expect(vm_host.reload.location_id).to eq target_location.id
       download_strands = Strand.where(prog: "DownloadBootImage").all
       downloaded_names = download_strands.map { it.stack.first["image_name"] }.sort
-      expect(downloaded_names).to eq %w[almalinux-9 debian-12 github-ubuntu-2204 github-ubuntu-2404 postgres-ubuntu-2204 postgres-ubuntu-2604 ubuntu-jammy ubuntu-noble].freeze
+      expect(downloaded_names).to eq %w[almalinux-10 almalinux-9 debian-12 debian-13 github-ubuntu-2204 github-ubuntu-2404 postgres-ubuntu-2204 postgres-ubuntu-2604 ubuntu-jammy ubuntu-noble ubuntu-resolute].freeze
     end
 
     it "downloads github images when moving to github-runners location" do
@@ -252,6 +257,35 @@ RSpec.describe VmHost do
     it "is true for the eu org" do
       make_provider(HostProvider::LEASEWEB_EU_PROVIDER_NAME)
       expect(vm_host.leaseweb?).to be true
+    end
+  end
+
+  describe "#provider_api?" do
+    def make_provider(name)
+      HostProvider.create do
+        it.id = vm_host.id
+        it.server_identifier = "123"
+        it.provider_name = name
+      end
+    end
+
+    it "is false without a provider" do
+      expect(vm_host.provider_api?).to be false
+    end
+
+    it "is false for a provider without an api" do
+      make_provider("other")
+      expect(vm_host.provider_api?).to be false
+    end
+
+    it "is true for hetzner" do
+      make_provider(HostProvider::HETZNER_PROVIDER_NAME)
+      expect(vm_host.provider_api?).to be true
+    end
+
+    it "is true for leaseweb" do
+      make_provider(HostProvider::LEASEWEB_EU_PROVIDER_NAME)
+      expect(vm_host.provider_api?).to be true
     end
   end
 

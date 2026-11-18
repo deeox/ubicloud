@@ -18,7 +18,7 @@ class Prog::Postgres::PostgresResourceNexus < Prog::Base
     target_version: nil,
     ha_type: PostgresResource::HaType::NONE, target_storage_configuration: nil,
     parent_id: nil, tags: [], restore_target: nil, with_firewall_rules: true,
-    user_config: {}, pgbouncer_user_config: {}, private_subnet_name: nil, init_script: nil,
+    user_config: {}, pgbouncer_user_config: {}, private_subnet_name: nil, private_subnet_ipv4_range: nil, init_script: nil,
     hostname_version: Config.postgres_hostname_version_default, restore_from_timeline_id: nil,
     target_image_family: Config.postgres_default_image_family,
     preferred_availability_zone_id: nil, required_availability_zone_id: nil)
@@ -135,7 +135,7 @@ class Prog::Postgres::PostgresResourceNexus < Prog::Base
       # Customer firewall, will be attached to created customer subnet
       firewall = Firewall.create(name: "#{postgres_resource.ubid}-firewall", location_id: location.id, description: "Firewall for PostgreSQL database #{postgres_resource.name}", project_id:)
       subnet_name = private_subnet_name || "#{postgres_resource.ubid}-subnet"
-      private_subnet = Prog::Vnet::SubnetNexus.assemble(project_id, name: subnet_name, location_id: location.id, firewall_id: firewall.id).subject
+      private_subnet = Prog::Vnet::SubnetNexus.assemble(project_id, name: subnet_name, location_id: location.id, firewall_id: firewall.id, ipv4_range: private_subnet_ipv4_range).subject
       private_subnet_id = private_subnet.id
       postgres_resource.update(private_subnet_id:)
 
@@ -294,11 +294,12 @@ class Prog::Postgres::PostgresResourceNexus < Prog::Base
         unless dns_zone.records_dataset.where(type: "AAAA", name: record_name + ".").empty?
           dns_zone.insert_record(record_name:, type: "AAAA", ttl: 10, data: vm.ip6_string)
         end
+      end
 
+      unless (private_records = postgres_resource.private_dns_records).empty?
         record_name = postgres_resource.private_hostname
         dns_zone.delete_record(record_name:)
-        dns_zone.insert_record(record_name:, type: "A", ttl: 10, data: vm.private_ipv4_string)
-        dns_zone.insert_record(record_name:, type: "AAAA", ttl: 10, data: vm.private_ipv6_string)
+        private_records.each { |type, data| dns_zone.insert_record(record_name:, type: type.to_s, ttl: 10, data:) }
       end
 
       self.dns_checked_at = Time.now.to_i
@@ -488,7 +489,7 @@ class Prog::Postgres::PostgresResourceNexus < Prog::Base
       refresh = true
     end
     if refresh
-      register_deadline("wait", 10 * 60)
+      register_deadline("wait", 10 * 60, message: "finish refreshing certificates")
       hop_refresh_certificates
     end
 
@@ -499,7 +500,7 @@ class Prog::Postgres::PostgresResourceNexus < Prog::Base
 
   label def destroy
     private_link_service = postgres_resource.private_link_service
-    register_deadline(nil, private_link_service ? 20 * 60 : 5 * 60)
+    register_deadline(nil, private_link_service ? 20 * 60 : 5 * 60, message: "finish destroying")
 
     decr_destroy
 

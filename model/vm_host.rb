@@ -11,8 +11,8 @@ class VmHost < Sequel::Model
   one_to_one :provider, key: :id, class: :HostProvider, read_only: true
   one_to_one :inventory, key: :id, class: :VmHostInventory, read_only: true
   one_to_many :assigned_host_addresses, key: :host_id, read_only: true
-  one_to_many :spdk_installations, remover: nil, clearer: nil
-  one_to_many :vhost_block_backends, remover: nil, clearer: nil
+  one_to_many :spdk_installations, adder: nil, remover: nil, clearer: nil
+  one_to_many :vhost_block_backends, adder: nil, remover: nil, clearer: nil
   one_to_many :storage_devices, remover: nil, clearer: nil
   one_to_many :pci_devices, read_only: true
   one_to_many :boot_images, read_only: true
@@ -27,7 +27,7 @@ class VmHost < Sequel::Model
 
   plugin ResourceMethods
   plugin SemaphoreMethods, :checkup, :reboot, :hardware_reset, :destroy, :graceful_reboot, :configure_metrics, :patch,
-    :enable_csum_guard, :disable_csum_guard, :upgrade_ubiblk
+    :enable_csum_guard, :disable_csum_guard, :upgrade_ubiblk, :configure_storage_trim
   include HealthMonitorMethods
   include MetricsTargetMethods
 
@@ -44,6 +44,8 @@ class VmHost < Sequel::Model
   end
 
   def leaseweb? = HostProvider::LEASEWEB_PROVIDER_NAMES.include?(provider_name)
+
+  def provider_api? = HostProvider::API_PROVIDER_NAMES.include?(provider_name)
 
   def sshable_host
     sshable.host
@@ -528,7 +530,7 @@ class VmHost < Sequel::Model
     target_location = Location.with_pk!(target_location_id)
 
     target_image_names = %w[github-ubuntu-2404 github-ubuntu-2204].freeze
-    target_image_names += %w[ubuntu-noble ubuntu-jammy almalinux-9 debian-12 postgres-ubuntu-2204 postgres-ubuntu-2604].freeze unless target_location.id == Location::GITHUB_RUNNERS_ID
+    target_image_names += %w[ubuntu-resolute ubuntu-noble ubuntu-jammy almalinux-10 almalinux-9 debian-13 debian-12 postgres-ubuntu-2204 postgres-ubuntu-2604].freeze unless target_location.id == Location::GITHUB_RUNNERS_ID
 
     DB.ignore_duplicate_queries do
       target_image_names.each { |image_name| download_boot_image(image_name) }

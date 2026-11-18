@@ -487,6 +487,8 @@ class CloverAdmin < Roda
 
   BILLING_COUNTRY_OPTIONS = ISO3166::Country.all.reject { Config.sanctioned_countries.include?(it.alpha2) }.sort_by!(&:common_name).map! { [it.common_name, it.alpha2].freeze }.freeze
 
+  PREPAYMENT_PAYMENT_LINK_ID = "plink_1T1jl7KqCBxw0BKSFG3glmJG"
+
   Object.new.instance_exec do
     def model(...)
       ObjectModelDSL.new(...)
@@ -1050,7 +1052,7 @@ class CloverAdmin < Roda
 
       action "reset", "Hardware Reset" do
         flash "Hardware reset scheduled for VmHost"
-        allow_if { it.provider }
+        allow_if { it.provider_api? }
         run(&:incr_hardware_reset)
       end
 
@@ -1061,13 +1063,13 @@ class CloverAdmin < Roda
 
       action "power_on", "Power On" do
         flash "Power on requested for VmHost"
-        allow_if { it.provider }
+        allow_if { it.provider_api? }
         run(&:power_on)
       end
 
       action "power_status", "Power Status" do
         type :content
-        allow_if { it.provider }
+        allow_if { it.provider_api? }
         run do |obj|
           "Power status: #{Erubi.h(obj.power_status)}"
         end
@@ -1212,7 +1214,7 @@ class CloverAdmin < Roda
   ].freeze
 
   CAPACITY_RESERVATION_PROGS = %w[CapacityReservation].freeze
-  SETUP_VM_HOST_PROVIDERS = [HostProvider::HETZNER_PROVIDER_NAME, *HostProvider::LEASEWEB_PROVIDER_NAMES].freeze
+  SETUP_VM_HOST_PROVIDERS = HostProvider::API_PROVIDER_NAMES
 
   plugin :autoforme do
     # simplecov:disable
@@ -2163,7 +2165,7 @@ class CloverAdmin < Roda
       )
 
       runners = DB[:github_runner]
-        .select(Sequel[:github_runner][:id], :installation_id, :vm_id, :allocated_at, vcpus_expr.as(:vcpus))
+        .select(Sequel[:github_runner][:id], :installation_id, :vm_id, :location_id, :allocated_at, vcpus_expr.as(:vcpus))
         .send((@arch == "arm64") ? :where : :exclude, Sequel[:label].like("%-arm%"))
 
       r_vcpus = Sequel[:r][:vcpus]
@@ -2180,7 +2182,11 @@ class CloverAdmin < Roda
       aws_quota_default = ProjectQuota.default_quotas[(@arch == "arm64") ? "GithubRunnerVCpuArmAws" : "GithubRunnerVCpuAws"]
       aws_quota_expr = effective_quota_expr(aws_quota_default, Sequel[:pq_aws][:value], Sequel[:p][:reputation])
       spill_expr = Sequel.cast(Sequel.pg_jsonb_op(Sequel[:p][:feature_flags]).get_text("spill_to_alien_runners"), :boolean)
-      aws_quota_display_expr = Sequel.case({spill_expr => aws_quota_expr}, nil)
+      aws_quota_display_expr = Sequel.case({spill_expr => aws_quota_expr}, 0)
+      family_expr = Sequel.case({Sequel.pg_jsonb(Sequel[:i][:allocator_preferences]).get("family_filter").contains(["premium"]) => "premium"}, "standard")
+      aws_location_id = Config.github_runner_aws_location_id
+      aws_vcpus_expr = aws_location_id ? Sequel.function(:coalesce, Sequel.function(:sum, r_vcpus).filter(Sequel[:r][:location_id] => aws_location_id), 0) : Sequel.cast(0, Integer)
+      no_alien_expr = Sequel.cast(Sequel.pg_jsonb_op(Sequel[:p][:feature_flags]).get_text("no_alien_runners"), :boolean)
 
       @data = DB.from(runners.as(:r))
         .left_join(Sequel[:github_installation].as(:i), id: Sequel[:r][:installation_id])
@@ -2191,9 +2197,10 @@ class CloverAdmin < Roda
         .select(
           Sequel[:i][:id],
           Sequel[:i][:name],
-          Sequel.pg_jsonb(Sequel[:i][:allocator_preferences]).get("family_filter").contains(["premium"]).as(:prem),
+          family_expr.as(:family),
           quota_expr.as(:quota),
           aws_quota_display_expr.as(:aws_quota),
+          no_alien_expr.as(:no_alien),
         )
         .select_append(
           *standard_sizes.map { count_f.call(r_vcpus => it).as(:"r#{it}") },
@@ -2203,11 +2210,12 @@ class CloverAdmin < Roda
               Sequel.function(:coalesce, Sequel.function(:sum, Sequel[k][:vcpus]), 0).as(:"#{prefix}_vcpus"),
             ]
           },
+          aws_vcpus_expr.as(:aws_vcpus),
           *standard_sizes.map { count_f.call(v_family => "standard", v_vcpus => it).as(:"s#{it}") },
           *premium_sizes.map { count_f.call(v_family => "premium", v_vcpus => it).as(:"p#{it}") },
           *alien_sizes.map { count_f.call(v_family.like("m%") & Sequel.expr(v_vcpus => it)).as(:"a#{it}") },
         )
-        .group(Sequel[:i][:id], Sequel[:i][:name], :prem, :quota, :aws_quota)
+        .group(Sequel[:i][:id], Sequel[:i][:name], family_expr, :quota, :aws_quota, :no_alien)
         .reverse(:runner_vcpus, :vm_vcpus)
         .all
 
@@ -2218,6 +2226,7 @@ class CloverAdmin < Roda
         .to_hash(:family, [:vcpu_util, :hugepage_util])
 
       @spilled_vcpus, @spilled_runners = GithubRunner.aws_vm_usage(arch: @arch)
+      @aws_vpcs = DB[:github_installation_private_subnet].where(location_id: Config.github_runner_aws_location_id).count
 
       view("github_runner_usage")
     end
@@ -2430,6 +2439,7 @@ class CloverAdmin < Roda
           .left_join(ip4_agg.as(:ip), routed_to_host_id: vmh[:id])
           .left_join(vm_agg.as(:vm), vm_host_id:)
           .left_join(Sequel[:host_provider].as(:hp), id: vmh[:id])
+          .left_join(Sequel[:vm_host_inventory].as(:inv), id: vmh[:id])
           .select(
             vmh[:id],
             Sequel[:location][:name].as(:location),
@@ -2437,6 +2447,9 @@ class CloverAdmin < Roda
             vmh[:data_center],
             Sequel[:hp][:provider_name],
             vmh[:family],
+            vmh[:os_version],
+            Sequel[:inv][:server_model],
+            Sequel[:inv][:uplink],
             Sequel.function(:coalesce, Sequel[:vm][:vm_count], 0).as(:vm_count),
             vmh[:used_cores],
             vmh[:total_cores],
@@ -2466,6 +2479,9 @@ class CloverAdmin < Roda
             datacenter: row[:data_center],
             provider: row[:provider_name],
             family: row[:family],
+            os_version: row[:os_version],
+            server_model: row[:server_model],
+            uplink: row[:uplink],
             vms: row[:vm_count],
             cores: "#{row[:used_cores]} / #{row[:total_cores]}",
             hugepages: "#{row[:used_hugepages_1g]} / #{row[:total_hugepages_1g]}",
@@ -2540,6 +2556,39 @@ class CloverAdmin < Roda
         end
 
       view("customer_usage")
+    end
+
+    r.get "prepayments" do
+      @payment_link = typecast_params.nonempty_str("payment_link") || PREPAYMENT_PAYMENT_LINK_ID
+      @data = []
+
+      unless Config.stripe_secret_key
+        flash.now["error"] = "Stripe is not configured"
+        next view("prepayments")
+      end
+
+      begin
+        sessions = StripeClient.checkout.sessions.list(
+          {payment_link: @payment_link, status: "complete", limit: 100},
+        ).auto_paging_each.to_a
+      rescue Stripe::StripeError => e
+        flash.now["error"] = "Failed to fetch Stripe checkout sessions: #{e.message}"
+        next view("prepayments")
+      end
+
+      @data = sessions.map do |session|
+        {
+          "Created" => Time.at(session.created).utc.strftime("%Y-%m-%d %H:%M"),
+          "Payment Intent" => session.payment_intent.to_s,
+          "Customer" => session.customer.to_s,
+          "Email" => session.customer_details&.email.to_s,
+          "Amount" => format("%.2f", session.amount_total.to_i / 100.0),
+          "Currency" => session.currency.to_s.upcase,
+          "Status" => session.payment_status,
+        }
+      end
+
+      view("prepayments")
     end
 
     r.get "unpaid-invoices" do
