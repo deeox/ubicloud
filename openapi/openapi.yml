@@ -1413,6 +1413,9 @@ paths:
                   $ref: '#/components/schemas/PostgresNetworkVolumeIops'
                 network_volume_throughput_mibps:
                   $ref: '#/components/schemas/PostgresNetworkVolumeThroughputMibps'
+                storage_configuration:
+                  description: A storage configuration from storage-plan, in place of storage_type, the network_volume fields and the storage cache tag
+                  type: object
                 version:
                   description: PostgreSQL version
                   type: string
@@ -1490,6 +1493,9 @@ paths:
                   $ref: '#/components/schemas/PostgresNetworkVolumeIops'
                 network_volume_throughput_mibps:
                   $ref: '#/components/schemas/PostgresNetworkVolumeThroughputMibps'
+                storage_configuration:
+                  description: A storage configuration from storage-plan, in place of storage_type, the network_volume fields and the storage cache tag
+                  type: object
                 tags:
                   description: Tags for the Postgres Database
                   type: array

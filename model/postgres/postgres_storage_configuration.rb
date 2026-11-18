@@ -232,6 +232,31 @@ class PostgresStorageConfiguration < Sequel::Model
     generation = [JsonField::ID, JsonField::CREATED_AT]
     a&.except(*generation) == b&.except(*generation)
   end
+
+  # The builder's inputs for a submitted network configuration: totals across
+  # its volumes, its cache choice, stripe count and chunk size. nil where its
+  # shape is not one the builder makes, since the readers assume that shape.
+  BuildSettings = Data.define(:volume_type, :size_gib, :iops, :throughput_mibps, :cache, :stripes, :chunk_n)
+
+  def self.build_settings(configuration)
+    return unless network?(configuration)
+    return unless [JsonField::VOLUMES, JsonField::LOGICAL_VOLUMES].all? { (list = configuration[it]).is_a?(Array) && list.all?(Hash) }
+    return unless configuration[JsonField::MOUNTS].is_a?(Hash) && (dat = data_device_spec(configuration)) && (cache = cache_choice(configuration))
+
+    ids = configuration[JsonField::VOLUMES].select { it[JsonField::KIND] == Kind::NETWORK_VOLUME }.map { it[JsonField::ID] }
+    return if ids.empty? || Array(dat[JsonField::VOLUME_IDS] || dat[JsonField::BACKING]).tally != ids.tally
+
+    volumes = network_volume_specs(configuration)
+    share = volumes.first.slice(JsonField::VOLUME_TYPE, JsonField::SIZE_GIB, JsonField::IOPS, JsonField::THROUGHPUT_MIBPS)
+    return unless volumes.all? { it.slice(*share.keys) == share } && share[JsonField::SIZE_GIB].is_a?(Integer)
+    return unless [share[JsonField::IOPS], share[JsonField::THROUGHPUT_MIBPS]].all? { it.nil? || it.is_a?(Integer) }
+    # 16.0 equals 16, so a float chunk size would pass the build list.
+    return unless (chunk_n = dat.fetch(JsonField::CHUNK_N, Jolt::DEFAULT_CHUNK_N)).is_a?(Integer)
+
+    stripes = volumes.size
+    BuildSettings.new(share[JsonField::VOLUME_TYPE], share[JsonField::SIZE_GIB] * stripes, share[JsonField::IOPS]&.*(stripes),
+      share[JsonField::THROUGHPUT_MIBPS]&.*(stripes), cache, stripes, chunk_n)
+  end
 end
 
 # Table: postgres_storage_configuration

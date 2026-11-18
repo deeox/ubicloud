@@ -155,9 +155,39 @@ module NetworkStorage
   # The target_storage_configuration a PostgreSQL create request asks for, or
   # nil for local storage.
   def self.storage_configuration(params, location:, project:, size:)
-    configuration = requested_configuration(**requested_fields(params), location:, project:, size:)
+    fields = requested_fields(params)
+    configuration = if (submitted = submitted_storage_configuration(params, fields))
+      submitted_configuration(submitted, location:, project:, size:, tag_cache: fields[:cache])
+    else
+      requested_configuration(**fields, location:, project:, size:)
+    end
     ensure_family_allows!(size, network_storage: PostgresStorageConfiguration.network?(configuration))
     configuration
+  end
+
+  # A request names its storage as a configuration or by the simple fields,
+  # not both. A storage cache tag may come along, as a client resending the
+  # tags it read sends it, so long as it names the configuration's cache.
+  def self.submitted_storage_configuration(params, fields)
+    return unless (submitted = params.Hash("storage_configuration"))
+
+    if fields.except(:cache).values.any?
+      fail Validation::ValidationFailed.new({storage_configuration: "storage_configuration replaces storage_type and the network_volume fields; give one or the other"})
+    end
+    submitted
+  end
+
+  # The tags to store with a configuration. A storage cache tag naming
+  # another cache than a network configuration's is rewritten to its cache,
+  # so tags read back and resent keep it; without the tag, a resize keeps the
+  # current cache anyway.
+  def self.tags_with_cache(tags, configuration)
+    key = PostgresResource::TagKey::STORAGE_CACHE
+    return tags unless PostgresStorageConfiguration.network?(configuration)
+
+    choices = PostgresStorageConfiguration::CACHE_CHOICES
+    cache = PostgresStorageConfiguration.cache_choice(configuration)
+    tags.map { (it["key"] == key && choices[it["value"]] != choices.fetch(cache)) ? it.merge("value" => cache) : it }
   end
 
   # Each storage plan route, with what its cache reads from a plan beyond
@@ -195,6 +225,34 @@ module NetworkStorage
     # create selects jolt by; it goes with the flag.
     configuration = requested_configuration(**fields, **settings, location:, project:, size:, plan: true)
     configuration.except(PostgresStorageConfiguration::JsonField::ID, PostgresStorageConfiguration::JsonField::CREATED_AT)
+  end
+
+  # A submitted configuration, as Clover builds it. It is accepted only where
+  # it is exactly what the builder makes for its own settings, which also
+  # holds its local layout to the one the guest computes for the size.
+  # Clover's copy, with a generation of its own, is the one stored.
+  def self.submitted_configuration(submitted, location:, project:, size:, tag_cache:, kept_cache: nil)
+    unless (settings = PostgresStorageConfiguration.build_settings(submitted))
+      fail Validation::ValidationFailed.new({storage_configuration: "storage_configuration is not a network storage configuration as Clover builds one; plan one with storage-plan"})
+    end
+    choices = PostgresStorageConfiguration::CACHE_CHOICES
+    if tag_cache && choices.fetch(tag_cache) != choices.fetch(settings.cache)
+      fail Validation::ValidationFailed.new({tags: "#{PostgresResource::TagKey::STORAGE_CACHE} names #{tag_cache}, but storage_configuration is #{settings.cache}"})
+    end
+
+    begin
+      if PostgresStorageConfiguration::CACHE_CHOICES.fetch(settings.cache).first == PostgresStorageConfiguration::Kind::JOLT
+        Jolt.ensure_takes!(settings.stripes, settings.chunk_n)
+      end
+      built = requested_configuration(storage_type: settings.volume_type, size_gib: settings.size_gib, iops: settings.iops, throughput_mibps: settings.throughput_mibps,
+        cache: settings.cache, location:, project:, size:, kept_cache:, fixed_stripes: settings.stripes, chunk_n: settings.chunk_n)
+    rescue Validation::ValidationFailed => e
+      fail Validation::ValidationFailed.new({storage_configuration: e.details.map { |key, message| "#{key}: #{message}" }.join("; ")})
+    end
+    unless PostgresStorageConfiguration.same_devices?(built, submitted)
+      fail Validation::ValidationFailed.new({storage_configuration: "storage_configuration differs from what Clover builds for #{size} with its settings; plan one with storage-plan"})
+    end
+    built
   end
 
   def self.requested_fields(params)
@@ -316,6 +374,10 @@ module NetworkStorage
   def self.resolve_resized_configuration(pg, params, project:, target_storage_size_gib:, size:)
     current = pg.target_storage_configuration
     fields = requested_fields(params)
+    if (submitted = submitted_storage_configuration(params, fields))
+      requested = submitted_configuration(submitted, location: pg.location, project:, size:, tag_cache: fields[:cache], kept_cache: (pg.storage_cache if pg.network_backed?))
+      return settle_requested_configuration(pg, requested, current, target_storage_size_gib)
+    end
     if fields.values.none?
       unless pg.network_backed?
         ensure_local_fits_after_switch!(pg, target_storage_size_gib)
@@ -342,6 +404,12 @@ module NetworkStorage
       end
     end
     requested = requested_configuration(**fields, location: pg.location, project:, size:, kept_cache: (pg.storage_cache if pg.network_backed?), fixed_stripes: (pg.network_volume_count if stays_jolt), chunk_n: (pg.jolt_chunk_n if stays_jolt))
+    settle_requested_configuration(pg, requested, current, target_storage_size_gib)
+  end
+
+  # The current configuration where a request asks for the same devices,
+  # else the requested one once it holds the data.
+  def self.settle_requested_configuration(pg, requested, current, target_storage_size_gib)
     if PostgresStorageConfiguration.same_devices?(requested, current)
       ensure_local_fits_after_switch!(pg, target_storage_size_gib)
       return current

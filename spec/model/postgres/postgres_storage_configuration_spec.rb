@@ -175,6 +175,47 @@ RSpec.describe PostgresStorageConfiguration do
     end
   end
 
+  describe ".build_settings" do
+    let(:striped) { jolt(1, 950, stripes: 4) }
+
+    it "reads the builder's inputs back from a configuration it built" do
+      expect(described_class.build_settings(striped).to_h).to eq(volume_type: "gp3", size_gib: 1000, iops: 12_000, throughput_mibps: 500, cache: "jolt", stripes: 4, chunk_n: 32)
+    end
+
+    it "reads bcache's single volume, with no provisioning, at the default chunk size" do
+      config = described_class.bcache_spec(described_class::LocalDisks.new(1, 950), volume_type: "gp3", size_gib: 1000, iops: nil, throughput_mibps: nil)
+      expect(described_class.build_settings(config).to_h).to eq(volume_type: "gp3", size_gib: 1000, iops: nil, throughput_mibps: nil, cache: "bcache", stripes: 1, chunk_n: 32)
+    end
+
+    it "reads nothing from what is not a network storage configuration" do
+      expect(described_class.build_settings(striped.merge("kind" => "local"))).to be_nil
+    end
+
+    it "reads nothing from a configuration whose lists or mounts are malformed" do
+      expect(described_class.build_settings(striped.merge("volumes" => {}))).to be_nil
+      expect(described_class.build_settings(striped.merge("mounts" => []))).to be_nil
+      expect(described_class.build_settings(striped.merge("mounts" => {}))).to be_nil
+    end
+
+    it "reads nothing where the data device's volumes are not the network volumes" do
+      dat = described_class.data_device_spec(striped)
+      expect(described_class.build_settings(striped.merge("logical_volumes" => striped["logical_volumes"].map { (it == dat) ? it.merge("volume_ids" => %w[data-0]) : it }))).to be_nil
+      expect(described_class.build_settings(striped.merge("volumes" => striped["volumes"] + [{"kind" => "network_volume"}]))).to be_nil
+    end
+
+    it "reads nothing from volumes the builder would not split evenly, or values of the wrong type" do
+      uneven = striped.merge("volumes" => striped["volumes"].map { (it["id"] == "data-1") ? it.merge("iops" => 4000) : it })
+      expect(described_class.build_settings(uneven)).to be_nil
+      typed = striped.merge("volumes" => striped["volumes"].map { (it["kind"] == "network_volume") ? it.merge("iops" => "3000") : it })
+      expect(described_class.build_settings(typed)).to be_nil
+    end
+
+    it "reads nothing from a chunk size that is not an integer, which the build list would take for its integer" do
+      dat = described_class.data_device_spec(striped)
+      expect(described_class.build_settings(striped.merge("logical_volumes" => striped["logical_volumes"].map { (it == dat) ? it.merge("chunk_n" => 32.0) : it }))).to be_nil
+    end
+  end
+
   describe "StorageConfigurationGrammar" do
     def expect_refusal(config, message)
       expect { StorageConfigurationGrammar.validate!(config) }.to raise_error(ArgumentError, message)

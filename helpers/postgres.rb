@@ -36,6 +36,7 @@ class Clover
 
     validate_postgres_config(version, user_config, pgbouncer_user_config, memory_gib: parsed_size.memory_gib)
 
+    target_storage_configuration = NetworkStorage.storage_configuration(typecast_params, location: @location, project: @project, size:) # Fork-only: network storage
     pg = nil
     DB.transaction do
       pg = Prog::Postgres::PostgresResourceNexus.assemble(
@@ -46,13 +47,13 @@ class Clover
         target_storage_size_gib: storage_size,
         target_version: version,
         ha_type:,
-        target_storage_configuration: NetworkStorage.storage_configuration(typecast_params, location: @location, project: @project, size:), # Fork-only: network storage
+        target_storage_configuration:, # Fork-only: network storage
         with_firewall_rules:,
         private_subnet_name:,
         private_subnet_ipv4_range:,
         user_config:,
         pgbouncer_user_config:,
-        tags:,
+        tags: NetworkStorage.tags_with_cache(tags, target_storage_configuration), # Fork-only: network storage
         init_script:,
       ).subject
       audit_log(pg, "create")

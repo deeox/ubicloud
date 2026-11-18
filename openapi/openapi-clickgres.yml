@@ -1515,7 +1515,7 @@ components:
         - cdc
   responses:
     PostgresStoragePlan:
-      description: A storage configuration, with every default resolved and no generation.
+      description: A storage configuration, with every default resolved and no generation. PostgreSQL create and update take it as storage_configuration.
       content:
         application/json:
           schema:

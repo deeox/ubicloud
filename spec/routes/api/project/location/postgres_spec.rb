@@ -349,6 +349,167 @@ RSpec.describe Clover, "postgres" do
           expect(last_response).to have_api_error(400, "Validation failed for following fields: tags")
         end
 
+        describe "taking a storage plan" do
+          def storage_plan(**params)
+            post "/project/#{project.ubid}/location/aws-us-west-2/storage-plan/postgres-jolt", {size: "m8gd.large", storage_type: "gp3", network_volume_size_gib: 4096, **params}.to_json
+            JSON.parse(last_response.body)
+          end
+
+          def create_from(plan, **params)
+            post "/project/#{project.ubid}/location/aws-us-west-2/postgres/test-postgres-plan", {size: "m8gd.large", storage_size: 118, storage_configuration: plan, **params}.to_json
+          end
+
+          def patch_with(plan, **params)
+            patch "/project/#{project.ubid}/location/aws-us-west-2/postgres/test-postgres-plan", {storage_configuration: plan, **params}.to_json
+          end
+
+          def dat(configuration) = PostgresStorageConfiguration.data_device_spec(configuration)
+
+          let(:plan) { storage_plan(stripes: 2, chunk_n: 16, mode: "ordered") }
+
+          it "creates a resource on the plan, storing its own copy with a generation" do
+            create_from(plan)
+
+            expect(last_response.status).to eq(200)
+            pg = PostgresResource.first(name: "test-postgres-plan")
+            expect(PostgresStorageConfiguration.same_devices?(pg.target_storage_configuration, plan)).to be true
+            expect([pg.network_volume_count, pg.jolt_chunk_n, pg.storage_cache]).to eq([2, 16, "jolt_ordered"])
+            expect(PostgresStorageConfiguration[pg.storage_configuration_id].owner_id).to eq(pg.id)
+          end
+
+          it "refuses a plan alongside the fields it replaces, or a storage cache tag naming another cache" do
+            create_from(plan, network_volume_size_gib: 4096)
+            expect(last_response).to have_api_error(400, "Validation failed for following fields: storage_configuration", {"storage_configuration" => "storage_configuration replaces storage_type and the network_volume fields; give one or the other"})
+
+            create_from(plan, tags: [{key: "chc_postgres_storage_cache", value: "jolt"}])
+            expect(last_response).to have_api_error(400, "Validation failed for following fields: tags", {"tags" => "chc_postgres_storage_cache names jolt, but storage_configuration is jolt_ordered"})
+          end
+
+          it "takes a plan with a storage cache tag naming its cache, by any of its names" do
+            create_from(plan, tags: [{key: "chc_postgres_storage_cache", value: "jolt_ordered"}])
+            expect(last_response.status).to eq(200)
+            expect(PostgresResource.first(name: "test-postgres-plan").storage_cache).to eq("jolt_ordered")
+
+            # jolt_unordered names jolt's cache; the tag keeps the name the client gave.
+            post "/project/#{project.ubid}/location/aws-us-west-2/postgres/test-postgres-plan-2", {size: "m8gd.large", storage_size: 118, storage_configuration: storage_plan(stripes: 2), tags: [{key: "chc_postgres_storage_cache", value: "jolt_unordered"}]}.to_json
+            expect(last_response.status).to eq(200)
+            expect(PostgresResource.first(name: "test-postgres-plan-2").tags).to eq([{"key" => "chc_postgres_storage_cache", "value" => "jolt_unordered"}])
+          end
+
+          it "rewrites a read replica's storage cache tag to the configuration it copies" do
+            create_from(plan)
+            expect(PostgresTimeline).to receive(:earliest_restore_time).and_return(true)
+            post "/project/#{project.ubid}/location/aws-us-west-2/postgres/test-postgres-plan/read-replica", {name: "test-postgres-plan-replica", tags: [{key: "chc_postgres_storage_cache", value: "bcache"}]}.to_json
+            expect(last_response.status).to eq(200)
+            replica = PostgresResource.first(name: "test-postgres-plan-replica")
+            expect([replica.storage_cache, replica.tags]).to eq(["jolt_ordered", [{"key" => "chc_postgres_storage_cache", "value" => "jolt_ordered"}]])
+          end
+
+          it "rewrites the storage cache tag to the plan's cache, so tags read back and resent keep it" do
+            post "/project/#{project.ubid}/location/aws-us-west-2/postgres/test-postgres-plan", {size: "m8gd.large", storage_size: 118, storage_type: "gp3", network_volume_size_gib: 4096, tags: [{key: "env", value: "staging"}, {key: "chc_postgres_storage_cache", value: "jolt"}]}.to_json
+            pg = PostgresResource.first(name: "test-postgres-plan")
+            patch_with(plan)
+            expect(last_response.status).to eq(200)
+            expect(pg.reload.tags).to eq([{"key" => "env", "value" => "staging"}, {"key" => "chc_postgres_storage_cache", "value" => "jolt_ordered"}])
+
+            # A read-modify-write update resends the tags it read with another change.
+            patch "/project/#{project.ubid}/location/aws-us-west-2/postgres/test-postgres-plan", {tags: pg.tags, network_volume_size_gib: 4096}.to_json
+            expect(last_response.status).to eq(200)
+            expect(pg.reload.storage_cache).to eq("jolt_ordered")
+          end
+
+          it "refuses a configuration Clover would not build for the size" do
+            create_from(plan.merge("volumes" => plan["volumes"].map { (it["id"] == "data-1") ? it.merge("iops" => 4000) : it }))
+            expect(last_response).to have_api_error(400, "Validation failed for following fields: storage_configuration", {"storage_configuration" => "storage_configuration is not a network storage configuration as Clover builds one; plan one with storage-plan"})
+
+            create_from(plan.merge("partitions" => []))
+            expect(last_response).to have_api_error(400, "Validation failed for following fields: storage_configuration", {"storage_configuration" => "storage_configuration differs from what Clover builds for m8gd.large with its settings; plan one with storage-plan"})
+          end
+
+          it "refuses a stripe count or chunk size jolt does not take" do
+            four = storage_plan(stripes: 4)
+            three = four.merge(
+              "volumes" => four["volumes"].reject { it["id"] == "data-3" },
+              "logical_volumes" => four["logical_volumes"].map { (it == dat(four)) ? it.merge("volume_ids" => %w[data-0 data-1 data-2]) : it },
+            )
+            create_from(three)
+            expect(last_response).to have_api_error(400, "Validation failed for following fields: storage_configuration", {"storage_configuration" => "stripes: jolt stripes across 1, 2, 4, 8, 16, 32 or 64 volumes, not 3"})
+
+            create_from(plan.merge("logical_volumes" => plan["logical_volumes"].map { (it == dat(plan)) ? it.merge("chunk_n" => 128) : it }))
+            expect(last_response).to have_api_error(400, "Validation failed for following fields: storage_configuration", {"storage_configuration" => "chunk_n: jolt's chunk size is 2, 8, 16, 32 or 64, not 128"})
+          end
+
+          it "refuses a plan past the stripes the image assembles" do
+            create_from(storage_plan(stripes: 32))
+            expect(last_response).to have_api_error(400, "Validation failed for following fields: storage_configuration", {"storage_configuration" => "size: jolt in this image stripes across at most 16 volumes, not the 32 this layout takes"})
+          end
+
+          it "keeps the configuration when an update submits the same plan, and takes a new one" do
+            create_from(plan)
+            pg = PostgresResource.first(name: "test-postgres-plan")
+            configuration_id = pg.storage_configuration_id
+
+            patch_with(plan)
+            expect(last_response.status).to eq(200)
+            expect(pg.reload.storage_configuration_id).to eq(configuration_id)
+
+            patch_with(storage_plan(stripes: 2, chunk_n: 16, mode: "ordered", network_volume_size_gib: 8192))
+            expect(last_response.status).to eq(200)
+            expect(pg.reload.storage_configuration_id).not_to eq(configuration_id)
+            expect(pg.network_volume_size_gib).to eq(8192)
+          end
+
+          it "restripes a resource whose update submits a plan with another stripe count and chunk size" do
+            create_from(plan)
+            pg = PostgresResource.first(name: "test-postgres-plan")
+
+            patch_with(storage_plan(stripes: 4, chunk_n: 32))
+            expect(last_response.status).to eq(200)
+            expect([pg.reload.network_volume_count, pg.jolt_chunk_n, pg.storage_cache]).to eq([4, 32, "jolt"])
+          end
+
+          it "replaces the servers for a new chunk size rather than changing it under a cache" do
+            create_from(plan)
+            pg = PostgresResource.first(name: "test-postgres-plan")
+            configuration_id = pg.storage_configuration_id
+
+            patch_with(storage_plan(stripes: 2, chunk_n: 32, mode: "ordered"))
+            expect(last_response.status).to eq(200)
+            expect([pg.reload.network_volume_count, pg.jolt_chunk_n]).to eq([2, 32])
+            expect(pg.storage_configuration_id).not_to eq(configuration_id)
+            expect(pg.representative_server.needs_recycling?).to be true
+          end
+
+          it "keys a plan's request errors to storage_configuration" do
+            create_from(plan.merge("volumes" => plan["volumes"].map { (it["kind"] == "network_volume") ? it.merge("volume_type" => "st1") : it }))
+            expect(last_response).to have_api_error(400, "Validation failed for following fields: storage_configuration", {"storage_configuration" => "storage_type: Invalid storage type. Available options: local-nvme, gp3, io2"})
+          end
+
+          it "creates a resource on a bcache plan" do
+            post "/project/#{project.ubid}/location/aws-us-west-2/storage-plan/postgres-bcache", {size: "m8gd.large", storage_type: "gp3", network_volume_size_gib: 4096}.to_json
+            create_from(JSON.parse(last_response.body))
+
+            expect(last_response.status).to eq(200)
+            expect(PostgresResource.first(name: "test-postgres-plan").storage_cache).to eq("bcache")
+          end
+
+          it "moves a local resource onto a plan" do
+            post "/project/#{project.ubid}/location/aws-us-west-2/postgres/test-postgres-plan", {size: "m8gd.large", storage_size: 118}.to_json
+            pg = PostgresResource.first(name: "test-postgres-plan")
+            expect(pg.network_backed?).to be false
+
+            patch_with(plan)
+            expect(last_response.status).to eq(200)
+            expect([pg.reload.network_backed?, pg.network_volume_count]).to eq([true, 2])
+          end
+
+          it "refuses an update that submits a plan alongside the fields it replaces" do
+            create_from(plan)
+            patch_with(plan, storage_type: "gp3")
+            expect(last_response).to have_api_error(400, "Validation failed for following fields: storage_configuration", {"storage_configuration" => "storage_configuration replaces storage_type and the network_volume fields; give one or the other"})
+          end
+        end
+
         it "puts network storage behind jolt when the storage cache tag asks" do
           create_on_gp3("test-postgres-jolt", tags: [{key: "chc_postgres_storage_cache", value: "jolt"}])
 

@@ -101,7 +101,7 @@ class Clover
         current_standby_count = pg.target_standby_count
 
         DB.transaction do
-          pg.update_target_sizes_with_replicas(target_vm_size: requested_parsed_size.name, target_storage_size_gib:, ha_type:, tags:)
+          pg.update_target_sizes_with_replicas(target_vm_size: requested_parsed_size.name, target_storage_size_gib:, ha_type:, tags: NetworkStorage.tags_with_cache(tags, target_storage_configuration)) # Fork-only: network storage
           pg.update_storage_configuration(target_storage_configuration) # Fork-only: network storage
 
           # Updating target_vm_size and target_storage_size_gib might undo what
@@ -519,6 +519,7 @@ class Clover
           pg.lock!
           Validation.validate_postgres_restart_sensitive_params(pg.version, user_config, parent: pg)
 
+          configuration = pg.copy_storage_configuration # Fork-only: network storage
           replica = Prog::Postgres::PostgresResourceNexus.assemble(
             project_id: @project.id,
             location_id: pg.location_id,
@@ -526,12 +527,12 @@ class Clover
             target_vm_size: pg.target_vm_size,
             target_storage_size_gib: pg.target_storage_size_gib,
             ha_type: PostgresResource.ha_type_none,
-            target_storage_configuration: pg.copy_storage_configuration,
+            target_storage_configuration: configuration, # Fork-only: network storage
             target_version: pg.version,
             parent_id: pg.id,
             user_config:,
             pgbouncer_user_config:,
-            tags:,
+            tags: NetworkStorage.tags_with_cache(tags, configuration), # Fork-only: network storage
             restore_target: nil,
             private_subnet_ipv4_range:,
             init_script: pg.init_script&.init_script,
@@ -591,18 +592,19 @@ class Clover
 
         restored = nil
         DB.transaction do
+          configuration = pg.copy_storage_configuration # Fork-only: network storage
           restored = Prog::Postgres::PostgresResourceNexus.assemble(
             project_id: @project.id,
             location_id: pg.location_id,
             name:,
             target_vm_size: pg.target_vm_size,
             target_storage_size_gib: pg.target_storage_size_gib,
-            target_storage_configuration: pg.copy_storage_configuration,
+            target_storage_configuration: configuration, # Fork-only: network storage
             target_version: pg.version,
             parent_id: pg.id,
             user_config:,
             pgbouncer_user_config:,
-            tags:,
+            tags: NetworkStorage.tags_with_cache(tags, configuration), # Fork-only: network storage
             restore_target:,
             private_subnet_ipv4_range:,
             init_script: pg.init_script&.init_script,
