@@ -186,7 +186,9 @@ class Clover
         DB.transaction do
           pg.dns_zone.insert_record(record_name: pg.hostname, type: "AAAA", ttl: 10, data: pg.representative_server.vm.ip6_string)
           pg.dns_zone.delete_record(record_name: pg.private_hostname, type: "AAAA")
-          pg.dns_zone.insert_record(record_name: pg.private_hostname, type: "AAAA", ttl: 10, data: pg.representative_server.vm.private_ipv6_string)
+          if (private_ipv6 = pg.private_dns_records[:AAAA])
+            pg.dns_zone.insert_record(record_name: pg.private_hostname, type: "AAAA", ttl: 10, data: private_ipv6)
+          end
           pg.incr_refresh_dns_record
           audit_log(pg, "add_aaaa_record")
         end
@@ -502,6 +504,7 @@ class Clover
         tags = typecast_params.array(:Hash, "tags", [])
 
         Validation.validate_name(name)
+        private_subnet_ipv4_range = postgres_private_subnet_ipv4_range(pg.location)
 
         Validation.validate_vcpu_quota(@project, "PostgresVCpu", Option::POSTGRES_SIZE_OPTIONS[pg.target_vm_size].vcpu_count)
         unless pg.ready_for_read_replica?
@@ -530,6 +533,7 @@ class Clover
             pgbouncer_user_config:,
             tags:,
             restore_target: nil,
+            private_subnet_ipv4_range:,
             init_script: pg.init_script&.init_script,
           ).subject
           audit_log(pg, "create_replica", replica)
@@ -579,6 +583,7 @@ class Clover
         tags = typecast_params.array(:Hash, "tags", pg.tags)
 
         Validation.validate_name(name)
+        private_subnet_ipv4_range = postgres_private_subnet_ipv4_range(pg.location)
 
         Validation.validate_vcpu_quota(@project, "PostgresVCpu", Option::POSTGRES_SIZE_OPTIONS[pg.target_vm_size].vcpu_count)
 
@@ -599,6 +604,7 @@ class Clover
             pgbouncer_user_config:,
             tags:,
             restore_target:,
+            private_subnet_ipv4_range:,
             init_script: pg.init_script&.init_script,
           ).subject
           audit_log(pg, "restore", restored)

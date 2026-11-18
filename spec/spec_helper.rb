@@ -31,6 +31,8 @@ Warning.ignore(:mismatched_indentations, /.*lib\/omniauth\/strategies\/oauth2\.r
 Warning.ignore(/URI::RFC3986_PARSER.make_regexp is obsolete/, /.*lib\/capybara\/session\/config\.rb/)
 # https://github.com/prawnpdf/prawn/issues/1349
 Warning.ignore(/circular require considered harmful/, /.*lib\/prawn\/fonts\.rb/)
+Warning.ignore(/character class has duplicated range/, /.*lib\/addressable\/idna\//)
+Warning.ignore(/MultiJson constant is deprecated|MultiJSON\.(load|dump) is deprecated/, "")
 Warning.ignore(%r{CGI library is removed from Ruby 4\.0. Please use cgi/escape instead for CGI\.escape and CGI\.unescape features\.}, %r{.*(lib/capybara/rack_test/driver\.rb|lib/stripe\.rb)})
 
 require_relative "coverage_helper"
@@ -58,11 +60,13 @@ RSpec.configure do |config|
   config.before(:suite) do
     clover_freeze
 
-    DeletedRecord.ensure_partitions(through: Time.now.utc.to_date + 1)
+    Prog::DeletedRecordPartitioner::PARTITIONED_MODELS.each { it.ensure_partitions(through: Time.now.utc.to_date + 1) }
   end
 
   config.after(:suite) do
-    DeletedRecord.partition_days.each { DeletedRecord.drop_partition(it) }
+    Prog::DeletedRecordPartitioner::PARTITIONED_MODELS.each do |model|
+      model.partition_days.each { model.drop_partition(it) }
+    end
   end
 
   leaked_threads = ObjectSpace::WeakMap.new

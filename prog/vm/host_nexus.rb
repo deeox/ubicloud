@@ -5,28 +5,35 @@ class Prog::Vm::HostNexus < Prog::Base
   frame_reader :vhost_block_backend_version, :default_boot_images, :install_os
   frame_accessor :accepting_before_patch
 
-  def self.assemble(sshable_hostname, location_id: Location::HETZNER_FSN1_ID, family: "standard", net6: nil, ndp_needed: false, provider_name: nil, server_identifier: nil, vhost_block_backend_version: Config.vhost_block_backend_version, default_boot_images: [], install_os: false, id: VmHost.generate_uuid, set_server_name: true)
+  def self.assemble(sshable_hostname, location_id: Location::HETZNER_FSN1_ID, family: "standard", net6: nil, ndp_needed: false, ipv6_disabled: false, provider_name: nil, server_identifier: nil, vhost_block_backend_version: Config.vhost_block_backend_version, default_boot_images: [], install_os: false, id: VmHost.generate_uuid, set_server_name: true, ipv4_subnets: [])
     DB.transaction do
       unless Location[location_id]
         raise "No existing Location"
       end
 
       Sshable.create_with_id(id, host: sshable_hostname)
-      vmh = VmHost.create_with_id(id, location_id:, family:, net6:, ndp_needed:)
+      vmh = VmHost.create_with_id(id, location_id:, family:, net6:, ndp_needed:, ipv6_disabled:)
 
-      if [HostProvider::HETZNER_PROVIDER_NAME, *HostProvider::LEASEWEB_PROVIDER_NAMES].include?(provider_name)
+      if provider_name
         HostProvider.create do |hp|
           hp.id = id
           hp.provider_name = provider_name
           hp.server_identifier = server_identifier
         end
+      end
 
+      if HostProvider::API_PROVIDER_NAMES.include?(provider_name)
         # Renaming here fails the assemble for an unknown server identifier.
         # Avoid overriding custom server names for development hosts.
         vmh.set_server_name if set_server_name && !Config.development?
       else
         Address.create_with_id(id, cidr: sshable_hostname, routed_to_host_id: id)
         AssignedHostAddress.create(ip: sshable_hostname, address_id: id, host_id: id)
+      end
+
+      # For providers without an API to pull the IPv4 subnets routed to the host.
+      ipv4_subnets.each do |cidr|
+        Address.create(cidr:, routed_to_host_id: id).populate_ipv4_addresses
       end
 
       Strand.create_with_id(vmh,
@@ -37,14 +44,14 @@ class Prog::Vm::HostNexus < Prog::Base
   end
 
   label def start
-    hop_create_addresses if vm_host.provider
+    hop_create_addresses if vm_host.provider_api?
     hop_install_host_os if install_os
 
     hop_setup_ssh_keys
   end
 
   label def create_addresses
-    register_deadline("setup_ssh_keys", 10 * 60)
+    register_deadline("setup_ssh_keys", 10 * 60, message: "create addresses and pull server info")
     vm_host.create_addresses
     hop_pull_server_info
   end
@@ -60,8 +67,13 @@ class Prog::Vm::HostNexus < Prog::Base
   label def install_host_os
     hop_setup_ssh_keys unless vm_host.provider_name == HostProvider::HETZNER_PROVIDER_NAME
 
-    register_deadline("setup_ssh_keys", 2 * 60 * 60, allow_extension: true)
-    hop_push :setup_ssh_keys, Prog::Hetzner::InstallOs
+    register_deadline("setup_ssh_keys", 2 * 60 * 60, allow_extension: true, message: "finish installing operating system")
+    new_frame = if install_os.is_a?(String)
+      {"os_image_filename" => install_os}
+    else
+      {}
+    end
+    hop_push(:setup_ssh_keys, Prog::Hetzner::InstallOs, new_frame:)
   end
 
   label def setup_ssh_keys
@@ -82,7 +94,7 @@ class Prog::Vm::HostNexus < Prog::Base
   end
 
   label def bootstrap_rhizome
-    register_deadline("download_boot_images", 10 * 60)
+    register_deadline("download_boot_images", 10 * 60, message: "finish setup")
     hop_push :check_ip_reachability, Prog::BootstrapRhizome, new_frame: {"target_folder" => "host"}
   end
 
@@ -92,7 +104,7 @@ class Prog::Vm::HostNexus < Prog::Base
 
   label def prep
     bud Prog::Vm::PrepHost
-    bud Prog::LearnNetwork unless vm_host.net6
+    bud Prog::LearnNetwork
     bud Prog::LearnMemory
     bud Prog::LearnOs
     bud Prog::LearnCpu
@@ -100,6 +112,7 @@ class Prog::Vm::HostNexus < Prog::Base
     bud Prog::LearnPci
     bud Prog::InstallDnsmasq
     bud Prog::SetupSysstat
+    bud Prog::SetupStorageTrim
     bud Prog::SetupNftables
     bud Prog::SetupNdpProxy if vm_host.ndp_needed
     bud Prog::SetupNodeExporter
@@ -108,7 +121,7 @@ class Prog::Vm::HostNexus < Prog::Base
   end
 
   def os_supports_slices?(os_version)
-    ["ubuntu-24.04", "ubuntu-26.04"].include?(os_version)
+    os_version != "ubuntu-22.04"
   end
 
   label def wait_prep
@@ -160,7 +173,7 @@ class Prog::Vm::HostNexus < Prog::Base
   end
 
   label def download_boot_images
-    register_deadline("prep_reboot", 4 * 60 * 60)
+    register_deadline("prep_reboot", 4 * 60 * 60, message: "finish downloading boot images")
     default_boot_images.each { |image_name|
       bud Prog::DownloadBootImage, {
         "image_name" => image_name,
@@ -175,7 +188,7 @@ class Prog::Vm::HostNexus < Prog::Base
   end
 
   label def prep_reboot
-    register_deadline("wait", 15 * 60)
+    register_deadline("wait", 15 * 60, message: "finish rebooting")
     boot_id = get_boot_id
     vm_host.update(last_boot_id: boot_id)
 
@@ -206,7 +219,7 @@ class Prog::Vm::HostNexus < Prog::Base
   end
 
   label def prep_hardware_reset
-    register_deadline("wait", 20 * 60)
+    register_deadline("wait", 20 * 60, message: "finish hardware reset")
     vm_host.active_vms_dataset.update(display_state: "rebooting")
     decr_hardware_reset
     hop_hardware_reset
@@ -366,6 +379,7 @@ TIMER
 
     sshable.cmd("sudo systemctl daemon-reload")
     sshable.cmd("sudo systemctl enable --now vmhost-metrics.timer")
+    sshable.cmd("sudo host/bin/setup-nvme-write-metrics")
 
     hop_wait
   end
@@ -398,6 +412,11 @@ TIMER
       hop_configure_metrics
     end
 
+    when_configure_storage_trim_set? do
+      decr_configure_storage_trim
+      hop_configure_storage_trim
+    end
+
     when_enable_csum_guard_set? do
       hop_enable_csum_guard
     end
@@ -425,7 +444,7 @@ TIMER
           delete_from_stack("accepting_before_patch")
         end
         decr_patch
-        register_deadline("prep_reboot", 10 * 60)
+        register_deadline("prep_reboot", 10 * 60, message: "finish patching")
         hop_patch
       end
 
@@ -433,6 +452,10 @@ TIMER
     end
 
     nap 6 * 60 * 60
+  end
+
+  label def configure_storage_trim
+    hop_push :wait, Prog::SetupStorageTrim
   end
 
   # Decremented even when the setup paged, so a rollout moves past a
@@ -463,7 +486,7 @@ TIMER
       hop_wait
     end
 
-    register_deadline("wait", 15 * 60)
+    register_deadline("wait", 15 * 60, message: "finish upgrading ubiblk")
     Prog::Storage::SetupVhostBlockBackend.assemble(vm_host.id, version, parent_id: strand.id)
     hop_wait_upgrade_ubiblk
   end
@@ -481,7 +504,7 @@ TIMER
       hop_wait
     end
 
-    register_deadline("wait", 90)
+    register_deadline("wait", 90, message: "become available")
     nap 30
   end
 

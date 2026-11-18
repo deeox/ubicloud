@@ -73,6 +73,12 @@ module Validation
   # - Must start with a letter or number
   ALLOWED_MACHINE_IMAGE_VERSION_LABEL_PATTERN = %r{\A[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}\z}
 
+  AWS_ACCOUNT_ID_PATTERN = %r{\A\d{12}\z}
+  AWS_VPC_ID_PATTERN = %r{\Avpc-(?:[0-9a-f]{8}|[0-9a-f]{17})\z}
+  GCP_PROJECT_ID_PATTERN = %r{\A[a-z][a-z0-9-]{4,28}[a-z0-9]\z}
+  GCP_NETWORK_NAME_PATTERN = %r{\A[a-z](?:[-a-z0-9]{0,61}[a-z0-9])?\z}
+  GCP_NETWORK_PATH_PATTERN = %r{\Aprojects/([^/]+)/global/networks/([^/]+)\z}
+
   def self.validate_name(name)
     msg = "Name must only contain lowercase letters, numbers, and hyphens and have max length 63."
     fail ValidationFailed.new({name: msg}) unless name&.match?(ALLOWED_NAME_PATTERN)
@@ -225,6 +231,38 @@ module Validation
     end
   rescue NetAddr::ValidationError
     fail ValidationFailed.new({cidr: "Invalid CIDR"})
+  end
+
+  IPV4_CIDR_PATTERN = %r{\A\d{1,3}(?:\.\d{1,3}){3}/\d{1,2}\z}
+
+  def self.validate_private_subnet_ipv4_range(range, project:, location:, key:)
+    max_prefix = location.aws? ? 24 : 26
+    range = range.strip
+    net = begin
+      NetAddr::IPv4Net.parse(range) if range.match?(IPV4_CIDR_PATTERN)
+    rescue NetAddr::ValidationError
+      nil
+    end
+
+    prefix = net.netmask.prefix_len if net
+    message = if net.nil?
+      "Enter an address and a size, such as 10.20.0.0/20."
+    elsif PrivateSubnet::PRIVATE_IPV4_NETS.none? { [0, 1].include?(it.rel(net)) }
+      "#{range} isn't a private range. Use one inside 10.0.0.0/8, 172.16.0.0/12 or 192.168.0.0/16."
+    elsif prefix > max_prefix
+      "/#{prefix} is too small#{" for an AWS location" if location.aws?}. Use /16 to /#{max_prefix}."
+    elsif prefix < 16
+      "/#{prefix} is too large. Use /16 to /#{max_prefix}."
+    elsif net.to_s != range
+      "A /#{prefix} can't start at #{range.split("/").first}. Use #{net}."
+    end
+    fail ValidationFailed.new({key => message}) if message
+
+    unless project.private_subnets_dataset.where(location_id: location.id).overlapping_net4(net).empty?
+      fail ValidationFailed.new({key => "#{net} overlaps another private subnet of the project in this location."})
+    end
+
+    net.to_s
   end
 
   # "*" or the IAM ARN of an account root, user or role, as a VPC endpoint
@@ -401,6 +439,27 @@ module Validation
     unless username || options&.key?("authorization") || options&.dig("headers")&.any?
       fail ValidationFailed.new({options: "no credentials given, set username and password, options.authorization, or options.headers"})
     end
+  end
+
+  def self.validate_aws_vpc_peering(peer_account_id:, peer_vpc_id:, peer_region:, region:)
+    details = {}
+    details["peer_account_id"] = "AWS account ID must be 12 digits, such as 123456789012. It is in the account menu at the top right of the AWS console." unless peer_account_id.match?(AWS_ACCOUNT_ID_PATTERN)
+    details["peer_vpc_id"] = "VPC ID must look like vpc-0123456789abcdef0. It is under Your VPCs in the AWS VPC console." unless peer_vpc_id.match?(AWS_VPC_ID_PATTERN)
+    details["aws.peer_region"] = "Cross-region VPC peering is not supported yet. The VPC must be in #{region}, the region of this private subnet." unless peer_region == region
+    fail ValidationFailed.new(details) unless details.empty?
+  end
+
+  def self.validate_gcp_vpc_peering(peer_account_id:, peer_vpc_id:)
+    details = {}
+    network = peer_vpc_id.delete_prefix("https://www.googleapis.com/compute/v1/")
+    if (m = GCP_NETWORK_PATH_PATTERN.match(network))
+      path_project, network = m.captures
+      details["peer_vpc_id"] = "The network path names project #{path_project}, not #{peer_account_id}." unless path_project == peer_account_id
+    end
+    details["peer_account_id"] = "GCP project ID must be 6 to 30 lowercase letters, digits or hyphens, start with a letter and not end with a hyphen, such as my-project-123. Use the project ID, not the project number." unless peer_account_id.match?(GCP_PROJECT_ID_PATTERN)
+    details["peer_vpc_id"] ||= "VPC network name must be 1 to 63 lowercase letters, digits or hyphens, start with a letter and not end with a hyphen." unless network.match?(GCP_NETWORK_NAME_PATTERN)
+    fail ValidationFailed.new(details) unless details.empty?
+    "projects/#{peer_account_id}/global/networks/#{network}"
   end
 
   def self.validate_syslog_url(url)

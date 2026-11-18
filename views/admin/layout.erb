@@ -62,11 +62,16 @@
 
           <span id="theme-switcher">Theme:<% current_theme = session["theme"] || "system" %> <% %w[light dark system].each do |theme| %><%== form({action: "/theme/#{theme}", method: :post, class: ("current" if theme == current_theme)}, button: theme.capitalize) %><% end %></span>
 
+<<<<<<< HEAD
           <% if commit = Config.git_commit_hash %>
             <span>
               commit:
               <a href="https://github.com/ClickHouse/ubicloud/releases/tag/clickgres-ubicloud-<%= commit.sub(/-pgA(wsAmi|miRun).*/, "") %>" target="_blank"><%= commit %></a>
             </span>
+=======
+          <% if (commit = Config.git_commit_hash) %>
+            <span>commit: <a href="https://github.com/ubicloud/ubicloud/commit/<%= commit %>" target="_blank"><%= commit %></a></span>
+>>>>>>> 72e510b48a7e98130c3898680625441522c955c4
           <% end %>
         </div>
       </footer>

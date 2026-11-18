@@ -21,7 +21,7 @@ class Clover
         # We prioritize scope over key, returning the cache for the first matching
         # key in the head branch scope, followed by the first matching key in
         # default branch scope.
-        scopes = [runner.workflow_job&.dig("head_branch") || get_scope_from_github(runner, typecast_params.str("runId")), repository.default_branch]
+        scopes = [github_runner_cache_scope(runner, run_id: typecast_params.str("runId")), repository.default_branch]
         scopes.compact!
         scopes.uniq!
 
@@ -54,7 +54,8 @@ class Clover
       # If was not found or entry no longer exists, return 204 to indicate so to GitHub.
       next 204 unless entry_updated
 
-      signed_url = repository.url_presigner.presigned_url(:get_object, bucket: repository.bucket_name, key: entry.blob_key, expires_in: GithubCacheEntry.presigned_url_expires_in)
+      blob_key = entry.blob_key
+      signed_url = repository.url_presigner("GetObject", blob_key).presigned_url(:get_object, bucket: repository.bucket_name, key: blob_key, expires_in: GithubCacheEntry.presigned_url_expires_in)
 
       {
         scope: entry.scope,
@@ -73,7 +74,7 @@ class Clover
             fail CloverError.new(204, "NotFound", "No cache entry")
           end
 
-          scopes = [runner.workflow_job&.dig("head_branch"), repository.default_branch].compact
+          scopes = [github_runner_cache_scope(runner), repository.default_branch].compact
           entries = repository.cache_entries_dataset
             .exclude(committed_at: nil)
             .where(key:, scope: scopes)
@@ -94,17 +95,12 @@ class Clover
 
         # reserveCache
         r.post do
-          begin
-            repository.setup_blob_storage unless repository.access_key
-          rescue Excon::Error::HTTPStatus, Excon::Error::Timeout => ex
-            Clog.emit("Unable to setup blob storage", {failed_blob_storage_setup: {ubid: runner.ubid, repository_ubid: repository.ubid, response: ex.response.body}})
-            fail CloverError.new(400, "InvalidRequest", "unable to setup blob storage")
-          end
+          repository.setup_blob_storage unless repository.access_key
 
           key, version = typecast_params.nonempty_str!(%w[key version].freeze)
           size = typecast_params.pos_int("cacheSize")
 
-          unless (scope = runner.workflow_job&.dig("head_branch") || get_scope_from_github(runner, typecast_params.nonempty_str("runId")))
+          unless (scope = github_runner_cache_scope(runner, run_id: typecast_params.nonempty_str("runId"), emit_workflow_error: false))
             Clog.emit("The runner does not have a workflow job", {no_workflow_job: {ubid: runner.ubid, repository_ubid: repository.ubid}})
             fail CloverError.new(400, "InvalidRequest", "No workflow job data available")
           end
@@ -123,11 +119,7 @@ class Clover
           bucket = repository.bucket_name
           blob_storage_client = repository.blob_storage_client
 
-          # Token creation on Cloudflare R2 takes time to propagate. Since that point is the
-          # first time we use the credentials, we are waiting it to be propagated. Note that,
-          # credential propagation will happen only while the bucket and token are being created
-          # initially. So, the retry block expected to run only while saving the first cache
-          # entry for a repository.
+          # A just-created bucket may not be usable yet, so retry the first R2 call a few times.
           retries = 0
           begin
             upload_id = blob_storage_client.create_multipart_upload(bucket:, key: blob_key).upload_id
@@ -156,8 +148,9 @@ class Clover
           size ||= GithubRepository.cache_size_limit
 
           max_chunk_size = 32 * 1024 * 1024 # 32MB
+          url_presigner = repository.url_presigner("UploadPart", blob_key)
           presigned_urls = (1..size.fdiv(max_chunk_size).ceil).map do
-            repository.url_presigner.presigned_url(:upload_part, bucket: repository.bucket_name, key: entry.blob_key, upload_id:, part_number: it, expires_in: GithubCacheEntry.presigned_url_expires_in)
+            url_presigner.presigned_url(:upload_part, bucket:, key: blob_key, upload_id:, part_number: it, expires_in: GithubCacheEntry.presigned_url_expires_in)
           end
 
           {
@@ -178,6 +171,13 @@ class Clover
 
         entry = repository.cache_entries_dataset.first(upload_id:, committed_at: nil)
         fail CloverError.new(204, "NotFound", "No cache entry") if entry.nil? || (entry.size && entry.size != size)
+
+        # Another run could not use this cache, so discard it. Report success, because BuildKit
+        # fails the build for a refused save, and loops forever if every reserve says it already exists.
+        if entry.scope.start_with?("refs/pull/unknown-run-")
+          entry.destroy
+          next {}
+        end
 
         begin
           repository.blob_storage_client.complete_multipart_upload({

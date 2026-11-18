@@ -49,6 +49,9 @@ Style/TrailingCommaInArrayLiteral:
 Style/TrailingCommaInHashLiteral:
   EnforcedStyleForMultiline: diff_comma
 
+Style/TrailingCommaInBlockArgs:
+  Enabled: false
+
 # Seems to be buggy and flags non-redundant line continuations as redundant
 Style/RedundantLineContinuation:
   Enabled: false
@@ -113,6 +116,11 @@ RSpec/SpecFilePathFormat:
   Exclude:
     - 'spec/routes/**/*.rb'
     - 'kubernetes/csi/spec/**/*.rb'
+
+# Run directly via rake javascript_test, not as part of the main spec suite
+RSpec/SpecFilePathSuffix:
+  Exclude:
+    - 'spec/javascript_test.rb'
 
 RSpec/MultipleMemoizedHelpers:
   Enabled: false

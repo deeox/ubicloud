@@ -589,6 +589,10 @@ class PostgresServer < Sequel::Model
     lsn2int(lsn1) - lsn2int(lsn2)
   end
 
+  def self.int2lsn(int)
+    format("%X/%08X", int >> 32, int & 0xFFFFFFFF)
+  end
+
   # psql reads a -d value that contains "=" or starts with a URI prefix as a
   # connection string. Database names are customer-controlled, so a caller
   # that connects to one passes it in as a quoted conninfo value.
@@ -626,7 +630,12 @@ class PostgresServer < Sequel::Model
     # Scrape before observing. Observations can be slow (e.g. the replica lag
     # query), and running them first can leave the session idle long enough to
     # go stale before the scrape.
-    count = super
+    begin
+      count = super
+    rescue VictoriaMetrics::ClientError => export_error
+      # Observe before re-raising; storage scaling needs fresh disk usage.
+      nil
+    end
 
     # Check archival, metrics backlog and disk usage every 12 exports. We do
     # this in metrics export rather than pulse check because the metrics export
@@ -640,6 +649,8 @@ class PostgresServer < Sequel::Model
       observe_metrics_backlog(session)
       observe_replica_lag(session)
     end
+
+    raise export_error if export_error
 
     count
   end
