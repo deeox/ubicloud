@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require_relative "vercel_integration"
+
 class PostgresResource
   dataset_module do
     def billing_eligible
@@ -140,6 +142,14 @@ class PostgresResource
       super
     end
 
+    # pamjwt validators keyed to this resource's UUID as the audience, or nil
+    # when the resource is not tagged or the issuer is unconfigured.
+    def vercel_pamjwt_config
+      return unless VercelIntegration.enabled?(tags)
+      validators = VercelIntegration.jwt_validators or return
+      validators.map { it.merge("audience" => id) }
+    end
+
     def read_replica_type
       read_replica? ? ReadReplicaType::REGIONAL : ReadReplicaType::NONE
     end
@@ -177,16 +187,18 @@ class PostgresResource
       blocking_was = true_tag?(stored_tags, TagKey::BLOCKING_QUERIES_ENABLED)
       advisor_was = true_tag?(stored_tags, TagKey::PERFORMANCE_ADVISOR_ENABLED)
       pgbouncer_was = true_tag?(stored_tags, TagKey::PGBOUNCER_METRICS_ENABLED)
+      vercel_was = VercelIntegration.enabled?(stored_tags)
       super
       blocking_flipped = blocking_queries_enabled? != blocking_was
       pgbouncer_flipped = pgbouncer_metrics_enabled? != pgbouncer_was
-      return unless blocking_flipped || pgbouncer_flipped || performance_advisor_enabled? != advisor_was
-      if pgbouncer_flipped && !pgbouncer_was
-        # Only configure writes the stats_users that lets the collector log in.
-        server_incr("configure", "configure_metrics")
-      else
-        server_incr("configure_metrics")
-      end
+      advisor_flipped = performance_advisor_enabled? != advisor_was
+      vercel_flipped = VercelIntegration.enabled?(tags) != vercel_was
+      semaphores = []
+      # configure rewrites pg_hba, the pam files, and pgbouncer's stats_users.
+      semaphores << "configure" if vercel_flipped || (pgbouncer_flipped && !pgbouncer_was)
+      semaphores << "configure_metrics" if blocking_flipped || pgbouncer_flipped || advisor_flipped
+      server_incr(*semaphores) unless semaphores.empty?
+      # Vercel is not propagated to read replicas yet.
       replica_tags = {}
       replica_tags[TagKey::BLOCKING_QUERIES_ENABLED] = !blocking_was if blocking_flipped
       replica_tags[TagKey::PGBOUNCER_METRICS_ENABLED] = !pgbouncer_was if pgbouncer_flipped

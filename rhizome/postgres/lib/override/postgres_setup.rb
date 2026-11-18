@@ -58,3 +58,5 @@ class PostgresSetup
 
   prepend PrependMethods
 end
+
+require_relative "vercel_config"

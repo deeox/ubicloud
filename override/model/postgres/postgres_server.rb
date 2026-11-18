@@ -200,6 +200,13 @@ class PostgresServer
           listener_slot: listener.slot_name,
         )
       end
+
+      # pamjwt_config drives both the pg_hba pam line and the pam_pgjwt files
+      # that rhizome writes; a pam line with no pam.d file would fall through to
+      # /etc/pam.d/other, so the single gate keeps them together.
+      if (pamjwt_config = resource.vercel_pamjwt_config)
+        result = result.merge(pamjwt_config:)
+      end
       result.merge(configs:)
     end
 

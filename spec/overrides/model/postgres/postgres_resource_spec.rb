@@ -548,6 +548,23 @@ RSpec.describe PostgresResource::PrependMethods do # rubocop:disable RSpec/SpecF
       expect(configure_metrics_count).to eq(0)
     end
 
+    it "reruns configure, not configure_metrics, when the vercel tag is added" do
+      resource.update(tags: Sequel.pg_jsonb([{"key" => "chc_integration", "value" => "vercel"}]))
+      expect(configure_count).to eq(2)
+      expect(configure_metrics_count).to eq(0)
+    end
+
+    it "reruns configure when the vercel tag is removed" do
+      PostgresResource.where(id: resource.id).update(tags: Sequel.pg_jsonb([{"key" => "chc_integration", "value" => "vercel"}]))
+      resource.reload.update(tags: Sequel.pg_jsonb([]))
+      expect(configure_count).to eq(2)
+    end
+
+    it "does not rerun configure for a non-vercel chc_integration value" do
+      resource.update(tags: Sequel.pg_jsonb([{"key" => "chc_integration", "value" => "nope"}]))
+      expect(configure_count).to eq(0)
+    end
+
     it "reruns configure_metrics when a stale tag list drops a concurrent opt-in" do
       stale_tags = resource.tags
       PostgresResource.where(id: resource.id).update(tags: Sequel.pg_jsonb([opt_in]))
@@ -712,6 +729,37 @@ RSpec.describe PostgresResource::PrependMethods do # rubocop:disable RSpec/SpecF
     it "delegates to the location's wal_listener_cluster when present" do
       cluster = PostgresWalListenerCluster.create(cluster_name: "c") { it.id = resource.location_id }
       expect(resource.wal_listener_cluster).to eq(cluster)
+    end
+  end
+
+  describe "#vercel_pamjwt_config" do
+    before do
+      allow(Config).to receive_messages(vercel_jwt_issuer: "https://issuer.example", vercel_jwt_jwks_url: "https://issuer.example/jwks.json")
+      resource.update(tags: Sequel.pg_jsonb([{"key" => "chc_integration", "value" => "vercel"}]))
+    end
+
+    it "is nil for an untagged resource" do
+      resource.update(tags: Sequel.pg_jsonb([]))
+      expect(resource.vercel_pamjwt_config).to be_nil
+    end
+
+    it "is nil when the integration is not configured in this environment" do
+      allow(Config).to receive(:vercel_jwt_issuer).and_return(nil)
+      expect(resource.vercel_pamjwt_config).to be_nil
+    end
+
+    it "is nil when the jwks url is unset" do
+      allow(Config).to receive(:vercel_jwt_jwks_url).and_return(nil)
+      expect(resource.vercel_pamjwt_config).to be_nil
+    end
+
+    it "builds a validator with the resource UUID as audience" do
+      expect(resource.vercel_pamjwt_config).to eq([{
+        "issuer" => "https://issuer.example",
+        "jwks_url" => "https://issuer.example/jwks.json",
+        "algs" => ["RS256"],
+        "audience" => resource.id,
+      }])
     end
   end
 end

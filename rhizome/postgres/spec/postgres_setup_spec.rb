@@ -346,4 +346,60 @@ RSpec.describe PostgresSetup do
       pg_setup.configure_service_slice
     end
   end
+
+  describe "#vercel_hba_entries" do
+    it "renders a hostssl pam line for the jwt group when the pamjwt config ships" do
+      expect(pg_setup.vercel_hba_entries({"pamjwt_config" => [{"issuer" => "x"}]})).to eq(<<~HBA.chomp)
+        hostssl all             +chpg_jwt       all                     pam
+      HBA
+    end
+
+    it "renders nothing when the pamjwt config is absent" do
+      expect(pg_setup.vercel_hba_entries({})).to eq("")
+    end
+  end
+
+  describe "#write_vercel_config_files" do
+    it "writes each file 0644" do
+      config = [{"issuer" => "https://issuer.example", "audience" => "aud-1", "jwks_url" => "https://issuer.example/jwks.json", "algs" => ["RS256"]}]
+      toml = <<~TOML
+        [[providers]]
+        issuer = "https://issuer.example"
+        audience = "aud-1"
+        jwks_url = "https://issuer.example/jwks.json"
+        algs = ["RS256"]
+      TOML
+      expect(pg_setup).to receive(:safe_write_to_file).with(PostgresSetup::PAMJWT_CONFIG_PATH, toml, perm: 0o644).ordered
+      expect(pg_setup).to receive(:safe_write_to_file).with(PostgresSetup::PAM_SERVICE_PATH, PostgresSetup::PAM_SERVICE_CONTENT, perm: 0o644).ordered
+
+      pg_setup.write_vercel_config_files({"pamjwt_config" => config})
+    end
+
+    it "removes both files on a box that was vercel" do
+      allow(File).to receive(:exist?).and_call_original
+      allow(File).to receive(:exist?).with(PostgresSetup::PAMJWT_CONFIG_PATH).and_return(true)
+      allow(File).to receive(:exist?).with(PostgresSetup::PAM_SERVICE_PATH).and_return(true)
+      expect(pg_setup).not_to receive(:safe_write_to_file)
+      expect(File).to receive(:delete).with(PostgresSetup::PAMJWT_CONFIG_PATH)
+      expect(File).to receive(:delete).with(PostgresSetup::PAM_SERVICE_PATH)
+      pg_setup.write_vercel_config_files({})
+    end
+
+    it "removes only the toml when the pam service file is already gone" do
+      allow(File).to receive(:exist?).and_call_original
+      allow(File).to receive(:exist?).with(PostgresSetup::PAMJWT_CONFIG_PATH).and_return(true)
+      allow(File).to receive(:exist?).with(PostgresSetup::PAM_SERVICE_PATH).and_return(false)
+      expect(File).to receive(:delete).with(PostgresSetup::PAMJWT_CONFIG_PATH)
+      expect(File).not_to receive(:delete).with(PostgresSetup::PAM_SERVICE_PATH)
+      pg_setup.write_vercel_config_files({})
+    end
+
+    it "touches nothing on a box that was never vercel" do
+      allow(File).to receive(:exist?).and_call_original
+      allow(File).to receive(:exist?).with(PostgresSetup::PAMJWT_CONFIG_PATH).and_return(false)
+      expect(pg_setup).not_to receive(:safe_write_to_file)
+      expect(File).not_to receive(:delete)
+      pg_setup.write_vercel_config_files({})
+    end
+  end
 end

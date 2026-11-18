@@ -237,6 +237,10 @@ module Config
   optional :chc_notification_aws_role_arn, string
   optional :chc_notification_gcp_audience, string
   override :postgres_unplanned_failover_notification_enabled, false, bool
+  # Vercel integration pamjwt validator; unset leaves integration instances
+  # without a pamjwt config file.
+  optional :vercel_jwt_issuer, string
+  optional :vercel_jwt_jwks_url, string
   override :aws_postgres_iam_access, false, bool
   override :aws_vm_attach_ssm_permissions, false, bool
   optional :aws_s3_custom_builds_bucket_names, array(string)

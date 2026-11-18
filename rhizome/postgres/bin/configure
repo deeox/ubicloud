@@ -137,6 +137,9 @@ hostssl all             ubi_replication all                     cert map=standby
 # Allow replication connection via postgres user
 hostssl replication     postgres        all                     scram-sha-256
 
+# Vercel integration pam entries
+#{pgsetup.vercel_hba_entries(configure_hash)}
+
 # Allow certificate authentication for specific users
 #{cert_auth_users}
 
@@ -167,6 +170,8 @@ standby2replication   #{identity}             ubi_replication
 #{wal_listener_ident}
 PG_IDENT
 safe_write_to_file("/etc/postgresql/#{v}/main/pg_ident.conf", pg_ident_entries)
+
+pgsetup.write_vercel_config_files(configure_hash)
 
 # Create drop-in directory for postgresql@.service to override
 # the default systemd service file.

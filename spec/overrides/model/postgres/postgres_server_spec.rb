@@ -780,4 +780,22 @@ RSpec.describe PostgresServer::PrependMethods do # rubocop:disable RSpec/SpecFil
       postgres_server.reload.detach_s3_policy(timeline)
     end
   end
+
+  describe "#configure_hash vercel integration" do
+    it "carries the pamjwt config when configured" do
+      allow(Config).to receive_messages(vercel_jwt_issuer: "https://issuer.example", vercel_jwt_jwks_url: "https://issuer.example/jwks.json")
+      resource.update(tags: Sequel.pg_jsonb([{"key" => "chc_integration", "value" => "vercel"}]))
+      expect(postgres_server.configure_hash[:pamjwt_config]).to eq([{
+        "issuer" => "https://issuer.example",
+        "jwks_url" => "https://issuer.example/jwks.json",
+        "algs" => ["RS256"],
+        "audience" => resource.id,
+      }])
+    end
+
+    it "omits it when the pamjwt config is unavailable" do
+      resource.update(tags: Sequel.pg_jsonb([{"key" => "chc_integration", "value" => "vercel"}]))
+      expect(postgres_server.configure_hash).not_to have_key(:pamjwt_config)
+    end
+  end
 end
