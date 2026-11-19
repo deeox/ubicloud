@@ -270,14 +270,6 @@ class Prog::Postgres::PostgresServerNexus
       vm.sshable.cmd("sudo postgres/bin/mount-dat-by-path :device :reserve_blocks :options", device:, reserve_blocks:, options: data_mount_options)
     end
 
-    def run_post_installation_script
-      if postgres_server.primary? &&
-          vm.sshable.d_check("post_installation_script") == "Succeeded"
-        postgres_server.run_query("CREATE EXTENSION IF NOT EXISTS pg_stat_ch;")
-      end
-      super
-    end
-
     # configure_metrics already sets up log collection in our fork, so the
     # upstream configure-logs daemon command is a no-op. Run `true` so the
     # daemonizer marker exists and super's success branch hops as normal.
