@@ -1,0 +1,62 @@
+name: '[INTERNAL] JavaScript CI'
+permissions:
+  contents: read
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - clickhouse
+    paths:
+      - 'mise.toml'
+      - 'assets/js/**'
+      - 'assets/css/tailwind.css'
+      - 'tailwind.config.js'
+      - 'views/**'
+      - 'clover.rb'
+      - 'spec/javascript_test.rb'
+      - '.github/workflows/ch-internal-ubimirror-javascript-ci.yml'
+      - '.github/actions/setup-clover/action.yml'
+  pull_request:
+    paths:
+      - 'mise.toml'
+      - 'assets/js/**'
+      - 'assets/css/tailwind.css'
+      - 'tailwind.config.js'
+      - 'views/**'
+      - 'clover.rb'
+      - 'spec/javascript_test.rb'
+      - '.github/workflows/ch-internal-ubimirror-javascript-ci.yml'
+      - '.github/actions/setup-clover/action.yml'
+jobs:
+  javascript-ci:
+    strategy:
+      fail-fast: false
+      matrix:
+        runs-on: ["k8s-small"]
+    name: JavaScript CI - ${{matrix.runs-on}}
+    runs-on: ${{matrix.runs-on}}
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Set up Clover
+        uses: ./.github/actions/setup-clover
+        with:
+          setup-node: true
+      # The tests check visibility, which depends on the Tailwind CSS
+      - name: Build assets
+        run: npm run prod
+      # The k8s runner image ships no browser, and the tests drive headless Chrome
+      - name: Install Chrome
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/chrome.deb" https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb
+          sudo apt-get install -y "$RUNNER_TEMP/chrome.deb"
+      - name: Run JavaScript tests
+        env:
+          # Chrome's sandbox cannot start inside the runner container
+          FERRUM_CHROME_DOCKERIZE: "true"
+        run: bundle exec rake javascript_test
+env:
+  LANG: en_US.UTF-8
+  LC_ALL: en_US.UTF-8
