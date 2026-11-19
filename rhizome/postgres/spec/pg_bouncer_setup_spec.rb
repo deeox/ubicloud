@@ -71,6 +71,62 @@ RSpec.describe PgBouncerSetup do
     it "sets listen_port to 6432" do
       expect(config).to include("listen_port = 6432")
     end
+
+    it "renders no users section without an auth connection limit" do
+      expect(config).to include("max_db_connections = 50\n\n\n\n; Peer configuration")
+      expect(config).not_to include("[users]")
+    end
+
+    describe "with an auth connection limit" do
+      let(:max_auth_connections) { "40" }
+      let(:user_config) { {"default_pool_size" => "50", "ubicloud.max_pgbouncer_auth_connections" => max_auth_connections} }
+
+      it "splits the limit across instances as the auth user's max_user_connections" do
+        expect(config).to include("[users]\npgbouncer = max_user_connections=20\n\n; Peer configuration")
+      end
+
+      it "keeps the limit out of the pgbouncer section" do
+        expect(config).to include("default_pool_size = 50\n")
+        expect(config).not_to include("ubicloud.")
+      end
+
+      it "renders the users section after the customer settings and before the peers" do
+        expect(config.index("default_pool_size = 50")).to be < config.index("[users]")
+        expect(config.index("[users]")).to be < config.index("[peers]")
+      end
+
+      describe "that does not divide evenly" do
+        let(:num_instances) { 3 }
+
+        it "rounds the per-instance share down" do
+          expect(config).to include("pgbouncer = max_user_connections=13\n")
+        end
+      end
+
+      describe "below the instance count" do
+        let(:max_auth_connections) { "1" }
+
+        it "allows one connection per instance" do
+          expect(config).to include("pgbouncer = max_user_connections=1\n")
+        end
+      end
+
+      describe "with a leading zero" do
+        let(:max_auth_connections) { "040" }
+
+        it "reads the limit as decimal" do
+          expect(config).to include("pgbouncer = max_user_connections=20\n")
+        end
+      end
+
+      describe "stored as a JSON number" do
+        let(:max_auth_connections) { 40 }
+
+        it "renders the same limit" do
+          expect(config).to include("pgbouncer = max_user_connections=20\n")
+        end
+      end
+    end
   end
 
   describe "#service_template_content" do

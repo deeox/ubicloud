@@ -2466,6 +2466,12 @@ module Validation
         min: 1,
         max: 65535,
       },
+      "ubicloud.max_pgbouncer_auth_connections" => {
+        description: "Maximum auth_query connections to the database, split across the PgBouncer processes with at least one each. Unset for no limit.",
+        type: :integer,
+        min: 1,
+        max: 65535,
+      },
     }.freeze
 
     PG_17_CONFIG_SCHEMA = begin

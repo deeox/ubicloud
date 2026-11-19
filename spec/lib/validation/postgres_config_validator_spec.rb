@@ -84,6 +84,13 @@ RSpec.describe Validation::PostgresConfigValidator do
         expect(validator.requires_restart?("ubicloud.net_cpu_tuning")).to be false
       end
 
+      it "accepts only a positive integer for the pgbouncer ubicloud.max_pgbouncer_auth_connections" do
+        pgbouncer = described_class.new("pgbouncer")
+        expect { pgbouncer.validate({"ubicloud.max_pgbouncer_auth_connections" => "40"}) }.not_to raise_error
+        expect(["0", "-5", "forty", "4.5"].map { pgbouncer.validation_errors({"ubicloud.max_pgbouncer_auth_connections" => it}) }).to all(have_key("ubicloud.max_pgbouncer_auth_connections"))
+        expect(pgbouncer.requires_restart?("ubicloud.max_pgbouncer_auth_connections")).to be false
+      end
+
       it "returns no errors for valid log_statement" do
         config = {"log_statement" => "ddl"}
         expect { validator.validate(config) }.not_to raise_error

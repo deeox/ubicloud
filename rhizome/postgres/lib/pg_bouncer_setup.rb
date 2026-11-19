@@ -7,6 +7,10 @@ class PgBouncerSetup
   # Each instance listens on its own unix socket in SOCKET_DIR, at PORT_BASE + its peer_id.
   SOCKET_DIR = "/tmp"
   PORT_BASE = 50000
+  # Not a PgBouncer setting: rendered as the pgbouncer auth user's cap, split
+  # across instances with at least one each. Removing it keeps the loaded cap
+  # until PgBouncer restarts; changing it applies on reload.
+  MAX_AUTH_CONNECTIONS_KEY = "ubicloud.max_pgbouncer_auth_connections"
 
   def initialize(version, max_connections, num_instances, user_config)
     @version = version
@@ -122,15 +126,26 @@ pool_mode = transaction
 max_client_conn = #{5000 / @num_instances.to_i}
 max_db_connections = #{@max_connections.to_i / @num_instances.to_i}
 
-#{@user_config.except("stats_users").map { |k, v| "#{k} = #{v}" }.join("\n")}
+#{@user_config.except("stats_users", MAX_AUTH_CONNECTIONS_KEY).map { |k, v| "#{k} = #{v}" }.join("\n")}
 
-; Peer configuration, to correctly forward cancellation requests.
+#{users_config}; Peer configuration, to correctly forward cancellation requests.
 #{peer_config}
 PGBOUNCER_CONFIG
   end
 
   def stats_users
     [*SYSTEM_STATS_USERS, @user_config["stats_users"]].compact.join(", ")
+  end
+
+  # Lookups over the cap queue in PgBouncer.
+  def users_config
+    return "" unless (max_auth_connections = @user_config[MAX_AUTH_CONNECTIONS_KEY])
+
+    <<PGBOUNCER_USERS
+[users]
+pgbouncer = max_user_connections=#{[Integer(max_auth_connections.to_s, 10) / @num_instances.to_i, 1].max}
+
+PGBOUNCER_USERS
   end
 
   def create_pgbouncer_config
