@@ -2281,11 +2281,11 @@ RSpec.describe PostgresResource do
       expect(gcp_family_names(project)).to include("z3-highmem-highlssd")
     end
 
-    it "hides the n2 xssd families until the project enables them" do
-      expect(gcp_family_names(project)).not_to include("n2-highmem-4xssd")
+    it "hides the n2 xlssd families until the project enables them" do
+      expect(gcp_family_names(project)).not_to include("n2-highmem-8xlssd")
 
-      project.set_ff_enable_n2_highmem_4xssd(true)
-      expect(gcp_family_names(project)).to include("n2-highmem-4xssd")
+      project.set_ff_enable_n2_highmem_8xlssd(true)
+      expect(gcp_family_names(project)).to include("n2-highmem-8xlssd")
     end
 
     it "lets a project opt out of a default-enabled GCP family" do

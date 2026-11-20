@@ -618,7 +618,7 @@ module UbicloudSetup
     # c4a defaults on (see PostgresResource::Gcp::DEFAULT_ENABLED_FAMILIES); the rest are
     # gated off by default, so the setup project opts into all of them, mirroring AWS above.
     gcp_family_options = %w[c4-standard-lssd c4-highmem-lssd c4d-standard-lssd c4d-highmem-lssd
-      z3-highmem-standardlssd z3-highmem-highlssd n2-standard-1xssd n2-highmem-1xssd n2-highmem-2xssd n2-highmem-4xssd n2-highmem-8xssd]
+      z3-highmem-standardlssd z3-highmem-highlssd n2-standard-2xlssd n2-highmem-2xlssd n2-highmem-4xlssd n2-highmem-8xlssd n2-highmem-16xlssd]
 
     Clog.emit "Enabling GCP instance families: #{gcp_family_options}"
     gcp_family_options.each do |family|

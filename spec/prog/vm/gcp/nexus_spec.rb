@@ -487,7 +487,7 @@ RSpec.describe Prog::Vm::Gcp::Nexus do
       nic.strand.update(label: "wait")
       ensure_nic_gcp_resource(nic)
 
-      nx.vm.update(family: "n2-highmem-4xssd", vcpus: 4)
+      nx.vm.update(family: "n2-highmem-8xlssd", vcpus: 4)
       VmStorageVolume.create(vm_id: vm.id, boot: false, size_gib: 64, disk_index: 1)
 
       op = instance_double(Gapic::GenericLRO::Operation, name: "op-scratch-1")
@@ -511,7 +511,7 @@ RSpec.describe Prog::Vm::Gcp::Nexus do
       nic.strand.update(label: "wait")
       ensure_nic_gcp_resource(nic)
 
-      nx.vm.update(family: "n2-highmem-4xssd", vcpus: 4)
+      nx.vm.update(family: "n2-highmem-8xlssd", vcpus: 4)
 
       op = instance_double(Gapic::GenericLRO::Operation, name: "op-scratch-boot-only")
       expect(compute_client).to receive(:insert) do |args|
@@ -1530,7 +1530,7 @@ RSpec.describe Prog::Vm::Gcp::Nexus do
     end
 
     it "never suffixes a family without an -lssd machine type" do
-      nx.vm.update(family: "n2-highmem-4xssd", vcpus: 16)
+      nx.vm.update(family: "n2-highmem-8xlssd", vcpus: 16)
       VmStorageVolume.create(vm_id: vm.id, size_gib: 6000, boot: false, use_bdev_ubi: false, disk_index: 1)
       expect(nx.send(:gce_machine_type)).to eq("n2-highmem-16")
     end
