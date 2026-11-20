@@ -313,7 +313,7 @@ module NetworkStorage
     elsif fixed_stripes
       stripes = fixed_stripes
     else
-      stripes ||= Jolt.default_stripes(size, storage_type, size_gib:, iops:, throughput_mibps:)
+      stripes ||= Jolt.default_stripes(size, storage_type, provider: location.provider_dispatcher_group_name, size_gib:, iops:, throughput_mibps:)
       chunk_n ||= Jolt.default_chunk_n(size, size_gib, stripes)
       default_iops, default_throughput_mibps = Jolt.default_provisioning(size, storage_type, size_gib, stripes, iops:)
       iops ||= default_iops
@@ -324,6 +324,7 @@ module NetworkStorage
     rescue Validation::ValidationFailed => e
       fail Validation::ValidationFailed.new(e.details.to_h { |key, value| [API_KEYS.fetch(key, key), value] })
     end
+    ensure_attachable!(size, stripes, location)
 
     # Without the project flag, nothing newly selects jolt; resources that
     # have it keep it, may change its mode, and pass it to their replicas and
@@ -372,6 +373,13 @@ module NetworkStorage
     configuration
   end
 
+  # Fail if the layout has more volumes than the instance can attach.
+  def self.ensure_attachable!(size, stripes, location)
+    return unless (attachments = Jolt.data_attachments(size, location.provider_dispatcher_group_name)) && stripes > attachments
+
+    fail Validation::ValidationFailed.new({size: "#{size} attaches at most #{attachments} network volumes, not the #{stripes} this layout takes"})
+  end
+
   def self.resolve_resized_configuration(pg, params, project:, target_storage_size_gib:, size:)
     current = pg.target_storage_configuration
     fields = requested_fields(params)
@@ -386,6 +394,7 @@ module NetworkStorage
       end
 
       relaid = pg.copy_storage_configuration(vm_size: size)
+      ensure_attachable!(size, PostgresStorageConfiguration.network_volume_specs(relaid).size, pg.location)
       return PostgresStorageConfiguration.same_devices?(relaid, current) ? current : relaid
     end
 

@@ -70,9 +70,11 @@ module Jolt
   # ceilings, capped at `STRIPES.last` even if coverage falls short.
   # On every volume type, the count also keeps each stripe's size and any
   # requested IOPS and throughput within `VOLUME_LIMIT_SHARE` of the type's
-  # per-volume maximum; types other than gp3 start from one stripe. The
-  # planned count may exceed IMAGE_STRIPES.
-  def self.default_stripes(vm_size, volume_type, size_gib:, iops: nil, throughput_mibps: nil)
+  # per-volume maximum; types other than gp3 start from one stripe. On AWS,
+  # the count must stay below the maximum EBS volumes the instance can attach,
+  # so paid provisioning covers what the stripe limit's freebie quota can't.
+  # The planned count may exceed IMAGE_STRIPES.
+  def self.default_stripes(vm_size, volume_type, provider:, size_gib:, iops: nil, throughput_mibps: nil)
     limits = NetworkVolume::LIMITS.fetch(volume_type)
     ebs = aws_ebs_limits(vm_size, volume_type)
     covers = lambda do |stripes|
@@ -81,9 +83,31 @@ module Jolt
         (!throughput_mibps || !limits.configurable_throughput? || throughput_mibps <= VOLUME_LIMIT_SHARE * limits.throughput_mibps.end * stripes)
       within && (!ebs || (stripes * limits.default_iops >= ebs.fetch("baseline_iops") && stripes * limits.default_throughput_mibps >= mbps_to_mibps(ebs.fetch("baseline_throughput_mbps"))))
     end
-    stripes = ebs ? MIN_STRIPES : 1
-    stripes *= 2 while stripes < STRIPES.last && !covers.call(stripes)
+    most = (attachments = data_attachments(vm_size, provider)) ? STRIPES.select { it <= attachments }.max : STRIPES.last
+    stripes = [ebs ? MIN_STRIPES : 1, most].min
+    stripes *= 2 while stripes < most && !covers.call(stripes)
     stripes
+  end
+
+  # How many EBS volumes an AWS instance can attach besides its root volume.
+  # A dedicated limit counts EBS volumes only, so it is a guarantee. A shared
+  # limit is the slots EC2 leaves after its NVMe disks and primary network
+  # interface, which EBS volumes and further interfaces compete for, so we
+  # hold back the interfaces Clover attaches.
+  #
+  # Clover's second network interface, past the primary; raise it if Clover
+  # ever attaches more.
+  AWS_EXTRA_NETWORK_INTERFACES = 1
+
+  # nil where Clover knows no limit for the provider.
+  def self.data_attachments(vm_size, provider)
+    case provider
+    when "aws"
+      ebs = Option::AWS_INSTANCE_TYPES.fetch(vm_size).fetch("ebs")
+      attachments = ebs.fetch("maximum_attachments") - 1
+      attachments -= AWS_EXTRA_NETWORK_INTERFACES if ebs.fetch("attachment_limit_type") == "shared"
+      attachments
+    end
   end
 
   # The totals to provision across a new resource's stripes: each stripe's
@@ -91,11 +115,18 @@ module Jolt
   # its size and IOPS takes. nil where the share fits in what the volume
   # includes. Requested IOPS replace the IOPS default and bound the
   # throughput default.
+  #
+  # Headroom applies only where the stripes' included figures already cover
+  # the baseline. Where the attachment limit leaves them short, provisioning
+  # covers the baseline exactly: headroom on top would cost several times
+  # the storage at NVMe parity.
   def self.default_provisioning(vm_size, volume_type, size_gib, stripes, iops: nil)
     return [nil, nil] unless (ebs = aws_ebs_limits(vm_size, volume_type))
 
     gp3 = NetworkVolume::LIMITS.fetch(volume_type)
-    share = STRIPE_HEADROOM.fetch(stripes) / stripes
+    baseline_mibps = mbps_to_mibps(ebs.fetch("baseline_throughput_mbps"))
+    covered = stripes * gp3.default_iops >= ebs.fetch("baseline_iops") && stripes * gp3.default_throughput_mibps >= baseline_mibps
+    share = (covered ? STRIPE_HEADROOM.fetch(stripes) : 1.0) / stripes
     stripe_gib = (size_gib + stripes - 1) / stripes
     stripe_iops = if iops
       (iops + stripes - 1) / stripes
@@ -103,7 +134,7 @@ module Jolt
       [(ebs.fetch("baseline_iops") * share).ceil, gp3.iops.end, stripe_gib * gp3.max_iops_per_gib].min
     end
     stripe_iops = [stripe_iops, gp3.default_iops].max
-    mibps = [(mbps_to_mibps(ebs.fetch("baseline_throughput_mbps")) * share).ceil, gp3.throughput_mibps.end, (stripe_iops * gp3.max_mibps_per_iops).floor].min
+    mibps = [(baseline_mibps * share).ceil, gp3.throughput_mibps.end, (stripe_iops * gp3.max_mibps_per_iops).floor].min
     [(stripe_iops * stripes if !iops && stripe_iops > gp3.default_iops), (mibps * stripes if mibps > gp3.default_throughput_mibps)]
   end
 

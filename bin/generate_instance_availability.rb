@@ -150,7 +150,8 @@ class InstanceAvailabilityGenerator
   # What a type offers in every region. Local storage is recorded only as
   # identical NVMe SSDs, [count, size_gb], whose sizes add up to the total AWS
   # reports, and storage_size_options is derived from them; EBS limits are
-  # in MB/s.
+  # in MB/s. A shared `maximum_attachments` is already net of the type's
+  # NVMe disks and its primary network interface.
   def instance_type_facts(instance_type)
     facts = {
       "vcpus" => instance_type.v_cpu_info.default_v_cpus,
@@ -173,6 +174,8 @@ class InstanceAvailabilityGenerator
         "baseline_throughput_mbps" => ebs.baseline_throughput_in_m_bps,
         "maximum_iops" => ebs.maximum_iops,
         "maximum_throughput_mbps" => ebs.maximum_throughput_in_m_bps,
+        "maximum_attachments" => instance_type.ebs_info.maximum_ebs_attachments,
+        "attachment_limit_type" => instance_type.ebs_info.attachment_limit_type,
       }
     end
     facts

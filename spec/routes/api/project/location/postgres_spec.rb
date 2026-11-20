@@ -439,8 +439,13 @@ RSpec.describe Clover, "postgres" do
             expect(last_response).to have_api_error(400, "Validation failed for following fields: storage_configuration", {"storage_configuration" => "chunk_n: jolt's chunk size is 2, 8, 16, 32 or 64, not 128"})
           end
 
+          it "refuses a plan past the volumes the instance can attach" do
+            storage_plan(stripes: 32)
+            expect(last_response).to have_api_error(400, "Validation failed for following fields: size", {"size" => "m8gd.large attaches at most 31 network volumes, not the 32 this layout takes"})
+          end
+
           it "refuses a plan past the stripes the image assembles" do
-            create_from(storage_plan(stripes: 32))
+            create_from(storage_plan(size: "m8gd.16xlarge", stripes: 32), size: "m8gd.16xlarge", storage_size: 3800)
             expect(last_response).to have_api_error(400, "Validation failed for following fields: storage_configuration", {"storage_configuration" => "size: jolt in this image stripes across at most 16 volumes, not the 32 this layout takes"})
           end
 

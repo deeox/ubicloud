@@ -1059,7 +1059,7 @@ paths:
                   description: jolt's write ordering to the network volumes, unordered (the default) or ordered
                   type: string
                 stripes:
-                  description: Network volumes jolt stripes across, a power of two up to 64. On gp3, defaults to the fewest, from four, whose included IOPS and throughput cover the instance's EBS baseline, and on every volume type keeps each volume within half the type's size, IOPS and throughput limits. Create and update take at most 16, the most the image assembles
+                  description: Network volumes jolt stripes across, a power of two up to 64. On gp3, defaults to the fewest, from four, whose included IOPS and throughput cover the instance's EBS baseline, and on every volume type keeps each volume within half the type's size, IOPS and throughput limits. Create and update take at most 16, the most the image assembles. Refused past the volumes the instance can attach
                   type: integer
                 chunk_n:
                   description: jolt's chunk size, one the image has a module build for. Where the cache holds less than 0.9 of the backing data, defaults to the smaller of 2 and 8 whose memory fits in 15% of the instance's, else 32

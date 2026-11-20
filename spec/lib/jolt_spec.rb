@@ -10,33 +10,60 @@ RSpec.describe Jolt do
   describe ".default_stripes" do
     it "takes the fewest gp3 volumes, from four, whose included IOPS and throughput cover the instance's EBS baseline" do
       # m8gd.4xlarge's baseline of 20,000 IOPS is seven volumes' worth, so eight.
-      expect(described_class.default_stripes("m8gd.4xlarge", "gp3", size_gib: 1000)).to eq(8)
+      expect(described_class.default_stripes("m8gd.4xlarge", "gp3", provider: "aws", size_gib: 1000)).to eq(8)
       # m8gd.large's 3,600 IOPS need two volumes, but a new resource gets at least four.
-      expect(described_class.default_stripes("m8gd.large", "gp3", size_gib: 1000)).to eq(4)
+      expect(described_class.default_stripes("m8gd.large", "gp3", provider: "aws", size_gib: 1000)).to eq(4)
     end
 
     it "plans past the stripes the image assembles" do
       # m8gd.16xlarge's baseline of 80,000 IOPS is 27 volumes' worth.
-      expect(described_class.default_stripes("m8gd.16xlarge", "gp3", size_gib: 1000)).to eq(32)
+      expect(described_class.default_stripes("m8gd.16xlarge", "gp3", provider: "aws", size_gib: 1000)).to eq(32)
     end
 
-    it "takes as many volumes as it may when none suffices" do
-      # m8idb.16xlarge's baseline of 240,000 IOPS is 80 volumes' worth.
-      expect(described_class.default_stripes("m8idb.16xlarge", "gp3", size_gib: 1000)).to eq(64)
+    it "takes as many volumes as the instance can attach when none suffices" do
+      # m8idb.16xlarge's baseline of 240,000 IOPS is 80 volumes' worth,
+      # but it supports only 47 besides its root volume.
+      expect(described_class.default_stripes("m8idb.16xlarge", "gp3", provider: "aws", size_gib: 1000)).to eq(32)
+    end
+
+    it "holds back Clover's second network interface from a shared limit" do
+      # m6id.24xlarge's 23 shared attachments leave 21 past its root volume
+      # and Clover's second interface.
+      expect(described_class.data_attachments("m6id.24xlarge", "aws")).to eq(21)
+      expect(described_class.data_attachments("m8gd.16xlarge", "aws")).to eq(47)
+      expect(described_class.data_attachments("c4a-standard-16", "gcp")).to be_nil
+    end
+
+    it "caps no layout off AWS" do
+      expect(described_class.default_stripes("c4a-standard-16", "hyperdisk-balanced", provider: "gcp", size_gib: 1000)).to eq(1)
+    end
+
+    it "keeps within the EBS volumes the instance can attach" do
+      # m8idb.4xlarge's 60,000 IOPS baseline is 20 volumes' worth, but its
+      # dedicated 32 attachments leave 31 past the root volume.
+      expect(described_class.default_stripes("m8idb.4xlarge", "gp3", provider: "aws", size_gib: 1000)).to eq(16)
+      # m6idn.4xlarge's 50,000 IOPS take 17 volumes, but its 26 shared
+      # attachments, which already exclude its NVMe disk and primary
+      # interface, leave 24 past its root volume and Clover's second
+      # interface.
+      expect(described_class.default_stripes("m6idn.4xlarge", "gp3", provider: "aws", size_gib: 1000)).to eq(16)
+      # m8gd.16xlarge's dedicated 48 leave room for the 32 it takes.
+      expect(described_class.default_stripes("m8gd.16xlarge", "gp3", provider: "aws", size_gib: 1000)).to eq(32)
     end
 
     it "takes one volume off gp3 where it stays within half the type's limits" do
-      expect(described_class.default_stripes("m8gd.large", "io2", size_gib: 1000)).to eq(1)
+      expect(described_class.default_stripes("m8gd.large", "io2", provider: "aws", size_gib: 1000)).to eq(1)
     end
 
     it "stripes until each volume stays within half the type's size, IOPS and throughput limits" do
       # io2 volumes reach 64 TiB and 256,000 IOPS.
-      expect(described_class.default_stripes("m8gd.large", "io2", size_gib: 40_000)).to eq(2)
-      expect(described_class.default_stripes("m8gd.large", "io2", size_gib: 1000, iops: 300_000)).to eq(4)
+      expect(described_class.default_stripes("m8gd.large", "io2", provider: "aws", size_gib: 40_000)).to eq(2)
+      expect(described_class.default_stripes("m8gd.large", "io2", provider: "aws", size_gib: 1000, iops: 300_000)).to eq(4)
       # gp3 volumes reach 2,000 MiB/s.
-      expect(described_class.default_stripes("m8gd.large", "gp3", size_gib: 1000, throughput_mibps: 9000)).to eq(16)
-      # A size past what the most stripes can hold within half takes the most.
-      expect(described_class.default_stripes("m8gd.large", "io2", size_gib: 3_000_000)).to eq(64)
+      expect(described_class.default_stripes("m8gd.large", "gp3", provider: "aws", size_gib: 1000, throughput_mibps: 9000)).to eq(16)
+      # A size past what the most stripes can hold within half takes the
+      # most m8gd.large can attach.
+      expect(described_class.default_stripes("m8gd.large", "io2", provider: "aws", size_gib: 3_000_000)).to eq(16)
     end
   end
 
@@ -45,13 +72,14 @@ RSpec.describe Jolt do
       # m8gd.4xlarge sustains 20,000 IOPS; at 8 stripes each takes 1.625 / 8
       # of that: 4,063 IOPS.
       expect(described_class.default_provisioning("m8gd.4xlarge", "gp3", 8000, 8)).to eq([32_504, nil])
-      # m8gd.16xlarge sustains 80,000 IOPS and 2,500 MB/s, its maximum too.
-      expect(described_class.default_provisioning("m8gd.16xlarge", "gp3", 8000, 16)).to eq([140_000, 4176])
+      # m8gd.16xlarge sustains 80,000 IOPS and 2,500 MB/s, its maximum too;
+      # at its 32 stripes each takes 1.8125 / 32: 4,532 IOPS and 136 MiB/s.
+      expect(described_class.default_provisioning("m8gd.16xlarge", "gp3", 8000, 32)).to eq([145_024, 4352])
     end
 
     it "caps IOPS at what a stripe's size takes, leaving the included IOPS" do
-      # 32 GiB over 16 stripes is 2 GiB each, which takes at most 1,000 IOPS.
-      expect(described_class.default_provisioning("m8gd.16xlarge", "gp3", 32, 16)).to eq([nil, 4176])
+      # 32 GiB over 32 stripes is 1 GiB each, which takes at most 500 IOPS.
+      expect(described_class.default_provisioning("m8gd.16xlarge", "gp3", 32, 32)).to eq([nil, 4352])
     end
 
     it "bounds the throughput default by the requested IOPS, which replace the IOPS default" do
@@ -62,6 +90,13 @@ RSpec.describe Jolt do
 
     it "provisions nothing where each share fits in what the volume includes" do
       expect(described_class.default_provisioning("m8gd.large", "gp3", 100, 4)).to eq([nil, nil])
+    end
+
+    it "covers the baseline without headroom where the attachment limit leaves the stripes short" do
+      # m8idb.4xlarge's 60,000 IOPS baseline is 20 volumes' worth, but it
+      # attaches 16: each provisions 3,750 IOPS, not the headroomed 6,563.
+      # Its 1,490 MiB/s baseline fits in the 16 stripes' included 2,000.
+      expect(described_class.default_provisioning("m8idb.4xlarge", "gp3", 1000, 16)).to eq([60_000, nil])
     end
 
     it "provisions nothing off gp3" do
@@ -92,7 +127,7 @@ RSpec.describe Jolt do
         ebs = Option::AWS_INSTANCE_TYPES.fetch(size).fetch("ebs")
         disks = NetworkStorage.local_disks(size)
         size_gib = disks.count * disks.size_gb * 10**9 / 2**30
-        stripes = described_class.default_stripes(size, "gp3", size_gib:)
+        stripes = described_class.default_stripes(size, "gp3", provider: "aws", size_gib:)
         iops, mibps = described_class.default_provisioning(size, "gp3", size_gib, stripes)
         iops ||= stripes * gp3.default_iops
         mibps ||= stripes * gp3.default_throughput_mibps
@@ -102,7 +137,6 @@ RSpec.describe Jolt do
         # m6idn and m8idb from 8xlarge pair a port built for EBS with small
         # local disks, so storage at NVMe parity says little of their data.
         next if size.start_with?("m6idn.", "m8idb.") && size[/(\d+)xlarge/, 1].to_i >= 8
-
         paid = (iops - stripes * gp3.default_iops) * gib_per_iops + (mibps - stripes * gp3.default_throughput_mibps) * gib_per_mibps
         expect(paid).to be < size_gib
       end

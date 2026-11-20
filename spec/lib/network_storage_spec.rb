@@ -273,6 +273,10 @@ RSpec.describe NetworkStorage do
         expect(PostgresStorageConfiguration.data_device_spec(configuration)["chunk_n"]).to eq(16)
       end
 
+      it "refuses more stripes than the instance can attach" do
+        expect { volumes(size: "m8gd.large", fixed_stripes: 32) }.to raise_error(Validation::ValidationFailed) { expect(it.details).to eq(size: "m8gd.large attaches at most 31 network volumes, not the 32 this layout takes") }
+      end
+
       it "fronts bcache with one volume" do
         expect(volumes(cache: nil)).to eq([{"size_gib" => 8000, "iops" => nil, "throughput_mibps" => nil}])
       end
