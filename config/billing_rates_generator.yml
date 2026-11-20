@@ -87,6 +87,7 @@ gcp:
       - z3-highmem-standardlssd
       - z3-highmem-highlssd
       - n2-standard-2xlssd
+      - n2-standard-4xlssd
       - n2-highmem-2xlssd
       - n2-highmem-4xlssd
       - n2-highmem-8xlssd

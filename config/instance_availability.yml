@@ -7460,6 +7460,38 @@ providers:
               memory_gib: 384
               storage_size_options:
               - 9000
+          n2-standard-4xlssd:
+            sizes:
+            - name: n2-standard-4xlssd-2
+              vcpus: 2
+              memory_gib: 8
+              storage_size_options:
+              - 375
+            - name: n2-standard-4xlssd-4
+              vcpus: 4
+              memory_gib: 16
+              storage_size_options:
+              - 750
+            - name: n2-standard-4xlssd-8
+              vcpus: 8
+              memory_gib: 32
+              storage_size_options:
+              - 1500
+            - name: n2-standard-4xlssd-16
+              vcpus: 16
+              memory_gib: 64
+              storage_size_options:
+              - 3000
+            - name: n2-standard-4xlssd-32
+              vcpus: 32
+              memory_gib: 128
+              storage_size_options:
+              - 6000
+            - name: n2-standard-4xlssd-48
+              vcpus: 48
+              memory_gib: 192
+              storage_size_options:
+              - 9000
       gcp-asia-east1:
         families:
           c3d-highmem-lssd:
@@ -7916,6 +7948,38 @@ providers:
               memory_gib: 384
               storage_size_options:
               - 9000
+          n2-standard-4xlssd:
+            sizes:
+            - name: n2-standard-4xlssd-2
+              vcpus: 2
+              memory_gib: 8
+              storage_size_options:
+              - 375
+            - name: n2-standard-4xlssd-4
+              vcpus: 4
+              memory_gib: 16
+              storage_size_options:
+              - 750
+            - name: n2-standard-4xlssd-8
+              vcpus: 8
+              memory_gib: 32
+              storage_size_options:
+              - 1500
+            - name: n2-standard-4xlssd-16
+              vcpus: 16
+              memory_gib: 64
+              storage_size_options:
+              - 3000
+            - name: n2-standard-4xlssd-32
+              vcpus: 32
+              memory_gib: 128
+              storage_size_options:
+              - 6000
+            - name: n2-standard-4xlssd-48
+              vcpus: 48
+              memory_gib: 192
+              storage_size_options:
+              - 9000
       gcp-asia-east2:
         families:
           c4-highmem-lssd:
@@ -8175,6 +8239,38 @@ providers:
             - name: n2-standard-2xlssd-96
               vcpus: 96
               memory_gib: 384
+              storage_size_options:
+              - 9000
+          n2-standard-4xlssd:
+            sizes:
+            - name: n2-standard-4xlssd-2
+              vcpus: 2
+              memory_gib: 8
+              storage_size_options:
+              - 375
+            - name: n2-standard-4xlssd-4
+              vcpus: 4
+              memory_gib: 16
+              storage_size_options:
+              - 750
+            - name: n2-standard-4xlssd-8
+              vcpus: 8
+              memory_gib: 32
+              storage_size_options:
+              - 1500
+            - name: n2-standard-4xlssd-16
+              vcpus: 16
+              memory_gib: 64
+              storage_size_options:
+              - 3000
+            - name: n2-standard-4xlssd-32
+              vcpus: 32
+              memory_gib: 128
+              storage_size_options:
+              - 6000
+            - name: n2-standard-4xlssd-48
+              vcpus: 48
+              memory_gib: 192
               storage_size_options:
               - 9000
       gcp-asia-northeast1:
@@ -8628,6 +8724,38 @@ providers:
               memory_gib: 384
               storage_size_options:
               - 9000
+          n2-standard-4xlssd:
+            sizes:
+            - name: n2-standard-4xlssd-2
+              vcpus: 2
+              memory_gib: 8
+              storage_size_options:
+              - 375
+            - name: n2-standard-4xlssd-4
+              vcpus: 4
+              memory_gib: 16
+              storage_size_options:
+              - 750
+            - name: n2-standard-4xlssd-8
+              vcpus: 8
+              memory_gib: 32
+              storage_size_options:
+              - 1500
+            - name: n2-standard-4xlssd-16
+              vcpus: 16
+              memory_gib: 64
+              storage_size_options:
+              - 3000
+            - name: n2-standard-4xlssd-32
+              vcpus: 32
+              memory_gib: 128
+              storage_size_options:
+              - 6000
+            - name: n2-standard-4xlssd-48
+              vcpus: 48
+              memory_gib: 192
+              storage_size_options:
+              - 9000
           z3-highmem-highlssd:
             sizes:
             - name: z3-highmem-highlssd-8
@@ -8874,6 +9002,38 @@ providers:
             - name: n2-standard-2xlssd-96
               vcpus: 96
               memory_gib: 384
+              storage_size_options:
+              - 9000
+          n2-standard-4xlssd:
+            sizes:
+            - name: n2-standard-4xlssd-2
+              vcpus: 2
+              memory_gib: 8
+              storage_size_options:
+              - 375
+            - name: n2-standard-4xlssd-4
+              vcpus: 4
+              memory_gib: 16
+              storage_size_options:
+              - 750
+            - name: n2-standard-4xlssd-8
+              vcpus: 8
+              memory_gib: 32
+              storage_size_options:
+              - 1500
+            - name: n2-standard-4xlssd-16
+              vcpus: 16
+              memory_gib: 64
+              storage_size_options:
+              - 3000
+            - name: n2-standard-4xlssd-32
+              vcpus: 32
+              memory_gib: 128
+              storage_size_options:
+              - 6000
+            - name: n2-standard-4xlssd-48
+              vcpus: 48
+              memory_gib: 192
               storage_size_options:
               - 9000
       gcp-asia-northeast3:
@@ -9135,6 +9295,38 @@ providers:
             - name: n2-standard-2xlssd-96
               vcpus: 96
               memory_gib: 384
+              storage_size_options:
+              - 9000
+          n2-standard-4xlssd:
+            sizes:
+            - name: n2-standard-4xlssd-2
+              vcpus: 2
+              memory_gib: 8
+              storage_size_options:
+              - 375
+            - name: n2-standard-4xlssd-4
+              vcpus: 4
+              memory_gib: 16
+              storage_size_options:
+              - 750
+            - name: n2-standard-4xlssd-8
+              vcpus: 8
+              memory_gib: 32
+              storage_size_options:
+              - 1500
+            - name: n2-standard-4xlssd-16
+              vcpus: 16
+              memory_gib: 64
+              storage_size_options:
+              - 3000
+            - name: n2-standard-4xlssd-32
+              vcpus: 32
+              memory_gib: 128
+              storage_size_options:
+              - 6000
+            - name: n2-standard-4xlssd-48
+              vcpus: 48
+              memory_gib: 192
               storage_size_options:
               - 9000
       gcp-asia-south1:
@@ -9541,6 +9733,38 @@ providers:
               memory_gib: 384
               storage_size_options:
               - 9000
+          n2-standard-4xlssd:
+            sizes:
+            - name: n2-standard-4xlssd-2
+              vcpus: 2
+              memory_gib: 8
+              storage_size_options:
+              - 375
+            - name: n2-standard-4xlssd-4
+              vcpus: 4
+              memory_gib: 16
+              storage_size_options:
+              - 750
+            - name: n2-standard-4xlssd-8
+              vcpus: 8
+              memory_gib: 32
+              storage_size_options:
+              - 1500
+            - name: n2-standard-4xlssd-16
+              vcpus: 16
+              memory_gib: 64
+              storage_size_options:
+              - 3000
+            - name: n2-standard-4xlssd-32
+              vcpus: 32
+              memory_gib: 128
+              storage_size_options:
+              - 6000
+            - name: n2-standard-4xlssd-48
+              vcpus: 48
+              memory_gib: 192
+              storage_size_options:
+              - 9000
           z3-highmem-highlssd:
             sizes:
             - name: z3-highmem-highlssd-8
@@ -9859,6 +10083,38 @@ providers:
             - name: n2-standard-2xlssd-96
               vcpus: 96
               memory_gib: 384
+              storage_size_options:
+              - 9000
+          n2-standard-4xlssd:
+            sizes:
+            - name: n2-standard-4xlssd-2
+              vcpus: 2
+              memory_gib: 8
+              storage_size_options:
+              - 375
+            - name: n2-standard-4xlssd-4
+              vcpus: 4
+              memory_gib: 16
+              storage_size_options:
+              - 750
+            - name: n2-standard-4xlssd-8
+              vcpus: 8
+              memory_gib: 32
+              storage_size_options:
+              - 1500
+            - name: n2-standard-4xlssd-16
+              vcpus: 16
+              memory_gib: 64
+              storage_size_options:
+              - 3000
+            - name: n2-standard-4xlssd-32
+              vcpus: 32
+              memory_gib: 128
+              storage_size_options:
+              - 6000
+            - name: n2-standard-4xlssd-48
+              vcpus: 48
+              memory_gib: 192
               storage_size_options:
               - 9000
       gcp-asia-southeast1:
@@ -10386,6 +10642,38 @@ providers:
               memory_gib: 384
               storage_size_options:
               - 9000
+          n2-standard-4xlssd:
+            sizes:
+            - name: n2-standard-4xlssd-2
+              vcpus: 2
+              memory_gib: 8
+              storage_size_options:
+              - 375
+            - name: n2-standard-4xlssd-4
+              vcpus: 4
+              memory_gib: 16
+              storage_size_options:
+              - 750
+            - name: n2-standard-4xlssd-8
+              vcpus: 8
+              memory_gib: 32
+              storage_size_options:
+              - 1500
+            - name: n2-standard-4xlssd-16
+              vcpus: 16
+              memory_gib: 64
+              storage_size_options:
+              - 3000
+            - name: n2-standard-4xlssd-32
+              vcpus: 32
+              memory_gib: 128
+              storage_size_options:
+              - 6000
+            - name: n2-standard-4xlssd-48
+              vcpus: 48
+              memory_gib: 192
+              storage_size_options:
+              - 9000
           z3-highmem-highlssd:
             sizes:
             - name: z3-highmem-highlssd-8
@@ -10778,6 +11066,38 @@ providers:
             - name: n2-standard-2xlssd-96
               vcpus: 96
               memory_gib: 384
+              storage_size_options:
+              - 9000
+          n2-standard-4xlssd:
+            sizes:
+            - name: n2-standard-4xlssd-2
+              vcpus: 2
+              memory_gib: 8
+              storage_size_options:
+              - 375
+            - name: n2-standard-4xlssd-4
+              vcpus: 4
+              memory_gib: 16
+              storage_size_options:
+              - 750
+            - name: n2-standard-4xlssd-8
+              vcpus: 8
+              memory_gib: 32
+              storage_size_options:
+              - 1500
+            - name: n2-standard-4xlssd-16
+              vcpus: 16
+              memory_gib: 64
+              storage_size_options:
+              - 3000
+            - name: n2-standard-4xlssd-32
+              vcpus: 32
+              memory_gib: 128
+              storage_size_options:
+              - 6000
+            - name: n2-standard-4xlssd-48
+              vcpus: 48
+              memory_gib: 192
               storage_size_options:
               - 9000
       gcp-asia-southeast3:
@@ -11290,6 +11610,38 @@ providers:
               memory_gib: 384
               storage_size_options:
               - 9000
+          n2-standard-4xlssd:
+            sizes:
+            - name: n2-standard-4xlssd-2
+              vcpus: 2
+              memory_gib: 8
+              storage_size_options:
+              - 375
+            - name: n2-standard-4xlssd-4
+              vcpus: 4
+              memory_gib: 16
+              storage_size_options:
+              - 750
+            - name: n2-standard-4xlssd-8
+              vcpus: 8
+              memory_gib: 32
+              storage_size_options:
+              - 1500
+            - name: n2-standard-4xlssd-16
+              vcpus: 16
+              memory_gib: 64
+              storage_size_options:
+              - 3000
+            - name: n2-standard-4xlssd-32
+              vcpus: 32
+              memory_gib: 128
+              storage_size_options:
+              - 6000
+            - name: n2-standard-4xlssd-48
+              vcpus: 48
+              memory_gib: 192
+              storage_size_options:
+              - 9000
           z3-highmem-highlssd:
             sizes:
             - name: z3-highmem-highlssd-8
@@ -11768,6 +12120,38 @@ providers:
               memory_gib: 384
               storage_size_options:
               - 9000
+          n2-standard-4xlssd:
+            sizes:
+            - name: n2-standard-4xlssd-2
+              vcpus: 2
+              memory_gib: 8
+              storage_size_options:
+              - 375
+            - name: n2-standard-4xlssd-4
+              vcpus: 4
+              memory_gib: 16
+              storage_size_options:
+              - 750
+            - name: n2-standard-4xlssd-8
+              vcpus: 8
+              memory_gib: 32
+              storage_size_options:
+              - 1500
+            - name: n2-standard-4xlssd-16
+              vcpus: 16
+              memory_gib: 64
+              storage_size_options:
+              - 3000
+            - name: n2-standard-4xlssd-32
+              vcpus: 32
+              memory_gib: 128
+              storage_size_options:
+              - 6000
+            - name: n2-standard-4xlssd-48
+              vcpus: 48
+              memory_gib: 192
+              storage_size_options:
+              - 9000
       gcp-europe-central2:
         families:
           c4a-highmem-lssd:
@@ -11997,6 +12381,38 @@ providers:
             - name: n2-standard-2xlssd-96
               vcpus: 96
               memory_gib: 384
+              storage_size_options:
+              - 9000
+          n2-standard-4xlssd:
+            sizes:
+            - name: n2-standard-4xlssd-2
+              vcpus: 2
+              memory_gib: 8
+              storage_size_options:
+              - 375
+            - name: n2-standard-4xlssd-4
+              vcpus: 4
+              memory_gib: 16
+              storage_size_options:
+              - 750
+            - name: n2-standard-4xlssd-8
+              vcpus: 8
+              memory_gib: 32
+              storage_size_options:
+              - 1500
+            - name: n2-standard-4xlssd-16
+              vcpus: 16
+              memory_gib: 64
+              storage_size_options:
+              - 3000
+            - name: n2-standard-4xlssd-32
+              vcpus: 32
+              memory_gib: 128
+              storage_size_options:
+              - 6000
+            - name: n2-standard-4xlssd-48
+              vcpus: 48
+              memory_gib: 192
               storage_size_options:
               - 9000
       gcp-europe-north1:
@@ -12369,6 +12785,38 @@ providers:
             - name: n2-standard-2xlssd-96
               vcpus: 96
               memory_gib: 384
+              storage_size_options:
+              - 9000
+          n2-standard-4xlssd:
+            sizes:
+            - name: n2-standard-4xlssd-2
+              vcpus: 2
+              memory_gib: 8
+              storage_size_options:
+              - 375
+            - name: n2-standard-4xlssd-4
+              vcpus: 4
+              memory_gib: 16
+              storage_size_options:
+              - 750
+            - name: n2-standard-4xlssd-8
+              vcpus: 8
+              memory_gib: 32
+              storage_size_options:
+              - 1500
+            - name: n2-standard-4xlssd-16
+              vcpus: 16
+              memory_gib: 64
+              storage_size_options:
+              - 3000
+            - name: n2-standard-4xlssd-32
+              vcpus: 32
+              memory_gib: 128
+              storage_size_options:
+              - 6000
+            - name: n2-standard-4xlssd-48
+              vcpus: 48
+              memory_gib: 192
               storage_size_options:
               - 9000
       gcp-europe-north2:
@@ -13066,6 +13514,38 @@ providers:
               memory_gib: 384
               storage_size_options:
               - 9000
+          n2-standard-4xlssd:
+            sizes:
+            - name: n2-standard-4xlssd-2
+              vcpus: 2
+              memory_gib: 8
+              storage_size_options:
+              - 375
+            - name: n2-standard-4xlssd-4
+              vcpus: 4
+              memory_gib: 16
+              storage_size_options:
+              - 750
+            - name: n2-standard-4xlssd-8
+              vcpus: 8
+              memory_gib: 32
+              storage_size_options:
+              - 1500
+            - name: n2-standard-4xlssd-16
+              vcpus: 16
+              memory_gib: 64
+              storage_size_options:
+              - 3000
+            - name: n2-standard-4xlssd-32
+              vcpus: 32
+              memory_gib: 128
+              storage_size_options:
+              - 6000
+            - name: n2-standard-4xlssd-48
+              vcpus: 48
+              memory_gib: 192
+              storage_size_options:
+              - 9000
       gcp-europe-west1:
         families:
           c3-standard-lssd:
@@ -13554,6 +14034,38 @@ providers:
               memory_gib: 384
               storage_size_options:
               - 9000
+          n2-standard-4xlssd:
+            sizes:
+            - name: n2-standard-4xlssd-2
+              vcpus: 2
+              memory_gib: 8
+              storage_size_options:
+              - 375
+            - name: n2-standard-4xlssd-4
+              vcpus: 4
+              memory_gib: 16
+              storage_size_options:
+              - 750
+            - name: n2-standard-4xlssd-8
+              vcpus: 8
+              memory_gib: 32
+              storage_size_options:
+              - 1500
+            - name: n2-standard-4xlssd-16
+              vcpus: 16
+              memory_gib: 64
+              storage_size_options:
+              - 3000
+            - name: n2-standard-4xlssd-32
+              vcpus: 32
+              memory_gib: 128
+              storage_size_options:
+              - 6000
+            - name: n2-standard-4xlssd-48
+              vcpus: 48
+              memory_gib: 192
+              storage_size_options:
+              - 9000
           z3-highmem-highlssd:
             sizes:
             - name: z3-highmem-highlssd-8
@@ -13854,6 +14366,38 @@ providers:
               memory_gib: 384
               storage_size_options:
               - 9000
+          n2-standard-4xlssd:
+            sizes:
+            - name: n2-standard-4xlssd-2
+              vcpus: 2
+              memory_gib: 8
+              storage_size_options:
+              - 375
+            - name: n2-standard-4xlssd-4
+              vcpus: 4
+              memory_gib: 16
+              storage_size_options:
+              - 750
+            - name: n2-standard-4xlssd-8
+              vcpus: 8
+              memory_gib: 32
+              storage_size_options:
+              - 1500
+            - name: n2-standard-4xlssd-16
+              vcpus: 16
+              memory_gib: 64
+              storage_size_options:
+              - 3000
+            - name: n2-standard-4xlssd-32
+              vcpus: 32
+              memory_gib: 128
+              storage_size_options:
+              - 6000
+            - name: n2-standard-4xlssd-48
+              vcpus: 48
+              memory_gib: 192
+              storage_size_options:
+              - 9000
           z3-highmem-highlssd:
             sizes:
             - name: z3-highmem-highlssd-8
@@ -14068,6 +14612,38 @@ providers:
             - name: n2-standard-2xlssd-96
               vcpus: 96
               memory_gib: 384
+              storage_size_options:
+              - 9000
+          n2-standard-4xlssd:
+            sizes:
+            - name: n2-standard-4xlssd-2
+              vcpus: 2
+              memory_gib: 8
+              storage_size_options:
+              - 375
+            - name: n2-standard-4xlssd-4
+              vcpus: 4
+              memory_gib: 16
+              storage_size_options:
+              - 750
+            - name: n2-standard-4xlssd-8
+              vcpus: 8
+              memory_gib: 32
+              storage_size_options:
+              - 1500
+            - name: n2-standard-4xlssd-16
+              vcpus: 16
+              memory_gib: 64
+              storage_size_options:
+              - 3000
+            - name: n2-standard-4xlssd-32
+              vcpus: 32
+              memory_gib: 128
+              storage_size_options:
+              - 6000
+            - name: n2-standard-4xlssd-48
+              vcpus: 48
+              memory_gib: 192
               storage_size_options:
               - 9000
       gcp-europe-west2:
@@ -14519,6 +15095,38 @@ providers:
             - name: n2-standard-2xlssd-96
               vcpus: 96
               memory_gib: 384
+              storage_size_options:
+              - 9000
+          n2-standard-4xlssd:
+            sizes:
+            - name: n2-standard-4xlssd-2
+              vcpus: 2
+              memory_gib: 8
+              storage_size_options:
+              - 375
+            - name: n2-standard-4xlssd-4
+              vcpus: 4
+              memory_gib: 16
+              storage_size_options:
+              - 750
+            - name: n2-standard-4xlssd-8
+              vcpus: 8
+              memory_gib: 32
+              storage_size_options:
+              - 1500
+            - name: n2-standard-4xlssd-16
+              vcpus: 16
+              memory_gib: 64
+              storage_size_options:
+              - 3000
+            - name: n2-standard-4xlssd-32
+              vcpus: 32
+              memory_gib: 128
+              storage_size_options:
+              - 6000
+            - name: n2-standard-4xlssd-48
+              vcpus: 48
+              memory_gib: 192
               storage_size_options:
               - 9000
           z3-highmem-highlssd:
@@ -14982,6 +15590,38 @@ providers:
             - name: n2-standard-2xlssd-96
               vcpus: 96
               memory_gib: 384
+              storage_size_options:
+              - 9000
+          n2-standard-4xlssd:
+            sizes:
+            - name: n2-standard-4xlssd-2
+              vcpus: 2
+              memory_gib: 8
+              storage_size_options:
+              - 375
+            - name: n2-standard-4xlssd-4
+              vcpus: 4
+              memory_gib: 16
+              storage_size_options:
+              - 750
+            - name: n2-standard-4xlssd-8
+              vcpus: 8
+              memory_gib: 32
+              storage_size_options:
+              - 1500
+            - name: n2-standard-4xlssd-16
+              vcpus: 16
+              memory_gib: 64
+              storage_size_options:
+              - 3000
+            - name: n2-standard-4xlssd-32
+              vcpus: 32
+              memory_gib: 128
+              storage_size_options:
+              - 6000
+            - name: n2-standard-4xlssd-48
+              vcpus: 48
+              memory_gib: 192
               storage_size_options:
               - 9000
           z3-highmem-highlssd:
@@ -15531,6 +16171,38 @@ providers:
               memory_gib: 384
               storage_size_options:
               - 9000
+          n2-standard-4xlssd:
+            sizes:
+            - name: n2-standard-4xlssd-2
+              vcpus: 2
+              memory_gib: 8
+              storage_size_options:
+              - 375
+            - name: n2-standard-4xlssd-4
+              vcpus: 4
+              memory_gib: 16
+              storage_size_options:
+              - 750
+            - name: n2-standard-4xlssd-8
+              vcpus: 8
+              memory_gib: 32
+              storage_size_options:
+              - 1500
+            - name: n2-standard-4xlssd-16
+              vcpus: 16
+              memory_gib: 64
+              storage_size_options:
+              - 3000
+            - name: n2-standard-4xlssd-32
+              vcpus: 32
+              memory_gib: 128
+              storage_size_options:
+              - 6000
+            - name: n2-standard-4xlssd-48
+              vcpus: 48
+              memory_gib: 192
+              storage_size_options:
+              - 9000
           z3-highmem-highlssd:
             sizes:
             - name: z3-highmem-highlssd-8
@@ -15925,6 +16597,38 @@ providers:
               memory_gib: 384
               storage_size_options:
               - 9000
+          n2-standard-4xlssd:
+            sizes:
+            - name: n2-standard-4xlssd-2
+              vcpus: 2
+              memory_gib: 8
+              storage_size_options:
+              - 375
+            - name: n2-standard-4xlssd-4
+              vcpus: 4
+              memory_gib: 16
+              storage_size_options:
+              - 750
+            - name: n2-standard-4xlssd-8
+              vcpus: 8
+              memory_gib: 32
+              storage_size_options:
+              - 1500
+            - name: n2-standard-4xlssd-16
+              vcpus: 16
+              memory_gib: 64
+              storage_size_options:
+              - 3000
+            - name: n2-standard-4xlssd-32
+              vcpus: 32
+              memory_gib: 128
+              storage_size_options:
+              - 6000
+            - name: n2-standard-4xlssd-48
+              vcpus: 48
+              memory_gib: 192
+              storage_size_options:
+              - 9000
           z3-highmem-highlssd:
             sizes:
             - name: z3-highmem-highlssd-8
@@ -16245,6 +16949,38 @@ providers:
               memory_gib: 384
               storage_size_options:
               - 9000
+          n2-standard-4xlssd:
+            sizes:
+            - name: n2-standard-4xlssd-2
+              vcpus: 2
+              memory_gib: 8
+              storage_size_options:
+              - 375
+            - name: n2-standard-4xlssd-4
+              vcpus: 4
+              memory_gib: 16
+              storage_size_options:
+              - 750
+            - name: n2-standard-4xlssd-8
+              vcpus: 8
+              memory_gib: 32
+              storage_size_options:
+              - 1500
+            - name: n2-standard-4xlssd-16
+              vcpus: 16
+              memory_gib: 64
+              storage_size_options:
+              - 3000
+            - name: n2-standard-4xlssd-32
+              vcpus: 32
+              memory_gib: 128
+              storage_size_options:
+              - 6000
+            - name: n2-standard-4xlssd-48
+              vcpus: 48
+              memory_gib: 192
+              storage_size_options:
+              - 9000
       gcp-europe-west9:
         families:
           c4-highmem-lssd:
@@ -16506,6 +17242,38 @@ providers:
               memory_gib: 384
               storage_size_options:
               - 9000
+          n2-standard-4xlssd:
+            sizes:
+            - name: n2-standard-4xlssd-2
+              vcpus: 2
+              memory_gib: 8
+              storage_size_options:
+              - 375
+            - name: n2-standard-4xlssd-4
+              vcpus: 4
+              memory_gib: 16
+              storage_size_options:
+              - 750
+            - name: n2-standard-4xlssd-8
+              vcpus: 8
+              memory_gib: 32
+              storage_size_options:
+              - 1500
+            - name: n2-standard-4xlssd-16
+              vcpus: 16
+              memory_gib: 64
+              storage_size_options:
+              - 3000
+            - name: n2-standard-4xlssd-32
+              vcpus: 32
+              memory_gib: 128
+              storage_size_options:
+              - 6000
+            - name: n2-standard-4xlssd-48
+              vcpus: 48
+              memory_gib: 192
+              storage_size_options:
+              - 9000
       gcp-me-central1:
         families:
           c4a-highmem-lssd:
@@ -16737,6 +17505,38 @@ providers:
               memory_gib: 384
               storage_size_options:
               - 9000
+          n2-standard-4xlssd:
+            sizes:
+            - name: n2-standard-4xlssd-2
+              vcpus: 2
+              memory_gib: 8
+              storage_size_options:
+              - 375
+            - name: n2-standard-4xlssd-4
+              vcpus: 4
+              memory_gib: 16
+              storage_size_options:
+              - 750
+            - name: n2-standard-4xlssd-8
+              vcpus: 8
+              memory_gib: 32
+              storage_size_options:
+              - 1500
+            - name: n2-standard-4xlssd-16
+              vcpus: 16
+              memory_gib: 64
+              storage_size_options:
+              - 3000
+            - name: n2-standard-4xlssd-32
+              vcpus: 32
+              memory_gib: 128
+              storage_size_options:
+              - 6000
+            - name: n2-standard-4xlssd-48
+              vcpus: 48
+              memory_gib: 192
+              storage_size_options:
+              - 9000
       gcp-me-central2:
         families:
           c3-standard-lssd:
@@ -16961,6 +17761,38 @@ providers:
             - name: n2-standard-2xlssd-96
               vcpus: 96
               memory_gib: 384
+              storage_size_options:
+              - 9000
+          n2-standard-4xlssd:
+            sizes:
+            - name: n2-standard-4xlssd-2
+              vcpus: 2
+              memory_gib: 8
+              storage_size_options:
+              - 375
+            - name: n2-standard-4xlssd-4
+              vcpus: 4
+              memory_gib: 16
+              storage_size_options:
+              - 750
+            - name: n2-standard-4xlssd-8
+              vcpus: 8
+              memory_gib: 32
+              storage_size_options:
+              - 1500
+            - name: n2-standard-4xlssd-16
+              vcpus: 16
+              memory_gib: 64
+              storage_size_options:
+              - 3000
+            - name: n2-standard-4xlssd-32
+              vcpus: 32
+              memory_gib: 128
+              storage_size_options:
+              - 6000
+            - name: n2-standard-4xlssd-48
+              vcpus: 48
+              memory_gib: 192
               storage_size_options:
               - 9000
       gcp-me-west1:
@@ -17308,6 +18140,38 @@ providers:
             - name: n2-standard-2xlssd-96
               vcpus: 96
               memory_gib: 384
+              storage_size_options:
+              - 9000
+          n2-standard-4xlssd:
+            sizes:
+            - name: n2-standard-4xlssd-2
+              vcpus: 2
+              memory_gib: 8
+              storage_size_options:
+              - 375
+            - name: n2-standard-4xlssd-4
+              vcpus: 4
+              memory_gib: 16
+              storage_size_options:
+              - 750
+            - name: n2-standard-4xlssd-8
+              vcpus: 8
+              memory_gib: 32
+              storage_size_options:
+              - 1500
+            - name: n2-standard-4xlssd-16
+              vcpus: 16
+              memory_gib: 64
+              storage_size_options:
+              - 3000
+            - name: n2-standard-4xlssd-32
+              vcpus: 32
+              memory_gib: 128
+              storage_size_options:
+              - 6000
+            - name: n2-standard-4xlssd-48
+              vcpus: 48
+              memory_gib: 192
               storage_size_options:
               - 9000
       gcp-northamerica-northeast1:
@@ -17677,6 +18541,38 @@ providers:
               memory_gib: 384
               storage_size_options:
               - 9000
+          n2-standard-4xlssd:
+            sizes:
+            - name: n2-standard-4xlssd-2
+              vcpus: 2
+              memory_gib: 8
+              storage_size_options:
+              - 375
+            - name: n2-standard-4xlssd-4
+              vcpus: 4
+              memory_gib: 16
+              storage_size_options:
+              - 750
+            - name: n2-standard-4xlssd-8
+              vcpus: 8
+              memory_gib: 32
+              storage_size_options:
+              - 1500
+            - name: n2-standard-4xlssd-16
+              vcpus: 16
+              memory_gib: 64
+              storage_size_options:
+              - 3000
+            - name: n2-standard-4xlssd-32
+              vcpus: 32
+              memory_gib: 128
+              storage_size_options:
+              - 6000
+            - name: n2-standard-4xlssd-48
+              vcpus: 48
+              memory_gib: 192
+              storage_size_options:
+              - 9000
       gcp-northamerica-northeast2:
         families:
           c4-highmem-lssd:
@@ -18010,6 +18906,38 @@ providers:
             - name: n2-standard-2xlssd-96
               vcpus: 96
               memory_gib: 384
+              storage_size_options:
+              - 9000
+          n2-standard-4xlssd:
+            sizes:
+            - name: n2-standard-4xlssd-2
+              vcpus: 2
+              memory_gib: 8
+              storage_size_options:
+              - 375
+            - name: n2-standard-4xlssd-4
+              vcpus: 4
+              memory_gib: 16
+              storage_size_options:
+              - 750
+            - name: n2-standard-4xlssd-8
+              vcpus: 8
+              memory_gib: 32
+              storage_size_options:
+              - 1500
+            - name: n2-standard-4xlssd-16
+              vcpus: 16
+              memory_gib: 64
+              storage_size_options:
+              - 3000
+            - name: n2-standard-4xlssd-32
+              vcpus: 32
+              memory_gib: 128
+              storage_size_options:
+              - 6000
+            - name: n2-standard-4xlssd-48
+              vcpus: 48
+              memory_gib: 192
               storage_size_options:
               - 9000
       gcp-northamerica-south1:
@@ -18692,6 +19620,38 @@ providers:
               memory_gib: 384
               storage_size_options:
               - 9000
+          n2-standard-4xlssd:
+            sizes:
+            - name: n2-standard-4xlssd-2
+              vcpus: 2
+              memory_gib: 8
+              storage_size_options:
+              - 375
+            - name: n2-standard-4xlssd-4
+              vcpus: 4
+              memory_gib: 16
+              storage_size_options:
+              - 750
+            - name: n2-standard-4xlssd-8
+              vcpus: 8
+              memory_gib: 32
+              storage_size_options:
+              - 1500
+            - name: n2-standard-4xlssd-16
+              vcpus: 16
+              memory_gib: 64
+              storage_size_options:
+              - 3000
+            - name: n2-standard-4xlssd-32
+              vcpus: 32
+              memory_gib: 128
+              storage_size_options:
+              - 6000
+            - name: n2-standard-4xlssd-48
+              vcpus: 48
+              memory_gib: 192
+              storage_size_options:
+              - 9000
       gcp-southamerica-west1:
         families:
           c4-highmem-lssd:
@@ -19025,6 +19985,38 @@ providers:
             - name: n2-standard-2xlssd-96
               vcpus: 96
               memory_gib: 384
+              storage_size_options:
+              - 9000
+          n2-standard-4xlssd:
+            sizes:
+            - name: n2-standard-4xlssd-2
+              vcpus: 2
+              memory_gib: 8
+              storage_size_options:
+              - 375
+            - name: n2-standard-4xlssd-4
+              vcpus: 4
+              memory_gib: 16
+              storage_size_options:
+              - 750
+            - name: n2-standard-4xlssd-8
+              vcpus: 8
+              memory_gib: 32
+              storage_size_options:
+              - 1500
+            - name: n2-standard-4xlssd-16
+              vcpus: 16
+              memory_gib: 64
+              storage_size_options:
+              - 3000
+            - name: n2-standard-4xlssd-32
+              vcpus: 32
+              memory_gib: 128
+              storage_size_options:
+              - 6000
+            - name: n2-standard-4xlssd-48
+              vcpus: 48
+              memory_gib: 192
               storage_size_options:
               - 9000
       gcp-us-central1:
@@ -19550,6 +20542,38 @@ providers:
             - name: n2-standard-2xlssd-96
               vcpus: 96
               memory_gib: 384
+              storage_size_options:
+              - 9000
+          n2-standard-4xlssd:
+            sizes:
+            - name: n2-standard-4xlssd-2
+              vcpus: 2
+              memory_gib: 8
+              storage_size_options:
+              - 375
+            - name: n2-standard-4xlssd-4
+              vcpus: 4
+              memory_gib: 16
+              storage_size_options:
+              - 750
+            - name: n2-standard-4xlssd-8
+              vcpus: 8
+              memory_gib: 32
+              storage_size_options:
+              - 1500
+            - name: n2-standard-4xlssd-16
+              vcpus: 16
+              memory_gib: 64
+              storage_size_options:
+              - 3000
+            - name: n2-standard-4xlssd-32
+              vcpus: 32
+              memory_gib: 128
+              storage_size_options:
+              - 6000
+            - name: n2-standard-4xlssd-48
+              vcpus: 48
+              memory_gib: 192
               storage_size_options:
               - 9000
           z3-highmem-highlssd:
@@ -20136,6 +21160,38 @@ providers:
               memory_gib: 384
               storage_size_options:
               - 9000
+          n2-standard-4xlssd:
+            sizes:
+            - name: n2-standard-4xlssd-2
+              vcpus: 2
+              memory_gib: 8
+              storage_size_options:
+              - 375
+            - name: n2-standard-4xlssd-4
+              vcpus: 4
+              memory_gib: 16
+              storage_size_options:
+              - 750
+            - name: n2-standard-4xlssd-8
+              vcpus: 8
+              memory_gib: 32
+              storage_size_options:
+              - 1500
+            - name: n2-standard-4xlssd-16
+              vcpus: 16
+              memory_gib: 64
+              storage_size_options:
+              - 3000
+            - name: n2-standard-4xlssd-32
+              vcpus: 32
+              memory_gib: 128
+              storage_size_options:
+              - 6000
+            - name: n2-standard-4xlssd-48
+              vcpus: 48
+              memory_gib: 192
+              storage_size_options:
+              - 9000
           z3-highmem-highlssd:
             sizes:
             - name: z3-highmem-highlssd-8
@@ -20683,6 +21739,38 @@ providers:
               memory_gib: 384
               storage_size_options:
               - 9000
+          n2-standard-4xlssd:
+            sizes:
+            - name: n2-standard-4xlssd-2
+              vcpus: 2
+              memory_gib: 8
+              storage_size_options:
+              - 375
+            - name: n2-standard-4xlssd-4
+              vcpus: 4
+              memory_gib: 16
+              storage_size_options:
+              - 750
+            - name: n2-standard-4xlssd-8
+              vcpus: 8
+              memory_gib: 32
+              storage_size_options:
+              - 1500
+            - name: n2-standard-4xlssd-16
+              vcpus: 16
+              memory_gib: 64
+              storage_size_options:
+              - 3000
+            - name: n2-standard-4xlssd-32
+              vcpus: 32
+              memory_gib: 128
+              storage_size_options:
+              - 6000
+            - name: n2-standard-4xlssd-48
+              vcpus: 48
+              memory_gib: 192
+              storage_size_options:
+              - 9000
           z3-highmem-highlssd:
             sizes:
             - name: z3-highmem-highlssd-8
@@ -21193,6 +22281,38 @@ providers:
               memory_gib: 384
               storage_size_options:
               - 9000
+          n2-standard-4xlssd:
+            sizes:
+            - name: n2-standard-4xlssd-2
+              vcpus: 2
+              memory_gib: 8
+              storage_size_options:
+              - 375
+            - name: n2-standard-4xlssd-4
+              vcpus: 4
+              memory_gib: 16
+              storage_size_options:
+              - 750
+            - name: n2-standard-4xlssd-8
+              vcpus: 8
+              memory_gib: 32
+              storage_size_options:
+              - 1500
+            - name: n2-standard-4xlssd-16
+              vcpus: 16
+              memory_gib: 64
+              storage_size_options:
+              - 3000
+            - name: n2-standard-4xlssd-32
+              vcpus: 32
+              memory_gib: 128
+              storage_size_options:
+              - 6000
+            - name: n2-standard-4xlssd-48
+              vcpus: 48
+              memory_gib: 192
+              storage_size_options:
+              - 9000
           z3-highmem-highlssd:
             sizes:
             - name: z3-highmem-highlssd-8
@@ -21617,6 +22737,38 @@ providers:
             - name: n2-standard-2xlssd-96
               vcpus: 96
               memory_gib: 384
+              storage_size_options:
+              - 9000
+          n2-standard-4xlssd:
+            sizes:
+            - name: n2-standard-4xlssd-2
+              vcpus: 2
+              memory_gib: 8
+              storage_size_options:
+              - 375
+            - name: n2-standard-4xlssd-4
+              vcpus: 4
+              memory_gib: 16
+              storage_size_options:
+              - 750
+            - name: n2-standard-4xlssd-8
+              vcpus: 8
+              memory_gib: 32
+              storage_size_options:
+              - 1500
+            - name: n2-standard-4xlssd-16
+              vcpus: 16
+              memory_gib: 64
+              storage_size_options:
+              - 3000
+            - name: n2-standard-4xlssd-32
+              vcpus: 32
+              memory_gib: 128
+              storage_size_options:
+              - 6000
+            - name: n2-standard-4xlssd-48
+              vcpus: 48
+              memory_gib: 192
               storage_size_options:
               - 9000
           z3-highmem-highlssd:
@@ -22045,6 +23197,38 @@ providers:
               memory_gib: 384
               storage_size_options:
               - 9000
+          n2-standard-4xlssd:
+            sizes:
+            - name: n2-standard-4xlssd-2
+              vcpus: 2
+              memory_gib: 8
+              storage_size_options:
+              - 375
+            - name: n2-standard-4xlssd-4
+              vcpus: 4
+              memory_gib: 16
+              storage_size_options:
+              - 750
+            - name: n2-standard-4xlssd-8
+              vcpus: 8
+              memory_gib: 32
+              storage_size_options:
+              - 1500
+            - name: n2-standard-4xlssd-16
+              vcpus: 16
+              memory_gib: 64
+              storage_size_options:
+              - 3000
+            - name: n2-standard-4xlssd-32
+              vcpus: 32
+              memory_gib: 128
+              storage_size_options:
+              - 6000
+            - name: n2-standard-4xlssd-48
+              vcpus: 48
+              memory_gib: 192
+              storage_size_options:
+              - 9000
           z3-highmem-highlssd:
             sizes:
             - name: z3-highmem-highlssd-8
@@ -22439,6 +23623,38 @@ providers:
               memory_gib: 384
               storage_size_options:
               - 9000
+          n2-standard-4xlssd:
+            sizes:
+            - name: n2-standard-4xlssd-2
+              vcpus: 2
+              memory_gib: 8
+              storage_size_options:
+              - 375
+            - name: n2-standard-4xlssd-4
+              vcpus: 4
+              memory_gib: 16
+              storage_size_options:
+              - 750
+            - name: n2-standard-4xlssd-8
+              vcpus: 8
+              memory_gib: 32
+              storage_size_options:
+              - 1500
+            - name: n2-standard-4xlssd-16
+              vcpus: 16
+              memory_gib: 64
+              storage_size_options:
+              - 3000
+            - name: n2-standard-4xlssd-32
+              vcpus: 32
+              memory_gib: 128
+              storage_size_options:
+              - 6000
+            - name: n2-standard-4xlssd-48
+              vcpus: 48
+              memory_gib: 192
+              storage_size_options:
+              - 9000
       gcp-us-west3:
         families:
           c4-highmem-lssd:
@@ -22782,6 +23998,38 @@ providers:
             - name: n2-standard-2xlssd-96
               vcpus: 96
               memory_gib: 384
+              storage_size_options:
+              - 9000
+          n2-standard-4xlssd:
+            sizes:
+            - name: n2-standard-4xlssd-2
+              vcpus: 2
+              memory_gib: 8
+              storage_size_options:
+              - 375
+            - name: n2-standard-4xlssd-4
+              vcpus: 4
+              memory_gib: 16
+              storage_size_options:
+              - 750
+            - name: n2-standard-4xlssd-8
+              vcpus: 8
+              memory_gib: 32
+              storage_size_options:
+              - 1500
+            - name: n2-standard-4xlssd-16
+              vcpus: 16
+              memory_gib: 64
+              storage_size_options:
+              - 3000
+            - name: n2-standard-4xlssd-32
+              vcpus: 32
+              memory_gib: 128
+              storage_size_options:
+              - 6000
+            - name: n2-standard-4xlssd-48
+              vcpus: 48
+              memory_gib: 192
               storage_size_options:
               - 9000
       gcp-us-west4:
@@ -23270,5 +24518,37 @@ providers:
             - name: n2-standard-2xlssd-96
               vcpus: 96
               memory_gib: 384
+              storage_size_options:
+              - 9000
+          n2-standard-4xlssd:
+            sizes:
+            - name: n2-standard-4xlssd-2
+              vcpus: 2
+              memory_gib: 8
+              storage_size_options:
+              - 375
+            - name: n2-standard-4xlssd-4
+              vcpus: 4
+              memory_gib: 16
+              storage_size_options:
+              - 750
+            - name: n2-standard-4xlssd-8
+              vcpus: 8
+              memory_gib: 32
+              storage_size_options:
+              - 1500
+            - name: n2-standard-4xlssd-16
+              vcpus: 16
+              memory_gib: 64
+              storage_size_options:
+              - 3000
+            - name: n2-standard-4xlssd-32
+              vcpus: 32
+              memory_gib: 128
+              storage_size_options:
+              - 6000
+            - name: n2-standard-4xlssd-48
+              vcpus: 48
+              memory_gib: 192
               storage_size_options:
               - 9000

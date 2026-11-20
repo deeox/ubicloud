@@ -334,6 +334,7 @@ class Project < Sequel::Model
     :enable_n2_highmem_4xlssd,
     :enable_n2_highmem_8xlssd,
     :enable_n2_standard_2xlssd,
+    :enable_n2_standard_4xlssd,
     :enable_r6gd,
     :enable_r6id,
     :enable_r7gd,

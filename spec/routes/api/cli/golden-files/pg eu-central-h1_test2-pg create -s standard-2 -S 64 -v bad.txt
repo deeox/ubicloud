@@ -83,7 +83,9 @@ Allowed Option Values:
           z3-highmem-highlssd-32 z3-highmem-highlssd-44 z3-highmem-highlssd-88
           n2-standard-2xlssd-4 n2-standard-2xlssd-8 n2-standard-2xlssd-16
           n2-standard-2xlssd-32 n2-standard-2xlssd-48 n2-standard-2xlssd-64
-          n2-standard-2xlssd-96 n2-highmem-2xlssd-4 n2-highmem-2xlssd-8
+          n2-standard-2xlssd-96 n2-standard-4xlssd-2 n2-standard-4xlssd-4
+          n2-standard-4xlssd-8 n2-standard-4xlssd-16 n2-standard-4xlssd-32
+          n2-standard-4xlssd-48 n2-highmem-2xlssd-4 n2-highmem-2xlssd-8
           n2-highmem-2xlssd-16 n2-highmem-2xlssd-32 n2-highmem-2xlssd-48
           n2-highmem-2xlssd-64 n2-highmem-2xlssd-96 n2-highmem-4xlssd-2
           n2-highmem-4xlssd-4 n2-highmem-4xlssd-8 n2-highmem-4xlssd-16

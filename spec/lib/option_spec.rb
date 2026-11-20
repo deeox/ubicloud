@@ -48,7 +48,8 @@ RSpec.describe Option do
         "c3-standard-lssd",
         "c3d-standard-lssd", "c3d-highmem-lssd",
         "z3-highmem-standardlssd", "z3-highmem-highlssd",
-        "n2-standard-2xlssd", "n2-highmem-2xlssd", "n2-highmem-4xlssd", "n2-highmem-8xlssd", "n2-highmem-16xlssd",
+        "n2-standard-2xlssd", "n2-standard-4xlssd",
+        "n2-highmem-2xlssd", "n2-highmem-4xlssd", "n2-highmem-8xlssd", "n2-highmem-16xlssd",
       ])
     end
 
@@ -161,6 +162,7 @@ RSpec.describe Option do
         "z3-highmem-standardlssd" => {14 => [3000], 22 => [6000], 44 => [9000], 88 => [18000], 176 => [36000]},
         "z3-highmem-highlssd" => {8 => [3000], 16 => [6000], 22 => [9000], 32 => [12000], 44 => [18000], 88 => [36000]},
         "n2-standard-2xlssd" => {4 => [375], 8 => [750], 16 => [1500], 32 => [3000], 48 => [6000], 64 => [6000], 96 => [9000]},
+        "n2-standard-4xlssd" => {2 => [375], 4 => [750], 8 => [1500], 16 => [3000], 32 => [6000], 48 => [9000]},
         "n2-highmem-2xlssd" => {4 => [375], 8 => [750], 16 => [1500], 32 => [3000], 48 => [6000], 64 => [6000], 96 => [9000]},
         "n2-highmem-4xlssd" => {2 => [375], 4 => [750], 8 => [1500], 16 => [3000], 32 => [6000], 48 => [9000]},
         "n2-highmem-8xlssd" => {2 => [750], 4 => [1500], 8 => [3000], 16 => [6000], 32 => [9000]},
