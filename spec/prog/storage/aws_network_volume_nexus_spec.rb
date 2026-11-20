@@ -96,6 +96,15 @@ RSpec.describe Prog::Storage::AwsNetworkVolumeNexus do
       expect { nx.attach }.to nap(2)
     end
 
+    it "names attachments past /dev/sdz with EC2's two-letter names, as 64 stripes need" do
+      client.stub_responses(:describe_volumes, {volumes: [{volume_id: "vol-0abc123", state: "available"}]})
+      {20 => "/dev/sdz", 21 => "/dev/xvdbb", 45 => "/dev/xvdbz", 46 => "/dev/xvdca", 64 => "/dev/xvdcs"}.each do |disk_index, device|
+        attachment.update(disk_index:)
+        expect(client).to receive(:attach_volume).with(device:, instance_id: "i-0123456789abcdefg", volume_id: "vol-0abc123")
+        expect { described_class.new(network_volume.strand).attach }.to nap(2)
+      end
+    end
+
     it "tolerates losing the attach race" do
       client.stub_responses(:describe_volumes, {volumes: [{volume_id: "vol-0abc123", state: "available"}]})
       expect(client).to receive(:attach_volume).and_raise(Aws::EC2::Errors::VolumeInUse.new(nil, "in use"))

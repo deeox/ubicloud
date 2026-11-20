@@ -93,8 +93,13 @@ class Prog::Storage::AwsNetworkVolumeNexus < Prog::Base
 
   def client = network_volume.location.location_credential_aws.client
 
-  # EC2 leaves device names from /dev/sdf onward available for data disks.
+  # Data disks on Linux HVM EC2 instances use /dev/sdf to /dev/sdz, then the
+  # two-letter names starting at /dev/xvdbb (the first name EC2 recommends
+  # for EBS data volumes).
+  TWO_LETTER_DEVICE_NAMES = [*("bb".."bz"), *("ca".."cz")].map { "/dev/xvd#{it}" }.freeze
+
   def device_name
-    "/dev/sd#{("f".ord + attachment.disk_index).chr}"
+    index = attachment.disk_index
+    (index <= 20) ? "/dev/sd#{("f".ord + index).chr}" : TWO_LETTER_DEVICE_NAMES.fetch(index - 21)
   end
 end
