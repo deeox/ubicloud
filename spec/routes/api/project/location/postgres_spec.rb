@@ -444,9 +444,16 @@ RSpec.describe Clover, "postgres" do
             expect(last_response).to have_api_error(400, "Validation failed for following fields: size", {"size" => "m8gd.large attaches at most 31 network volumes, not the 32 this layout takes"})
           end
 
-          it "refuses a plan past the stripes the image assembles" do
+          it "creates a resource on a plan past 16 stripes" do
             create_from(storage_plan(size: "m8gd.16xlarge", stripes: 32), size: "m8gd.16xlarge", storage_size: 3800)
-            expect(last_response).to have_api_error(400, "Validation failed for following fields: storage_configuration", {"storage_configuration" => "size: jolt in this image stripes across at most 16 volumes, not the 32 this layout takes"})
+            expect(last_response.status).to eq(200)
+            expect(PostgresResource.first(name: "test-postgres-plan").network_volume_count).to eq(32)
+          end
+
+          it "refuses to move a 32-stripe resource onto an instance that attaches fewer volumes" do
+            create_from(storage_plan(size: "m8gd.16xlarge", stripes: 32), size: "m8gd.16xlarge", storage_size: 3800)
+            patch "/project/#{project.ubid}/location/aws-us-west-2/postgres/test-postgres-plan", {size: "m8gd.large", storage_size: 118}.to_json
+            expect(last_response).to have_api_error(400, "Validation failed for following fields: size", {"size" => "m8gd.large attaches at most 31 network volumes, not the 32 this layout takes"})
           end
 
           it "keeps the configuration when an update submits the same plan, and takes a new one" do

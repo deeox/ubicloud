@@ -250,9 +250,9 @@ RSpec.describe NetworkStorage do
         expect(volumes(size: "m8gd.8xlarge")).to eq(Array.new(16) { {"size_gib" => 500, "iops" => 4375, "throughput_mibps" => 131} })
       end
 
-      it "refuses a layout past the stripes the image assembles" do
+      it "stripes past 16 where 16 volumes cannot cover the baseline" do
         # m8gd.16xlarge's baseline takes 32 stripes.
-        expect { volumes }.to raise_error(Validation::ValidationFailed) { expect(it.details).to eq(size: "jolt in this image stripes across at most 16 volumes, not the 32 this layout takes") }
+        expect(volumes).to eq(Array.new(32) { {"size_gib" => 250, "iops" => 4532, "throughput_mibps" => 136} })
       end
 
       it "provisions by default only what the request leaves out" do

@@ -223,7 +223,7 @@ module NetworkStorage
     ensure_family_allows!(size, network_storage: true)
     # Without the project's jolt flag, the refusal is keyed tags, the field
     # create selects jolt by; it goes with the flag.
-    configuration = requested_configuration(**fields, **settings, location:, project:, size:, plan: true)
+    configuration = requested_configuration(**fields, **settings, location:, project:, size:)
     configuration.except(PostgresStorageConfiguration::JsonField::ID, PostgresStorageConfiguration::JsonField::CREATED_AT)
   end
 
@@ -278,7 +278,7 @@ module NetworkStorage
 
   # kept_cache is the cache the resource already has, which the project
   # flag does not take away.
-  def self.requested_configuration(storage_type:, size_gib:, iops:, throughput_mibps:, cache:, location:, project:, size:, kept_cache: nil, fixed_stripes: nil, stripes: nil, chunk_n: nil, plan: false)
+  def self.requested_configuration(storage_type:, size_gib:, iops:, throughput_mibps:, cache:, location:, project:, size:, kept_cache: nil, fixed_stripes: nil, stripes: nil, chunk_n: nil)
     storage_type ||= LOCAL_NVME
     if storage_type == LOCAL_NVME
       if size_gib || iops || throughput_mibps
@@ -332,10 +332,6 @@ module NetworkStorage
     kept_kind, = PostgresStorageConfiguration::CACHE_CHOICES[kept_cache]
     if kind == PostgresStorageConfiguration::Kind::JOLT && kept_kind != kind && !project.get_ff_postgres_jolt_cache
       fail Validation::ValidationFailed.new({tags: "jolt is not available for this project"})
-    end
-    # A plan may lay out more stripes than the image assembles.
-    if !plan && stripes > Jolt::IMAGE_STRIPES
-      fail Validation::ValidationFailed.new({size: "jolt in this image stripes across at most #{Jolt::IMAGE_STRIPES} volumes, not the #{stripes} this layout takes"})
     end
     PostgresResource.build_storage_configuration(storage_type, size_gib, iops, throughput_mibps, vm_size: size, cache:, stripes:, chunk_n: chunk_n || Jolt::DEFAULT_CHUNK_N)
   end

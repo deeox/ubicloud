@@ -15,7 +15,7 @@ RSpec.describe Jolt do
       expect(described_class.default_stripes("m8gd.large", "gp3", provider: "aws", size_gib: 1000)).to eq(4)
     end
 
-    it "plans past the stripes the image assembles" do
+    it "takes more than 16 stripes where 16 cannot cover the baseline" do
       # m8gd.16xlarge's baseline of 80,000 IOPS is 27 volumes' worth.
       expect(described_class.default_stripes("m8gd.16xlarge", "gp3", provider: "aws", size_gib: 1000)).to eq(32)
     end

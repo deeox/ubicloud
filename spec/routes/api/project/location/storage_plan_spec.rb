@@ -28,8 +28,7 @@ RSpec.describe Clover, "storage plan" do
 
       expect(last_response.status).to eq(200)
       expect(configuration.keys).not_to include("id", "created_at")
-      # A plan lays out the 32 stripes m8gd.16xlarge's baseline takes, past
-      # the 16 the image assembles.
+      # m8gd.16xlarge's baseline takes 32 stripes.
       expect(volumes(configuration)).to eq(Array.new(32) { {"size_gib" => 250, "iops" => 4532, "throughput_mibps" => 136} })
       # m8gd.16xlarge's 2,850 GB of cache holds under 0.9 of 8,000 GiB.
       expect(data_device(configuration).slice("kind", "profile", "chunk_n")).to eq({"kind" => "jolt", "profile" => "unordered_writeback", "chunk_n" => 2})

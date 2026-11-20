@@ -36,9 +36,6 @@ module Jolt
   # (consuming less than `MEMORY_SHARE` of the instance's RAM).
   SMALLER_CHUNK_NS = [2, 8].freeze
   STRIPES = [1, 2, 4, 8, 16, 32, 64].freeze
-  # HACK: the current image's jolt build cannot assemble layouts past 16
-  # stripes, so create and update refuse them.
-  IMAGE_STRIPES = 16
   MIN_STRIPES = 4
   # The most of a volume type's per-volume size, IOPS or throughput limit a
   # default layout's stripe may use.
@@ -73,7 +70,6 @@ module Jolt
   # per-volume maximum; types other than gp3 start from one stripe. On AWS,
   # the count must stay below the maximum EBS volumes the instance can attach,
   # so paid provisioning covers what the stripe limit's freebie quota can't.
-  # The planned count may exceed IMAGE_STRIPES.
   def self.default_stripes(vm_size, volume_type, provider:, size_gib:, iops: nil, throughput_mibps: nil)
     limits = NetworkVolume::LIMITS.fetch(volume_type)
     ebs = aws_ebs_limits(vm_size, volume_type)
