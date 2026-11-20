@@ -313,7 +313,7 @@ module NetworkStorage
     elsif fixed_stripes
       stripes = fixed_stripes
     else
-      stripes ||= Jolt.default_stripes(size, storage_type)
+      stripes ||= Jolt.default_stripes(size, storage_type, size_gib:, iops:, throughput_mibps:)
       chunk_n ||= Jolt.default_chunk_n(size, size_gib, stripes)
       default_iops, default_throughput_mibps = Jolt.default_provisioning(size, storage_type, size_gib, stripes, iops:)
       iops ||= default_iops

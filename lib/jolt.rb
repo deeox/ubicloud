@@ -40,6 +40,9 @@ module Jolt
   # stripes, so create and update refuse them.
   IMAGE_STRIPES = 16
   MIN_STRIPES = 4
+  # The most of a volume type's per-volume size, IOPS or throughput limit a
+  # default layout's stripe may use.
+  VOLUME_LIMIT_SHARE = 0.5
   # To defend against hot-striping, we want to aim for more per-volume IOPS
   # than a flat division of the instance's baseline. This sequence serves as
   # a multiplier for that clean division, approaching 2x as stripe counts
@@ -65,14 +68,21 @@ module Jolt
   # baseline before adding paid provisioning. Choose the smallest power-of-two
   # stripe count of at least `MIN_STRIPES` that covers the instance's baseline
   # ceilings, capped at `STRIPES.last` even if coverage falls short.
-  # The planned count may exceed IMAGE_STRIPES. Other types use one.
-  def self.default_stripes(vm_size, volume_type)
-    return 1 unless (ebs = aws_ebs_limits(vm_size, volume_type))
-
-    gp3 = NetworkVolume::LIMITS.fetch(volume_type)
-    baseline_mibps = mbps_to_mibps(ebs.fetch("baseline_throughput_mbps"))
-    stripes = MIN_STRIPES
-    stripes *= 2 while stripes < STRIPES.last && (stripes * gp3.default_iops < ebs.fetch("baseline_iops") || stripes * gp3.default_throughput_mibps < baseline_mibps)
+  # On every volume type, the count also keeps each stripe's size and any
+  # requested IOPS and throughput within `VOLUME_LIMIT_SHARE` of the type's
+  # per-volume maximum; types other than gp3 start from one stripe. The
+  # planned count may exceed IMAGE_STRIPES.
+  def self.default_stripes(vm_size, volume_type, size_gib:, iops: nil, throughput_mibps: nil)
+    limits = NetworkVolume::LIMITS.fetch(volume_type)
+    ebs = aws_ebs_limits(vm_size, volume_type)
+    covers = lambda do |stripes|
+      within = size_gib <= VOLUME_LIMIT_SHARE * limits.max_size_gib * stripes &&
+        (!iops || iops <= VOLUME_LIMIT_SHARE * limits.iops.end * stripes) &&
+        (!throughput_mibps || !limits.configurable_throughput? || throughput_mibps <= VOLUME_LIMIT_SHARE * limits.throughput_mibps.end * stripes)
+      within && (!ebs || (stripes * limits.default_iops >= ebs.fetch("baseline_iops") && stripes * limits.default_throughput_mibps >= mbps_to_mibps(ebs.fetch("baseline_throughput_mbps"))))
+    end
+    stripes = ebs ? MIN_STRIPES : 1
+    stripes *= 2 while stripes < STRIPES.last && !covers.call(stripes)
     stripes
   end
 
