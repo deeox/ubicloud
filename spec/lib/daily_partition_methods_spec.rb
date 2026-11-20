@@ -27,6 +27,15 @@ RSpec.describe DailyPartitionMethods do
     expect(DB[GithubCompletedWorkflowRun.partition_name(day + 1).to_sym].count).to eq 0
   end
 
+  it "gives a partition the replica identity of its table" do
+    DeletedRecord.create_partition(day)
+    GithubCompletedWorkflowJob.create_partition(day)
+    identities = DB[:pg_class]
+      .where(relname: [DeletedRecord, GithubCompletedWorkflowJob].map { it.partition_name(day) })
+      .select_hash(:relname, :relreplident)
+    expect(identities).to eq(DeletedRecord.partition_name(day) => "f", GithubCompletedWorkflowJob.partition_name(day) => "d")
+  end
+
   it "drops a date partition" do
     GithubCompletedWorkflowJob.create_partition(day)
     GithubCompletedWorkflowJob.drop_partition(day)

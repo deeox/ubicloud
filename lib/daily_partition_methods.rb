@@ -55,6 +55,11 @@ module DailyPartitionMethods
         like table_name, including: :all
       end
 
+      # LIKE does not copy the replica identity
+      if DB[:pg_class].where(oid: Sequel.cast(table_name.to_s, :regclass)).get(:relreplident) == "f"
+        DB.execute_ddl("ALTER TABLE #{DB.literal(name)} REPLICA IDENTITY FULL")
+      end
+
       DB.alter_table(table_name) do
         attach_partition name do
           from from
