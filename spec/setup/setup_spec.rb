@@ -833,8 +833,8 @@ RSpec.describe "UbicloudSetup" do
       expect(Config).to receive("postgres_service_hostname").at_least(:once).and_return(postgres_service_hostname)
 
       expect(Prog::DnsZone::SetupDnsServerVm).to receive(:assemble).twice
-        .with(an_instance_of(DnsServer), vm_size: "c4a-standard-4", location_id: gcp_location.id, boot_image: "ubuntu-noble", restrict_ssh_to_control_plane: true)
-      UbicloudSetup.setup_dns_for_location(project.id, UbicloudSetup::LocationConfig.new(account_name: "gcp-account", name: "GCP US Central 1", region: "gcp-us-central1", provider: "gcp", dns_suffix: "gcp-central"), vm_size: "c4a-standard-4", boot_image: "ubuntu-noble")
+        .with(an_instance_of(DnsServer), vm_size: "c4a-standard-lssd-4", location_id: gcp_location.id, boot_image: "ubuntu-noble", restrict_ssh_to_control_plane: true)
+      UbicloudSetup.setup_dns_for_location(project.id, UbicloudSetup::LocationConfig.new(account_name: "gcp-account", name: "GCP US Central 1", region: "gcp-us-central1", provider: "gcp", dns_suffix: "gcp-central"), vm_size: "c4a-standard-lssd-4", boot_image: "ubuntu-noble")
 
       expect(DnsServer.where(name: "gcp-central.pg.clickhouse-tests.com").count).to eq 1
       expect(DnsZone.where(name: "gcp-central.pg.clickhouse-tests.com", project_id: project.id).count).to eq 1
@@ -1003,7 +1003,7 @@ RSpec.describe "UbicloudSetup" do
 
       # GCP family ffs are enabled unconditionally (like the AWS ones), even for aws-only configs.
       project = Project.where(name: "clickgres-development").first
-      %w[c4_standard c4_highmem c4d_standard c4d_highmem z3_standardlssd z3_highlssd
+      %w[c4_standard_lssd c4_highmem_lssd c4d_standard_lssd c4d_highmem_lssd z3_highmem_standardlssd z3_highmem_highlssd
         n2_standard_1xssd n2_highmem_1xssd n2_highmem_2xssd n2_highmem_4xssd n2_highmem_8xssd].each do |family|
         expect(project.send(:"get_ff_enable_#{family}")).to be(true), "expected ff enable_#{family} to be enabled"
       end
@@ -1075,7 +1075,7 @@ RSpec.describe "UbicloudSetup" do
         expect(DnsServer.where(name: dns_hostname).count).to eq 1
         expect(DnsZone.where(name: dns_hostname).count).to eq 1
         expect(Prog::DnsZone::SetupDnsServerVm).to have_received(:assemble).twice
-          .with(an_instance_of(DnsServer), vm_size: "c4a-standard-4", location_id: loc.id, boot_image: "ubuntu-noble", restrict_ssh_to_control_plane: true)
+          .with(an_instance_of(DnsServer), vm_size: "c4a-standard-lssd-4", location_id: loc.id, boot_image: "ubuntu-noble", restrict_ssh_to_control_plane: true)
       end
     end
 

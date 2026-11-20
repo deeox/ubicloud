@@ -104,9 +104,9 @@ RSpec.describe Clover, "postgres-location" do
 
       families = gcp["available_vm_families"]
       family_names = families.map { |f| f["name"] }
-      expect(family_names).to include("c4a-standard", "c4a-highmem")
+      expect(family_names).to include("c4a-standard-lssd", "c4a-highmem-lssd")
       # Flag-gated families stay hidden until the project opts in.
-      expect(family_names).not_to include("c4-standard", "c4d-standard")
+      expect(family_names).not_to include("c4-standard-lssd", "c4d-standard-lssd")
 
       available = OptionTreeFilter.filter(provider: "gcp", location: "gcp-us-east4").map { |e| [e[:family], e[:size]] }.to_set
       families.each do |family|

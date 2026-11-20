@@ -23,7 +23,7 @@ class GcpInstanceAvailabilityGenerator
   end
 
   # GCE machine type name => list of [our family, vcpu count], e.g.
-  # "z3-highmem-44-standardlssd" => [["z3-standardlssd", 44]]. Suffix-less
+  # "z3-highmem-44-standardlssd" => [["z3-highmem-standardlssd", 44]]. Suffix-less
   # families share machine type names: "n2-highmem-8" backs several of them.
   #
   # For suffixed families the machine type bundles its local SSDs, so a zone

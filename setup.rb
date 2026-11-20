@@ -583,7 +583,7 @@ module UbicloudSetup
       ensure_location_nexus_strand(location.region, location.account_name)
       setup_capacity_reservation(location)
       vm_size, boot_image = if location.provider == "gcp"
-        ["c4a-standard-4", "ubuntu-noble"]
+        ["c4a-standard-lssd-4", "ubuntu-noble"]
       else
         # Get DNS AMI for this region (x64 arch required)
         dns_ami = setup_config.dns_server_amis.dig(location.region, :arch_x64)
@@ -617,8 +617,8 @@ module UbicloudSetup
 
     # c4a defaults on (see PostgresResource::Gcp::DEFAULT_ENABLED_FAMILIES); the rest are
     # gated off by default, so the setup project opts into all of them, mirroring AWS above.
-    gcp_family_options = %w[c4-standard c4-highmem c4d-standard c4d-highmem z3-standardlssd z3-highlssd
-      n2-standard-1xssd n2-highmem-1xssd n2-highmem-2xssd n2-highmem-4xssd n2-highmem-8xssd]
+    gcp_family_options = %w[c4-standard-lssd c4-highmem-lssd c4d-standard-lssd c4d-highmem-lssd
+      z3-highmem-standardlssd z3-highmem-highlssd n2-standard-1xssd n2-highmem-1xssd n2-highmem-2xssd n2-highmem-4xssd n2-highmem-8xssd]
 
     Clog.emit "Enabling GCP instance families: #{gcp_family_options}"
     gcp_family_options.each do |family|

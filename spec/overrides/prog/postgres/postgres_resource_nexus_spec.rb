@@ -62,7 +62,7 @@ RSpec.describe Prog::Postgres::PostgresResourceNexus::PrependMethods do # ruboco
     it "follows the flag of the size's architecture" do
       project.set_ff_postgres_net_cpu_tuning_arm64(true)
       expect(default?("m8gd.large")).to be true
-      expect(default?("c4a-standard-4")).to be true
+      expect(default?("c4a-standard-lssd-4")).to be true
       expect(default?("m8id.xlarge")).to be false
       project.set_ff_postgres_net_cpu_tuning_x64(true)
       expect(default?("m8id.xlarge")).to be true

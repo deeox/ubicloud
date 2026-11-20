@@ -103,7 +103,7 @@ Returns a deduplicated list of resources with billing activity in the time range
   no GCP location — re-run `prepare-pg-ubicloud.sh --gcp` rather than assuming
   the location exists.
 - GCP Location: `gcp-us-east4-cell-0`.
-- GCP Sizes: `c4a-standard-4`, `c4a-highmem-4`, `c4-standard-4`, `c4-highmem-4`, `c4d-standard-4`, `c4d-highmem-4`
+- GCP Sizes: `c4a-standard-lssd-4`, `c4a-highmem-lssd-4`, `c4-standard-lssd-4`, `c4-highmem-lssd-4`, `c4d-standard-lssd-4`, `c4d-highmem-lssd-4`
 - Disk Size: 375 GB for the 4-vCPU shapes.
 
 ## Behavior guidelines

@@ -166,7 +166,7 @@ RACK_ENV=development bundle exec ruby -r ./loader -e '
     # c4a-* are on unless a project explicitly opts out (see
     # PostgresResource::Gcp::DEFAULT_ENABLED_FAMILIES); the rest are off by
     # default. z3 is left alone: it needs a per-project allowlist from Google.
-    families = %w[c4a-standard c4a-highmem c4-standard c4-highmem c4d-standard c4d-highmem]
+    families = %w[c4a-standard-lssd c4a-highmem-lssd c4-standard-lssd c4-highmem-lssd c4d-standard-lssd c4d-highmem-lssd]
     families.each { project.send(:"set_ff_enable_#{it.tr("-", "_")}", true) }
     puts "Enabled GCP families: #{families.join(", ")}"
 

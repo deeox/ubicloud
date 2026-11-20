@@ -67,7 +67,7 @@ RSpec.describe NetworkStorage do
 
     it "offers network storage without a profile where none covers the location's volume types" do
       project.set_ff_postgres_network_backed_storage(true)
-      expect(described_class.size_metadata(project, Location[name: "gcp-us-central1"], "c4a-standard-8")).to eq(offered_with_nvme_storage: true, offered_with_network_storage: true)
+      expect(described_class.size_metadata(project, Location[name: "gcp-us-central1"], "c4a-standard-lssd-8")).to eq(offered_with_nvme_storage: true, offered_with_network_storage: true)
     end
 
     it "offers no network storage where the location has no volume types" do
@@ -98,7 +98,7 @@ RSpec.describe NetworkStorage do
     end
 
     it "leaves families from other providers unrestricted" do
-      expect(described_class.family_allows?("c4-standard", network_storage: true)).to be true
+      expect(described_class.family_allows?("c4-standard-lssd", network_storage: true)).to be true
     end
   end
 
@@ -116,7 +116,7 @@ RSpec.describe NetworkStorage do
     end
 
     it "counts GCP local SSDs by shape" do
-      expect(described_class.local_disks("c4a-standard-16").to_a).to eq([4, 375 * 1.073741824])
+      expect(described_class.local_disks("c4a-standard-lssd-16").to_a).to eq([4, 375 * 1.073741824])
       expect(described_class.local_disks("n2-highmem-4xssd-8").to_a).to eq([8, 375 * 1.073741824])
     end
   end

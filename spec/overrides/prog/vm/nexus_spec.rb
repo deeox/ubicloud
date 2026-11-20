@@ -44,7 +44,7 @@ RSpec.describe Prog::Vm::Nexus::PrependClassMethods do # rubocop:disable RSpec/S
   end
 
   it "creates and attaches a GCP volume when one is requested" do
-    vm = assemble(gcp_location, "c4a-standard-8", network_volume_type: "hyperdisk-balanced")
+    vm = assemble(gcp_location, "c4a-standard-lssd-8", network_volume_type: "hyperdisk-balanced")
     volume = vm.vm_storage_volumes.find { !it.boot }
 
     expect(volume.network_volume.config).to be_a GcpVolume
@@ -52,7 +52,7 @@ RSpec.describe Prog::Vm::Nexus::PrependClassMethods do # rubocop:disable RSpec/S
   end
 
   it "rejects a network volume type the location does not offer" do
-    expect { assemble(gcp_location, "c4a-standard-8", network_volume_type: "gp3") }
+    expect { assemble(gcp_location, "c4a-standard-lssd-8", network_volume_type: "gp3") }
       .to raise_error(Validation::ValidationFailed) { expect(it.details[:storage_volumes]).to include("gp3 is not available") }
     expect(NetworkVolume.count).to eq(0)
   end
