@@ -304,9 +304,10 @@ module NetworkStorage
 
     cache ||= PostgresStorageConfiguration::DEFAULT_CACHE_CHOICE
     kind, = PostgresStorageConfiguration::CACHE_CHOICES.fetch(cache)
-    # bcache fronts one volume. jolt lays out fixed_stripes as given;
-    # otherwise it takes the stripes requested or the default, defaulting
-    # the chunk size and provisioning wherever the request leaves them out.
+    # bcache covers a single volume. jolt lays out fixed_stripes as given,
+    # which keeps a resource's stripes between updates; otherwise it takes the
+    # stripes requested or the default, with defaults for the chunk size and
+    # provisioning wherever the request omits them.
     if kind != PostgresStorageConfiguration::Kind::JOLT
       stripes = 1
     elsif fixed_stripes
