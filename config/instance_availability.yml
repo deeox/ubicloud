@@ -7832,6 +7832,1256 @@ providers:
           - r8id.metal-96xl
           - r8id.96xlarge
   gcp:
+    machine_types:
+      c4a-standard-4-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 50000
+          maximum_throughput_mibps: 800
+          maximum_volumes: 16
+        maximum_hyperdisk_volumes: 16
+        maximum_disks: 16
+      c4a-standard-4:
+        hyperdisk_balanced:
+          maximum_iops: 50000
+          maximum_throughput_mibps: 800
+          maximum_volumes: 16
+        maximum_hyperdisk_volumes: 16
+        maximum_disks: 16
+      c4a-standard-8-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 50000
+          maximum_throughput_mibps: 1000
+          maximum_volumes: 16
+        maximum_hyperdisk_volumes: 16
+        maximum_disks: 16
+      c4a-standard-8:
+        hyperdisk_balanced:
+          maximum_iops: 50000
+          maximum_throughput_mibps: 1000
+          maximum_volumes: 16
+        maximum_hyperdisk_volumes: 16
+        maximum_disks: 16
+      c4a-standard-16-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 80000
+          maximum_throughput_mibps: 1600
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 32
+      c4a-standard-16:
+        hyperdisk_balanced:
+          maximum_iops: 80000
+          maximum_throughput_mibps: 1600
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 32
+      c4a-standard-32-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 120000
+          maximum_throughput_mibps: 2400
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 32
+      c4a-standard-32:
+        hyperdisk_balanced:
+          maximum_iops: 120000
+          maximum_throughput_mibps: 2400
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 32
+      c4a-standard-48-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 160000
+          maximum_throughput_mibps: 3300
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 32
+      c4a-standard-48:
+        hyperdisk_balanced:
+          maximum_iops: 160000
+          maximum_throughput_mibps: 3300
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 32
+      c4a-standard-64-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 240000
+          maximum_throughput_mibps: 4400
+          maximum_volumes: 64
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 64
+      c4a-standard-64:
+        hyperdisk_balanced:
+          maximum_iops: 240000
+          maximum_throughput_mibps: 4400
+          maximum_volumes: 64
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 64
+      c4a-standard-72-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 240000
+          maximum_throughput_mibps: 5000
+          maximum_volumes: 64
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 64
+      c4a-standard-72:
+        hyperdisk_balanced:
+          maximum_iops: 240000
+          maximum_throughput_mibps: 5000
+          maximum_volumes: 64
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 64
+      c4a-highmem-4-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 50000
+          maximum_throughput_mibps: 800
+          maximum_volumes: 16
+        maximum_hyperdisk_volumes: 16
+        maximum_disks: 16
+      c4a-highmem-4:
+        hyperdisk_balanced:
+          maximum_iops: 50000
+          maximum_throughput_mibps: 800
+          maximum_volumes: 16
+        maximum_hyperdisk_volumes: 16
+        maximum_disks: 16
+      c4a-highmem-8-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 50000
+          maximum_throughput_mibps: 1000
+          maximum_volumes: 16
+        maximum_hyperdisk_volumes: 16
+        maximum_disks: 16
+      c4a-highmem-8:
+        hyperdisk_balanced:
+          maximum_iops: 50000
+          maximum_throughput_mibps: 1000
+          maximum_volumes: 16
+        maximum_hyperdisk_volumes: 16
+        maximum_disks: 16
+      c4a-highmem-16-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 80000
+          maximum_throughput_mibps: 1600
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 32
+      c4a-highmem-16:
+        hyperdisk_balanced:
+          maximum_iops: 80000
+          maximum_throughput_mibps: 1600
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 32
+      c4a-highmem-32-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 120000
+          maximum_throughput_mibps: 2400
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 32
+      c4a-highmem-32:
+        hyperdisk_balanced:
+          maximum_iops: 120000
+          maximum_throughput_mibps: 2400
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 32
+      c4a-highmem-48-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 160000
+          maximum_throughput_mibps: 3300
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 32
+      c4a-highmem-48:
+        hyperdisk_balanced:
+          maximum_iops: 160000
+          maximum_throughput_mibps: 3300
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 32
+      c4a-highmem-64-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 240000
+          maximum_throughput_mibps: 4400
+          maximum_volumes: 64
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 64
+      c4a-highmem-64:
+        hyperdisk_balanced:
+          maximum_iops: 240000
+          maximum_throughput_mibps: 4400
+          maximum_volumes: 64
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 64
+      c4a-highmem-72-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 240000
+          maximum_throughput_mibps: 5000
+          maximum_volumes: 64
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 64
+      c4a-highmem-72:
+        hyperdisk_balanced:
+          maximum_iops: 240000
+          maximum_throughput_mibps: 5000
+          maximum_volumes: 64
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 64
+      c4-standard-4-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 50000
+          maximum_throughput_mibps: 400
+          maximum_volumes: 16
+        maximum_hyperdisk_volumes: 16
+        maximum_disks: 16
+        hyperdisk_steady_state_iops: 12500
+        hyperdisk_steady_state_throughput_mibps: 240
+      c4-standard-4:
+        hyperdisk_balanced:
+          maximum_iops: 50000
+          maximum_throughput_mibps: 400
+          maximum_volumes: 16
+        maximum_hyperdisk_volumes: 16
+        maximum_disks: 16
+        hyperdisk_steady_state_iops: 12500
+        hyperdisk_steady_state_throughput_mibps: 240
+      c4-standard-8-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 50000
+          maximum_throughput_mibps: 800
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 32
+        hyperdisk_steady_state_iops: 25000
+        hyperdisk_steady_state_throughput_mibps: 480
+      c4-standard-8:
+        hyperdisk_balanced:
+          maximum_iops: 50000
+          maximum_throughput_mibps: 800
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 32
+        hyperdisk_steady_state_iops: 25000
+        hyperdisk_steady_state_throughput_mibps: 480
+      c4-standard-16-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 100000
+          maximum_throughput_mibps: 1600
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 32
+        hyperdisk_steady_state_iops: 50000
+        hyperdisk_steady_state_throughput_mibps: 1000
+      c4-standard-16:
+        hyperdisk_balanced:
+          maximum_iops: 100000
+          maximum_throughput_mibps: 1600
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 32
+        hyperdisk_steady_state_iops: 50000
+        hyperdisk_steady_state_throughput_mibps: 1000
+      c4-standard-24-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 100000
+          maximum_throughput_mibps: 1600
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 32
+        hyperdisk_steady_state_iops: 75000
+        hyperdisk_steady_state_throughput_mibps: 1200
+      c4-standard-24:
+        hyperdisk_balanced:
+          maximum_iops: 100000
+          maximum_throughput_mibps: 1600
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 32
+        hyperdisk_steady_state_iops: 75000
+        hyperdisk_steady_state_throughput_mibps: 1200
+      c4-standard-32-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 100000
+          maximum_throughput_mibps: 1600
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 32
+        hyperdisk_steady_state_iops: 100000
+        hyperdisk_steady_state_throughput_mibps: 1600
+      c4-standard-32:
+        hyperdisk_balanced:
+          maximum_iops: 100000
+          maximum_throughput_mibps: 1600
+          maximum_volumes: 64
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 64
+        hyperdisk_steady_state_iops: 100000
+        hyperdisk_steady_state_throughput_mibps: 1600
+      c4-standard-48-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 160000
+          maximum_throughput_mibps: 2400
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 32
+        hyperdisk_steady_state_iops: 160000
+        hyperdisk_steady_state_throughput_mibps: 2400
+      c4-standard-48:
+        hyperdisk_balanced:
+          maximum_iops: 160000
+          maximum_throughput_mibps: 2400
+          maximum_volumes: 64
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 64
+        hyperdisk_steady_state_iops: 160000
+        hyperdisk_steady_state_throughput_mibps: 2400
+      c4-standard-96-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 240000
+          maximum_throughput_mibps: 4800
+          maximum_volumes: 64
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 64
+        hyperdisk_steady_state_iops: 350000
+        hyperdisk_steady_state_throughput_mibps: 5000
+      c4-standard-96:
+        hyperdisk_balanced:
+          maximum_iops: 240000
+          maximum_throughput_mibps: 4800
+          maximum_volumes: 128
+        maximum_hyperdisk_volumes: 128
+        maximum_disks: 128
+        hyperdisk_steady_state_iops: 350000
+        hyperdisk_steady_state_throughput_mibps: 5000
+      c4-standard-144-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 240000
+          maximum_throughput_mibps: 6250
+          maximum_volumes: 64
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 64
+        hyperdisk_steady_state_iops: 350000
+        hyperdisk_steady_state_throughput_mibps: 5000
+      c4-standard-144:
+        hyperdisk_balanced:
+          maximum_iops: 240000
+          maximum_throughput_mibps: 6250
+          maximum_volumes: 128
+        maximum_hyperdisk_volumes: 128
+        maximum_disks: 128
+        hyperdisk_steady_state_iops: 350000
+        hyperdisk_steady_state_throughput_mibps: 5000
+      c4-standard-192-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 320000
+          maximum_throughput_mibps: 10000
+          maximum_volumes: 128
+        maximum_hyperdisk_volumes: 128
+        maximum_disks: 128
+        hyperdisk_steady_state_iops: 500000
+        hyperdisk_steady_state_throughput_mibps: 10000
+      c4-standard-192:
+        hyperdisk_balanced:
+          maximum_iops: 320000
+          maximum_throughput_mibps: 10000
+          maximum_volumes: 128
+        maximum_hyperdisk_volumes: 128
+        maximum_disks: 128
+        hyperdisk_steady_state_iops: 500000
+        hyperdisk_steady_state_throughput_mibps: 10000
+      c4-standard-288-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 320000
+          maximum_throughput_mibps: 12500
+          maximum_volumes: 128
+        maximum_hyperdisk_volumes: 128
+        maximum_disks: 128
+        hyperdisk_steady_state_iops: 500000
+        hyperdisk_steady_state_throughput_mibps: 12500
+      c4-standard-288:
+        hyperdisk_balanced:
+          maximum_iops: 320000
+          maximum_throughput_mibps: 12500
+          maximum_volumes: 128
+        maximum_hyperdisk_volumes: 128
+        maximum_disks: 128
+        hyperdisk_steady_state_iops: 500000
+        hyperdisk_steady_state_throughput_mibps: 12500
+      c4-highmem-4-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 50000
+          maximum_throughput_mibps: 400
+          maximum_volumes: 16
+        maximum_hyperdisk_volumes: 16
+        maximum_disks: 16
+        hyperdisk_steady_state_iops: 12500
+        hyperdisk_steady_state_throughput_mibps: 240
+      c4-highmem-4:
+        hyperdisk_balanced:
+          maximum_iops: 50000
+          maximum_throughput_mibps: 400
+          maximum_volumes: 16
+        maximum_hyperdisk_volumes: 16
+        maximum_disks: 16
+        hyperdisk_steady_state_iops: 12500
+        hyperdisk_steady_state_throughput_mibps: 240
+      c4-highmem-8-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 50000
+          maximum_throughput_mibps: 800
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 32
+        hyperdisk_steady_state_iops: 25000
+        hyperdisk_steady_state_throughput_mibps: 480
+      c4-highmem-8:
+        hyperdisk_balanced:
+          maximum_iops: 50000
+          maximum_throughput_mibps: 800
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 32
+        hyperdisk_steady_state_iops: 25000
+        hyperdisk_steady_state_throughput_mibps: 480
+      c4-highmem-16-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 100000
+          maximum_throughput_mibps: 1600
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 32
+        hyperdisk_steady_state_iops: 50000
+        hyperdisk_steady_state_throughput_mibps: 1000
+      c4-highmem-16:
+        hyperdisk_balanced:
+          maximum_iops: 100000
+          maximum_throughput_mibps: 1600
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 32
+        hyperdisk_steady_state_iops: 50000
+        hyperdisk_steady_state_throughput_mibps: 1000
+      c4-highmem-24-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 100000
+          maximum_throughput_mibps: 1600
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 32
+        hyperdisk_steady_state_iops: 75000
+        hyperdisk_steady_state_throughput_mibps: 1200
+      c4-highmem-24:
+        hyperdisk_balanced:
+          maximum_iops: 100000
+          maximum_throughput_mibps: 1600
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 32
+        hyperdisk_steady_state_iops: 75000
+        hyperdisk_steady_state_throughput_mibps: 1200
+      c4-highmem-32-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 100000
+          maximum_throughput_mibps: 1600
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 32
+        hyperdisk_steady_state_iops: 100000
+        hyperdisk_steady_state_throughput_mibps: 1600
+      c4-highmem-32:
+        hyperdisk_balanced:
+          maximum_iops: 100000
+          maximum_throughput_mibps: 1600
+          maximum_volumes: 64
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 64
+        hyperdisk_steady_state_iops: 100000
+        hyperdisk_steady_state_throughput_mibps: 1600
+      c4-highmem-48-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 160000
+          maximum_throughput_mibps: 2400
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 32
+        hyperdisk_steady_state_iops: 160000
+        hyperdisk_steady_state_throughput_mibps: 2400
+      c4-highmem-48:
+        hyperdisk_balanced:
+          maximum_iops: 160000
+          maximum_throughput_mibps: 2400
+          maximum_volumes: 64
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 64
+        hyperdisk_steady_state_iops: 160000
+        hyperdisk_steady_state_throughput_mibps: 2400
+      c4-highmem-96-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 240000
+          maximum_throughput_mibps: 4800
+          maximum_volumes: 64
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 64
+        hyperdisk_steady_state_iops: 350000
+        hyperdisk_steady_state_throughput_mibps: 5000
+      c4-highmem-96:
+        hyperdisk_balanced:
+          maximum_iops: 240000
+          maximum_throughput_mibps: 4800
+          maximum_volumes: 128
+        maximum_hyperdisk_volumes: 128
+        maximum_disks: 128
+        hyperdisk_steady_state_iops: 350000
+        hyperdisk_steady_state_throughput_mibps: 5000
+      c4-highmem-144-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 240000
+          maximum_throughput_mibps: 6250
+          maximum_volumes: 64
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 64
+        hyperdisk_steady_state_iops: 350000
+        hyperdisk_steady_state_throughput_mibps: 5000
+      c4-highmem-144:
+        hyperdisk_balanced:
+          maximum_iops: 240000
+          maximum_throughput_mibps: 6250
+          maximum_volumes: 128
+        maximum_hyperdisk_volumes: 128
+        maximum_disks: 128
+        hyperdisk_steady_state_iops: 350000
+        hyperdisk_steady_state_throughput_mibps: 5000
+      c4-highmem-192-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 320000
+          maximum_throughput_mibps: 10000
+          maximum_volumes: 128
+        maximum_hyperdisk_volumes: 128
+        maximum_disks: 128
+        hyperdisk_steady_state_iops: 500000
+        hyperdisk_steady_state_throughput_mibps: 10000
+      c4-highmem-192:
+        hyperdisk_balanced:
+          maximum_iops: 320000
+          maximum_throughput_mibps: 10000
+          maximum_volumes: 128
+        maximum_hyperdisk_volumes: 128
+        maximum_disks: 128
+        hyperdisk_steady_state_iops: 500000
+        hyperdisk_steady_state_throughput_mibps: 10000
+      c4-highmem-288-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 320000
+          maximum_throughput_mibps: 12500
+          maximum_volumes: 128
+        maximum_hyperdisk_volumes: 128
+        maximum_disks: 128
+        hyperdisk_steady_state_iops: 500000
+        hyperdisk_steady_state_throughput_mibps: 12500
+      c4-highmem-288:
+        hyperdisk_balanced:
+          maximum_iops: 320000
+          maximum_throughput_mibps: 12500
+          maximum_volumes: 128
+        maximum_hyperdisk_volumes: 128
+        maximum_disks: 128
+        hyperdisk_steady_state_iops: 500000
+        hyperdisk_steady_state_throughput_mibps: 12500
+      c4d-standard-8-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 50000
+          maximum_throughput_mibps: 800
+          maximum_volumes: 16
+        maximum_hyperdisk_volumes: 16
+        maximum_disks: 16
+        hyperdisk_steady_state_iops: 12500
+        hyperdisk_steady_state_throughput_mibps: 240
+      c4d-standard-8:
+        hyperdisk_balanced:
+          maximum_iops: 50000
+          maximum_throughput_mibps: 800
+          maximum_volumes: 16
+        maximum_hyperdisk_volumes: 16
+        maximum_disks: 16
+        hyperdisk_steady_state_iops: 12500
+        hyperdisk_steady_state_throughput_mibps: 240
+      c4d-standard-16-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 75000
+          maximum_throughput_mibps: 1200
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 32
+        hyperdisk_steady_state_iops: 25000
+        hyperdisk_steady_state_throughput_mibps: 480
+      c4d-standard-16:
+        hyperdisk_balanced:
+          maximum_iops: 75000
+          maximum_throughput_mibps: 1200
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 32
+        hyperdisk_steady_state_iops: 25000
+        hyperdisk_steady_state_throughput_mibps: 480
+      c4d-standard-32-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 75000
+          maximum_throughput_mibps: 1600
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 32
+        hyperdisk_steady_state_iops: 50000
+        hyperdisk_steady_state_throughput_mibps: 1000
+      c4d-standard-32:
+        hyperdisk_balanced:
+          maximum_iops: 75000
+          maximum_throughput_mibps: 1600
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 32
+        hyperdisk_steady_state_iops: 50000
+        hyperdisk_steady_state_throughput_mibps: 1000
+      c4d-standard-48-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 75000
+          maximum_throughput_mibps: 1600
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 32
+        hyperdisk_steady_state_iops: 75000
+        hyperdisk_steady_state_throughput_mibps: 1400
+      c4d-standard-48:
+        hyperdisk_balanced:
+          maximum_iops: 75000
+          maximum_throughput_mibps: 1600
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 32
+        hyperdisk_steady_state_iops: 75000
+        hyperdisk_steady_state_throughput_mibps: 1400
+      c4d-standard-64-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 160000
+          maximum_throughput_mibps: 2400
+          maximum_volumes: 64
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 64
+        hyperdisk_steady_state_iops: 350000
+        hyperdisk_steady_state_throughput_mibps: 5000
+      c4d-standard-64:
+        hyperdisk_balanced:
+          maximum_iops: 160000
+          maximum_throughput_mibps: 2400
+          maximum_volumes: 64
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 64
+        hyperdisk_steady_state_iops: 350000
+        hyperdisk_steady_state_throughput_mibps: 5000
+      c4d-standard-96-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 160000
+          maximum_throughput_mibps: 3125
+          maximum_volumes: 64
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 64
+        hyperdisk_steady_state_iops: 350000
+        hyperdisk_steady_state_throughput_mibps: 5000
+      c4d-standard-96:
+        hyperdisk_balanced:
+          maximum_iops: 160000
+          maximum_throughput_mibps: 3125
+          maximum_volumes: 64
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 64
+        hyperdisk_steady_state_iops: 350000
+        hyperdisk_steady_state_throughput_mibps: 5000
+      c4d-standard-192-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 240000
+          maximum_throughput_mibps: 4800
+          maximum_volumes: 64
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 64
+        hyperdisk_steady_state_iops: 350000
+        hyperdisk_steady_state_throughput_mibps: 6250
+      c4d-standard-192:
+        hyperdisk_balanced:
+          maximum_iops: 240000
+          maximum_throughput_mibps: 4800
+          maximum_volumes: 64
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 64
+        hyperdisk_steady_state_iops: 350000
+        hyperdisk_steady_state_throughput_mibps: 6250
+      c4d-standard-384-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 320000
+          maximum_throughput_mibps: 10000
+          maximum_volumes: 128
+        maximum_hyperdisk_volumes: 128
+        maximum_disks: 128
+        hyperdisk_steady_state_iops: 500000
+        hyperdisk_steady_state_throughput_mibps: 12500
+      c4d-standard-384:
+        hyperdisk_balanced:
+          maximum_iops: 320000
+          maximum_throughput_mibps: 10000
+          maximum_volumes: 128
+        maximum_hyperdisk_volumes: 128
+        maximum_disks: 128
+        hyperdisk_steady_state_iops: 500000
+        hyperdisk_steady_state_throughput_mibps: 12500
+      c4d-highmem-8-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 50000
+          maximum_throughput_mibps: 800
+          maximum_volumes: 16
+        maximum_hyperdisk_volumes: 16
+        maximum_disks: 16
+        hyperdisk_steady_state_iops: 12500
+        hyperdisk_steady_state_throughput_mibps: 240
+      c4d-highmem-8:
+        hyperdisk_balanced:
+          maximum_iops: 50000
+          maximum_throughput_mibps: 800
+          maximum_volumes: 16
+        maximum_hyperdisk_volumes: 16
+        maximum_disks: 16
+        hyperdisk_steady_state_iops: 12500
+        hyperdisk_steady_state_throughput_mibps: 240
+      c4d-highmem-16-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 75000
+          maximum_throughput_mibps: 1200
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 32
+        hyperdisk_steady_state_iops: 25000
+        hyperdisk_steady_state_throughput_mibps: 480
+      c4d-highmem-16:
+        hyperdisk_balanced:
+          maximum_iops: 75000
+          maximum_throughput_mibps: 1200
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 32
+        hyperdisk_steady_state_iops: 25000
+        hyperdisk_steady_state_throughput_mibps: 480
+      c4d-highmem-32-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 75000
+          maximum_throughput_mibps: 1600
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 32
+        hyperdisk_steady_state_iops: 50000
+        hyperdisk_steady_state_throughput_mibps: 1000
+      c4d-highmem-32:
+        hyperdisk_balanced:
+          maximum_iops: 75000
+          maximum_throughput_mibps: 1600
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 32
+        hyperdisk_steady_state_iops: 50000
+        hyperdisk_steady_state_throughput_mibps: 1000
+      c4d-highmem-48-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 75000
+          maximum_throughput_mibps: 1600
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 32
+        hyperdisk_steady_state_iops: 75000
+        hyperdisk_steady_state_throughput_mibps: 1400
+      c4d-highmem-48:
+        hyperdisk_balanced:
+          maximum_iops: 75000
+          maximum_throughput_mibps: 1600
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 32
+        hyperdisk_steady_state_iops: 75000
+        hyperdisk_steady_state_throughput_mibps: 1400
+      c4d-highmem-64-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 160000
+          maximum_throughput_mibps: 2400
+          maximum_volumes: 64
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 64
+        hyperdisk_steady_state_iops: 350000
+        hyperdisk_steady_state_throughput_mibps: 5000
+      c4d-highmem-64:
+        hyperdisk_balanced:
+          maximum_iops: 160000
+          maximum_throughput_mibps: 2400
+          maximum_volumes: 64
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 64
+        hyperdisk_steady_state_iops: 350000
+        hyperdisk_steady_state_throughput_mibps: 5000
+      c4d-highmem-96-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 160000
+          maximum_throughput_mibps: 3125
+          maximum_volumes: 64
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 64
+        hyperdisk_steady_state_iops: 350000
+        hyperdisk_steady_state_throughput_mibps: 5000
+      c4d-highmem-96:
+        hyperdisk_balanced:
+          maximum_iops: 160000
+          maximum_throughput_mibps: 3125
+          maximum_volumes: 64
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 64
+        hyperdisk_steady_state_iops: 350000
+        hyperdisk_steady_state_throughput_mibps: 5000
+      c4d-highmem-192-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 240000
+          maximum_throughput_mibps: 4800
+          maximum_volumes: 64
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 64
+        hyperdisk_steady_state_iops: 350000
+        hyperdisk_steady_state_throughput_mibps: 6250
+      c4d-highmem-192:
+        hyperdisk_balanced:
+          maximum_iops: 240000
+          maximum_throughput_mibps: 4800
+          maximum_volumes: 64
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 64
+        hyperdisk_steady_state_iops: 350000
+        hyperdisk_steady_state_throughput_mibps: 6250
+      c4d-highmem-384-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 320000
+          maximum_throughput_mibps: 10000
+          maximum_volumes: 128
+        maximum_hyperdisk_volumes: 128
+        maximum_disks: 128
+        hyperdisk_steady_state_iops: 500000
+        hyperdisk_steady_state_throughput_mibps: 12500
+      c4d-highmem-384:
+        hyperdisk_balanced:
+          maximum_iops: 320000
+          maximum_throughput_mibps: 10000
+          maximum_volumes: 128
+        maximum_hyperdisk_volumes: 128
+        maximum_disks: 128
+        hyperdisk_steady_state_iops: 500000
+        hyperdisk_steady_state_throughput_mibps: 12500
+      c3-standard-4-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 25000
+          maximum_throughput_mibps: 400
+          maximum_volumes: 16
+        maximum_hyperdisk_volumes: 24
+        maximum_disks: 128
+      c3-standard-4:
+        hyperdisk_balanced:
+          maximum_iops: 25000
+          maximum_throughput_mibps: 400
+          maximum_volumes: 16
+        maximum_hyperdisk_volumes: 24
+        maximum_disks: 128
+      c3-standard-8-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 50000
+          maximum_throughput_mibps: 800
+          maximum_volumes: 16
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 128
+      c3-standard-8:
+        hyperdisk_balanced:
+          maximum_iops: 50000
+          maximum_throughput_mibps: 800
+          maximum_volumes: 16
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 128
+      c3-standard-22-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 120000
+          maximum_throughput_mibps: 1800
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 48
+        maximum_disks: 128
+      c3-standard-22:
+        hyperdisk_balanced:
+          maximum_iops: 120000
+          maximum_throughput_mibps: 1800
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 48
+        maximum_disks: 128
+      c3-standard-44-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 160000
+          maximum_throughput_mibps: 2400
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 128
+      c3-standard-44:
+        hyperdisk_balanced:
+          maximum_iops: 160000
+          maximum_throughput_mibps: 2400
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 128
+      c3-standard-88-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 160000
+          maximum_throughput_mibps: 4800
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 128
+      c3-standard-88:
+        hyperdisk_balanced:
+          maximum_iops: 160000
+          maximum_throughput_mibps: 4800
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 128
+      c3-standard-176-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 160000
+          maximum_throughput_mibps: 10000
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 128
+      c3-standard-176:
+        hyperdisk_balanced:
+          maximum_iops: 160000
+          maximum_throughput_mibps: 10000
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 128
+      c3d-standard-8-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 50000
+          maximum_throughput_mibps: 800
+          maximum_volumes: 16
+        maximum_hyperdisk_volumes: 24
+        maximum_disks: 128
+      c3d-standard-8:
+        hyperdisk_balanced:
+          maximum_iops: 50000
+          maximum_throughput_mibps: 800
+          maximum_volumes: 16
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 128
+      c3d-standard-16-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 75000
+          maximum_throughput_mibps: 1200
+          maximum_volumes: 16
+        maximum_hyperdisk_volumes: 48
+        maximum_disks: 128
+      c3d-standard-16:
+        hyperdisk_balanced:
+          maximum_iops: 75000
+          maximum_throughput_mibps: 1200
+          maximum_volumes: 16
+        maximum_hyperdisk_volumes: 48
+        maximum_disks: 128
+      c3d-standard-30-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 75000
+          maximum_throughput_mibps: 1200
+          maximum_volumes: 16
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 128
+      c3d-standard-30:
+        hyperdisk_balanced:
+          maximum_iops: 75000
+          maximum_throughput_mibps: 1200
+          maximum_volumes: 16
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 128
+      c3d-standard-60-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 160000
+          maximum_throughput_mibps: 2400
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 128
+      c3d-standard-60:
+        hyperdisk_balanced:
+          maximum_iops: 160000
+          maximum_throughput_mibps: 2400
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 128
+      c3d-standard-90-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 160000
+          maximum_throughput_mibps: 2400
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 128
+      c3d-standard-90:
+        hyperdisk_balanced:
+          maximum_iops: 160000
+          maximum_throughput_mibps: 2400
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 128
+      c3d-standard-180-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 160000
+          maximum_throughput_mibps: 2400
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 128
+      c3d-standard-180:
+        hyperdisk_balanced:
+          maximum_iops: 160000
+          maximum_throughput_mibps: 2400
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 128
+      c3d-standard-360-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 160000
+          maximum_throughput_mibps: 2400
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 128
+      c3d-standard-360:
+        hyperdisk_balanced:
+          maximum_iops: 160000
+          maximum_throughput_mibps: 2400
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 128
+      c3d-highmem-8-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 50000
+          maximum_throughput_mibps: 800
+          maximum_volumes: 16
+        maximum_hyperdisk_volumes: 24
+        maximum_disks: 128
+      c3d-highmem-8:
+        hyperdisk_balanced:
+          maximum_iops: 50000
+          maximum_throughput_mibps: 800
+          maximum_volumes: 16
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 128
+      c3d-highmem-16-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 75000
+          maximum_throughput_mibps: 1200
+          maximum_volumes: 16
+        maximum_hyperdisk_volumes: 48
+        maximum_disks: 128
+      c3d-highmem-16:
+        hyperdisk_balanced:
+          maximum_iops: 75000
+          maximum_throughput_mibps: 1200
+          maximum_volumes: 16
+        maximum_hyperdisk_volumes: 48
+        maximum_disks: 128
+      c3d-highmem-30-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 75000
+          maximum_throughput_mibps: 1200
+          maximum_volumes: 16
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 128
+      c3d-highmem-30:
+        hyperdisk_balanced:
+          maximum_iops: 75000
+          maximum_throughput_mibps: 1200
+          maximum_volumes: 16
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 128
+      c3d-highmem-60-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 160000
+          maximum_throughput_mibps: 2400
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 128
+      c3d-highmem-60:
+        hyperdisk_balanced:
+          maximum_iops: 160000
+          maximum_throughput_mibps: 2400
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 128
+      c3d-highmem-90-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 160000
+          maximum_throughput_mibps: 2400
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 128
+      c3d-highmem-90:
+        hyperdisk_balanced:
+          maximum_iops: 160000
+          maximum_throughput_mibps: 2400
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 128
+      c3d-highmem-180-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 160000
+          maximum_throughput_mibps: 2400
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 128
+      c3d-highmem-180:
+        hyperdisk_balanced:
+          maximum_iops: 160000
+          maximum_throughput_mibps: 2400
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 128
+      c3d-highmem-360-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 160000
+          maximum_throughput_mibps: 2400
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 128
+      c3d-highmem-360:
+        hyperdisk_balanced:
+          maximum_iops: 160000
+          maximum_throughput_mibps: 2400
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 128
+      z3-highmem-14-standardlssd:
+        hyperdisk_balanced:
+          maximum_iops: 100000
+          maximum_throughput_mibps: 1600
+          maximum_volumes: 16
+        maximum_hyperdisk_volumes: 16
+        maximum_disks: 128
+      z3-highmem-22-standardlssd:
+        hyperdisk_balanced:
+          maximum_iops: 120000
+          maximum_throughput_mibps: 1800
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 128
+      z3-highmem-44-standardlssd:
+        hyperdisk_balanced:
+          maximum_iops: 160000
+          maximum_throughput_mibps: 2400
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 128
+      z3-highmem-88-standardlssd:
+        hyperdisk_balanced:
+          maximum_iops: 160000
+          maximum_throughput_mibps: 4800
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 128
+      z3-highmem-176-standardlssd:
+        hyperdisk_balanced:
+          maximum_iops: 160000
+          maximum_throughput_mibps: 4800
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 128
+      z3-highmem-8-highlssd:
+        hyperdisk_balanced:
+          maximum_iops: 50000
+          maximum_throughput_mibps: 800
+          maximum_volumes: 16
+        maximum_hyperdisk_volumes: 16
+        maximum_disks: 128
+      z3-highmem-16-highlssd:
+        hyperdisk_balanced:
+          maximum_iops: 100000
+          maximum_throughput_mibps: 1600
+          maximum_volumes: 16
+        maximum_hyperdisk_volumes: 16
+        maximum_disks: 128
+      z3-highmem-22-highlssd:
+        hyperdisk_balanced:
+          maximum_iops: 120000
+          maximum_throughput_mibps: 1800
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 128
+      z3-highmem-32-highlssd:
+        hyperdisk_balanced:
+          maximum_iops: 160000
+          maximum_throughput_mibps: 2400
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 128
+      z3-highmem-44-highlssd:
+        hyperdisk_balanced:
+          maximum_iops: 160000
+          maximum_throughput_mibps: 2400
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 128
+      z3-highmem-88-highlssd:
+        hyperdisk_balanced:
+          maximum_iops: 160000
+          maximum_throughput_mibps: 4800
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 128
+      n2-standard-2:
+        hyperdisk_balanced: false
+        maximum_disks: 128
+      n2-standard-4:
+        hyperdisk_balanced: false
+        maximum_disks: 128
+      n2-standard-8:
+        hyperdisk_balanced: false
+        maximum_disks: 128
+      n2-standard-16:
+        hyperdisk_balanced: false
+        maximum_disks: 128
+      n2-standard-32:
+        hyperdisk_balanced: false
+        maximum_disks: 128
+      n2-standard-48:
+        hyperdisk_balanced: false
+        maximum_disks: 128
+      n2-standard-64:
+        hyperdisk_balanced: false
+        maximum_disks: 128
+      n2-standard-96:
+        hyperdisk_balanced: false
+        maximum_disks: 128
+      n2-highmem-2:
+        hyperdisk_balanced: false
+        maximum_disks: 128
+      n2-highmem-4:
+        hyperdisk_balanced: false
+        maximum_disks: 128
+      n2-highmem-8:
+        hyperdisk_balanced: false
+        maximum_disks: 128
+      n2-highmem-16:
+        hyperdisk_balanced: false
+        maximum_disks: 128
+      n2-highmem-32:
+        hyperdisk_balanced: false
+        maximum_disks: 128
+      n2-highmem-48:
+        hyperdisk_balanced: false
+        maximum_disks: 128
+      n2-highmem-64:
+        hyperdisk_balanced: false
+        maximum_disks: 128
+      n2-highmem-96:
+        hyperdisk_balanced: false
+        maximum_disks: 128
     locations:
       gcp-africa-south1:
         families:

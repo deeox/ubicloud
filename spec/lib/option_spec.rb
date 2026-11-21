@@ -214,6 +214,15 @@ RSpec.describe Option do
     end
   end
 
+  describe "GCP_MACHINE_TYPES" do
+    # Kept by hand from Google's docs, since no API serves the limits: a
+    # family or size added to the config without them fails here.
+    it "records Hyperdisk limits for every machine type a jolt server boots" do
+      booted = described_class::GCP_FAMILY_VM_CONFIG.flat_map { |family, config| config[:shapes].keys.map { described_class.gcp_instance_type_name(family, it) } }
+      expect(booted - described_class::GCP_MACHINE_TYPES.keys).to eq([])
+    end
+  end
+
   describe "POSTGRES_FAMILY_FALLBACK_CHAINS" do
     it "matches the derivation from POSTGRES_SIZE_OPTIONS" do
       derived = (Option::POSTGRES_SIZE_OPTIONS.values.map(&:family).uniq & Option::AWS_FAMILY_OPTIONS)

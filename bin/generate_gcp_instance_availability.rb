@@ -136,6 +136,14 @@ if __FILE__ == $0
 
   data = GcpInstanceAvailabilityGenerator.new(gcp_project_id, credentials_path:).generate
 
+  # The API has no Hyperdisk limits; machine_types is kept by hand from
+  # Google's docs (see Option::GCP_MACHINE_TYPES), so carry it over from the
+  # destination, or from the checked-in file into a new one.
+  provider = GcpInstanceAvailabilityGenerator::PROVIDER
+  machine_types = [output_file, File.expand_path("../config/instance_availability.yml", __dir__)].lazy
+    .select { File.file?(it) }.filter_map { YAML.load_file(it).dig("providers", provider, "machine_types") }.first
+  data["providers"][provider] = {"machine_types" => machine_types}.merge(data["providers"][provider]) if machine_types
+
   InstanceAvailabilityFile.merge_providers(output_file, data["providers"])
   locations = data["providers"][GcpInstanceAvailabilityGenerator::PROVIDER]["locations"]
   puts "GCP instance availability written to: #{output_file}"
