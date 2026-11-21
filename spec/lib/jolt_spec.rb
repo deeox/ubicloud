@@ -31,11 +31,36 @@ RSpec.describe Jolt do
       # and Clover's second interface.
       expect(described_class.data_attachments("m6id.24xlarge", "aws")).to eq(21)
       expect(described_class.data_attachments("m8gd.16xlarge", "aws")).to eq(47)
-      expect(described_class.data_attachments("c4a-standard-16", "gcp")).to be_nil
     end
 
-    it "caps no layout off AWS" do
-      expect(described_class.default_stripes("c4a-standard-16", "hyperdisk-balanced", provider: "gcp", size_gib: 1000)).to eq(1)
+    it "takes the fewest Hyperdisk Balanced volumes whose included IOPS and throughput cover the VM's limit" do
+      # c4a-standard-16's 80,000 IOPS are 27 volumes' worth, but it attaches
+      # 32 Hyperdisk volumes, 31 past its boot disk.
+      expect(described_class.data_attachments("c4a-standard-lssd-16", "gcp")).to eq(31)
+      expect(described_class.default_stripes("c4a-standard-lssd-16", "hyperdisk-balanced", provider: "gcp", size_gib: 1000)).to eq(16)
+      # c4-standard-8 sustains 25,000 IOPS and 480 MiB/s below its maximum.
+      expect(described_class.default_stripes("c4-standard-lssd-8", "hyperdisk-balanced", provider: "gcp", size_gib: 1000)).to eq(16)
+    end
+
+    it "holds a GCP layout to the least of the type's disk limits" do
+      # c3d-standard-16 attaches 16 Hyperdisk Balanced volumes of its 48
+      # Hyperdisk and 128 disks.
+      expect(described_class.data_attachments("c3d-standard-lssd-16", "gcp")).to eq(15)
+      expect(described_class.default_stripes("c3d-standard-lssd-16", "hyperdisk-balanced", provider: "gcp", size_gib: 1000)).to eq(8)
+    end
+
+    it "takes no more stripes than hold the type's minimum size each" do
+      # Hyperdisk Balanced volumes hold at least 6 GiB, so 32 GiB takes four.
+      expect(described_class.default_stripes("c4a-standard-lssd-4", "hyperdisk-balanced", provider: "gcp", size_gib: 32)).to eq(4)
+      # A size below one volume's minimum, which validation refuses, takes one.
+      expect(described_class.default_stripes("c4a-standard-lssd-4", "hyperdisk-balanced", provider: "gcp", size_gib: 5)).to eq(1)
+    end
+
+    it "caps no layout where the type takes no Hyperdisk Balanced" do
+      expect(described_class.data_attachments("n2-highmem-2xlssd-8", "gcp")).to be_nil
+      # nor where Clover knows no attachment limit for the provider.
+      expect(described_class.data_attachments("standard-4", "metal")).to be_nil
+      expect(described_class.default_stripes("n2-highmem-2xlssd-8", "hyperdisk-balanced", provider: "gcp", size_gib: 1000)).to eq(1)
     end
 
     it "keeps within the EBS volumes the instance can attach" do
@@ -102,6 +127,38 @@ RSpec.describe Jolt do
     it "provisions nothing off gp3" do
       expect(described_class.default_provisioning("m8gd.16xlarge", "io2", 8000, 8)).to eq([nil, nil])
     end
+
+    it "provisions nothing on Hyperdisk by default" do
+      # c4a-standard-4 drives 50,000 IOPS, but 8 stripes' included 24,000
+      # covered every workload measured on it.
+      expect(described_class.default_provisioning("c4a-standard-lssd-4", "hyperdisk-balanced", 1000, 8)).to eq([nil, nil])
+    end
+
+    it "gives requested Hyperdisk IOPS the throughput they require" do
+      # 160,000 IOPS a stripe take at least 625 MiB/s.
+      expect(described_class.default_provisioning("c4a-standard-lssd-4", "hyperdisk-balanced", 1000, 8, iops: 1_280_000)).to eq([nil, 5000])
+      # 30,000 IOPS a stripe take 118 MiB/s, inside the 140 each includes.
+      expect(described_class.default_provisioning("c4a-standard-lssd-4", "hyperdisk-balanced", 1000, 8, iops: 240_000)).to eq([nil, nil])
+    end
+  end
+
+  describe ".instance_limits" do
+    it "reads an AWS type's EBS baseline" do
+      expect(described_class.instance_limits("m8gd.large", "aws")).to have_attributes(baseline_iops: 3600, baseline_mibps: described_class.mbps_to_mibps(78.75))
+    end
+
+    it "takes a C4 type's sustained level as its baseline" do
+      expect(described_class.instance_limits("c4-standard-lssd-8", "gcp")).to have_attributes(baseline_iops: 25_000, baseline_mibps: 480)
+    end
+
+    it "takes the maximum as the baseline where GCP publishes no sustained level" do
+      expect(described_class.instance_limits("c4a-standard-lssd-4", "gcp")).to have_attributes(baseline_iops: 50_000, baseline_mibps: 800)
+    end
+
+    it "knows none where the type takes no Hyperdisk Balanced, or the provider is unknown" do
+      expect(described_class.instance_limits("n2-highmem-2xlssd-8", "gcp")).to be_nil
+      expect(described_class.instance_limits("standard-4", "metal")).to be_nil
+    end
   end
 
   # Every AWS size with local NVMe that offers network storage, through
@@ -139,6 +196,35 @@ RSpec.describe Jolt do
         next if size.start_with?("m6idn.", "m8idb.") && size[/(\d+)xlarge/, 1].to_i >= 8
         paid = (iops - stripes * gp3.default_iops) * gib_per_iops + (mibps - stripes * gp3.default_throughput_mibps) * gib_per_mibps
         expect(paid).to be < size_gib
+      end
+    end
+  end
+
+  # Every GCP size that attaches Hyperdisk Balanced: its stripes' included
+  # IOPS and throughput cover the VM's limit, or it takes as many stripes as
+  # it attaches.
+  describe "the default Hyperdisk layout of each GCP size" do
+    sizes = Option::POSTGRES_SIZE_OPTIONS.keys.select { Option::GCP_FAMILY_VM_CONFIG.key?(Option::POSTGRES_SIZE_OPTIONS[it].family) && described_class.instance_limits(it, "gcp") }
+
+    it "covers every size" do
+      expect(sizes.size).to be > 50
+    end
+
+    sizes.each do |size|
+      it "covers #{size}'s Hyperdisk limit with included figures where it attaches enough" do
+        hdb = NetworkVolume::LIMITS.fetch("hyperdisk-balanced")
+        instance = described_class.instance_limits(size, "gcp")
+        disks = NetworkStorage.local_disks(size)
+        size_gib = disks.count * disks.size_gb * 10**9 / 2**30
+        stripes = described_class.default_stripes(size, "hyperdisk-balanced", provider: "gcp", size_gib:)
+        attachments = described_class.data_attachments(size, "gcp")
+
+        expect(stripes).to be <= attachments
+        expect(described_class.default_provisioning(size, "hyperdisk-balanced", size_gib, stripes)).to eq([nil, nil])
+        next if stripes * 2 > attachments || stripes == described_class::STRIPES.last
+
+        expect(stripes * hdb.default_iops).to be >= instance.baseline_iops
+        expect(stripes * hdb.default_throughput_mibps).to be >= instance.baseline_mibps
       end
     end
   end

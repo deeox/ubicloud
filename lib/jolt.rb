@@ -61,35 +61,43 @@ module Jolt
   def self.list(values) = "#{values[...-1].join(", ")} or #{values.last}"
 
   # "Good default" formula.
-  # Objective: Use freebie gp3 IOPS and throughput to cover the instance's EBS
-  # baseline before adding paid provisioning. Choose the smallest power-of-two
-  # stripe count of at least `MIN_STRIPES` that covers the instance's baseline
-  # ceilings, capped at `STRIPES.last` even if coverage falls short.
+  # Objective: Use freebie IOPS and throughput (gp3's, or Hyperdisk
+  # Balanced's) to cover the instance's baseline before adding paid
+  # provisioning. Choose the smallest power-of-two stripe count of at least
+  # `MIN_STRIPES` that covers the instance's baseline ceilings, capped at
+  # `STRIPES.last` even if coverage falls short.
   # On every volume type, the count also keeps each stripe's size and any
   # requested IOPS and throughput within `VOLUME_LIMIT_SHARE` of the type's
-  # per-volume maximum; types other than gp3 start from one stripe. On AWS,
-  # the count must stay below the maximum EBS volumes the instance can attach,
-  # so paid provisioning covers what the stripe limit's freebie quota can't.
+  # per-volume maximum; types without known instance limits start from one
+  # stripe. The count must stay within the volumes the instance can attach,
+  # and each must hold the type's minimum size, so paid provisioning covers
+  # what the stripe limit's freebie quota can't.
   def self.default_stripes(vm_size, volume_type, provider:, size_gib:, iops: nil, throughput_mibps: nil)
     limits = NetworkVolume::LIMITS.fetch(volume_type)
-    ebs = aws_ebs_limits(vm_size, volume_type)
+    instance = covered_limits(vm_size, volume_type, provider)
     covers = lambda do |stripes|
       within = size_gib <= VOLUME_LIMIT_SHARE * limits.max_size_gib * stripes &&
         (!iops || iops <= VOLUME_LIMIT_SHARE * limits.iops.end * stripes) &&
         (!throughput_mibps || !limits.configurable_throughput? || throughput_mibps <= VOLUME_LIMIT_SHARE * limits.throughput_mibps.end * stripes)
-      within && (!ebs || (stripes * limits.default_iops >= ebs.fetch("baseline_iops") && stripes * limits.default_throughput_mibps >= mbps_to_mibps(ebs.fetch("baseline_throughput_mbps"))))
+      within && (!instance || (stripes * limits.default_iops >= instance.baseline_iops && stripes * limits.default_throughput_mibps >= instance.baseline_mibps))
     end
-    most = (attachments = data_attachments(vm_size, provider)) ? STRIPES.select { it <= attachments }.max : STRIPES.last
-    stripes = [ebs ? MIN_STRIPES : 1, most].min
+    attachments = data_attachments(vm_size, provider)
+    most = STRIPES.select { (!attachments || it <= attachments) && size_gib >= it * limits.min_size_gib }.max || 1
+    stripes = [instance ? MIN_STRIPES : 1, most].min
     stripes *= 2 while stripes < most && !covers.call(stripes)
     stripes
   end
 
-  # How many EBS volumes an AWS instance can attach besides its root volume.
-  # A dedicated limit counts EBS volumes only, so it is a guarantee. A shared
-  # limit is the slots EC2 leaves after its NVMe disks and primary network
-  # interface, which EBS volumes and further interfaces compete for, so we
-  # hold back the interfaces Clover attaches.
+  # How many network volumes an instance can attach besides its boot volume.
+  #
+  # On AWS, a dedicated limit counts EBS volumes only, so it is a guarantee.
+  # A shared limit is the slots EC2 leaves after its NVMe disks and primary
+  # network interface, which EBS volumes and further interfaces compete for,
+  # so we hold back the interfaces Clover attaches.
+  #
+  # On GCP, the least of the type's Hyperdisk Balanced, Hyperdisk and total
+  # disk limits; Google does not say whether the boot disk counts, so it is
+  # held back as on AWS.
   #
   # Clover's second network interface, past the primary; raise it if Clover
   # ever attaches more.
@@ -103,6 +111,11 @@ module Jolt
       attachments = ebs.fetch("maximum_attachments") - 1
       attachments -= AWS_EXTRA_NETWORK_INTERFACES if ebs.fetch("attachment_limit_type") == "shared"
       attachments
+    when "gcp"
+      type = gcp_machine_type(vm_size)
+      return unless (hdb = type["hyperdisk_balanced"])
+
+      [hdb.fetch("maximum_volumes"), type.fetch("maximum_hyperdisk_volumes"), type.fetch("maximum_disks")].min - 1
     end
   end
 
@@ -116,7 +129,18 @@ module Jolt
   # the baseline. Where the attachment limit leaves them short, provisioning
   # covers the baseline exactly: headroom on top would cost several times
   # the storage at NVMe parity.
+  #
+  # Hyperdisk provisions nothing by default: on the 4-core c4a we measured,
+  # neither TPC-B nor TPROC-C used more than the stripes' included IOPS.
+  # Requested IOPS take the throughput Hyperdisk requires for them.
   def self.default_provisioning(vm_size, volume_type, size_gib, stripes, iops: nil)
+    if volume_type == NetworkVolume::VolumeType::HYPERDISK_BALANCED
+      hdb = NetworkVolume::LIMITS.fetch(volume_type)
+      return [nil, nil] unless iops
+
+      mibps = ((iops + stripes - 1) / stripes * hdb.min_mibps_per_iops).ceil
+      return [nil, (mibps * stripes if mibps > hdb.default_throughput_mibps)]
+    end
     return [nil, nil] unless (ebs = aws_ebs_limits(vm_size, volume_type))
 
     gp3 = NetworkVolume::LIMITS.fetch(volume_type)
@@ -189,5 +213,42 @@ module Jolt
     Option::AWS_INSTANCE_TYPES.fetch(vm_size).fetch("ebs") if volume_type == NetworkVolume::VolumeType::GP3
   end
 
-  def self.mbps_to_mibps(mbps) = mbps * 1_000_000 / 1024**2
+  # An instance's limits across its network volumes, in IOPS and MiB/s: what
+  # it sustains. On GCP these are Hyperdisk Balanced's, the one type Clover
+  # attaches there. nil where Clover doesn't know them.
+  InstanceLimits = Data.define(:baseline_iops, :baseline_mibps)
+
+  def self.instance_limits(vm_size, provider)
+    case provider
+    when "aws"
+      ebs = Option::AWS_INSTANCE_TYPES.fetch(vm_size).fetch("ebs")
+      InstanceLimits.new(ebs.fetch("baseline_iops"), mbps_to_mibps(ebs.fetch("baseline_throughput_mbps")))
+    when "gcp"
+      type = gcp_machine_type(vm_size)
+      return unless (hdb = type["hyperdisk_balanced"])
+
+      # Only C4 and C4D publish a sustained level below the maximum.
+      InstanceLimits.new([type.fetch("hyperdisk_steady_state_iops", hdb.fetch("maximum_iops")), hdb.fetch("maximum_iops")].min,
+        [type.fetch("hyperdisk_steady_state_throughput_mibps", hdb.fetch("maximum_throughput_mibps")), hdb.fetch("maximum_throughput_mibps")].min)
+    end
+  end
+
+  # Volume types whose every volume includes IOPS and throughput, which the
+  # default layout spends before paying for more.
+  INCLUDED_PERFORMANCE_TYPES = [NetworkVolume::VolumeType::GP3, NetworkVolume::VolumeType::HYPERDISK_BALANCED].freeze
+
+  # The instance limits a default layout covers: none off the types above.
+  def self.covered_limits(vm_size, volume_type, provider)
+    instance_limits(vm_size, provider) if INCLUDED_PERFORMANCE_TYPES.include?(volume_type)
+  end
+
+  # The machine type a GCP size's jolt server boots: the -lssd variant,
+  # since its cache sits on local SSD.
+  def self.gcp_machine_type(vm_size)
+    option = Option::POSTGRES_SIZE_OPTIONS.fetch(vm_size)
+    Option::GCP_MACHINE_TYPES.fetch(Option.gcp_instance_type_name(option.family, option.vcpu_count))
+  end
+
+  # Rational, so comparisons against published figures are exact.
+  def self.mbps_to_mibps(mbps) = mbps.to_r * 1_000_000 / 1024**2
 end

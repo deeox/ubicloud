@@ -1048,18 +1048,18 @@ paths:
                   allOf:
                     - $ref: './openapi.yml#/components/schemas/PostgresNetworkVolumeSizeGib'
                 network_volume_iops:
-                  description: Total network data IOPS, split evenly across the volumes. On gp3, defaults to each volume's headroomed share of the instance's EBS baseline, beyond what the volume includes
+                  description: Total network data IOPS, split evenly across the volumes. On gp3, defaults to each volume's headroomed share of the instance's baseline, beyond what the volume includes; Hyperdisk Balanced provisions only what is asked
                   allOf:
                     - $ref: './openapi.yml#/components/schemas/PostgresNetworkVolumeIops'
                 network_volume_throughput_mibps:
-                  description: Total network data throughput in MiB/s, split evenly across the volumes. On gp3, defaults to each volume's headroomed share of the instance's EBS baseline, beyond what the volume includes
+                  description: Total network data throughput in MiB/s, split evenly across the volumes. On gp3, defaults to each volume's headroomed share of the instance's baseline, beyond what the volume includes; Hyperdisk Balanced provisions only what is asked
                   allOf:
                     - $ref: './openapi.yml#/components/schemas/PostgresNetworkVolumeThroughputMibps'
                 mode:
                   description: jolt's write ordering to the network volumes, unordered (the default) or ordered
                   type: string
                 stripes:
-                  description: Network volumes jolt stripes across, a power of two up to 64. On gp3, defaults to the fewest, from four, whose included IOPS and throughput cover the instance's EBS baseline, and on every volume type keeps each volume within half the type's size, IOPS and throughput limits. Refused past the volumes the instance can attach
+                  description: Network volumes jolt stripes across, a power of two up to 64. On gp3 and Hyperdisk Balanced, defaults to the fewest, from four, whose included IOPS and throughput cover the instance's baseline, within the volumes it attaches, and on every volume type keeps each volume within half the type's size, IOPS and throughput limits. Refused past the volumes the instance can attach
                   type: integer
                 chunk_n:
                   description: jolt's chunk size, one the image has a module build for. Where the cache holds less than 0.9 of the backing data, defaults to the smaller of 2 and 8 whose memory fits in 15% of the instance's, else 32

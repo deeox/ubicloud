@@ -3756,10 +3756,10 @@ components:
       description: Network data volume size in GiB, in total across a jolt layout's stripes
       type: integer
     PostgresNetworkVolumeIops:
-      description: Network data volume IOPS, in total across a jolt layout's stripes. Defaults to the volume type baseline; jolt on gp3 defaults each stripe to a headroomed share of the instance's EBS baseline
+      description: Network data volume IOPS, in total across a jolt layout's stripes. Defaults to the volume type baseline; jolt on gp3 defaults each stripe to a headroomed share of the instance's baseline; on Hyperdisk Balanced, only what is asked
       type: integer
     PostgresNetworkVolumeThroughputMibps:
-      description: Network data volume throughput in MiB/s, in total across a jolt layout's stripes. io2 derives throughput from IOPS; jolt on gp3 defaults each stripe to a headroomed share of the instance's EBS baseline
+      description: Network data volume throughput in MiB/s, in total across a jolt layout's stripes. io2 derives throughput from IOPS; jolt on gp3 defaults each stripe to a headroomed share of the instance's baseline; on Hyperdisk Balanced, only what is asked
       type: integer
     PostgresTag:
       type: object
