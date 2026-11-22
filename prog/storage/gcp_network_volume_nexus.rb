@@ -58,10 +58,12 @@ class Prog::Storage::GcpNetworkVolumeNexus < Prog::Base
       network_volume.holds_every_acknowledged_write? ? hop_wait_consistent : hop_wait_inconsistent
     end
 
-    # The guest sees this as /dev/disk/by-id/google-persistent-disk-N.
+    # The guest sees this as /dev/disk/by-id/google-<disk name>. jolt takes
+    # the device name as the member's identity, so it names the disk itself,
+    # not its slot, and a swapped disk is caught.
     attached = Google::Cloud::Compute::V1::AttachedDisk.new(
       auto_delete: false,
-      device_name: "persistent-disk-#{attachment.disk_index}",
+      device_name: network_volume.provider_id,
       source: disk.self_link,
     )
     credential.compute_client.attach_disk(project: gcp_project_id, zone: gcp_zone, instance: vm.name, attached_disk_resource: attached)
