@@ -173,6 +173,7 @@ class PostgresServer
         "pg_stat_ch.use_otel" => "on",
         "pg_stat_ch.otel_arrow_passthrough" => "on",
       }
+      extra_configs["pg_stat_ch.track_labels"] = "on" if Config.postgres_pg_stat_ch_track_labels
       base_libs = result[:configs]["shared_preload_libraries"].tr("'", "")
       extra_configs["shared_preload_libraries"] = "'#{base_libs},pg_stat_ch'"
       extra_configs["checkpoint_timeout"] = "#{checkpoint_timeout_minutes}min" if resource.project.get_ff_postgres_checkpoint_timeout_tuning

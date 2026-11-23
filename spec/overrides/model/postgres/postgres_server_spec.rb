@@ -320,6 +320,18 @@ RSpec.describe PostgresServer::PrependMethods do # rubocop:disable RSpec/SpecFil
       expect(postgres_server.configure_hash[:configs]).not_to have_key("pg_stat_ch.otel_log_queue_size")
     end
 
+    it "does not set pg_stat_ch.track_labels by default" do
+      expect(postgres_server.configure_hash[:configs]).not_to have_key("pg_stat_ch.track_labels")
+    end
+
+    context "when track labels is enabled" do
+      before { allow(Config).to receive(:postgres_pg_stat_ch_track_labels).and_return(true) }
+
+      it "sets pg_stat_ch.track_labels" do
+        expect(postgres_server.configure_hash[:configs]["pg_stat_ch.track_labels"]).to eq("on")
+      end
+    end
+
     it "appends pg_stat_ch to shared_preload_libraries" do
       expect(postgres_server.configure_hash[:configs]["shared_preload_libraries"]).to eq("'pg_cron,pg_stat_statements,pg_stat_ch'")
     end
