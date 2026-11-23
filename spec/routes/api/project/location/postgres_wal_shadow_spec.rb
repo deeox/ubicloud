@@ -238,10 +238,31 @@ RSpec.describe Clover, "postgres wal-shadow" do
         expect(last_response.status).to eq(200)
       end
 
-      it "rejects non-scalar values" do
+      it "accepts arrays of scalars and of tables" do
+        ws = assemble_wal_shadow
+        tee = [{"table" => "orders_audit", "engine" => "MergeTree", "order_by" => ["id", "_lsn"]}]
+        patch "#{base}/config", {config: {table: {public: {orders: {replicate: true, tee:}}}}}.to_json
+        expect(last_response.status).to eq(200)
+        expect(ws.reload.api_config_toml).to eq <<~TOML
+          [table.public.orders]
+          replicate = true
+          [[table.public.orders.tee]]
+          engine = "MergeTree"
+          order_by = ["id", "_lsn"]
+          table = "orders_audit"
+        TOML
+      end
+
+      it "rejects null values" do
         assemble_wal_shadow
-        patch "#{base}/config", {config: {ch: {hosts: [1, 2]}}}.to_json
-        expect(last_response).to have_api_error(400, "walshadow config values must be strings, numbers, or booleans")
+        patch "#{base}/config", {config: {ch: {host: nil}}}.to_json
+        expect(last_response).to have_api_error(400, "walshadow config values must be strings, numbers, booleans, or arrays of them or of tables")
+      end
+
+      it "rejects nested arrays" do
+        assemble_wal_shadow
+        patch "#{base}/config", {config: {ch: {hosts: [[1, 2]]}}}.to_json
+        expect(last_response).to have_api_error(400, "walshadow config values must be strings, numbers, booleans, or arrays of them or of tables")
       end
 
       it "returns 404 on patch when missing" do

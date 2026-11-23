@@ -1,17 +1,27 @@
 # frozen_string_literal: true
 
 class Clover
+  # arrays hold scalars or tables, e.g. order_by and tee; TOML has no null
   def validate_wal_shadow_scalars!(hash)
-    hash.each_value do |value|
-      case value
-      when Hash
-        validate_wal_shadow_scalars!(value)
-      when String, Integer, Float, true, false
-        next
-      else
-        fail CloverError.new(400, "InvalidRequest", "walshadow config values must be strings, numbers, or booleans")
-      end
+    hash.each_value { validate_wal_shadow_value!(it, array_ok: true) }
+  end
+
+  def validate_wal_shadow_value!(value, array_ok:)
+    case value
+    when Hash
+      validate_wal_shadow_scalars!(value)
+    when Array
+      fail_wal_shadow_value unless array_ok
+      value.each { validate_wal_shadow_value!(it, array_ok: false) }
+    when String, Integer, Float, true, false
+      nil
+    else
+      fail_wal_shadow_value
     end
+  end
+
+  def fail_wal_shadow_value
+    fail CloverError.new(400, "InvalidRequest", "walshadow config values must be strings, numbers, booleans, or arrays of them or of tables")
   end
 
   def fail_ch_config(problem)
