@@ -218,6 +218,34 @@ RSpec.describe Prog::Github::GithubRunnerNexus do
       expect(picked_vm.location.aws?).to be(true)
     end
 
+    it "uses an Intel alien vm with nested virtualization for KVM repositories if spilled over, ignoring the case of their names" do
+      runner.update(label: "ubicloud-standard-30")
+      runner.incr_spill_over
+      project.set_ff_kvm_alien_runner_repositories([runner.repository_name.upcase])
+      location = Location.create(name: "eu-central-1", provider: "aws", project_id: vm.project_id, display_name: "aws-eu-central-1", ui_name: "AWS Frankfurt", visible: true)
+      LocationCredentialAws.create(access_key: "test-access-key", secret_key: "test-secret-key") { it.id = location.id }
+      LocationAz.create(location_id: location.id, az: "b", zone_id: "euc1-az1")
+      expect(Config).to receive(:github_runner_aws_location_id).and_return(location.id)
+      picked_vm = nx.pick_vm
+      expect(picked_vm.family).to eq("m8i")
+      expect(picked_vm.vcpus).to eq(32)
+      expect(picked_vm.location.aws?).to be(true)
+      expect(picked_vm.strand.stack.first["alternative_families"]).to eq(["m7i"])
+      expect(picked_vm.strand.stack.first["nested_virtualization"]).to be(true)
+    end
+
+    it "uses an AMD alien vm without nested virtualization if KVM is enabled only for other repositories" do
+      runner.incr_spill_over
+      project.set_ff_kvm_alien_runner_repositories(["other-repo"])
+      location = Location.create(name: "eu-central-1", provider: "aws", project_id: vm.project_id, display_name: "aws-eu-central-1", ui_name: "AWS Frankfurt", visible: true)
+      LocationCredentialAws.create(access_key: "test-access-key", secret_key: "test-secret-key") { it.id = location.id }
+      LocationAz.create(location_id: location.id, az: "b", zone_id: "euc1-az1")
+      expect(Config).to receive(:github_runner_aws_location_id).and_return(location.id)
+      picked_vm = nx.pick_vm
+      expect(picked_vm.family).to eq("m8a")
+      expect(picked_vm.strand.stack.first["nested_virtualization"]).to be(false)
+    end
+
     it "uses alien arm64 vms if spilled over" do
       runner.update(label: "ubicloud-arm")
       runner.incr_spill_over
@@ -446,7 +474,8 @@ RSpec.describe Prog::Github::GithubRunnerNexus do
       expect(runner.billed_vm_size).to eq("standard-2")
     end
 
-    it "uses standard billing rate for alien runners" do
+    it "uses standard billing rate and records the AWS minutes for alien runners of installations without premium runners" do
+      installation.update(allocator_preferences: {})
       runner.update(label: "ubicloud-standard-2", ready_at: now - 5 * 60)
       location = Location.create(name: "eu-central-1", provider: "aws", project_id: vm.project_id, display_name: "aws-eu-central-1", ui_name: "AWS Frankfurt", visible: true)
       vm.update(location_id: location.id, family: "m7a")
@@ -458,7 +487,43 @@ RSpec.describe Prog::Github::GithubRunnerNexus do
       expect(br.amount).to eq(5)
       expect(br.duration(now, now)).to eq(1)
       expect(br.billing_rate["resource_family"]).to eq("standard-2")
+      expect(br.resource_tags).to eq({"aws_standard_minutes" => 5})
       expect(runner.billed_vm_size).to eq("standard-2")
+    end
+
+    it "uses standard billing rate and records the AWS minutes under the premium label family for alien premium runners" do
+      runner.update(label: "ubicloud-premium-2", ready_at: now - 5 * 60)
+      location = Location.create(name: "eu-central-1", provider: "aws", project_id: vm.project_id, display_name: "aws-eu-central-1", ui_name: "AWS Frankfurt", visible: true)
+      vm.update(location_id: location.id, family: "m7a")
+      nx.update_billing_record
+
+      br = BillingRecord[resource_id: installation.id]
+      expect(br.billing_rate["resource_family"]).to eq("standard-2")
+      expect(br.resource_tags).to eq({"aws_premium_minutes" => 5})
+    end
+
+    it "records the AWS minutes under premium for x64 alien runners of installations with premium runners enabled" do
+      installation.update(allocator_preferences: {"family_filter" => ["premium", "standard"]})
+      runner.update(label: "ubicloud-standard-2", ready_at: now - 5 * 60)
+      location = Location.create(name: "eu-central-1", provider: "aws", project_id: vm.project_id, display_name: "aws-eu-central-1", ui_name: "AWS Frankfurt", visible: true)
+      vm.update(location_id: location.id, family: "m7a")
+      nx.update_billing_record
+
+      br = BillingRecord[resource_id: installation.id]
+      expect(br.billing_rate["resource_family"]).to eq("standard-2")
+      expect(br.resource_tags).to eq({"aws_premium_minutes" => 5})
+    end
+
+    it "records the AWS minutes under standard for arm64 alien runners of installations with premium runners enabled" do
+      installation.update(allocator_preferences: {"family_filter" => ["premium", "standard"]})
+      runner.update(label: "ubicloud-arm", ready_at: now - 5 * 60)
+      location = Location.create(name: "eu-central-1", provider: "aws", project_id: vm.project_id, display_name: "aws-eu-central-1", ui_name: "AWS Frankfurt", visible: true)
+      vm.update(location_id: location.id, family: "m8g")
+      nx.update_billing_record
+
+      br = BillingRecord[resource_id: installation.id]
+      expect(br.billing_rate["resource_family"]).to eq("standard-2-arm")
+      expect(br.resource_tags).to eq({"aws_standard_minutes" => 5})
     end
 
     it "bills 30 vCPUs for alien runners running on 32 vCPU instances" do
@@ -485,6 +550,20 @@ RSpec.describe Prog::Github::GithubRunnerNexus do
 
       expect { nx.update_billing_record }
         .to change { BillingRecord[resource_id: installation.id].amount }.from(5).to(10)
+    end
+
+    it "adds the AWS minutes of alien runners to the existing billing record" do
+      runner.update(label: "ubicloud-standard-2", ready_at: now - 5 * 60)
+      nx.update_billing_record
+
+      location = Location.create(name: "eu-central-1", provider: "aws", project_id: vm.project_id, display_name: "aws-eu-central-1", ui_name: "AWS Frankfurt", visible: true)
+      vm.update(location_id: location.id, family: "m7a")
+      expect { nx.update_billing_record }
+        .to change { BillingRecord[resource_id: installation.id].amount }.from(5).to(10)
+        .and change { BillingRecord[resource_id: installation.id].resource_tags }.from({}).to({"aws_premium_minutes" => 5})
+
+      nx.update_billing_record
+      expect(BillingRecord[resource_id: installation.id].resource_tags).to eq({"aws_premium_minutes" => 10})
     end
 
     it "aggregates billing records by repository when the feature flag is enabled" do

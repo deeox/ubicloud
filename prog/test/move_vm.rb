@@ -13,7 +13,11 @@ class Prog::Test::MoveVm < Prog::Test::Base
       project_id ||= Project.create(name: "move-vm-test").id
 
       if vm_host.vhost_block_backends_dataset.where { version_code >= 500 }.empty?
+<<<<<<< HEAD
         Prog::Storage::SetupVhostBlockBackend.assemble(vm_host.id, "v0.6.0", allocation_weight: 100)
+=======
+        Prog::Storage::SetupVhostBlockBackend.assemble(VmHost.first.id, "v0.7.0", allocation_weight: 100)
+>>>>>>> 8fd8dd1231f9c67b3920d16921c6a058eece6e9c
       end
 
       vm_st = Prog::Vm::Nexus.assemble_with_sshable(

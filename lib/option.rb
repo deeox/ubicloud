@@ -177,12 +177,17 @@ module Option
                                   memory_gib_overrides: {176 => 1406}},
     "z3-highmem-highlssd" => {gce_prefix: "z3-highmem", gce_suffix: "highlssd", arch: "x64", mem_ratio: 8, ssd_gib: 3000,
                               shapes: {8 => 1, 16 => 2, 22 => 3, 32 => 4, 44 => 6, 88 => 12}},
+<<<<<<< HEAD
     "n2-standard-2xlssd" => {gce_prefix: "n2-standard", gce_suffix: nil, arch: "x64", mem_ratio: 4, ssd_gib: 375, shapes: n2_2xlssd_shapes},
     "n2-standard-4xlssd" => {gce_prefix: "n2-standard", gce_suffix: nil, arch: "x64", mem_ratio: 4, ssd_gib: 375, shapes: n2_4xlssd_shapes},
     "n2-highmem-2xlssd" => {gce_prefix: "n2-highmem", gce_suffix: nil, arch: "x64", mem_ratio: 8, ssd_gib: 375, shapes: n2_2xlssd_shapes},
     "n2-highmem-4xlssd" => {gce_prefix: "n2-highmem", gce_suffix: nil, arch: "x64", mem_ratio: 8, ssd_gib: 375, shapes: n2_4xlssd_shapes},
     "n2-highmem-8xlssd" => {gce_prefix: "n2-highmem", gce_suffix: nil, arch: "x64", mem_ratio: 8, ssd_gib: 375, shapes: n2_8xlssd_shapes},
     "n2-highmem-16xlssd" => {gce_prefix: "n2-highmem", gce_suffix: nil, arch: "x64", mem_ratio: 8, ssd_gib: 375, shapes: n2_16xlssd_shapes},
+=======
+    "n2d-standard" => {gce_prefix: "n2d-standard", gce_suffix: nil, arch: "x64", mem_ratio: 4, ssd_gib: 375, shapes: n2d_shapes.merge(128 => [24], 224 => [24]), boot_disk_type: "pd-balanced"},
+    "n2d-highmem" => {gce_prefix: "n2d-highmem", gce_suffix: nil, arch: "x64", mem_ratio: 8, ssd_gib: 375, shapes: n2d_shapes, boot_disk_type: "pd-balanced"},
+>>>>>>> 8fd8dd1231f9c67b3920d16921c6a058eece6e9c
   }.freeze
 
   # GCE can live migrate a VM with at most this much attached local SSD.
@@ -314,12 +319,17 @@ module Option
     ["c3d-highmem-lssd", "Memory Optimized, AMD EPYC", "memory-optimized"],
     ["z3-highmem-standardlssd", "Storage Optimized, Intel Xeon", "storage-optimized"],
     ["z3-highmem-highlssd", "Storage Optimized, Intel Xeon, double storage per vCPU", "storage-optimized"],
+<<<<<<< HEAD
     ["n2-standard-2xlssd", "General Purpose, Intel Xeon", "general-purpose"],
     ["n2-standard-4xlssd", "Storage Optimized, Intel Xeon, 4 local SSDs per 8 vCPUs", "storage-optimized"],
     ["n2-highmem-2xlssd", "Memory Optimized, Intel Xeon", "memory-optimized"],
     ["n2-highmem-4xlssd", "Storage Optimized, Intel Xeon, 4 local SSDs per 8 vCPUs", "storage-optimized"],
     ["n2-highmem-8xlssd", "Storage Optimized, Intel Xeon, 8 local SSDs per 8 vCPUs", "storage-optimized"],
     ["n2-highmem-16xlssd", "Storage Optimized, Intel Xeon, 16 local SSDs per 8 vCPUs", "storage-optimized"],
+=======
+    ["n2d-standard", "General Purpose, AMD EPYC, configurable storage", "general-purpose"],
+    ["n2d-highmem", "Memory Optimized, AMD EPYC, configurable storage", "memory-optimized"],
+>>>>>>> 8fd8dd1231f9c67b3920d16921c6a058eece6e9c
   ].to_h { |args| [args[0], PostgresFamilyOption.new(*args)] }.freeze
 
   PostgresSizeOption = Data.define(:name, :family, :vcpu_count, :memory_gib)
