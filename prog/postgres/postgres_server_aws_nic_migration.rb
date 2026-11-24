@@ -25,7 +25,7 @@ class Prog::Postgres::PostgresServerAwsNicMigration < Prog::Base
     fail "PostgresServer #{postgres_server.ubid} is not on AWS" unless postgres_server.aws?
     pop "vm already has a management nic" if vm.management_nic
 
-    register_deadline(nil, 48 * 60 * 60)
+    register_deadline(nil, 48 * 60 * 60, message: "finish the NIC migration")
     self.old_nic_id = vm.user_nic.id
     hop_ensure_mgmt_sg
   end

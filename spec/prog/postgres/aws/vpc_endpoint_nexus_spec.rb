@@ -75,7 +75,7 @@ RSpec.describe Prog::Postgres::Aws::VpcEndpointNexus do
 
   describe "#start" do
     it "registers a deadline and hops to the security group" do
-      expect(nx).to receive(:register_deadline).with("wait", 15 * 60)
+      expect(nx).to receive(:register_deadline).with("wait", 15 * 60, message: "provision the VPC endpoint")
       expect { nx.start }.to hop("create_security_group")
     end
   end
@@ -388,7 +388,7 @@ RSpec.describe Prog::Postgres::Aws::VpcEndpointNexus do
     it "retries from creation when asked" do
       ve.update(state: "failed", error: "not authorized")
       ve.incr_refresh_state
-      expect(nx).to receive(:register_deadline).with("wait", 15 * 60)
+      expect(nx).to receive(:register_deadline).with("wait", 15 * 60, message: "recreate the failed VPC endpoint")
       expect(ec2).not_to receive(:delete_vpc_endpoints)
       expect_log("Retrying VPC endpoint creation", previous_error: "not authorized", vpc_endpoint_id: nil)
       expect { nx.failed }.to hop("create_endpoint")
@@ -402,7 +402,7 @@ RSpec.describe Prog::Postgres::Aws::VpcEndpointNexus do
       aws.update(vpc_endpoint_id:, vpc_endpoint_state: "rejected", dns_name:, subnet_ids: Sequel.pg_array(["subnet-a"], :text))
       ve.update(state: "failed", error: "The endpoint is rejected")
       ve.incr_refresh_state
-      expect(nx).to receive(:register_deadline).with("wait", 15 * 60)
+      expect(nx).to receive(:register_deadline).with("wait", 15 * 60, message: "recreate the failed VPC endpoint")
       expect(ec2).to receive(:delete_vpc_endpoints).with({vpc_endpoint_ids: [vpc_endpoint_id]}).and_call_original
       expect { nx.failed }.to hop("wait_dead_endpoint")
       expect(ve.reload.state).to eq "creating"
@@ -456,7 +456,7 @@ RSpec.describe Prog::Postgres::Aws::VpcEndpointNexus do
   describe "#destroy" do
     it "marks the endpoint deleting and starts with the records" do
       ve.incr_destroy
-      expect(nx).to receive(:register_deadline).with(nil, 10 * 60)
+      expect(nx).to receive(:register_deadline).with(nil, 10 * 60, message: "finish destroying")
       expect_log("Destroying VPC endpoint", vpc_endpoint_id: nil)
       expect { nx.destroy }.to hop("delete_dns_records")
       expect(ve.reload.state).to eq "deleting"

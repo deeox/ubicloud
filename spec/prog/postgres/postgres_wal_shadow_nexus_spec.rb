@@ -955,7 +955,7 @@ RSpec.describe Prog::Postgres::PostgresWalShadowNexus do
 
     it "clears the switchover pause on resume" do
       nx.incr_resume
-      nx.register_deadline(nil, 10 * 60)
+      nx.register_deadline(nil, 10 * 60, message: "resume after a switchover")
       expect(vm_sshable).to receive(:_cmd).with("sudo -u postgres walshadow-stream ctl unset", stdin: "[stream]\npaused = \"\"\n")
       expect(vm_sshable).to receive(:_cmd).with(ctl_status_cmd).and_return("paused = false\n")
       expect { nx.wait }.to nap(30)
