@@ -278,6 +278,7 @@ RSpec.describe Prog::Postgres::PostgresServerNexus::PrependMethods do # rubocop:
 
   describe "#setup_override_metrics" do
     let(:pgbouncer_metrics) { false }
+    let(:jolt_metrics) { false }
 
     before do
       server.vm.update(vcpus: 4)
@@ -285,6 +286,8 @@ RSpec.describe Prog::Postgres::PostgresServerNexus::PrependMethods do # rubocop:
       expect(sshable).to receive(:write_file).with("/etc/systemd/system/pg-write-availability.timer", include("OnUnitActiveSec"))
       expect(sshable).to receive(:write_file).with("/etc/systemd/system/pgbouncer-metrics.service", include("User=ubi_monitoring", "AmbientCapabilities=CAP_DAC_READ_SEARCH", "TimeoutStartSec=15s", "collect-pgbouncer-metrics 2\n"))
       expect(sshable).to receive(:write_file).with("/etc/systemd/system/pgbouncer-metrics.timer", include("OnUnitActiveSec=30s"))
+      expect(sshable).to receive(:write_file).with("/etc/systemd/system/jolt-metrics.service", include("StateDirectory=jolt-metrics", "jolt-status-prom jolt-dat > /var/lib/jolt-metrics/jolt.prom && mv -fT /var/lib/jolt-metrics/jolt.prom /var/lib/node_exporter/jolt.prom"))
+      expect(sshable).to receive(:write_file).with("/etc/systemd/system/jolt-metrics.timer", include("OnUnitActiveSec=30s"))
       expect(sshable).to receive(:write_file).with("/etc/systemd/system/pg-sample@.service", include("User=ubi_monitoring", "Group=otelcol", "StateDirectory=pg-samples/%i", "statement_timeout=3000", "pg-sample %i"))
       expect(sshable).to receive(:write_file).with("/etc/systemd/system/pg-sample@.timer", include("OnUnitActiveSec=30s"))
       expect(sshable).to receive(:_cmd).with("sudo mkdir -p /etc/systemd/system/pg-sample@pg_advisor.timer.d /etc/systemd/system/pg-sample@pg_advisor.service.d").ordered
@@ -303,6 +306,13 @@ RSpec.describe Prog::Postgres::PostgresServerNexus::PrependMethods do # rubocop:
         expect(sshable).to receive(:_cmd).with("sudo systemctl disable --now pgbouncer-metrics.timer").ordered
         expect(sshable).to receive(:_cmd).with("sudo systemctl stop pgbouncer-metrics.service").ordered
         expect(sshable).to receive(:_cmd).with("sudo rm -f /var/lib/node_exporter/pgbouncer.prom").ordered
+      end
+      if jolt_metrics
+        expect(sshable).to receive(:_cmd).with("sudo systemctl enable --now jolt-metrics.timer").ordered
+      else
+        expect(sshable).to receive(:_cmd).with("sudo systemctl disable --now jolt-metrics.timer").ordered
+        expect(sshable).to receive(:_cmd).with("sudo systemctl stop jolt-metrics.service").ordered
+        expect(sshable).to receive(:_cmd).with("sudo rm -f /var/lib/node_exporter/jolt.prom").ordered
       end
     end
 
@@ -400,6 +410,22 @@ RSpec.describe Prog::Postgres::PostgresServerNexus::PrependMethods do # rubocop:
       it "enables the pgbouncer metrics timer when the switch is on and the instance opted in" do
         allow(Config).to receive(:postgres_pgbouncer_metrics_enabled).and_return(true)
         tag("chc_postgres_pgbouncer_metrics_enabled")
+        expect_sampling_off("pg_blocking")
+        expect_sampling_off("pg_advisor")
+        nx.setup_override_metrics
+      end
+    end
+
+    describe "on a jolt-cached server" do
+      let(:jolt_metrics) { true }
+
+      it "enables the jolt status export" do
+        postgres_resource.update(target_vm_size: "m8gd.large")
+        jolt = PostgresResource.build_storage_configuration("gp3", 4096, 16_000, 500, cache: "jolt", vm_size: "m8gd.large")
+        postgres_resource.update(target_storage_configuration: jolt)
+        nv = NetworkVolume.create(location_id: server.vm.location_id, size_gib: 4096, storage_configuration_id: jolt["id"], storage_configuration_volume: "data-0")
+        server.vm.vm_storage_volumes_dataset.exclude(boot: true).update(network_volume_id: nv.id)
+        server.vm.associations.delete(:vm_storage_volumes)
         expect_sampling_off("pg_blocking")
         expect_sampling_off("pg_advisor")
         nx.setup_override_metrics
