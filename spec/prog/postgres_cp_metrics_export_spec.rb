@@ -24,4 +24,48 @@ RSpec.describe Prog::PostgresCpMetricsExport do
       expect { nx.wait }.to nap(30)
     end
   end
+
+  describe "#refresh_backup_lsn_metrics" do
+    let(:timeline) { create_postgres_timeline(location_id: Location::HETZNER_FSN1_ID) }
+
+    let(:project) { Project.create(name: "postgres-service") }
+    let(:resource) { create_postgres_resource(project:, location_id: Location::HETZNER_FSN1_ID) }
+    let(:rows) { POSTGRES_MONITOR_DB[:postgres_int_metric_monitor] }
+
+    # POSTGRES_MONITOR_DB is a separate connection, so the suite rollback does
+    # not cover it.
+    after { rows.delete }
+
+    before { allow(Config).to receive(:postgres_cp_metrics_export_enabled).and_return(true) }
+
+    it "publishes the stored LSN in bytes for each timeline's leader" do
+      server = create_postgres_server(resource:, timeline:)
+      create_postgres_server(resource:, timeline:, is_representative: false)
+      timeline.update(latest_backup_lsn: "C2/C6000028")
+
+      nx.refresh_backup_lsn_metrics
+
+      expect(rows.count).to eq(1)
+      expect(rows.where(postgres_server_id: server.id, metric_name: "pg_last_backup_lsn_bytes").get(:value)).to eq(836545544232)
+    end
+
+    it "skips an LSN too big for the value column and publishes the rest" do
+      server = create_postgres_server(resource:, timeline:)
+      timeline.update(latest_backup_lsn: "C2/C6000028")
+      other = create_postgres_resource(project:, location_id: Location::HETZNER_FSN1_ID)
+      create_postgres_server(resource: other).timeline.update(latest_backup_lsn: "FFFFFFFF/FFFFFFFF")
+
+      nx.refresh_backup_lsn_metrics
+
+      expect(rows.select_map(:postgres_server_id)).to eq([server.id])
+    end
+
+    it "writes nothing when no timeline has a stored LSN" do
+      create_postgres_server(resource:, timeline:)
+
+      nx.refresh_backup_lsn_metrics
+
+      expect(rows.count).to eq(0)
+    end
+  end
 end
