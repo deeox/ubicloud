@@ -13,6 +13,7 @@ class Prog::Vnet::Gcp::VpcNexus < Prog::Base
   DENY_RULE_BASE_PRIORITY = 65534
   MANAGEMENT_SSH_ALLOW_PRIORITY = 1000
   MANAGEMENT_EGRESS_DENY_PRIORITY = 1002
+  IAP_TCP_FORWARDING_RANGES = ["35.235.240.0/20", "2600:2d00:1:7::/64"].freeze
   DENY_RULE_DIRECTIONS = {"INGRESS" => :src_ip_ranges, "EGRESS" => :dest_ip_ranges}.freeze
   VERIFY_ASSOC_MAX_TRIES = 5
   DELETE_TAG_VALUE_MAX_TRIES = 30
@@ -193,7 +194,9 @@ class Prog::Vnet::Gcp::VpcNexus < Prog::Base
   end
 
   label def create_management_rules
-    ipv6_cidrs, ipv4_cidrs = Config.control_plane_outbound_cidrs.partition { it.include?(":") }
+    cidrs = Config.control_plane_outbound_cidrs
+    cidrs += IAP_TCP_FORWARDING_RANGES if Config.gcp_postgres_mgmt_iap
+    ipv6_cidrs, ipv4_cidrs = cidrs.partition { it.include?(":") }
     [ipv4_cidrs, ipv6_cidrs].each_with_index do |cidrs, i|
       priority = MANAGEMENT_SSH_ALLOW_PRIORITY + i
       if cidrs.empty?
@@ -207,6 +210,17 @@ class Prog::Vnet::Gcp::VpcNexus < Prog::Base
       ensure_firewall_policy_rule(priority: MANAGEMENT_EGRESS_DENY_PRIORITY + i, direction: "EGRESS", action: "deny", dest_ip_ranges: ranges, layer4_configs: [{ip_protocol: "all"}])
     end
 
+    hop_create_iap_dest_group if Config.gcp_postgres_mgmt_iap
+    hop_wait
+  end
+
+  label def create_iap_dest_group
+    begin
+      credential.iap_client.create_project_iap_tunnel_location_dest_group(iap_dest_group_parent,
+        Google::Apis::IapV1::TunnelDestGroup.new(cidrs: [gcp_vpc.dedicated_for_private_subnet.net4.to_s]), tunnel_dest_group_id: gcp_vpc.name)
+    rescue Google::Apis::ClientError => e
+      raise unless e.status_code == 409
+    end
     hop_wait
   end
 
@@ -243,6 +257,16 @@ class Prog::Vnet::Gcp::VpcNexus < Prog::Base
     end
 
     register_deadline("destroy", 10 * 60, message: "finish destroying")
+    hop_delete_iap_dest_group if gcp_vpc.is_management && Config.gcp_postgres_mgmt_iap
+    hop_enumerate_destroy_state
+  end
+
+  label def delete_iap_dest_group
+    begin
+      credential.iap_client.delete_project_iap_tunnel_location_dest_group("#{iap_dest_group_parent}/destGroups/#{gcp_vpc.name}")
+    rescue Google::Apis::ClientError => e
+      raise unless e.status_code == 404
+    end
     hop_enumerate_destroy_state
   end
 
@@ -623,5 +647,9 @@ class Prog::Vnet::Gcp::VpcNexus < Prog::Base
 
   def gcp_project_id
     @gcp_project_id ||= credential.project_id
+  end
+
+  def iap_dest_group_parent
+    "projects/#{gcp_project_id}/iap_tunnel/locations/#{gcp_vpc.location.name.delete_prefix("gcp-")}"
   end
 end

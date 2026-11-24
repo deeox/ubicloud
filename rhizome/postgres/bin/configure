@@ -25,7 +25,11 @@ pgsetup.configure_memory_overcommit(strict: configure_hash["strict_overcommit"],
 pgsetup.configure_service_slice
 pgsetup.configure_journald
 pgsetup.quiet_periodic_units
+<<<<<<< HEAD
 NetCpuTuning.configure(enabled: configure_hash["user_config"]["ubicloud.net_cpu_tuning"] == "on")
+=======
+pgsetup.configure_needrestart
+>>>>>>> 28721e46cdba8068e3c3ef59872d0451e63ba228
 
 # Update /etc/hosts
 hosts = <<-HOSTS
