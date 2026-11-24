@@ -79,7 +79,7 @@ module Jolt
       within = size_gib <= VOLUME_LIMIT_SHARE * limits.max_size_gib * stripes &&
         (!iops || iops <= VOLUME_LIMIT_SHARE * limits.iops.end * stripes) &&
         (!throughput_mibps || !limits.configurable_throughput? || throughput_mibps <= VOLUME_LIMIT_SHARE * limits.throughput_mibps.end * stripes)
-      within && (!instance || (stripes * limits.default_iops >= instance.baseline_iops && stripes * limits.default_throughput_mibps >= instance.baseline_mibps))
+      within && (!instance || covers_baseline?(limits, stripes, instance.baseline_iops, instance.baseline_mibps))
     end
     attachments = data_attachments(vm_size, provider)
     most = STRIPES.select { (!attachments || it <= attachments) && size_gib >= it * limits.min_size_gib }.max || 1
@@ -145,8 +145,7 @@ module Jolt
 
     gp3 = NetworkVolume::LIMITS.fetch(volume_type)
     baseline_mibps = mbps_to_mibps(ebs.fetch("baseline_throughput_mbps"))
-    covered = stripes * gp3.default_iops >= ebs.fetch("baseline_iops") && stripes * gp3.default_throughput_mibps >= baseline_mibps
-    share = (covered ? STRIPE_HEADROOM.fetch(stripes) : 1.0) / stripes
+    share = (covers_baseline?(gp3, stripes, ebs.fetch("baseline_iops"), baseline_mibps) ? STRIPE_HEADROOM.fetch(stripes) : 1.0) / stripes
     stripe_gib = (size_gib + stripes - 1) / stripes
     stripe_iops = if iops
       (iops + stripes - 1) / stripes
@@ -157,6 +156,9 @@ module Jolt
     mibps = [(baseline_mibps * share).ceil, gp3.throughput_mibps.end, (stripe_iops * gp3.max_mibps_per_iops).floor].min
     [(stripe_iops * stripes if !iops && stripe_iops > gp3.default_iops), (mibps * stripes if mibps > gp3.default_throughput_mibps)]
   end
+
+  # Whether the stripes' included IOPS and throughput cover a baseline.
+  def self.covers_baseline?(limits, stripes, iops, mibps) = stripes * limits.default_iops >= iops && stripes * limits.default_throughput_mibps >= mibps
 
   # Use N=32 (128 KiB) when the cache holds at least 90% of backing data.
   # (N=32 is the best tested and evictions should be rare, chunk coverage high.)
