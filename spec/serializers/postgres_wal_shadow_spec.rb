@@ -17,7 +17,6 @@ RSpec.describe Serializers::PostgresWalShadow do
       state: "creating",
       vm_size: "standard-2",
       storage_size_gib: PostgresWalShadow::DEFAULT_STORAGE_SIZE_GIB,
-      data_on_boot_volume: false,
       created_at: ws.created_at.iso8601,
       clickhouse: {host: nil, port: nil, database: nil, user: nil, secure: nil},
     })

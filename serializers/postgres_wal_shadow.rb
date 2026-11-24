@@ -9,7 +9,6 @@ class Serializers::PostgresWalShadow < Serializers::Base
       state: ws.display_state,
       vm_size: ws.strand.stack.first["vm_size"],
       storage_size_gib: ws.strand.stack.first["storage_size_gib"],
-      data_on_boot_volume: ws.data_on_boot_volume,
       created_at: ws.created_at.iso8601,
       clickhouse: ws.clickhouse_info,
     }

@@ -272,16 +272,16 @@ RSpec.describe PostgresWalShadow do
     end
   end
 
-  describe "on a non-aws location" do
+  describe "on a metal location" do
     before do
       create_postgres_server(resource: postgres_resource)
-      ws.update(vm_id: Prog::Vm::Nexus.assemble_with_sshable(project.id, location_id:).id)
     end
 
-    it "attaches no policy" do
-      expect(Config).to receive(:aws_postgres_iam_access).and_return(true)
-      expect(ws.vm).not_to receive(:aws_instance)
-      ws.attach_s3_policy_if_needed
+    it "attaches and detaches no policy" do
+      expect {
+        ws.attach_backup_policy_if_needed
+        ws.detach_backup_policy_if_needed
+      }.not_to raise_error
     end
 
     it "names no bucket" do
@@ -335,10 +335,11 @@ RSpec.describe PostgresWalShadow do
       LocationCredentialAws.create(location:, assume_role: "role")
       LocationAz.create(location_id: location.id, zone_id: "usw2-az1", az: "a")
       create_postgres_server(resource: postgres_resource)
+      postgres_resource.update(target_vm_size: "m8gd.xlarge")
       ws.update(vm_id: vm.id)
     end
 
-    describe "#attach_s3_policy_if_needed" do
+    describe "#attach_backup_policy_if_needed" do
       it "attaches the timeline policy to the vm role" do
         expect(Config).to receive(:aws_postgres_iam_access).and_return(true)
         AwsInstance.create_with_id(vm, iam_role: "role")
@@ -346,26 +347,32 @@ RSpec.describe PostgresWalShadow do
         expect(credential).to receive(:aws_iam_account_id).and_return("aws-account-id").at_least(:once)
         expect(credential).to receive(:iam_client).and_return(iam_client)
         expect(iam_client).to receive(:attach_role_policy).with(role_name: "role", policy_arn: ws.timeline.aws_s3_policy_arn)
-        ws.attach_s3_policy_if_needed
+        ws.attach_backup_policy_if_needed
       end
 
       it "does nothing in access-key mode" do
         AwsInstance.create_with_id(vm, iam_role: "role")
         expect(ws).not_to receive(:timeline)
-        ws.attach_s3_policy_if_needed
+        ws.attach_backup_policy_if_needed
       end
 
       it "does nothing when the resource has no representative server" do
         expect(Config).to receive(:aws_postgres_iam_access).and_return(true)
-        PostgresServer.where(resource_id: postgres_resource.id).all.each { it.update(is_representative: false) }
+        PostgresServer.where(resource_id: postgres_resource.id).update(is_representative: false)
         expect(ws.vm).not_to receive(:aws_instance)
-        ws.attach_s3_policy_if_needed
+        ws.attach_backup_policy_if_needed
       end
 
       it "does nothing before the vm has an aws instance" do
         expect(Config).to receive(:aws_postgres_iam_access).and_return(true)
         expect(ws.timeline.location).not_to receive(:location_credential_aws)
-        ws.attach_s3_policy_if_needed
+        ws.attach_backup_policy_if_needed
+      end
+    end
+
+    describe "#detach_backup_policy_if_needed" do
+      it "leaves the role alone, since it goes with the vm" do
+        expect(ws.detach_backup_policy_if_needed).to be_nil
       end
     end
 
@@ -379,6 +386,150 @@ RSpec.describe PostgresWalShadow do
         }})
         expect(ws.backup_config_toml).to include("archive = \"s3://#{ws.timeline.ubid}\"")
         expect(ws.backup_config_toml).not_to include("access_key")
+      end
+
+      it "names no bucket without a representative server" do
+        PostgresServer.where(resource_id: postgres_resource.id).update(is_representative: false)
+        expect(ws.reload.backup_config_hash).to eq({})
+      end
+    end
+  end
+
+  describe "timeline bucket access on gcp" do
+    let(:location) { Location[name: "gcp-us-east4"] }
+    let(:location_id) { location.id }
+    let(:vm) { create_vm(project_id: project.id, location_id:) }
+    let(:server) {
+      PostgresServer.create(resource: postgres_resource, timeline: create_postgres_timeline(location_id:),
+        vm_id: create_vm(project_id: project.id, location_id:, name: "pg-vm").id,
+        is_representative: true, synchronization_status: "ready", timeline_access: "push", version: PostgresResource.default_version)
+    }
+    let(:vm_sa_email) { "vm-#{vm.ubid}@test-gcp-project.iam.gserviceaccount.com" }
+    let(:member) { "serviceAccount:#{vm_sa_email}" }
+    let(:storage_client) { instance_double(Google::Cloud::Storage::Project) }
+    let(:bucket) { instance_double(Google::Cloud::Storage::Bucket) }
+    let(:policy) { Google::Cloud::Storage::PolicyV3.new("etag", 3, []) }
+    let(:bindings) { policy.bindings }
+    let(:role) { PostgresWalShadow::Gcp::BUCKET_ROLE }
+
+    def role_members
+      bindings.select { it.role == role }.map(&:members)
+    end
+
+    def expect_policy_read(**lookup)
+      expect(storage_client).to receive(:bucket).with(ws.timeline.ubid, **lookup).and_return(bucket)
+      expect(bucket).to receive(:policy).with(requested_policy_version: 3).and_return(policy)
+    end
+
+    before do
+      LocationCredentialGcp.create_with_id(location, project_id: "test-gcp-project",
+        service_account_email: "test@test-gcp-project.iam.gserviceaccount.com", credentials_json: "{}")
+      az = LocationAz.create(location_id: location.id, az: "a")
+      VmGcpResource.create_with_id(vm, location_az_id: az.id, service_account_email: vm_sa_email)
+      server
+      postgres_resource.update(target_vm_size: "c4a-standard-lssd-8")
+      ws.update(vm_id: vm.id)
+      allow(Config).to receive(:gcp_postgres_iam_access).and_return(true)
+      allow(Google::Auth::ServiceAccountCredentials).to receive(:make_creds).and_return(instance_double(Google::Auth::ServiceAccountCredentials))
+      allow(Google::Cloud::Storage).to receive(:new).and_return(storage_client)
+    end
+
+    describe "#attach_backup_policy_if_needed" do
+      it "grants the vm service account read access to the timeline bucket" do
+        bindings.insert(role:, members: ["serviceAccount:scoped@x.iam.gserviceaccount.com"],
+          condition: {title: "prefix", expression: "resource.name.startsWith(\"p\")"})
+        expect_policy_read(skip_lookup: true)
+        expect(bucket).to receive(:policy=).with(policy)
+        ws.attach_backup_policy_if_needed
+        expect(role_members).to eq [["serviceAccount:scoped@x.iam.gserviceaccount.com"], [member]]
+      end
+
+      it "joins an existing unconditioned binding" do
+        bindings.insert(role:, members: ["serviceAccount:other@x.iam.gserviceaccount.com"])
+        expect_policy_read(skip_lookup: true)
+        expect(bucket).to receive(:policy=).with(policy)
+        ws.attach_backup_policy_if_needed
+        expect(role_members).to eq [["serviceAccount:other@x.iam.gserviceaccount.com", member]]
+      end
+
+      it "leaves the policy alone when already a member" do
+        bindings.insert(role:, members: [member])
+        expect_policy_read(skip_lookup: true)
+        expect(bucket).not_to receive(:policy=)
+        ws.attach_backup_policy_if_needed
+      end
+
+      it "does nothing in access-key mode" do
+        expect(Config).to receive(:gcp_postgres_iam_access).and_return(false)
+        expect(Google::Cloud::Storage).not_to receive(:new)
+        ws.attach_backup_policy_if_needed
+      end
+
+      it "does nothing when the resource has no representative server" do
+        PostgresServer.where(resource_id: postgres_resource.id).update(is_representative: false)
+        expect(Google::Cloud::Storage).not_to receive(:new)
+        ws.reload.attach_backup_policy_if_needed
+      end
+
+      it "does nothing before the vm has a service account" do
+        vm.vm_gcp_resource.update(service_account_email: nil)
+        expect(Google::Cloud::Storage).not_to receive(:new)
+        ws.attach_backup_policy_if_needed
+      end
+    end
+
+    describe "#detach_backup_policy_if_needed" do
+      it "removes the vm service account from a shared binding" do
+        bindings.insert(role:, members: ["serviceAccount:other@x.iam.gserviceaccount.com", member])
+        expect_policy_read
+        expect(bucket).to receive(:policy=).with(policy)
+        ws.detach_backup_policy_if_needed
+        expect(role_members).to eq [["serviceAccount:other@x.iam.gserviceaccount.com"]]
+      end
+
+      it "drops a binding it was the last member of" do
+        bindings.insert(role:, members: [member])
+        bindings.insert(role: "roles/storage.objectAdmin", members: [member])
+        expect_policy_read
+        expect(bucket).to receive(:policy=).with(policy)
+        ws.detach_backup_policy_if_needed
+        expect(bindings.map(&:role)).to eq ["roles/storage.objectAdmin"]
+      end
+
+      it "leaves the policy alone when never granted" do
+        bindings.insert(role:, members: ["serviceAccount:other@x.iam.gserviceaccount.com"])
+        expect_policy_read
+        expect(bucket).not_to receive(:policy=)
+        ws.detach_backup_policy_if_needed
+      end
+
+      it "does nothing once the bucket is gone" do
+        expect(storage_client).to receive(:bucket).with(ws.timeline.ubid).and_return(nil)
+        ws.detach_backup_policy_if_needed
+      end
+
+      it "does nothing without a vm" do
+        ws.update(vm_id: nil)
+        expect(Google::Cloud::Storage).not_to receive(:new)
+        ws.detach_backup_policy_if_needed
+      end
+
+      it "does nothing when the resource has no representative server" do
+        PostgresServer.where(resource_id: postgres_resource.id).update(is_representative: false)
+        expect(Google::Cloud::Storage).not_to receive(:new)
+        ws.reload.detach_backup_policy_if_needed
+      end
+    end
+
+    describe "#backup_config_hash and #backup_config_toml" do
+      it "names the timeline bucket and leaves credentials to the metadata server" do
+        expect(ws.backup_config_hash).to eq({"backup" => {"archive" => "gs://#{ws.timeline.ubid}"}})
+        expect(ws.backup_config_toml).to eq "[backup]\narchive = \"gs://#{ws.timeline.ubid}\"\n"
+      end
+
+      it "names no bucket without a representative server" do
+        PostgresServer.where(resource_id: postgres_resource.id).update(is_representative: false)
+        expect(ws.reload.backup_config_hash).to eq({})
       end
     end
   end

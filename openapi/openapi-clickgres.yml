@@ -725,7 +725,7 @@ paths:
                   description: VM size for the walshadow, defaults to a step down from the database's size
                   type: string
                 storage_size_gib:
-                  description: Boot volume size in GiB
+                  description: Data volume size in GiB. On AWS and GCP it sizes no disk yet; walshadow state lives on the instance store, whose size follows the VM size.
                   type: integer
                 data_on_boot_volume:
                   description: Deprecated and ignored; all walshadow state lives on the instance store.
@@ -1173,10 +1173,8 @@ components:
         vm_size:
           type: string
         storage_size_gib:
+          description: Requested data volume size in GiB. On AWS and GCP it sizes no disk yet; walshadow state lives on the instance store, whose size follows the VM size.
           type: integer
-        data_on_boot_volume:
-          deprecated: true
-          type: boolean
         created_at:
           type: string
         clickhouse:
@@ -1193,7 +1191,6 @@ components:
         - state
         - vm_size
         - storage_size_gib
-        - data_on_boot_volume
         - created_at
         - clickhouse
     WalShadowClickhouse:

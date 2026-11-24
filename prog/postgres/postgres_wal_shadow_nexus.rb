@@ -15,9 +15,14 @@ class Prog::Postgres::PostgresWalShadowNexus < Prog::Base
     fail "No existing PostgresResource" unless postgres_resource
     fail "walshadow already exists for this PostgresResource" if postgres_resource.postgres_wal_shadow
 
-    vm_size ||= PostgresWalShadow.default_vm_size(postgres_resource)
+    location = postgres_resource.location
+    vm_size ||= PostgresWalShadow.default_vm_size(location, PostgresWalShadow.vm_size_option(postgres_resource.target_vm_size))
+    chosen = Validation.validate_vm_size(vm_size, PostgresWalShadow.vm_size_option(vm_size)&.arch)
+    Validation.validate_billing_rate("VmVCpu", chosen.family, location.name)
+    unless PostgresWalShadow.instance_store?(location, chosen)
+      fail Validation::ValidationFailed.new({vm_size: "\"#{vm_size}\" has no instance store for walshadow state"})
+    end
     storage_size_gib ||= PostgresWalShadow::DEFAULT_STORAGE_SIZE_GIB
-    Validation.validate_vm_size(vm_size, PostgresWalShadow.vm_size_option(vm_size)&.arch)
     PostgresWalShadow.validate_ch_config!(ch_config)
 
     DB.transaction do
@@ -25,7 +30,6 @@ class Prog::Postgres::PostgresWalShadowNexus < Prog::Base
         project_id: postgres_resource.project_id,
         postgres_resource_id:,
         base_ch_config: ch_config,
-        data_on_boot_volume: false,
         image_family: postgres_resource.target_image_family,
       )
       # child of the resource strand: destroy fans out here and reaps the VM before subnet teardown
@@ -104,7 +108,12 @@ class Prog::Postgres::PostgresWalShadowNexus < Prog::Base
       private_subnet_id: postgres_resource.private_subnet_id,
       enable_ip4: true,
       use_separate_management_nic: postgres_resource.location.aws?,
-      storage_volumes: [{encrypted: true, size_gib: storage_size_gib}],
+      # GCE bundles its local SSDs with the -lssd machine type, which it only
+      # picks when a non-boot volume is requested.
+      storage_volumes: [
+        {encrypted: true, size_gib: Config.postgres_boot_disk_size_gib},
+        {encrypted: true, size_gib: storage_size_gib},
+      ],
     )
     postgres_wal_shadow.update(vm_id: vm_st.id)
     postgres_wal_shadow.vm.add_vm_firewall(postgres_resource.internal_firewall)
@@ -113,13 +122,13 @@ class Prog::Postgres::PostgresWalShadowNexus < Prog::Base
 
   label def wait_vm
     nap 5 unless vm.strand.label == "wait"
-    hop_attach_s3_policy
+    hop_attach_backup_policy
   end
 
-  # AttachRolePolicy is eventually consistent; rhizome bootstrap and config
+  # Policy changes are eventually consistent; rhizome bootstrap and config
   # writes that follow are the slack before the daemon first reads the bucket.
-  label def attach_s3_policy
-    postgres_wal_shadow.attach_s3_policy_if_needed
+  label def attach_backup_policy
+    postgres_wal_shadow.attach_backup_policy_if_needed
     hop_bootstrap_rhizome
   end
 
@@ -323,6 +332,7 @@ class Prog::Postgres::PostgresWalShadowNexus < Prog::Base
   label def destroy
     decr_destroy
     reap(nap: 5) do
+      postgres_wal_shadow.detach_backup_policy_if_needed
       vm&.incr_destroy
       hop_wait_vm_destroyed
     end

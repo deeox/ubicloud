@@ -49,38 +49,105 @@ RSpec.describe Prog::Postgres::PostgresWalShadowNexus do
       expect(described_class.assemble(postgres_resource.id, ch_config: "[ch]\n").subject.image_family).to eq "ubuntu-2604"
     end
 
-    it "steps down a tier and moves to the instance-store 'd' family when it is billable" do
-      postgres_resource.update(target_vm_size: "m8g.16xlarge")
-      allow(BillingRate).to receive(:from_resource_properties).with("VmVCpu", "m8gd", postgres_resource.location.name).and_return({})
-      expect(described_class.assemble(postgres_resource.id, ch_config: "[ch]\n").stack.first["vm_size"]).to eq "m8gd.4xlarge"
-    end
-
-    it "keeps the source family when its instance-store counterpart isn't billable at the location" do
-      postgres_resource.update(target_vm_size: "m8g.16xlarge")
-      allow(BillingRate).to receive(:from_resource_properties).with("VmVCpu", "m8gd", postgres_resource.location.name).and_return(nil)
-      expect(described_class.assemble(postgres_resource.id, ch_config: "[ch]\n").stack.first["vm_size"]).to eq "m8g.4xlarge"
-    end
-
-    it "keeps a source family that already has an instance store" do
-      postgres_resource.update(target_vm_size: "m8gd.16xlarge")
-      expect(described_class.assemble(postgres_resource.id, ch_config: "[ch]\n").stack.first["vm_size"]).to eq "m8gd.4xlarge"
-    end
-
-    it "never sizes the walshadow below 2 vcpus" do
+    it "never sizes the shadow below the family minimum" do
       postgres_resource.update(target_vm_size: "burstable-2")
       expect(described_class.assemble(postgres_resource.id, ch_config: "[ch]\n").stack.first["vm_size"]).to eq "burstable-2"
       expect(PostgresWalShadow.vm_size_option("burstable-2").vcpus).to eq PostgresWalShadow::MIN_VCPUS
     end
 
-    it "accepts an explicit size and boot volume size" do
-      st = described_class.assemble(postgres_resource.id, ch_config: "[ch]\n", vm_size: "m8g.xlarge", storage_size_gib: 60)
-      expect(st.stack.first["vm_size"]).to eq "m8g.xlarge"
+    describe "on aws" do
+      let(:location_id) { Location[name: "us-east-1"].id }
+
+      it "steps down to a quarter of the source and moves to the instance-store 'd' family when it is billable" do
+        postgres_resource.update(target_vm_size: "m8g.16xlarge")
+        expect(described_class.assemble(postgres_resource.id, ch_config: "[ch]\n").stack.first["vm_size"]).to eq "m8gd.4xlarge"
+      end
+
+      it "refuses a source whose instance-store counterpart isn't billable at the location" do
+        postgres_resource.update(target_vm_size: "m8g.16xlarge")
+        allow(BillingRate).to receive(:from_resource_properties).and_call_original
+        expect(BillingRate).to receive(:from_resource_properties).with("VmVCpu", "m8gd", "us-east-1").and_return(nil)
+        expect { described_class.assemble(postgres_resource.id, ch_config: "[ch]\n") }.to raise_error(Validation::ValidationFailed) { |e|
+          expect(e.details).to eq({location: "Resource family m8g is not available in location #{Location[location_id].display_name}"})
+        }
+      end
+
+      it "keeps a source family that already has an instance store" do
+        postgres_resource.update(target_vm_size: "m8gd.16xlarge")
+        expect(described_class.assemble(postgres_resource.id, ch_config: "[ch]\n").stack.first["vm_size"]).to eq "m8gd.4xlarge"
+      end
+
+      it "rejects an explicit size whose family has no instance store" do
+        allow(BillingRate).to receive(:from_resource_properties).and_call_original
+        expect(BillingRate).to receive(:from_resource_properties).with("VmVCpu", "m8g", "us-east-1").and_return(instance_double(BillingRate))
+        expect { described_class.assemble(postgres_resource.id, ch_config: "[ch]\n", vm_size: "m8g.xlarge") }.to raise_error(Validation::ValidationFailed) { |e|
+          expect(e.details).to eq({vm_size: "\"m8g.xlarge\" has no instance store for walshadow state"})
+        }
+      end
+    end
+
+    describe "on gcp" do
+      let(:location_id) { Location[name: "gcp-us-east4"].id }
+
+      it "matches an arm source" do
+        postgres_resource.update(target_vm_size: "c4a-standard-lssd-32")
+        expect(described_class.assemble(postgres_resource.id, ch_config: "[ch]\n").stack.first["vm_size"]).to eq "c4a-standard-lssd-32"
+      end
+
+      it "keeps an arm source's memory ratio" do
+        postgres_resource.update(target_vm_size: "c4a-highmem-lssd-64")
+        expect(described_class.assemble(postgres_resource.id, ch_config: "[ch]\n").stack.first["vm_size"]).to eq "c4a-highmem-lssd-64"
+      end
+
+      it "steps an x64 source down to a quarter in n2-standard" do
+        postgres_resource.update(target_vm_size: "c4-standard-lssd-16")
+        expect(described_class.assemble(postgres_resource.id, ch_config: "[ch]\n").stack.first["vm_size"]).to eq "n2-standard-2xlssd-4"
+      end
+
+      it "sends an x64 highmem source to n2-standard as well" do
+        postgres_resource.update(target_vm_size: "c4d-highmem-lssd-64")
+        expect(described_class.assemble(postgres_resource.id, ch_config: "[ch]\n").stack.first["vm_size"]).to eq "n2-standard-2xlssd-16"
+      end
+
+      it "floors to the largest n2 rung at or below the quarter" do
+        postgres_resource.update(target_vm_size: "c4-standard-lssd-96")
+        expect(described_class.assemble(postgres_resource.id, ch_config: "[ch]\n").stack.first["vm_size"]).to eq "n2-standard-2xlssd-16"
+      end
+
+      it "quarters within the source family when n2 isn't billable at the location" do
+        postgres_resource.update(target_vm_size: "c4-standard-lssd-16")
+        allow(BillingRate).to receive(:from_resource_properties).and_call_original
+        expect(BillingRate).to receive(:from_resource_properties).with("VmVCpu", "n2-standard-2xlssd", "gcp-us-east4").and_return(nil)
+        expect(described_class.assemble(postgres_resource.id, ch_config: "[ch]\n").stack.first["vm_size"]).to eq "c4-standard-lssd-4"
+      end
+
+      it "accepts an explicit gcp size" do
+        st = described_class.assemble(postgres_resource.id, ch_config: "[ch]\n", vm_size: "c4a-standard-lssd-8")
+        expect(st.stack.first["vm_size"]).to eq "c4a-standard-lssd-8"
+      end
+
+      it "rejects an explicit size from another provider" do
+        expect { described_class.assemble(postgres_resource.id, ch_config: "[ch]\n", vm_size: "m8gd.xlarge") }.to raise_error(Validation::ValidationFailed) { |e|
+          expect(e.details).to eq({location: "Resource family m8gd is not available in location #{Location[location_id].display_name}"})
+        }
+      end
+    end
+
+    it "accepts an explicit size and data volume size" do
+      st = described_class.assemble(postgres_resource.id, ch_config: "[ch]\n", vm_size: "standard-4", storage_size_gib: 60)
+      expect(st.stack.first["vm_size"]).to eq "standard-4"
       expect(st.stack.first["storage_size_gib"]).to eq 60
     end
 
-    it "defaults the boot volume size" do
-      st = described_class.assemble(postgres_resource.id, ch_config: "[ch]\n", vm_size: "m8gd.xlarge")
+    it "defaults the data volume size" do
+      st = described_class.assemble(postgres_resource.id, ch_config: "[ch]\n", vm_size: "standard-4")
       expect(st.stack.first["storage_size_gib"]).to eq PostgresWalShadow::DEFAULT_STORAGE_SIZE_GIB
+    end
+
+    it "rejects a cloud size at a metal location" do
+      expect { described_class.assemble(postgres_resource.id, ch_config: "[ch]\n", vm_size: "m8gd.xlarge") }.to raise_error(Validation::ValidationFailed) { |e|
+        expect(e.details).to eq({location: "Resource family m8gd is not available in location #{Location[location_id].display_name}"})
+      }
     end
 
     it "rejects an unknown size" do
@@ -197,7 +264,7 @@ RSpec.describe Prog::Postgres::PostgresWalShadowNexus do
     it "assembles VM in resource's subnet and hops" do
       postgres_server
       aws_location = Location[name: "us-east-1"]
-      postgres_resource.update(location_id: aws_location.id)
+      postgres_resource.update(location_id: aws_location.id, target_vm_size: "m8gd.xlarge")
       PgWalshadowAwsAmi.create(aws_location_name: aws_location.name, pg_version: postgres_resource.representative_server.version, arch: "arm64", aws_ami_id: "ami-0123", family: ws.image_family)
       subnet = PrivateSubnet.create(
         name: "pg-subnet", project_id: project.id, location_id: aws_location.id,
@@ -217,7 +284,10 @@ RSpec.describe Prog::Postgres::PostgresWalShadowNexus do
         private_subnet_id: subnet.id,
         enable_ip4: true,
         use_separate_management_nic: true,
-        storage_volumes: [{encrypted: true, size_gib: 60}],
+        storage_volumes: [
+          {encrypted: true, size_gib: Config.postgres_boot_disk_size_gib},
+          {encrypted: true, size_gib: 60},
+        ],
       ).and_return(vm_strand)
       expect { nx.create_vm }.to hop("wait_vm")
       expect(ws.reload.vm_id).to eq vm_strand.id
@@ -255,16 +325,13 @@ RSpec.describe Prog::Postgres::PostgresWalShadowNexus do
 
     it "hops when vm is ready" do
       vm_strand.update(label: "wait")
-      expect { nx.wait_vm }.to hop("attach_s3_policy")
+      expect { nx.wait_vm }.to hop("attach_backup_policy")
     end
   end
 
-  describe "#attach_s3_policy" do
-    it "delegates to the model and hops" do
-      ws.update(vm_id: vm_strand.id)
-      expect(ws).to receive(:attach_s3_policy_if_needed)
-      expect(nx).to receive(:postgres_wal_shadow).and_return(ws)
-      expect { nx.attach_s3_policy }.to hop("bootstrap_rhizome")
+  describe "#attach_backup_policy" do
+    it "hops to rhizome bootstrap" do
+      expect { nx.attach_backup_policy }.to hop("bootstrap_rhizome")
     end
   end
 
@@ -1152,6 +1219,51 @@ RSpec.describe Prog::Postgres::PostgresWalShadowNexus do
     it "naps while children are still running" do
       Strand.create(parent_id: st.id, prog: "BootstrapRhizome", label: "start", stack: [{}], lease: Time.now + 10)
       expect { nx.destroy }.to nap(5)
+    end
+  end
+
+  describe "on gcp" do
+    let(:location_id) { Location[name: "gcp-us-east4"].id }
+    let(:vm) {
+      v = create_vm(project_id: project.id, location_id:)
+      Strand.create_with_id(v, prog: "Vm::Gcp::Nexus", label: "wait")
+      v
+    }
+    let(:storage_client) { instance_double(Google::Cloud::Storage::Project) }
+    let(:bucket) { instance_double(Google::Cloud::Storage::Bucket) }
+    let(:policy) { Google::Cloud::Storage::PolicyV3.new("etag", 3, []) }
+
+    before do
+      LocationCredentialGcp.create_with_id(Location[location_id], project_id: "test-gcp-project",
+        service_account_email: "test@test-gcp-project.iam.gserviceaccount.com", credentials_json: "{}")
+      VmGcpResource.create_with_id(vm, location_az_id: LocationAz.create(location_id:, az: "a").id,
+        service_account_email: "vm-#{vm.ubid}@test-gcp-project.iam.gserviceaccount.com")
+      PostgresServer.create(resource: postgres_resource, timeline: create_postgres_timeline(location_id:),
+        vm_id: create_vm(project_id: project.id, location_id:, name: "pg-vm").id,
+        is_representative: true, synchronization_status: "ready", timeline_access: "push", version: PostgresResource.default_version)
+      postgres_resource.update(target_vm_size: "c4a-standard-lssd-8")
+      ws.update(vm_id: vm.id)
+      allow(Google::Auth::ServiceAccountCredentials).to receive(:make_creds).and_return(instance_double(Google::Auth::ServiceAccountCredentials))
+      allow(Google::Cloud::Storage).to receive(:new).and_return(storage_client)
+      expect(bucket).to receive(:policy).with(requested_policy_version: 3).and_return(policy)
+    end
+
+    it "grants the vm service account on the timeline bucket and hops" do
+      expect(Config).to receive(:gcp_postgres_iam_access).and_return(true)
+      expect(storage_client).to receive(:bucket).with(nx.postgres_wal_shadow.timeline.ubid, skip_lookup: true).and_return(bucket)
+      expect(bucket).to receive(:policy=).with(policy)
+      expect { nx.attach_backup_policy }.to hop("bootstrap_rhizome")
+      expect(policy.bindings.map { [it.role, it.members] }).to eq [[PostgresWalShadow::Gcp::BUCKET_ROLE, ["serviceAccount:#{vm.vm_gcp_resource.service_account_email}"]]]
+    end
+
+    it "revokes the grant on destroy while the vm service account still exists" do
+      nx.incr_destroy
+      expect(storage_client).to receive(:bucket).with(nx.postgres_wal_shadow.timeline.ubid) do
+        expect(Semaphore.where(strand_id: vm.id, name: "destroy")).to be_empty
+        bucket
+      end
+      expect { nx.destroy }.to hop("wait_vm_destroyed")
+      expect(Semaphore.where(strand_id: vm.id, name: "destroy").count).to eq 1
     end
   end
 

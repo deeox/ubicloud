@@ -21,14 +21,7 @@ class PostgresWalShadow < Sequel::Model
   STATUS_ERROR_MAX_AGE = 10 * 60
   MIN_VCPUS = 2
 
-  def self.default_vm_size(postgres_resource)
-    source = vm_size_option(postgres_resource.target_vm_size)
-    family = source.family
-    local = "#{family}d"
-    if Option::VmSizes.any? { it.family == local && it.arch == source.arch } &&
-        BillingRate.from_resource_properties("VmVCpu", local, postgres_resource.location.name)
-      family = local
-    end
+  def self.quarter_of(family, source)
     family_sizes = Option::VmSizes.select { it.family == family && it.arch == source.arch && it.vcpus >= MIN_VCPUS }
     vcpus = [source.vcpus / 4, family_sizes.map(&:vcpus).min].max
     family_sizes.select { it.vcpus <= vcpus }.max_by(&:vcpus).name
@@ -54,29 +47,6 @@ class PostgresWalShadow < Sequel::Model
 
   def timeline
     postgres_resource.representative_server&.timeline
-  end
-
-  # The timeline's own policy on the role the VM already has, so walshadow
-  # reads the bucket off the instance profile. VM destroy detaches it.
-  def attach_s3_policy_if_needed
-    return unless Config.aws_postgres_iam_access
-    return unless (tl = timeline)&.aws?
-    return unless (role_name = vm.aws_instance&.iam_role)
-
-    tl.location.location_credential_aws.iam_client.attach_role_policy(role_name:, policy_arn: tl.aws_s3_policy_arn)
-  end
-
-  # The daemon's [backup] table. Inert until a bootstrap mode reads it.
-  def backup_config_hash
-    tl = timeline
-    return {} unless tl&.aws?
-
-    {"backup" => {
-      "archive" => "s3://#{tl.ubid}",
-      "region" => tl.location.name,
-      "endpoint" => tl.blob_storage_endpoint,
-      "force_path_style" => true,
-    }}
   end
 
   def backup_config_toml

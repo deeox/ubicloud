@@ -85,29 +85,37 @@ RSpec.describe Clover, "postgres wal-shadow" do
         expect(pg.reload.postgres_wal_shadow.strand.stack.first).not_to have_key("boot_image")
       end
 
-      it "accepts explicit sizing and a boot volume size" do
-        post base, {ch_config:, vm_size: "m8g.xlarge", storage_size_gib: 80}.to_json
+      it "accepts explicit sizing and a data volume size" do
+        post base, {ch_config:, vm_size: "standard-4", storage_size_gib: 80}.to_json
 
         expect(last_response.status).to eq(200)
         ws = pg.reload.postgres_wal_shadow
-        expect(ws.strand.stack.first["vm_size"]).to eq "m8g.xlarge"
+        expect(ws.strand.stack.first["vm_size"]).to eq "standard-4"
         expect(ws.strand.stack.first["storage_size_gib"]).to eq 80
       end
 
-      it "defaults the boot volume size" do
-        post base, {ch_config:, vm_size: "m8gd.xlarge"}.to_json
+      it "defaults the data volume size" do
+        post base, {ch_config:, vm_size: "standard-4"}.to_json
 
         expect(last_response.status).to eq(200)
         ws = pg.reload.postgres_wal_shadow
-        expect(ws.strand.stack.first["vm_size"]).to eq "m8gd.xlarge"
+        expect(ws.strand.stack.first["vm_size"]).to eq "standard-4"
         expect(ws.strand.stack.first["storage_size_gib"]).to eq PostgresWalShadow::DEFAULT_STORAGE_SIZE_GIB
       end
 
+      it "rejects a size the location does not offer" do
+        post base, {ch_config:, vm_size: "m8gd.xlarge"}.to_json
+
+        expect(last_response.status).to eq(400)
+        expect(JSON.parse(last_response.body).dig("error", "details", "location")).to eq "Resource family m8gd is not available in location #{pg.location.display_name}"
+      end
+
       it "accepts and ignores the deprecated data_on_boot_volume" do
-        post base, {ch_config:, vm_size: "m8gd.xlarge", storage_size_gib: 80, data_on_boot_volume: true}.to_json
+        post base, {ch_config:, vm_size: "standard-4", storage_size_gib: 80, data_on_boot_volume: true}.to_json
 
         expect(last_response.status).to eq(200)
-        expect(pg.reload.postgres_wal_shadow.data_on_boot_volume).to be false
+        expect(pg.reload.postgres_wal_shadow).not_to be_nil
+        expect(JSON.parse(last_response.body)).not_to have_key "data_on_boot_volume"
       end
 
       it "rejects a second walshadow" do
