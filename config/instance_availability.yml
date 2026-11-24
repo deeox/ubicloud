@@ -15,6 +15,8 @@ providers:
           baseline_throughput_mbps: 1781.25
           maximum_iops: 50000
           maximum_throughput_mbps: 1781.25
+          maximum_attachments: 25
+          attachment_limit_type: shared
       c6gd.16xlarge:
         vcpus: 64
         memory_gib: 128
@@ -28,6 +30,8 @@ providers:
           baseline_throughput_mbps: 2375.0
           maximum_iops: 80000
           maximum_throughput_mbps: 2375.0
+          maximum_attachments: 25
+          attachment_limit_type: shared
       c6gd.2xlarge:
         vcpus: 8
         memory_gib: 16
@@ -41,6 +45,8 @@ providers:
           baseline_throughput_mbps: 296.875
           maximum_iops: 20000
           maximum_throughput_mbps: 593.75
+          maximum_attachments: 26
+          attachment_limit_type: shared
       c6gd.4xlarge:
         vcpus: 16
         memory_gib: 32
@@ -54,6 +60,8 @@ providers:
           baseline_throughput_mbps: 593.75
           maximum_iops: 20000
           maximum_throughput_mbps: 593.75
+          maximum_attachments: 26
+          attachment_limit_type: shared
       c6gd.8xlarge:
         vcpus: 32
         memory_gib: 64
@@ -67,6 +75,8 @@ providers:
           baseline_throughput_mbps: 1187.5
           maximum_iops: 40000
           maximum_throughput_mbps: 1187.5
+          maximum_attachments: 26
+          attachment_limit_type: shared
       c6gd.large:
         vcpus: 2
         memory_gib: 4
@@ -80,6 +90,8 @@ providers:
           baseline_throughput_mbps: 78.75
           maximum_iops: 20000
           maximum_throughput_mbps: 593.75
+          maximum_attachments: 26
+          attachment_limit_type: shared
       c6gd.medium:
         vcpus: 1
         memory_gib: 2
@@ -93,6 +105,8 @@ providers:
           baseline_throughput_mbps: 39.375
           maximum_iops: 20000
           maximum_throughput_mbps: 593.75
+          maximum_attachments: 26
+          attachment_limit_type: shared
       c6gd.metal:
         vcpus: 64
         memory_gib: 128
@@ -106,6 +120,8 @@ providers:
           baseline_throughput_mbps: 2375.0
           maximum_iops: 80000
           maximum_throughput_mbps: 2375.0
+          maximum_attachments: 31
+          attachment_limit_type: shared
       c6gd.xlarge:
         vcpus: 4
         memory_gib: 8
@@ -119,6 +135,8 @@ providers:
           baseline_throughput_mbps: 148.5
           maximum_iops: 20000
           maximum_throughput_mbps: 593.75
+          maximum_attachments: 26
+          attachment_limit_type: shared
       c6id.12xlarge:
         vcpus: 48
         memory_gib: 96
@@ -132,6 +150,8 @@ providers:
           baseline_throughput_mbps: 1875.0
           maximum_iops: 60000
           maximum_throughput_mbps: 1875.0
+          maximum_attachments: 25
+          attachment_limit_type: shared
       c6id.16xlarge:
         vcpus: 64
         memory_gib: 128
@@ -145,6 +165,8 @@ providers:
           baseline_throughput_mbps: 2500.0
           maximum_iops: 80000
           maximum_throughput_mbps: 2500.0
+          maximum_attachments: 25
+          attachment_limit_type: shared
       c6id.24xlarge:
         vcpus: 96
         memory_gib: 192
@@ -158,6 +180,8 @@ providers:
           baseline_throughput_mbps: 3750.0
           maximum_iops: 120000
           maximum_throughput_mbps: 3750.0
+          maximum_attachments: 23
+          attachment_limit_type: shared
       c6id.2xlarge:
         vcpus: 8
         memory_gib: 16
@@ -171,6 +195,8 @@ providers:
           baseline_throughput_mbps: 312.5
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 26
+          attachment_limit_type: shared
       c6id.32xlarge:
         vcpus: 128
         memory_gib: 256
@@ -184,6 +210,8 @@ providers:
           baseline_throughput_mbps: 5000.0
           maximum_iops: 160000
           maximum_throughput_mbps: 5000.0
+          maximum_attachments: 23
+          attachment_limit_type: shared
       c6id.4xlarge:
         vcpus: 16
         memory_gib: 32
@@ -197,6 +225,8 @@ providers:
           baseline_throughput_mbps: 625.0
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 26
+          attachment_limit_type: shared
       c6id.8xlarge:
         vcpus: 32
         memory_gib: 64
@@ -210,6 +240,8 @@ providers:
           baseline_throughput_mbps: 1250.0
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 26
+          attachment_limit_type: shared
       c6id.large:
         vcpus: 2
         memory_gib: 4
@@ -223,6 +255,8 @@ providers:
           baseline_throughput_mbps: 81.25
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 26
+          attachment_limit_type: shared
       c6id.metal:
         vcpus: 128
         memory_gib: 256
@@ -236,6 +270,8 @@ providers:
           baseline_throughput_mbps: 5000.0
           maximum_iops: 160000
           maximum_throughput_mbps: 5000.0
+          maximum_attachments: 31
+          attachment_limit_type: shared
       c6id.xlarge:
         vcpus: 4
         memory_gib: 8
@@ -249,6 +285,8 @@ providers:
           baseline_throughput_mbps: 156.25
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 26
+          attachment_limit_type: shared
       c7gd.12xlarge:
         vcpus: 48
         memory_gib: 96
@@ -262,6 +300,8 @@ providers:
           baseline_throughput_mbps: 1875.0
           maximum_iops: 60000
           maximum_throughput_mbps: 1875.0
+          maximum_attachments: 25
+          attachment_limit_type: shared
       c7gd.16xlarge:
         vcpus: 64
         memory_gib: 128
@@ -275,6 +315,8 @@ providers:
           baseline_throughput_mbps: 2500.0
           maximum_iops: 80000
           maximum_throughput_mbps: 2500.0
+          maximum_attachments: 25
+          attachment_limit_type: shared
       c7gd.2xlarge:
         vcpus: 8
         memory_gib: 16
@@ -288,6 +330,8 @@ providers:
           baseline_throughput_mbps: 312.5
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 26
+          attachment_limit_type: shared
       c7gd.4xlarge:
         vcpus: 16
         memory_gib: 32
@@ -301,6 +345,8 @@ providers:
           baseline_throughput_mbps: 625.0
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 26
+          attachment_limit_type: shared
       c7gd.8xlarge:
         vcpus: 32
         memory_gib: 64
@@ -314,6 +360,8 @@ providers:
           baseline_throughput_mbps: 1250.0
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 26
+          attachment_limit_type: shared
       c7gd.large:
         vcpus: 2
         memory_gib: 4
@@ -327,6 +375,8 @@ providers:
           baseline_throughput_mbps: 78.75
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 26
+          attachment_limit_type: shared
       c7gd.medium:
         vcpus: 1
         memory_gib: 2
@@ -340,6 +390,8 @@ providers:
           baseline_throughput_mbps: 39.375
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 26
+          attachment_limit_type: shared
       c7gd.metal:
         vcpus: 64
         memory_gib: 128
@@ -353,6 +405,8 @@ providers:
           baseline_throughput_mbps: 2500.0
           maximum_iops: 80000
           maximum_throughput_mbps: 2500.0
+          maximum_attachments: 31
+          attachment_limit_type: shared
       c7gd.xlarge:
         vcpus: 4
         memory_gib: 8
@@ -366,6 +420,8 @@ providers:
           baseline_throughput_mbps: 156.25039999999998
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 26
+          attachment_limit_type: shared
       c8gd.12xlarge:
         vcpus: 48
         memory_gib: 96
@@ -379,6 +435,8 @@ providers:
           baseline_throughput_mbps: 1875.0
           maximum_iops: 60000
           maximum_throughput_mbps: 1875.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       c8gd.16xlarge:
         vcpus: 64
         memory_gib: 128
@@ -392,6 +450,8 @@ providers:
           baseline_throughput_mbps: 2500.0
           maximum_iops: 80000
           maximum_throughput_mbps: 2500.0
+          maximum_attachments: 48
+          attachment_limit_type: dedicated
       c8gd.24xlarge:
         vcpus: 96
         memory_gib: 192
@@ -405,6 +465,8 @@ providers:
           baseline_throughput_mbps: 3750.0
           maximum_iops: 120000
           maximum_throughput_mbps: 3750.0
+          maximum_attachments: 64
+          attachment_limit_type: dedicated
       c8gd.2xlarge:
         vcpus: 8
         memory_gib: 16
@@ -418,6 +480,8 @@ providers:
           baseline_throughput_mbps: 312.5
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       c8gd.48xlarge:
         vcpus: 192
         memory_gib: 384
@@ -431,6 +495,8 @@ providers:
           baseline_throughput_mbps: 5000.0
           maximum_iops: 240000
           maximum_throughput_mbps: 5000.0
+          maximum_attachments: 128
+          attachment_limit_type: dedicated
       c8gd.4xlarge:
         vcpus: 16
         memory_gib: 32
@@ -444,6 +510,8 @@ providers:
           baseline_throughput_mbps: 625.0
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       c8gd.8xlarge:
         vcpus: 32
         memory_gib: 64
@@ -457,6 +525,8 @@ providers:
           baseline_throughput_mbps: 1250.0
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       c8gd.large:
         vcpus: 2
         memory_gib: 4
@@ -470,6 +540,8 @@ providers:
           baseline_throughput_mbps: 78.75
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       c8gd.medium:
         vcpus: 1
         memory_gib: 2
@@ -483,6 +555,8 @@ providers:
           baseline_throughput_mbps: 39.375
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       c8gd.metal-24xl:
         vcpus: 96
         memory_gib: 192
@@ -496,6 +570,8 @@ providers:
           baseline_throughput_mbps: 3750.0
           maximum_iops: 120000
           maximum_throughput_mbps: 3750.0
+          maximum_attachments: 39
+          attachment_limit_type: dedicated
       c8gd.metal-48xl:
         vcpus: 192
         memory_gib: 384
@@ -509,6 +585,8 @@ providers:
           baseline_throughput_mbps: 5000.0
           maximum_iops: 240000
           maximum_throughput_mbps: 5000.0
+          maximum_attachments: 79
+          attachment_limit_type: dedicated
       c8gd.xlarge:
         vcpus: 4
         memory_gib: 8
@@ -522,6 +600,8 @@ providers:
           baseline_throughput_mbps: 156.25
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       c8id.12xlarge:
         vcpus: 48
         memory_gib: 96
@@ -535,6 +615,8 @@ providers:
           baseline_throughput_mbps: 1875.0
           maximum_iops: 60000
           maximum_throughput_mbps: 1875.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       c8id.16xlarge:
         vcpus: 64
         memory_gib: 128
@@ -548,6 +630,8 @@ providers:
           baseline_throughput_mbps: 2500.0
           maximum_iops: 80000
           maximum_throughput_mbps: 2500.0
+          maximum_attachments: 48
+          attachment_limit_type: dedicated
       c8id.24xlarge:
         vcpus: 96
         memory_gib: 192
@@ -561,6 +645,8 @@ providers:
           baseline_throughput_mbps: 3750.0
           maximum_iops: 120000
           maximum_throughput_mbps: 3750.0
+          maximum_attachments: 64
+          attachment_limit_type: dedicated
       c8id.2xlarge:
         vcpus: 8
         memory_gib: 16
@@ -574,6 +660,8 @@ providers:
           baseline_throughput_mbps: 312.5
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       c8id.32xlarge:
         vcpus: 128
         memory_gib: 256
@@ -587,6 +675,8 @@ providers:
           baseline_throughput_mbps: 5000.0
           maximum_iops: 160000
           maximum_throughput_mbps: 5000.0
+          maximum_attachments: 88
+          attachment_limit_type: dedicated
       c8id.48xlarge:
         vcpus: 192
         memory_gib: 384
@@ -600,6 +690,8 @@ providers:
           baseline_throughput_mbps: 7500.0
           maximum_iops: 240000
           maximum_throughput_mbps: 7500.0
+          maximum_attachments: 128
+          attachment_limit_type: dedicated
       c8id.4xlarge:
         vcpus: 16
         memory_gib: 32
@@ -613,6 +705,8 @@ providers:
           baseline_throughput_mbps: 625.0
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       c8id.8xlarge:
         vcpus: 32
         memory_gib: 64
@@ -626,6 +720,8 @@ providers:
           baseline_throughput_mbps: 1250.0
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       c8id.96xlarge:
         vcpus: 384
         memory_gib: 768
@@ -639,6 +735,8 @@ providers:
           baseline_throughput_mbps: 10000.0
           maximum_iops: 480000
           maximum_throughput_mbps: 10000.0
+          maximum_attachments: 128
+          attachment_limit_type: dedicated
       c8id.large:
         vcpus: 2
         memory_gib: 4
@@ -652,6 +750,8 @@ providers:
           baseline_throughput_mbps: 81.25
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       c8id.metal-48xl:
         vcpus: 192
         memory_gib: 384
@@ -665,6 +765,8 @@ providers:
           baseline_throughput_mbps: 7500.0
           maximum_iops: 240000
           maximum_throughput_mbps: 7500.0
+          maximum_attachments: 64
+          attachment_limit_type: dedicated
       c8id.metal-96xl:
         vcpus: 384
         memory_gib: 768
@@ -678,6 +780,8 @@ providers:
           baseline_throughput_mbps: 10000.0
           maximum_iops: 480000
           maximum_throughput_mbps: 10000.0
+          maximum_attachments: 79
+          attachment_limit_type: dedicated
       c8id.xlarge:
         vcpus: 4
         memory_gib: 8
@@ -691,6 +795,8 @@ providers:
           baseline_throughput_mbps: 156.25
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       i7i.12xlarge:
         vcpus: 48
         memory_gib: 384
@@ -704,6 +810,8 @@ providers:
           baseline_throughput_mbps: 1875.0
           maximum_iops: 60000
           maximum_throughput_mbps: 1875.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       i7i.16xlarge:
         vcpus: 64
         memory_gib: 512
@@ -717,6 +825,8 @@ providers:
           baseline_throughput_mbps: 2500.0
           maximum_iops: 80000
           maximum_throughput_mbps: 2500.0
+          maximum_attachments: 48
+          attachment_limit_type: dedicated
       i7i.24xlarge:
         vcpus: 96
         memory_gib: 768
@@ -730,6 +840,8 @@ providers:
           baseline_throughput_mbps: 3750.0
           maximum_iops: 120000
           maximum_throughput_mbps: 3750.0
+          maximum_attachments: 64
+          attachment_limit_type: dedicated
       i7i.2xlarge:
         vcpus: 8
         memory_gib: 64
@@ -743,6 +855,8 @@ providers:
           baseline_throughput_mbps: 312.5
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       i7i.48xlarge:
         vcpus: 192
         memory_gib: 1536
@@ -756,6 +870,8 @@ providers:
           baseline_throughput_mbps: 7500.0
           maximum_iops: 240000
           maximum_throughput_mbps: 7500.0
+          maximum_attachments: 128
+          attachment_limit_type: dedicated
       i7i.4xlarge:
         vcpus: 16
         memory_gib: 128
@@ -769,6 +885,8 @@ providers:
           baseline_throughput_mbps: 625.0
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       i7i.8xlarge:
         vcpus: 32
         memory_gib: 256
@@ -782,6 +900,8 @@ providers:
           baseline_throughput_mbps: 1250.0
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       i7i.large:
         vcpus: 2
         memory_gib: 16
@@ -795,6 +915,8 @@ providers:
           baseline_throughput_mbps: 78.125
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       i7i.metal-24xl:
         vcpus: 96
         memory_gib: 768
@@ -808,6 +930,8 @@ providers:
           baseline_throughput_mbps: 3750.0
           maximum_iops: 120000
           maximum_throughput_mbps: 3750.0
+          maximum_attachments: 39
+          attachment_limit_type: dedicated
       i7i.metal-48xl:
         vcpus: 192
         memory_gib: 1536
@@ -821,6 +945,8 @@ providers:
           baseline_throughput_mbps: 7500.0
           maximum_iops: 240000
           maximum_throughput_mbps: 7500.0
+          maximum_attachments: 79
+          attachment_limit_type: dedicated
       i7i.xlarge:
         vcpus: 4
         memory_gib: 32
@@ -834,6 +960,8 @@ providers:
           baseline_throughput_mbps: 156.25
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       i7ie.12xlarge:
         vcpus: 48
         memory_gib: 384
@@ -847,6 +975,8 @@ providers:
           baseline_throughput_mbps: 1875.0
           maximum_iops: 60000
           maximum_throughput_mbps: 1875.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       i7ie.18xlarge:
         vcpus: 72
         memory_gib: 576
@@ -860,6 +990,8 @@ providers:
           baseline_throughput_mbps: 2812.5
           maximum_iops: 90000
           maximum_throughput_mbps: 2812.5
+          maximum_attachments: 48
+          attachment_limit_type: dedicated
       i7ie.24xlarge:
         vcpus: 96
         memory_gib: 768
@@ -873,6 +1005,8 @@ providers:
           baseline_throughput_mbps: 3750.0
           maximum_iops: 120000
           maximum_throughput_mbps: 3750.0
+          maximum_attachments: 64
+          attachment_limit_type: dedicated
       i7ie.2xlarge:
         vcpus: 8
         memory_gib: 64
@@ -886,6 +1020,8 @@ providers:
           baseline_throughput_mbps: 312.5
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       i7ie.3xlarge:
         vcpus: 12
         memory_gib: 96
@@ -899,6 +1035,8 @@ providers:
           baseline_throughput_mbps: 468.75
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       i7ie.48xlarge:
         vcpus: 192
         memory_gib: 1536
@@ -912,6 +1050,8 @@ providers:
           baseline_throughput_mbps: 7500.0
           maximum_iops: 240000
           maximum_throughput_mbps: 7500.0
+          maximum_attachments: 128
+          attachment_limit_type: dedicated
       i7ie.6xlarge:
         vcpus: 24
         memory_gib: 192
@@ -925,6 +1065,8 @@ providers:
           baseline_throughput_mbps: 937.5
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       i7ie.large:
         vcpus: 2
         memory_gib: 16
@@ -938,6 +1080,8 @@ providers:
           baseline_throughput_mbps: 78.125
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       i7ie.metal-24xl:
         vcpus: 96
         memory_gib: 768
@@ -951,6 +1095,8 @@ providers:
           baseline_throughput_mbps: 3750.0
           maximum_iops: 120000
           maximum_throughput_mbps: 3750.0
+          maximum_attachments: 39
+          attachment_limit_type: dedicated
       i7ie.metal-48xl:
         vcpus: 192
         memory_gib: 1536
@@ -964,6 +1110,8 @@ providers:
           baseline_throughput_mbps: 7500.0
           maximum_iops: 240000
           maximum_throughput_mbps: 7500.0
+          maximum_attachments: 79
+          attachment_limit_type: dedicated
       i7ie.xlarge:
         vcpus: 4
         memory_gib: 32
@@ -977,6 +1125,8 @@ providers:
           baseline_throughput_mbps: 156.25
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       i8g.12xlarge:
         vcpus: 48
         memory_gib: 384
@@ -990,6 +1140,8 @@ providers:
           baseline_throughput_mbps: 1875.0
           maximum_iops: 60000
           maximum_throughput_mbps: 1875.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       i8g.16xlarge:
         vcpus: 64
         memory_gib: 512
@@ -1003,6 +1155,8 @@ providers:
           baseline_throughput_mbps: 2500.0
           maximum_iops: 80000
           maximum_throughput_mbps: 2500.0
+          maximum_attachments: 48
+          attachment_limit_type: dedicated
       i8g.24xlarge:
         vcpus: 96
         memory_gib: 768
@@ -1016,6 +1170,8 @@ providers:
           baseline_throughput_mbps: 3750.0
           maximum_iops: 120000
           maximum_throughput_mbps: 3750.0
+          maximum_attachments: 64
+          attachment_limit_type: dedicated
       i8g.2xlarge:
         vcpus: 8
         memory_gib: 64
@@ -1029,6 +1185,8 @@ providers:
           baseline_throughput_mbps: 312.5
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       i8g.48xlarge:
         vcpus: 192
         memory_gib: 1536
@@ -1042,6 +1200,8 @@ providers:
           baseline_throughput_mbps: 7500.0
           maximum_iops: 240000
           maximum_throughput_mbps: 7500.0
+          maximum_attachments: 128
+          attachment_limit_type: dedicated
       i8g.4xlarge:
         vcpus: 16
         memory_gib: 128
@@ -1055,6 +1215,8 @@ providers:
           baseline_throughput_mbps: 625.0
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       i8g.8xlarge:
         vcpus: 32
         memory_gib: 256
@@ -1068,6 +1230,8 @@ providers:
           baseline_throughput_mbps: 1250.0
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       i8g.large:
         vcpus: 2
         memory_gib: 16
@@ -1081,6 +1245,8 @@ providers:
           baseline_throughput_mbps: 78.125
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       i8g.metal-24xl:
         vcpus: 96
         memory_gib: 768
@@ -1094,6 +1260,8 @@ providers:
           baseline_throughput_mbps: 3750.0
           maximum_iops: 120000
           maximum_throughput_mbps: 3750.0
+          maximum_attachments: 39
+          attachment_limit_type: dedicated
       i8g.metal-48xl:
         vcpus: 192
         memory_gib: 1536
@@ -1107,6 +1275,8 @@ providers:
           baseline_throughput_mbps: 7500.0
           maximum_iops: 240000
           maximum_throughput_mbps: 7500.0
+          maximum_attachments: 79
+          attachment_limit_type: dedicated
       i8g.xlarge:
         vcpus: 4
         memory_gib: 32
@@ -1120,6 +1290,8 @@ providers:
           baseline_throughput_mbps: 156.25
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       i8ge.12xlarge:
         vcpus: 48
         memory_gib: 384
@@ -1133,6 +1305,8 @@ providers:
           baseline_throughput_mbps: 1875.0
           maximum_iops: 60000
           maximum_throughput_mbps: 1875.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       i8ge.18xlarge:
         vcpus: 72
         memory_gib: 576
@@ -1146,6 +1320,8 @@ providers:
           baseline_throughput_mbps: 2812.5
           maximum_iops: 90000
           maximum_throughput_mbps: 2812.5
+          maximum_attachments: 48
+          attachment_limit_type: dedicated
       i8ge.24xlarge:
         vcpus: 96
         memory_gib: 768
@@ -1159,6 +1335,8 @@ providers:
           baseline_throughput_mbps: 3750.0
           maximum_iops: 120000
           maximum_throughput_mbps: 3750.0
+          maximum_attachments: 64
+          attachment_limit_type: dedicated
       i8ge.2xlarge:
         vcpus: 8
         memory_gib: 64
@@ -1172,6 +1350,8 @@ providers:
           baseline_throughput_mbps: 312.5
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       i8ge.3xlarge:
         vcpus: 12
         memory_gib: 96
@@ -1185,6 +1365,8 @@ providers:
           baseline_throughput_mbps: 468.75
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       i8ge.48xlarge:
         vcpus: 192
         memory_gib: 1536
@@ -1198,6 +1380,8 @@ providers:
           baseline_throughput_mbps: 7500.0
           maximum_iops: 240000
           maximum_throughput_mbps: 7500.0
+          maximum_attachments: 128
+          attachment_limit_type: dedicated
       i8ge.6xlarge:
         vcpus: 24
         memory_gib: 192
@@ -1211,6 +1395,8 @@ providers:
           baseline_throughput_mbps: 937.5
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       i8ge.large:
         vcpus: 2
         memory_gib: 16
@@ -1224,6 +1410,8 @@ providers:
           baseline_throughput_mbps: 78.125
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       i8ge.metal-24xl:
         vcpus: 96
         memory_gib: 768
@@ -1237,6 +1425,8 @@ providers:
           baseline_throughput_mbps: 3750.0
           maximum_iops: 120000
           maximum_throughput_mbps: 3750.0
+          maximum_attachments: 39
+          attachment_limit_type: dedicated
       i8ge.metal-48xl:
         vcpus: 192
         memory_gib: 1536
@@ -1250,6 +1440,8 @@ providers:
           baseline_throughput_mbps: 7500.0
           maximum_iops: 240000
           maximum_throughput_mbps: 7500.0
+          maximum_attachments: 79
+          attachment_limit_type: dedicated
       i8ge.xlarge:
         vcpus: 4
         memory_gib: 32
@@ -1263,6 +1455,8 @@ providers:
           baseline_throughput_mbps: 156.25
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       m6a.12xlarge:
         vcpus: 48
         memory_gib: 192
@@ -1272,6 +1466,8 @@ providers:
           baseline_throughput_mbps: 1875.0
           maximum_iops: 60000
           maximum_throughput_mbps: 1875.0
+          maximum_attachments: 27
+          attachment_limit_type: shared
       m6a.16xlarge:
         vcpus: 64
         memory_gib: 256
@@ -1281,6 +1477,8 @@ providers:
           baseline_throughput_mbps: 2500.0
           maximum_iops: 80000
           maximum_throughput_mbps: 2500.0
+          maximum_attachments: 27
+          attachment_limit_type: shared
       m6a.24xlarge:
         vcpus: 96
         memory_gib: 384
@@ -1290,6 +1488,8 @@ providers:
           baseline_throughput_mbps: 3750.0
           maximum_iops: 120000
           maximum_throughput_mbps: 3750.0
+          maximum_attachments: 27
+          attachment_limit_type: shared
       m6a.2xlarge:
         vcpus: 8
         memory_gib: 32
@@ -1299,6 +1499,8 @@ providers:
           baseline_throughput_mbps: 312.5
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 27
+          attachment_limit_type: shared
       m6a.32xlarge:
         vcpus: 128
         memory_gib: 512
@@ -1308,6 +1510,8 @@ providers:
           baseline_throughput_mbps: 5000.0
           maximum_iops: 160000
           maximum_throughput_mbps: 5000.0
+          maximum_attachments: 27
+          attachment_limit_type: shared
       m6a.48xlarge:
         vcpus: 192
         memory_gib: 768
@@ -1317,6 +1521,8 @@ providers:
           baseline_throughput_mbps: 5000.0
           maximum_iops: 240000
           maximum_throughput_mbps: 5000.0
+          maximum_attachments: 27
+          attachment_limit_type: shared
       m6a.4xlarge:
         vcpus: 16
         memory_gib: 64
@@ -1326,6 +1532,8 @@ providers:
           baseline_throughput_mbps: 625.0
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 27
+          attachment_limit_type: shared
       m6a.8xlarge:
         vcpus: 32
         memory_gib: 128
@@ -1335,6 +1543,8 @@ providers:
           baseline_throughput_mbps: 1250.0
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 27
+          attachment_limit_type: shared
       m6a.large:
         vcpus: 2
         memory_gib: 8
@@ -1344,6 +1554,8 @@ providers:
           baseline_throughput_mbps: 81.25
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 27
+          attachment_limit_type: shared
       m6a.metal:
         vcpus: 192
         memory_gib: 768
@@ -1353,6 +1565,8 @@ providers:
           baseline_throughput_mbps: 5000.0
           maximum_iops: 240000
           maximum_throughput_mbps: 5000.0
+          maximum_attachments: 31
+          attachment_limit_type: shared
       m6a.xlarge:
         vcpus: 4
         memory_gib: 16
@@ -1362,6 +1576,8 @@ providers:
           baseline_throughput_mbps: 156.25
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 27
+          attachment_limit_type: shared
       m6gd.12xlarge:
         vcpus: 48
         memory_gib: 192
@@ -1375,6 +1591,8 @@ providers:
           baseline_throughput_mbps: 1781.25
           maximum_iops: 50000
           maximum_throughput_mbps: 1781.25
+          maximum_attachments: 25
+          attachment_limit_type: shared
       m6gd.16xlarge:
         vcpus: 64
         memory_gib: 256
@@ -1388,6 +1606,8 @@ providers:
           baseline_throughput_mbps: 2375.0
           maximum_iops: 80000
           maximum_throughput_mbps: 2375.0
+          maximum_attachments: 25
+          attachment_limit_type: shared
       m6gd.2xlarge:
         vcpus: 8
         memory_gib: 32
@@ -1401,6 +1621,8 @@ providers:
           baseline_throughput_mbps: 296.875
           maximum_iops: 20000
           maximum_throughput_mbps: 593.75
+          maximum_attachments: 26
+          attachment_limit_type: shared
       m6gd.4xlarge:
         vcpus: 16
         memory_gib: 64
@@ -1414,6 +1636,8 @@ providers:
           baseline_throughput_mbps: 593.75
           maximum_iops: 20000
           maximum_throughput_mbps: 593.75
+          maximum_attachments: 26
+          attachment_limit_type: shared
       m6gd.8xlarge:
         vcpus: 32
         memory_gib: 128
@@ -1427,6 +1651,8 @@ providers:
           baseline_throughput_mbps: 1187.5
           maximum_iops: 40000
           maximum_throughput_mbps: 1187.5
+          maximum_attachments: 26
+          attachment_limit_type: shared
       m6gd.large:
         vcpus: 2
         memory_gib: 8
@@ -1440,6 +1666,8 @@ providers:
           baseline_throughput_mbps: 78.75
           maximum_iops: 20000
           maximum_throughput_mbps: 593.75
+          maximum_attachments: 26
+          attachment_limit_type: shared
       m6gd.medium:
         vcpus: 1
         memory_gib: 4
@@ -1453,6 +1681,8 @@ providers:
           baseline_throughput_mbps: 39.375
           maximum_iops: 20000
           maximum_throughput_mbps: 593.75
+          maximum_attachments: 26
+          attachment_limit_type: shared
       m6gd.metal:
         vcpus: 64
         memory_gib: 256
@@ -1466,6 +1696,8 @@ providers:
           baseline_throughput_mbps: 2375.0
           maximum_iops: 80000
           maximum_throughput_mbps: 2375.0
+          maximum_attachments: 31
+          attachment_limit_type: shared
       m6gd.xlarge:
         vcpus: 4
         memory_gib: 16
@@ -1479,6 +1711,8 @@ providers:
           baseline_throughput_mbps: 148.5
           maximum_iops: 20000
           maximum_throughput_mbps: 593.75
+          maximum_attachments: 26
+          attachment_limit_type: shared
       m6id.12xlarge:
         vcpus: 48
         memory_gib: 192
@@ -1492,6 +1726,8 @@ providers:
           baseline_throughput_mbps: 1875.0
           maximum_iops: 60000
           maximum_throughput_mbps: 1875.0
+          maximum_attachments: 25
+          attachment_limit_type: shared
       m6id.16xlarge:
         vcpus: 64
         memory_gib: 256
@@ -1505,6 +1741,8 @@ providers:
           baseline_throughput_mbps: 2500.0
           maximum_iops: 80000
           maximum_throughput_mbps: 2500.0
+          maximum_attachments: 25
+          attachment_limit_type: shared
       m6id.24xlarge:
         vcpus: 96
         memory_gib: 384
@@ -1518,6 +1756,8 @@ providers:
           baseline_throughput_mbps: 3750.0
           maximum_iops: 120000
           maximum_throughput_mbps: 3750.0
+          maximum_attachments: 23
+          attachment_limit_type: shared
       m6id.2xlarge:
         vcpus: 8
         memory_gib: 32
@@ -1531,6 +1771,8 @@ providers:
           baseline_throughput_mbps: 312.5
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 26
+          attachment_limit_type: shared
       m6id.32xlarge:
         vcpus: 128
         memory_gib: 512
@@ -1544,6 +1786,8 @@ providers:
           baseline_throughput_mbps: 5000.0
           maximum_iops: 160000
           maximum_throughput_mbps: 5000.0
+          maximum_attachments: 23
+          attachment_limit_type: shared
       m6id.4xlarge:
         vcpus: 16
         memory_gib: 64
@@ -1557,6 +1801,8 @@ providers:
           baseline_throughput_mbps: 625.0
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 26
+          attachment_limit_type: shared
       m6id.8xlarge:
         vcpus: 32
         memory_gib: 128
@@ -1570,6 +1816,8 @@ providers:
           baseline_throughput_mbps: 1250.0
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 26
+          attachment_limit_type: shared
       m6id.large:
         vcpus: 2
         memory_gib: 8
@@ -1583,6 +1831,8 @@ providers:
           baseline_throughput_mbps: 81.25
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 26
+          attachment_limit_type: shared
       m6id.metal:
         vcpus: 128
         memory_gib: 512
@@ -1596,6 +1846,8 @@ providers:
           baseline_throughput_mbps: 5000.0
           maximum_iops: 160000
           maximum_throughput_mbps: 5000.0
+          maximum_attachments: 31
+          attachment_limit_type: shared
       m6id.xlarge:
         vcpus: 4
         memory_gib: 16
@@ -1609,6 +1861,8 @@ providers:
           baseline_throughput_mbps: 156.25
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 26
+          attachment_limit_type: shared
       m6idn.12xlarge:
         vcpus: 48
         memory_gib: 192
@@ -1622,6 +1876,8 @@ providers:
           baseline_throughput_mbps: 4687.5
           maximum_iops: 150000
           maximum_throughput_mbps: 4687.5
+          maximum_attachments: 25
+          attachment_limit_type: shared
       m6idn.16xlarge:
         vcpus: 64
         memory_gib: 256
@@ -1635,6 +1891,8 @@ providers:
           baseline_throughput_mbps: 6250.0
           maximum_iops: 200000
           maximum_throughput_mbps: 6250.0
+          maximum_attachments: 25
+          attachment_limit_type: shared
       m6idn.24xlarge:
         vcpus: 96
         memory_gib: 384
@@ -1648,6 +1906,8 @@ providers:
           baseline_throughput_mbps: 9375.0
           maximum_iops: 300000
           maximum_throughput_mbps: 9375.0
+          maximum_attachments: 23
+          attachment_limit_type: shared
       m6idn.2xlarge:
         vcpus: 8
         memory_gib: 32
@@ -1661,6 +1921,8 @@ providers:
           baseline_throughput_mbps: 781.25
           maximum_iops: 100000
           maximum_throughput_mbps: 3125.0
+          maximum_attachments: 26
+          attachment_limit_type: shared
       m6idn.32xlarge:
         vcpus: 128
         memory_gib: 512
@@ -1674,6 +1936,8 @@ providers:
           baseline_throughput_mbps: 12500.0
           maximum_iops: 400000
           maximum_throughput_mbps: 12500.0
+          maximum_attachments: 23
+          attachment_limit_type: shared
       m6idn.4xlarge:
         vcpus: 16
         memory_gib: 64
@@ -1687,6 +1951,8 @@ providers:
           baseline_throughput_mbps: 1562.5
           maximum_iops: 100000
           maximum_throughput_mbps: 3125.0
+          maximum_attachments: 26
+          attachment_limit_type: shared
       m6idn.8xlarge:
         vcpus: 32
         memory_gib: 128
@@ -1700,6 +1966,8 @@ providers:
           baseline_throughput_mbps: 3125.0
           maximum_iops: 100000
           maximum_throughput_mbps: 3125.0
+          maximum_attachments: 26
+          attachment_limit_type: shared
       m6idn.large:
         vcpus: 2
         memory_gib: 8
@@ -1713,6 +1981,8 @@ providers:
           baseline_throughput_mbps: 195.3125
           maximum_iops: 100000
           maximum_throughput_mbps: 3125.0
+          maximum_attachments: 26
+          attachment_limit_type: shared
       m6idn.metal:
         vcpus: 128
         memory_gib: 512
@@ -1726,6 +1996,8 @@ providers:
           baseline_throughput_mbps: 12500.0
           maximum_iops: 400000
           maximum_throughput_mbps: 12500.0
+          maximum_attachments: 31
+          attachment_limit_type: shared
       m6idn.xlarge:
         vcpus: 4
         memory_gib: 16
@@ -1739,6 +2011,8 @@ providers:
           baseline_throughput_mbps: 390.625
           maximum_iops: 100000
           maximum_throughput_mbps: 3125.0
+          maximum_attachments: 26
+          attachment_limit_type: shared
       m7a.12xlarge:
         vcpus: 48
         memory_gib: 192
@@ -1748,6 +2022,8 @@ providers:
           baseline_throughput_mbps: 1875.0
           maximum_iops: 60000
           maximum_throughput_mbps: 1875.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       m7a.16xlarge:
         vcpus: 64
         memory_gib: 256
@@ -1757,6 +2033,8 @@ providers:
           baseline_throughput_mbps: 2500.0
           maximum_iops: 80000
           maximum_throughput_mbps: 2500.0
+          maximum_attachments: 48
+          attachment_limit_type: dedicated
       m7a.24xlarge:
         vcpus: 96
         memory_gib: 384
@@ -1766,6 +2044,8 @@ providers:
           baseline_throughput_mbps: 3750.0
           maximum_iops: 120000
           maximum_throughput_mbps: 3750.0
+          maximum_attachments: 64
+          attachment_limit_type: dedicated
       m7a.2xlarge:
         vcpus: 8
         memory_gib: 32
@@ -1775,6 +2055,8 @@ providers:
           baseline_throughput_mbps: 312.5
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       m7a.32xlarge:
         vcpus: 128
         memory_gib: 512
@@ -1784,6 +2066,8 @@ providers:
           baseline_throughput_mbps: 5000.0
           maximum_iops: 160000
           maximum_throughput_mbps: 5000.0
+          maximum_attachments: 88
+          attachment_limit_type: dedicated
       m7a.48xlarge:
         vcpus: 192
         memory_gib: 768
@@ -1793,6 +2077,8 @@ providers:
           baseline_throughput_mbps: 5000.0
           maximum_iops: 240000
           maximum_throughput_mbps: 5000.0
+          maximum_attachments: 128
+          attachment_limit_type: dedicated
       m7a.4xlarge:
         vcpus: 16
         memory_gib: 64
@@ -1802,6 +2088,8 @@ providers:
           baseline_throughput_mbps: 625.0
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       m7a.8xlarge:
         vcpus: 32
         memory_gib: 128
@@ -1811,6 +2099,8 @@ providers:
           baseline_throughput_mbps: 1250.0
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       m7a.large:
         vcpus: 2
         memory_gib: 8
@@ -1820,6 +2110,8 @@ providers:
           baseline_throughput_mbps: 81.25
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       m7a.medium:
         vcpus: 1
         memory_gib: 4
@@ -1829,6 +2121,8 @@ providers:
           baseline_throughput_mbps: 40.625
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       m7a.metal-48xl:
         vcpus: 192
         memory_gib: 768
@@ -1838,6 +2132,8 @@ providers:
           baseline_throughput_mbps: 5000.0
           maximum_iops: 240000
           maximum_throughput_mbps: 5000.0
+          maximum_attachments: 79
+          attachment_limit_type: dedicated
       m7a.xlarge:
         vcpus: 4
         memory_gib: 16
@@ -1847,6 +2143,8 @@ providers:
           baseline_throughput_mbps: 156.25
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       m7g.12xlarge:
         vcpus: 48
         memory_gib: 192
@@ -1856,6 +2154,8 @@ providers:
           baseline_throughput_mbps: 1875.0
           maximum_iops: 60000
           maximum_throughput_mbps: 1875.0
+          maximum_attachments: 27
+          attachment_limit_type: shared
       m7g.16xlarge:
         vcpus: 64
         memory_gib: 256
@@ -1865,6 +2165,8 @@ providers:
           baseline_throughput_mbps: 2500.0
           maximum_iops: 80000
           maximum_throughput_mbps: 2500.0
+          maximum_attachments: 27
+          attachment_limit_type: shared
       m7g.2xlarge:
         vcpus: 8
         memory_gib: 32
@@ -1874,6 +2176,8 @@ providers:
           baseline_throughput_mbps: 312.5
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 27
+          attachment_limit_type: shared
       m7g.4xlarge:
         vcpus: 16
         memory_gib: 64
@@ -1883,6 +2187,8 @@ providers:
           baseline_throughput_mbps: 625.0
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 27
+          attachment_limit_type: shared
       m7g.8xlarge:
         vcpus: 32
         memory_gib: 128
@@ -1892,6 +2198,8 @@ providers:
           baseline_throughput_mbps: 1250.0
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 27
+          attachment_limit_type: shared
       m7g.large:
         vcpus: 2
         memory_gib: 8
@@ -1901,6 +2209,8 @@ providers:
           baseline_throughput_mbps: 78.75
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 27
+          attachment_limit_type: shared
       m7g.medium:
         vcpus: 1
         memory_gib: 4
@@ -1910,6 +2220,8 @@ providers:
           baseline_throughput_mbps: 39.375
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 27
+          attachment_limit_type: shared
       m7g.metal:
         vcpus: 64
         memory_gib: 256
@@ -1919,6 +2231,8 @@ providers:
           baseline_throughput_mbps: 2500.0
           maximum_iops: 80000
           maximum_throughput_mbps: 2500.0
+          maximum_attachments: 31
+          attachment_limit_type: shared
       m7g.xlarge:
         vcpus: 4
         memory_gib: 16
@@ -1928,6 +2242,8 @@ providers:
           baseline_throughput_mbps: 156.25039999999998
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 27
+          attachment_limit_type: shared
       m7gd.12xlarge:
         vcpus: 48
         memory_gib: 192
@@ -1941,6 +2257,8 @@ providers:
           baseline_throughput_mbps: 1875.0
           maximum_iops: 60000
           maximum_throughput_mbps: 1875.0
+          maximum_attachments: 25
+          attachment_limit_type: shared
       m7gd.16xlarge:
         vcpus: 64
         memory_gib: 256
@@ -1954,6 +2272,8 @@ providers:
           baseline_throughput_mbps: 2500.0
           maximum_iops: 80000
           maximum_throughput_mbps: 2500.0
+          maximum_attachments: 25
+          attachment_limit_type: shared
       m7gd.2xlarge:
         vcpus: 8
         memory_gib: 32
@@ -1967,6 +2287,8 @@ providers:
           baseline_throughput_mbps: 312.5
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 26
+          attachment_limit_type: shared
       m7gd.4xlarge:
         vcpus: 16
         memory_gib: 64
@@ -1980,6 +2302,8 @@ providers:
           baseline_throughput_mbps: 625.0
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 26
+          attachment_limit_type: shared
       m7gd.8xlarge:
         vcpus: 32
         memory_gib: 128
@@ -1993,6 +2317,8 @@ providers:
           baseline_throughput_mbps: 1250.0
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 26
+          attachment_limit_type: shared
       m7gd.large:
         vcpus: 2
         memory_gib: 8
@@ -2006,6 +2332,8 @@ providers:
           baseline_throughput_mbps: 78.75
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 26
+          attachment_limit_type: shared
       m7gd.medium:
         vcpus: 1
         memory_gib: 4
@@ -2019,6 +2347,8 @@ providers:
           baseline_throughput_mbps: 39.375
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 26
+          attachment_limit_type: shared
       m7gd.metal:
         vcpus: 64
         memory_gib: 256
@@ -2032,6 +2362,8 @@ providers:
           baseline_throughput_mbps: 2500.0
           maximum_iops: 80000
           maximum_throughput_mbps: 2500.0
+          maximum_attachments: 31
+          attachment_limit_type: shared
       m7gd.xlarge:
         vcpus: 4
         memory_gib: 16
@@ -2045,6 +2377,8 @@ providers:
           baseline_throughput_mbps: 156.25039999999998
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 26
+          attachment_limit_type: shared
       m7i.12xlarge:
         vcpus: 48
         memory_gib: 192
@@ -2054,6 +2388,8 @@ providers:
           baseline_throughput_mbps: 1875.0
           maximum_iops: 60000
           maximum_throughput_mbps: 1875.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       m7i.16xlarge:
         vcpus: 64
         memory_gib: 256
@@ -2063,6 +2399,8 @@ providers:
           baseline_throughput_mbps: 2500.0
           maximum_iops: 80000
           maximum_throughput_mbps: 2500.0
+          maximum_attachments: 48
+          attachment_limit_type: dedicated
       m7i.24xlarge:
         vcpus: 96
         memory_gib: 384
@@ -2072,6 +2410,8 @@ providers:
           baseline_throughput_mbps: 3750.0
           maximum_iops: 120000
           maximum_throughput_mbps: 3750.0
+          maximum_attachments: 64
+          attachment_limit_type: dedicated
       m7i.2xlarge:
         vcpus: 8
         memory_gib: 32
@@ -2081,6 +2421,8 @@ providers:
           baseline_throughput_mbps: 312.5
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       m7i.48xlarge:
         vcpus: 192
         memory_gib: 768
@@ -2090,6 +2432,8 @@ providers:
           baseline_throughput_mbps: 5000.0
           maximum_iops: 240000
           maximum_throughput_mbps: 5000.0
+          maximum_attachments: 128
+          attachment_limit_type: dedicated
       m7i.4xlarge:
         vcpus: 16
         memory_gib: 64
@@ -2099,6 +2443,8 @@ providers:
           baseline_throughput_mbps: 625.0
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       m7i.8xlarge:
         vcpus: 32
         memory_gib: 128
@@ -2108,6 +2454,8 @@ providers:
           baseline_throughput_mbps: 1250.0
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       m7i.large:
         vcpus: 2
         memory_gib: 8
@@ -2117,6 +2465,8 @@ providers:
           baseline_throughput_mbps: 81.25
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       m7i.metal-24xl:
         vcpus: 96
         memory_gib: 384
@@ -2126,6 +2476,8 @@ providers:
           baseline_throughput_mbps: 3750.0
           maximum_iops: 120000
           maximum_throughput_mbps: 3750.0
+          maximum_attachments: 39
+          attachment_limit_type: dedicated
       m7i.metal-48xl:
         vcpus: 192
         memory_gib: 768
@@ -2135,6 +2487,8 @@ providers:
           baseline_throughput_mbps: 5000.0
           maximum_iops: 240000
           maximum_throughput_mbps: 5000.0
+          maximum_attachments: 79
+          attachment_limit_type: dedicated
       m7i.xlarge:
         vcpus: 4
         memory_gib: 16
@@ -2144,6 +2498,8 @@ providers:
           baseline_throughput_mbps: 156.25
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       m8a.12xlarge:
         vcpus: 48
         memory_gib: 192
@@ -2153,6 +2509,8 @@ providers:
           baseline_throughput_mbps: 1875.0
           maximum_iops: 60000
           maximum_throughput_mbps: 1875.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       m8a.16xlarge:
         vcpus: 64
         memory_gib: 256
@@ -2162,6 +2520,8 @@ providers:
           baseline_throughput_mbps: 2500.0
           maximum_iops: 80000
           maximum_throughput_mbps: 2500.0
+          maximum_attachments: 48
+          attachment_limit_type: dedicated
       m8a.24xlarge:
         vcpus: 96
         memory_gib: 384
@@ -2171,6 +2531,8 @@ providers:
           baseline_throughput_mbps: 3750.0
           maximum_iops: 120000
           maximum_throughput_mbps: 3750.0
+          maximum_attachments: 64
+          attachment_limit_type: dedicated
       m8a.2xlarge:
         vcpus: 8
         memory_gib: 32
@@ -2180,6 +2542,8 @@ providers:
           baseline_throughput_mbps: 312.5
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       m8a.48xlarge:
         vcpus: 192
         memory_gib: 768
@@ -2189,6 +2553,8 @@ providers:
           baseline_throughput_mbps: 7500.0
           maximum_iops: 240000
           maximum_throughput_mbps: 7500.0
+          maximum_attachments: 128
+          attachment_limit_type: dedicated
       m8a.4xlarge:
         vcpus: 16
         memory_gib: 64
@@ -2198,6 +2564,8 @@ providers:
           baseline_throughput_mbps: 625.0
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       m8a.8xlarge:
         vcpus: 32
         memory_gib: 128
@@ -2207,6 +2575,8 @@ providers:
           baseline_throughput_mbps: 1250.0
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       m8a.large:
         vcpus: 2
         memory_gib: 8
@@ -2216,6 +2586,8 @@ providers:
           baseline_throughput_mbps: 81.25
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       m8a.medium:
         vcpus: 1
         memory_gib: 4
@@ -2225,6 +2597,8 @@ providers:
           baseline_throughput_mbps: 40.625
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       m8a.metal-24xl:
         vcpus: 96
         memory_gib: 384
@@ -2234,6 +2608,8 @@ providers:
           baseline_throughput_mbps: 3750.0
           maximum_iops: 120000
           maximum_throughput_mbps: 3750.0
+          maximum_attachments: 64
+          attachment_limit_type: dedicated
       m8a.metal-48xl:
         vcpus: 192
         memory_gib: 768
@@ -2243,6 +2619,8 @@ providers:
           baseline_throughput_mbps: 7500.0
           maximum_iops: 240000
           maximum_throughput_mbps: 7500.0
+          maximum_attachments: 79
+          attachment_limit_type: dedicated
       m8a.xlarge:
         vcpus: 4
         memory_gib: 16
@@ -2252,6 +2630,8 @@ providers:
           baseline_throughput_mbps: 156.25
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       m8g.12xlarge:
         vcpus: 48
         memory_gib: 192
@@ -2261,6 +2641,8 @@ providers:
           baseline_throughput_mbps: 1875.0
           maximum_iops: 60000
           maximum_throughput_mbps: 1875.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       m8g.16xlarge:
         vcpus: 64
         memory_gib: 256
@@ -2270,6 +2652,8 @@ providers:
           baseline_throughput_mbps: 2500.0
           maximum_iops: 80000
           maximum_throughput_mbps: 2500.0
+          maximum_attachments: 48
+          attachment_limit_type: dedicated
       m8g.24xlarge:
         vcpus: 96
         memory_gib: 384
@@ -2279,6 +2663,8 @@ providers:
           baseline_throughput_mbps: 3750.0
           maximum_iops: 120000
           maximum_throughput_mbps: 3750.0
+          maximum_attachments: 64
+          attachment_limit_type: dedicated
       m8g.2xlarge:
         vcpus: 8
         memory_gib: 32
@@ -2288,6 +2674,8 @@ providers:
           baseline_throughput_mbps: 312.5
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       m8g.48xlarge:
         vcpus: 192
         memory_gib: 768
@@ -2297,6 +2685,8 @@ providers:
           baseline_throughput_mbps: 5000.0
           maximum_iops: 240000
           maximum_throughput_mbps: 5000.0
+          maximum_attachments: 128
+          attachment_limit_type: dedicated
       m8g.4xlarge:
         vcpus: 16
         memory_gib: 64
@@ -2306,6 +2696,8 @@ providers:
           baseline_throughput_mbps: 625.0
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       m8g.8xlarge:
         vcpus: 32
         memory_gib: 128
@@ -2315,6 +2707,8 @@ providers:
           baseline_throughput_mbps: 1250.0
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       m8g.large:
         vcpus: 2
         memory_gib: 8
@@ -2324,6 +2718,8 @@ providers:
           baseline_throughput_mbps: 78.75
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       m8g.medium:
         vcpus: 1
         memory_gib: 4
@@ -2333,6 +2729,8 @@ providers:
           baseline_throughput_mbps: 39.375
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       m8g.metal-24xl:
         vcpus: 96
         memory_gib: 384
@@ -2342,6 +2740,8 @@ providers:
           baseline_throughput_mbps: 3750.0
           maximum_iops: 120000
           maximum_throughput_mbps: 3750.0
+          maximum_attachments: 39
+          attachment_limit_type: dedicated
       m8g.metal-48xl:
         vcpus: 192
         memory_gib: 768
@@ -2351,6 +2751,8 @@ providers:
           baseline_throughput_mbps: 5000.0
           maximum_iops: 240000
           maximum_throughput_mbps: 5000.0
+          maximum_attachments: 79
+          attachment_limit_type: dedicated
       m8g.xlarge:
         vcpus: 4
         memory_gib: 16
@@ -2360,6 +2762,8 @@ providers:
           baseline_throughput_mbps: 156.25
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       m8gd.12xlarge:
         vcpus: 48
         memory_gib: 192
@@ -2373,6 +2777,8 @@ providers:
           baseline_throughput_mbps: 1875.0
           maximum_iops: 60000
           maximum_throughput_mbps: 1875.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       m8gd.16xlarge:
         vcpus: 64
         memory_gib: 256
@@ -2386,6 +2792,8 @@ providers:
           baseline_throughput_mbps: 2500.0
           maximum_iops: 80000
           maximum_throughput_mbps: 2500.0
+          maximum_attachments: 48
+          attachment_limit_type: dedicated
       m8gd.24xlarge:
         vcpus: 96
         memory_gib: 384
@@ -2399,6 +2807,8 @@ providers:
           baseline_throughput_mbps: 3750.0
           maximum_iops: 120000
           maximum_throughput_mbps: 3750.0
+          maximum_attachments: 64
+          attachment_limit_type: dedicated
       m8gd.2xlarge:
         vcpus: 8
         memory_gib: 32
@@ -2412,6 +2822,8 @@ providers:
           baseline_throughput_mbps: 312.5
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       m8gd.48xlarge:
         vcpus: 192
         memory_gib: 768
@@ -2425,6 +2837,8 @@ providers:
           baseline_throughput_mbps: 5000.0
           maximum_iops: 240000
           maximum_throughput_mbps: 5000.0
+          maximum_attachments: 128
+          attachment_limit_type: dedicated
       m8gd.4xlarge:
         vcpus: 16
         memory_gib: 64
@@ -2438,6 +2852,8 @@ providers:
           baseline_throughput_mbps: 625.0
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       m8gd.8xlarge:
         vcpus: 32
         memory_gib: 128
@@ -2451,6 +2867,8 @@ providers:
           baseline_throughput_mbps: 1250.0
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       m8gd.large:
         vcpus: 2
         memory_gib: 8
@@ -2464,6 +2882,8 @@ providers:
           baseline_throughput_mbps: 78.75
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       m8gd.medium:
         vcpus: 1
         memory_gib: 4
@@ -2477,6 +2897,8 @@ providers:
           baseline_throughput_mbps: 39.375
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       m8gd.metal-24xl:
         vcpus: 96
         memory_gib: 384
@@ -2490,6 +2912,8 @@ providers:
           baseline_throughput_mbps: 3750.0
           maximum_iops: 120000
           maximum_throughput_mbps: 3750.0
+          maximum_attachments: 39
+          attachment_limit_type: dedicated
       m8gd.metal-48xl:
         vcpus: 192
         memory_gib: 768
@@ -2503,6 +2927,8 @@ providers:
           baseline_throughput_mbps: 5000.0
           maximum_iops: 240000
           maximum_throughput_mbps: 5000.0
+          maximum_attachments: 79
+          attachment_limit_type: dedicated
       m8gd.xlarge:
         vcpus: 4
         memory_gib: 16
@@ -2516,6 +2942,8 @@ providers:
           baseline_throughput_mbps: 156.25
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       m8i.12xlarge:
         vcpus: 48
         memory_gib: 192
@@ -2525,6 +2953,8 @@ providers:
           baseline_throughput_mbps: 1875.0
           maximum_iops: 60000
           maximum_throughput_mbps: 1875.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       m8i.16xlarge:
         vcpus: 64
         memory_gib: 256
@@ -2534,6 +2964,8 @@ providers:
           baseline_throughput_mbps: 2500.0
           maximum_iops: 80000
           maximum_throughput_mbps: 2500.0
+          maximum_attachments: 48
+          attachment_limit_type: dedicated
       m8i.24xlarge:
         vcpus: 96
         memory_gib: 384
@@ -2543,6 +2975,8 @@ providers:
           baseline_throughput_mbps: 3750.0
           maximum_iops: 120000
           maximum_throughput_mbps: 3750.0
+          maximum_attachments: 64
+          attachment_limit_type: dedicated
       m8i.2xlarge:
         vcpus: 8
         memory_gib: 32
@@ -2552,6 +2986,8 @@ providers:
           baseline_throughput_mbps: 312.5
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       m8i.32xlarge:
         vcpus: 128
         memory_gib: 512
@@ -2561,6 +2997,8 @@ providers:
           baseline_throughput_mbps: 5000.0
           maximum_iops: 160000
           maximum_throughput_mbps: 5000.0
+          maximum_attachments: 88
+          attachment_limit_type: dedicated
       m8i.48xlarge:
         vcpus: 192
         memory_gib: 768
@@ -2570,6 +3008,8 @@ providers:
           baseline_throughput_mbps: 7500.0
           maximum_iops: 240000
           maximum_throughput_mbps: 7500.0
+          maximum_attachments: 128
+          attachment_limit_type: dedicated
       m8i.4xlarge:
         vcpus: 16
         memory_gib: 64
@@ -2579,6 +3019,8 @@ providers:
           baseline_throughput_mbps: 625.0
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       m8i.8xlarge:
         vcpus: 32
         memory_gib: 128
@@ -2588,6 +3030,8 @@ providers:
           baseline_throughput_mbps: 1250.0
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       m8i.96xlarge:
         vcpus: 384
         memory_gib: 1536
@@ -2597,6 +3041,8 @@ providers:
           baseline_throughput_mbps: 10000.0
           maximum_iops: 480000
           maximum_throughput_mbps: 10000.0
+          maximum_attachments: 128
+          attachment_limit_type: dedicated
       m8i.large:
         vcpus: 2
         memory_gib: 8
@@ -2606,6 +3052,8 @@ providers:
           baseline_throughput_mbps: 81.25
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       m8i.metal-48xl:
         vcpus: 192
         memory_gib: 768
@@ -2615,6 +3063,8 @@ providers:
           baseline_throughput_mbps: 7500.0
           maximum_iops: 240000
           maximum_throughput_mbps: 7500.0
+          maximum_attachments: 64
+          attachment_limit_type: dedicated
       m8i.metal-96xl:
         vcpus: 384
         memory_gib: 1536
@@ -2624,6 +3074,8 @@ providers:
           baseline_throughput_mbps: 10000.0
           maximum_iops: 480000
           maximum_throughput_mbps: 10000.0
+          maximum_attachments: 79
+          attachment_limit_type: dedicated
       m8i.xlarge:
         vcpus: 4
         memory_gib: 16
@@ -2633,6 +3085,8 @@ providers:
           baseline_throughput_mbps: 156.25
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       m8id.12xlarge:
         vcpus: 48
         memory_gib: 192
@@ -2646,6 +3100,8 @@ providers:
           baseline_throughput_mbps: 1875.0
           maximum_iops: 60000
           maximum_throughput_mbps: 1875.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       m8id.16xlarge:
         vcpus: 64
         memory_gib: 256
@@ -2659,6 +3115,8 @@ providers:
           baseline_throughput_mbps: 2500.0
           maximum_iops: 80000
           maximum_throughput_mbps: 2500.0
+          maximum_attachments: 48
+          attachment_limit_type: dedicated
       m8id.24xlarge:
         vcpus: 96
         memory_gib: 384
@@ -2672,6 +3130,8 @@ providers:
           baseline_throughput_mbps: 3750.0
           maximum_iops: 120000
           maximum_throughput_mbps: 3750.0
+          maximum_attachments: 64
+          attachment_limit_type: dedicated
       m8id.2xlarge:
         vcpus: 8
         memory_gib: 32
@@ -2685,6 +3145,8 @@ providers:
           baseline_throughput_mbps: 312.5
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       m8id.32xlarge:
         vcpus: 128
         memory_gib: 512
@@ -2698,6 +3160,8 @@ providers:
           baseline_throughput_mbps: 5000.0
           maximum_iops: 160000
           maximum_throughput_mbps: 5000.0
+          maximum_attachments: 88
+          attachment_limit_type: dedicated
       m8id.48xlarge:
         vcpus: 192
         memory_gib: 768
@@ -2711,6 +3175,8 @@ providers:
           baseline_throughput_mbps: 7500.0
           maximum_iops: 240000
           maximum_throughput_mbps: 7500.0
+          maximum_attachments: 128
+          attachment_limit_type: dedicated
       m8id.4xlarge:
         vcpus: 16
         memory_gib: 64
@@ -2724,6 +3190,8 @@ providers:
           baseline_throughput_mbps: 625.0
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       m8id.8xlarge:
         vcpus: 32
         memory_gib: 128
@@ -2737,6 +3205,8 @@ providers:
           baseline_throughput_mbps: 1250.0
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       m8id.96xlarge:
         vcpus: 384
         memory_gib: 1536
@@ -2750,6 +3220,8 @@ providers:
           baseline_throughput_mbps: 10000.0
           maximum_iops: 480000
           maximum_throughput_mbps: 10000.0
+          maximum_attachments: 128
+          attachment_limit_type: dedicated
       m8id.large:
         vcpus: 2
         memory_gib: 8
@@ -2763,6 +3235,8 @@ providers:
           baseline_throughput_mbps: 81.25
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       m8id.metal-48xl:
         vcpus: 192
         memory_gib: 768
@@ -2776,6 +3250,8 @@ providers:
           baseline_throughput_mbps: 7500.0
           maximum_iops: 240000
           maximum_throughput_mbps: 7500.0
+          maximum_attachments: 64
+          attachment_limit_type: dedicated
       m8id.metal-96xl:
         vcpus: 384
         memory_gib: 1536
@@ -2789,6 +3265,8 @@ providers:
           baseline_throughput_mbps: 10000.0
           maximum_iops: 480000
           maximum_throughput_mbps: 10000.0
+          maximum_attachments: 79
+          attachment_limit_type: dedicated
       m8id.xlarge:
         vcpus: 4
         memory_gib: 16
@@ -2802,6 +3280,8 @@ providers:
           baseline_throughput_mbps: 156.25
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       m8idb.12xlarge:
         vcpus: 48
         memory_gib: 192
@@ -2815,6 +3295,8 @@ providers:
           baseline_throughput_mbps: 4687.5
           maximum_iops: 180000
           maximum_throughput_mbps: 4687.5
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       m8idb.16xlarge:
         vcpus: 64
         memory_gib: 256
@@ -2828,6 +3310,8 @@ providers:
           baseline_throughput_mbps: 6250.0
           maximum_iops: 240000
           maximum_throughput_mbps: 6250.0
+          maximum_attachments: 48
+          attachment_limit_type: dedicated
       m8idb.24xlarge:
         vcpus: 96
         memory_gib: 384
@@ -2841,6 +3325,8 @@ providers:
           baseline_throughput_mbps: 9375.0
           maximum_iops: 360000
           maximum_throughput_mbps: 9375.0
+          maximum_attachments: 64
+          attachment_limit_type: dedicated
       m8idb.2xlarge:
         vcpus: 8
         memory_gib: 32
@@ -2854,6 +3340,8 @@ providers:
           baseline_throughput_mbps: 781.25
           maximum_iops: 120000
           maximum_throughput_mbps: 3125.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       m8idb.32xlarge:
         vcpus: 128
         memory_gib: 512
@@ -2867,6 +3355,8 @@ providers:
           baseline_throughput_mbps: 12500.0
           maximum_iops: 480000
           maximum_throughput_mbps: 12500.0
+          maximum_attachments: 88
+          attachment_limit_type: dedicated
       m8idb.48xlarge:
         vcpus: 192
         memory_gib: 768
@@ -2880,6 +3370,8 @@ providers:
           baseline_throughput_mbps: 18750.0
           maximum_iops: 720000
           maximum_throughput_mbps: 18750.0
+          maximum_attachments: 128
+          attachment_limit_type: dedicated
       m8idb.4xlarge:
         vcpus: 16
         memory_gib: 64
@@ -2893,6 +3385,8 @@ providers:
           baseline_throughput_mbps: 1562.5
           maximum_iops: 120000
           maximum_throughput_mbps: 3125.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       m8idb.8xlarge:
         vcpus: 32
         memory_gib: 128
@@ -2906,6 +3400,8 @@ providers:
           baseline_throughput_mbps: 3125.0
           maximum_iops: 120000
           maximum_throughput_mbps: 3125.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       m8idb.96xlarge:
         vcpus: 384
         memory_gib: 1536
@@ -2919,6 +3415,8 @@ providers:
           baseline_throughput_mbps: 37500.0
           maximum_iops: 1440000
           maximum_throughput_mbps: 37500.0
+          maximum_attachments: 128
+          attachment_limit_type: dedicated
       m8idb.large:
         vcpus: 2
         memory_gib: 8
@@ -2932,6 +3430,8 @@ providers:
           baseline_throughput_mbps: 195.375
           maximum_iops: 120000
           maximum_throughput_mbps: 3125.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       m8idb.metal-48xl:
         vcpus: 192
         memory_gib: 768
@@ -2945,6 +3445,8 @@ providers:
           baseline_throughput_mbps: 18750.0
           maximum_iops: 720000
           maximum_throughput_mbps: 18750.0
+          maximum_attachments: 64
+          attachment_limit_type: dedicated
       m8idb.metal-96xl:
         vcpus: 384
         memory_gib: 1536
@@ -2958,6 +3460,8 @@ providers:
           baseline_throughput_mbps: 37500.0
           maximum_iops: 1440000
           maximum_throughput_mbps: 37500.0
+          maximum_attachments: 78
+          attachment_limit_type: dedicated
       m8idb.xlarge:
         vcpus: 4
         memory_gib: 16
@@ -2971,6 +3475,8 @@ providers:
           baseline_throughput_mbps: 390.625
           maximum_iops: 120000
           maximum_throughput_mbps: 3125.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       m9g.12xlarge:
         vcpus: 48
         memory_gib: 192
@@ -2980,6 +3486,8 @@ providers:
           baseline_throughput_mbps: 2250.0
           maximum_iops: 72000
           maximum_throughput_mbps: 2250.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       m9g.16xlarge:
         vcpus: 64
         memory_gib: 256
@@ -2989,6 +3497,8 @@ providers:
           baseline_throughput_mbps: 3000.0
           maximum_iops: 96000
           maximum_throughput_mbps: 3000.0
+          maximum_attachments: 48
+          attachment_limit_type: dedicated
       m9g.24xlarge:
         vcpus: 96
         memory_gib: 384
@@ -2998,6 +3508,8 @@ providers:
           baseline_throughput_mbps: 4500.0
           maximum_iops: 144000
           maximum_throughput_mbps: 4500.0
+          maximum_attachments: 64
+          attachment_limit_type: dedicated
       m9g.2xlarge:
         vcpus: 8
         memory_gib: 32
@@ -3007,6 +3519,8 @@ providers:
           baseline_throughput_mbps: 375.0
           maximum_iops: 48000
           maximum_throughput_mbps: 1500.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       m9g.48xlarge:
         vcpus: 192
         memory_gib: 768
@@ -3016,6 +3530,8 @@ providers:
           baseline_throughput_mbps: 9000.0
           maximum_iops: 288000
           maximum_throughput_mbps: 9000.0
+          maximum_attachments: 128
+          attachment_limit_type: dedicated
       m9g.4xlarge:
         vcpus: 16
         memory_gib: 64
@@ -3025,6 +3541,8 @@ providers:
           baseline_throughput_mbps: 750.0
           maximum_iops: 48000
           maximum_throughput_mbps: 1500.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       m9g.8xlarge:
         vcpus: 32
         memory_gib: 128
@@ -3034,6 +3552,8 @@ providers:
           baseline_throughput_mbps: 1500.0
           maximum_iops: 48000
           maximum_throughput_mbps: 1500.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       m9g.large:
         vcpus: 2
         memory_gib: 8
@@ -3043,6 +3563,8 @@ providers:
           baseline_throughput_mbps: 95.0
           maximum_iops: 48000
           maximum_throughput_mbps: 1500.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       m9g.medium:
         vcpus: 1
         memory_gib: 4
@@ -3052,6 +3574,8 @@ providers:
           baseline_throughput_mbps: 47.5
           maximum_iops: 48000
           maximum_throughput_mbps: 1500.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       m9g.metal-48xl:
         vcpus: 192
         memory_gib: 768
@@ -3061,6 +3585,8 @@ providers:
           baseline_throughput_mbps: 9000.0
           maximum_iops: 288000
           maximum_throughput_mbps: 9000.0
+          maximum_attachments: 79
+          attachment_limit_type: dedicated
       m9g.xlarge:
         vcpus: 4
         memory_gib: 16
@@ -3070,6 +3596,8 @@ providers:
           baseline_throughput_mbps: 187.5
           maximum_iops: 48000
           maximum_throughput_mbps: 1500.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       r6gd.12xlarge:
         vcpus: 48
         memory_gib: 384
@@ -3083,6 +3611,8 @@ providers:
           baseline_throughput_mbps: 1781.25
           maximum_iops: 50000
           maximum_throughput_mbps: 1781.25
+          maximum_attachments: 25
+          attachment_limit_type: shared
       r6gd.16xlarge:
         vcpus: 64
         memory_gib: 512
@@ -3096,6 +3626,8 @@ providers:
           baseline_throughput_mbps: 2375.0
           maximum_iops: 80000
           maximum_throughput_mbps: 2375.0
+          maximum_attachments: 25
+          attachment_limit_type: shared
       r6gd.2xlarge:
         vcpus: 8
         memory_gib: 64
@@ -3109,6 +3641,8 @@ providers:
           baseline_throughput_mbps: 296.875
           maximum_iops: 20000
           maximum_throughput_mbps: 593.75
+          maximum_attachments: 26
+          attachment_limit_type: shared
       r6gd.4xlarge:
         vcpus: 16
         memory_gib: 128
@@ -3122,6 +3656,8 @@ providers:
           baseline_throughput_mbps: 593.75
           maximum_iops: 20000
           maximum_throughput_mbps: 593.75
+          maximum_attachments: 26
+          attachment_limit_type: shared
       r6gd.8xlarge:
         vcpus: 32
         memory_gib: 256
@@ -3135,6 +3671,8 @@ providers:
           baseline_throughput_mbps: 1187.5
           maximum_iops: 40000
           maximum_throughput_mbps: 1187.5
+          maximum_attachments: 26
+          attachment_limit_type: shared
       r6gd.large:
         vcpus: 2
         memory_gib: 16
@@ -3148,6 +3686,8 @@ providers:
           baseline_throughput_mbps: 78.75
           maximum_iops: 20000
           maximum_throughput_mbps: 593.75
+          maximum_attachments: 26
+          attachment_limit_type: shared
       r6gd.medium:
         vcpus: 1
         memory_gib: 8
@@ -3161,6 +3701,8 @@ providers:
           baseline_throughput_mbps: 39.375
           maximum_iops: 20000
           maximum_throughput_mbps: 593.75
+          maximum_attachments: 26
+          attachment_limit_type: shared
       r6gd.metal:
         vcpus: 64
         memory_gib: 512
@@ -3174,6 +3716,8 @@ providers:
           baseline_throughput_mbps: 2375.0
           maximum_iops: 80000
           maximum_throughput_mbps: 2375.0
+          maximum_attachments: 31
+          attachment_limit_type: shared
       r6gd.xlarge:
         vcpus: 4
         memory_gib: 32
@@ -3187,6 +3731,8 @@ providers:
           baseline_throughput_mbps: 148.5
           maximum_iops: 20000
           maximum_throughput_mbps: 593.75
+          maximum_attachments: 26
+          attachment_limit_type: shared
       r6id.12xlarge:
         vcpus: 48
         memory_gib: 384
@@ -3200,6 +3746,8 @@ providers:
           baseline_throughput_mbps: 1875.0
           maximum_iops: 60000
           maximum_throughput_mbps: 1875.0
+          maximum_attachments: 25
+          attachment_limit_type: shared
       r6id.16xlarge:
         vcpus: 64
         memory_gib: 512
@@ -3213,6 +3761,8 @@ providers:
           baseline_throughput_mbps: 2500.0
           maximum_iops: 80000
           maximum_throughput_mbps: 2500.0
+          maximum_attachments: 25
+          attachment_limit_type: shared
       r6id.24xlarge:
         vcpus: 96
         memory_gib: 768
@@ -3226,6 +3776,8 @@ providers:
           baseline_throughput_mbps: 3750.0
           maximum_iops: 120000
           maximum_throughput_mbps: 3750.0
+          maximum_attachments: 23
+          attachment_limit_type: shared
       r6id.2xlarge:
         vcpus: 8
         memory_gib: 64
@@ -3239,6 +3791,8 @@ providers:
           baseline_throughput_mbps: 312.5
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 26
+          attachment_limit_type: shared
       r6id.32xlarge:
         vcpus: 128
         memory_gib: 1024
@@ -3252,6 +3806,8 @@ providers:
           baseline_throughput_mbps: 5000.0
           maximum_iops: 160000
           maximum_throughput_mbps: 5000.0
+          maximum_attachments: 23
+          attachment_limit_type: shared
       r6id.4xlarge:
         vcpus: 16
         memory_gib: 128
@@ -3265,6 +3821,8 @@ providers:
           baseline_throughput_mbps: 625.0
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 26
+          attachment_limit_type: shared
       r6id.8xlarge:
         vcpus: 32
         memory_gib: 256
@@ -3278,6 +3836,8 @@ providers:
           baseline_throughput_mbps: 1250.0
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 26
+          attachment_limit_type: shared
       r6id.large:
         vcpus: 2
         memory_gib: 16
@@ -3291,6 +3851,8 @@ providers:
           baseline_throughput_mbps: 81.25
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 26
+          attachment_limit_type: shared
       r6id.metal:
         vcpus: 128
         memory_gib: 1024
@@ -3304,6 +3866,8 @@ providers:
           baseline_throughput_mbps: 5000.0
           maximum_iops: 160000
           maximum_throughput_mbps: 5000.0
+          maximum_attachments: 31
+          attachment_limit_type: shared
       r6id.xlarge:
         vcpus: 4
         memory_gib: 32
@@ -3317,6 +3881,8 @@ providers:
           baseline_throughput_mbps: 156.25
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 26
+          attachment_limit_type: shared
       r7gd.12xlarge:
         vcpus: 48
         memory_gib: 384
@@ -3330,6 +3896,8 @@ providers:
           baseline_throughput_mbps: 1875.0
           maximum_iops: 60000
           maximum_throughput_mbps: 1875.0
+          maximum_attachments: 25
+          attachment_limit_type: shared
       r7gd.16xlarge:
         vcpus: 64
         memory_gib: 512
@@ -3343,6 +3911,8 @@ providers:
           baseline_throughput_mbps: 2500.0
           maximum_iops: 80000
           maximum_throughput_mbps: 2500.0
+          maximum_attachments: 25
+          attachment_limit_type: shared
       r7gd.2xlarge:
         vcpus: 8
         memory_gib: 64
@@ -3356,6 +3926,8 @@ providers:
           baseline_throughput_mbps: 312.5
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 26
+          attachment_limit_type: shared
       r7gd.4xlarge:
         vcpus: 16
         memory_gib: 128
@@ -3369,6 +3941,8 @@ providers:
           baseline_throughput_mbps: 625.0
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 26
+          attachment_limit_type: shared
       r7gd.8xlarge:
         vcpus: 32
         memory_gib: 256
@@ -3382,6 +3956,8 @@ providers:
           baseline_throughput_mbps: 1250.0
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 26
+          attachment_limit_type: shared
       r7gd.large:
         vcpus: 2
         memory_gib: 16
@@ -3395,6 +3971,8 @@ providers:
           baseline_throughput_mbps: 78.75
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 26
+          attachment_limit_type: shared
       r7gd.medium:
         vcpus: 1
         memory_gib: 8
@@ -3408,6 +3986,8 @@ providers:
           baseline_throughput_mbps: 39.375
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 26
+          attachment_limit_type: shared
       r7gd.metal:
         vcpus: 64
         memory_gib: 512
@@ -3421,6 +4001,8 @@ providers:
           baseline_throughput_mbps: 2500.0
           maximum_iops: 80000
           maximum_throughput_mbps: 2500.0
+          maximum_attachments: 31
+          attachment_limit_type: shared
       r7gd.xlarge:
         vcpus: 4
         memory_gib: 32
@@ -3434,6 +4016,8 @@ providers:
           baseline_throughput_mbps: 156.25039999999998
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 26
+          attachment_limit_type: shared
       r8gd.12xlarge:
         vcpus: 48
         memory_gib: 384
@@ -3447,6 +4031,8 @@ providers:
           baseline_throughput_mbps: 1875.0
           maximum_iops: 60000
           maximum_throughput_mbps: 1875.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       r8gd.16xlarge:
         vcpus: 64
         memory_gib: 512
@@ -3460,6 +4046,8 @@ providers:
           baseline_throughput_mbps: 2500.0
           maximum_iops: 80000
           maximum_throughput_mbps: 2500.0
+          maximum_attachments: 48
+          attachment_limit_type: dedicated
       r8gd.24xlarge:
         vcpus: 96
         memory_gib: 768
@@ -3473,6 +4061,8 @@ providers:
           baseline_throughput_mbps: 3750.0
           maximum_iops: 120000
           maximum_throughput_mbps: 3750.0
+          maximum_attachments: 64
+          attachment_limit_type: dedicated
       r8gd.2xlarge:
         vcpus: 8
         memory_gib: 64
@@ -3486,6 +4076,8 @@ providers:
           baseline_throughput_mbps: 312.5
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       r8gd.48xlarge:
         vcpus: 192
         memory_gib: 1536
@@ -3499,6 +4091,8 @@ providers:
           baseline_throughput_mbps: 5000.0
           maximum_iops: 240000
           maximum_throughput_mbps: 5000.0
+          maximum_attachments: 128
+          attachment_limit_type: dedicated
       r8gd.4xlarge:
         vcpus: 16
         memory_gib: 128
@@ -3512,6 +4106,8 @@ providers:
           baseline_throughput_mbps: 625.0
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       r8gd.8xlarge:
         vcpus: 32
         memory_gib: 256
@@ -3525,6 +4121,8 @@ providers:
           baseline_throughput_mbps: 1250.0
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       r8gd.large:
         vcpus: 2
         memory_gib: 16
@@ -3538,6 +4136,8 @@ providers:
           baseline_throughput_mbps: 78.75
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       r8gd.medium:
         vcpus: 1
         memory_gib: 8
@@ -3551,6 +4151,8 @@ providers:
           baseline_throughput_mbps: 39.375
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       r8gd.metal-24xl:
         vcpus: 96
         memory_gib: 768
@@ -3564,6 +4166,8 @@ providers:
           baseline_throughput_mbps: 3750.0
           maximum_iops: 120000
           maximum_throughput_mbps: 3750.0
+          maximum_attachments: 39
+          attachment_limit_type: dedicated
       r8gd.metal-48xl:
         vcpus: 192
         memory_gib: 1536
@@ -3577,6 +4181,8 @@ providers:
           baseline_throughput_mbps: 5000.0
           maximum_iops: 240000
           maximum_throughput_mbps: 5000.0
+          maximum_attachments: 79
+          attachment_limit_type: dedicated
       r8gd.xlarge:
         vcpus: 4
         memory_gib: 32
@@ -3590,6 +4196,8 @@ providers:
           baseline_throughput_mbps: 156.25
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       r8id.12xlarge:
         vcpus: 48
         memory_gib: 384
@@ -3603,6 +4211,8 @@ providers:
           baseline_throughput_mbps: 1875.0
           maximum_iops: 60000
           maximum_throughput_mbps: 1875.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       r8id.16xlarge:
         vcpus: 64
         memory_gib: 512
@@ -3616,6 +4226,8 @@ providers:
           baseline_throughput_mbps: 2500.0
           maximum_iops: 80000
           maximum_throughput_mbps: 2500.0
+          maximum_attachments: 48
+          attachment_limit_type: dedicated
       r8id.24xlarge:
         vcpus: 96
         memory_gib: 768
@@ -3629,6 +4241,8 @@ providers:
           baseline_throughput_mbps: 3750.0
           maximum_iops: 120000
           maximum_throughput_mbps: 3750.0
+          maximum_attachments: 64
+          attachment_limit_type: dedicated
       r8id.2xlarge:
         vcpus: 8
         memory_gib: 64
@@ -3642,6 +4256,8 @@ providers:
           baseline_throughput_mbps: 312.5
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       r8id.32xlarge:
         vcpus: 128
         memory_gib: 1024
@@ -3655,6 +4271,8 @@ providers:
           baseline_throughput_mbps: 5000.0
           maximum_iops: 160000
           maximum_throughput_mbps: 5000.0
+          maximum_attachments: 88
+          attachment_limit_type: dedicated
       r8id.48xlarge:
         vcpus: 192
         memory_gib: 1536
@@ -3668,6 +4286,8 @@ providers:
           baseline_throughput_mbps: 7500.0
           maximum_iops: 240000
           maximum_throughput_mbps: 7500.0
+          maximum_attachments: 128
+          attachment_limit_type: dedicated
       r8id.4xlarge:
         vcpus: 16
         memory_gib: 128
@@ -3681,6 +4301,8 @@ providers:
           baseline_throughput_mbps: 625.0
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       r8id.8xlarge:
         vcpus: 32
         memory_gib: 256
@@ -3694,6 +4316,8 @@ providers:
           baseline_throughput_mbps: 1250.0
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       r8id.96xlarge:
         vcpus: 384
         memory_gib: 3072
@@ -3707,6 +4331,8 @@ providers:
           baseline_throughput_mbps: 10000.0
           maximum_iops: 480000
           maximum_throughput_mbps: 10000.0
+          maximum_attachments: 128
+          attachment_limit_type: dedicated
       r8id.large:
         vcpus: 2
         memory_gib: 16
@@ -3720,6 +4346,8 @@ providers:
           baseline_throughput_mbps: 81.25
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
       r8id.metal-48xl:
         vcpus: 192
         memory_gib: 1536
@@ -3733,6 +4361,8 @@ providers:
           baseline_throughput_mbps: 7500.0
           maximum_iops: 240000
           maximum_throughput_mbps: 7500.0
+          maximum_attachments: 64
+          attachment_limit_type: dedicated
       r8id.metal-96xl:
         vcpus: 384
         memory_gib: 3072
@@ -3746,6 +4376,8 @@ providers:
           baseline_throughput_mbps: 10000.0
           maximum_iops: 480000
           maximum_throughput_mbps: 10000.0
+          maximum_attachments: 79
+          attachment_limit_type: dedicated
       r8id.xlarge:
         vcpus: 4
         memory_gib: 32
@@ -3759,6 +4391,8 @@ providers:
           baseline_throughput_mbps: 156.25
           maximum_iops: 40000
           maximum_throughput_mbps: 1250.0
+          maximum_attachments: 32
+          attachment_limit_type: dedicated
     locations:
       af-south-1:
         families:
@@ -7198,6 +7832,1256 @@ providers:
           - r8id.metal-96xl
           - r8id.96xlarge
   gcp:
+    machine_types:
+      c4a-standard-4-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 50000
+          maximum_throughput_mibps: 800
+          maximum_volumes: 16
+        maximum_hyperdisk_volumes: 16
+        maximum_disks: 16
+      c4a-standard-4:
+        hyperdisk_balanced:
+          maximum_iops: 50000
+          maximum_throughput_mibps: 800
+          maximum_volumes: 16
+        maximum_hyperdisk_volumes: 16
+        maximum_disks: 16
+      c4a-standard-8-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 50000
+          maximum_throughput_mibps: 1000
+          maximum_volumes: 16
+        maximum_hyperdisk_volumes: 16
+        maximum_disks: 16
+      c4a-standard-8:
+        hyperdisk_balanced:
+          maximum_iops: 50000
+          maximum_throughput_mibps: 1000
+          maximum_volumes: 16
+        maximum_hyperdisk_volumes: 16
+        maximum_disks: 16
+      c4a-standard-16-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 80000
+          maximum_throughput_mibps: 1600
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 32
+      c4a-standard-16:
+        hyperdisk_balanced:
+          maximum_iops: 80000
+          maximum_throughput_mibps: 1600
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 32
+      c4a-standard-32-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 120000
+          maximum_throughput_mibps: 2400
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 32
+      c4a-standard-32:
+        hyperdisk_balanced:
+          maximum_iops: 120000
+          maximum_throughput_mibps: 2400
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 32
+      c4a-standard-48-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 160000
+          maximum_throughput_mibps: 3300
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 32
+      c4a-standard-48:
+        hyperdisk_balanced:
+          maximum_iops: 160000
+          maximum_throughput_mibps: 3300
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 32
+      c4a-standard-64-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 240000
+          maximum_throughput_mibps: 4400
+          maximum_volumes: 64
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 64
+      c4a-standard-64:
+        hyperdisk_balanced:
+          maximum_iops: 240000
+          maximum_throughput_mibps: 4400
+          maximum_volumes: 64
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 64
+      c4a-standard-72-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 240000
+          maximum_throughput_mibps: 5000
+          maximum_volumes: 64
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 64
+      c4a-standard-72:
+        hyperdisk_balanced:
+          maximum_iops: 240000
+          maximum_throughput_mibps: 5000
+          maximum_volumes: 64
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 64
+      c4a-highmem-4-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 50000
+          maximum_throughput_mibps: 800
+          maximum_volumes: 16
+        maximum_hyperdisk_volumes: 16
+        maximum_disks: 16
+      c4a-highmem-4:
+        hyperdisk_balanced:
+          maximum_iops: 50000
+          maximum_throughput_mibps: 800
+          maximum_volumes: 16
+        maximum_hyperdisk_volumes: 16
+        maximum_disks: 16
+      c4a-highmem-8-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 50000
+          maximum_throughput_mibps: 1000
+          maximum_volumes: 16
+        maximum_hyperdisk_volumes: 16
+        maximum_disks: 16
+      c4a-highmem-8:
+        hyperdisk_balanced:
+          maximum_iops: 50000
+          maximum_throughput_mibps: 1000
+          maximum_volumes: 16
+        maximum_hyperdisk_volumes: 16
+        maximum_disks: 16
+      c4a-highmem-16-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 80000
+          maximum_throughput_mibps: 1600
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 32
+      c4a-highmem-16:
+        hyperdisk_balanced:
+          maximum_iops: 80000
+          maximum_throughput_mibps: 1600
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 32
+      c4a-highmem-32-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 120000
+          maximum_throughput_mibps: 2400
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 32
+      c4a-highmem-32:
+        hyperdisk_balanced:
+          maximum_iops: 120000
+          maximum_throughput_mibps: 2400
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 32
+      c4a-highmem-48-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 160000
+          maximum_throughput_mibps: 3300
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 32
+      c4a-highmem-48:
+        hyperdisk_balanced:
+          maximum_iops: 160000
+          maximum_throughput_mibps: 3300
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 32
+      c4a-highmem-64-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 240000
+          maximum_throughput_mibps: 4400
+          maximum_volumes: 64
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 64
+      c4a-highmem-64:
+        hyperdisk_balanced:
+          maximum_iops: 240000
+          maximum_throughput_mibps: 4400
+          maximum_volumes: 64
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 64
+      c4a-highmem-72-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 240000
+          maximum_throughput_mibps: 5000
+          maximum_volumes: 64
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 64
+      c4a-highmem-72:
+        hyperdisk_balanced:
+          maximum_iops: 240000
+          maximum_throughput_mibps: 5000
+          maximum_volumes: 64
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 64
+      c4-standard-4-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 50000
+          maximum_throughput_mibps: 400
+          maximum_volumes: 16
+        maximum_hyperdisk_volumes: 16
+        maximum_disks: 16
+        hyperdisk_steady_state_iops: 12500
+        hyperdisk_steady_state_throughput_mibps: 240
+      c4-standard-4:
+        hyperdisk_balanced:
+          maximum_iops: 50000
+          maximum_throughput_mibps: 400
+          maximum_volumes: 16
+        maximum_hyperdisk_volumes: 16
+        maximum_disks: 16
+        hyperdisk_steady_state_iops: 12500
+        hyperdisk_steady_state_throughput_mibps: 240
+      c4-standard-8-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 50000
+          maximum_throughput_mibps: 800
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 32
+        hyperdisk_steady_state_iops: 25000
+        hyperdisk_steady_state_throughput_mibps: 480
+      c4-standard-8:
+        hyperdisk_balanced:
+          maximum_iops: 50000
+          maximum_throughput_mibps: 800
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 32
+        hyperdisk_steady_state_iops: 25000
+        hyperdisk_steady_state_throughput_mibps: 480
+      c4-standard-16-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 100000
+          maximum_throughput_mibps: 1600
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 32
+        hyperdisk_steady_state_iops: 50000
+        hyperdisk_steady_state_throughput_mibps: 1000
+      c4-standard-16:
+        hyperdisk_balanced:
+          maximum_iops: 100000
+          maximum_throughput_mibps: 1600
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 32
+        hyperdisk_steady_state_iops: 50000
+        hyperdisk_steady_state_throughput_mibps: 1000
+      c4-standard-24-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 100000
+          maximum_throughput_mibps: 1600
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 32
+        hyperdisk_steady_state_iops: 75000
+        hyperdisk_steady_state_throughput_mibps: 1200
+      c4-standard-24:
+        hyperdisk_balanced:
+          maximum_iops: 100000
+          maximum_throughput_mibps: 1600
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 32
+        hyperdisk_steady_state_iops: 75000
+        hyperdisk_steady_state_throughput_mibps: 1200
+      c4-standard-32-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 100000
+          maximum_throughput_mibps: 1600
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 32
+        hyperdisk_steady_state_iops: 100000
+        hyperdisk_steady_state_throughput_mibps: 1600
+      c4-standard-32:
+        hyperdisk_balanced:
+          maximum_iops: 100000
+          maximum_throughput_mibps: 1600
+          maximum_volumes: 64
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 64
+        hyperdisk_steady_state_iops: 100000
+        hyperdisk_steady_state_throughput_mibps: 1600
+      c4-standard-48-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 160000
+          maximum_throughput_mibps: 2400
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 32
+        hyperdisk_steady_state_iops: 160000
+        hyperdisk_steady_state_throughput_mibps: 2400
+      c4-standard-48:
+        hyperdisk_balanced:
+          maximum_iops: 160000
+          maximum_throughput_mibps: 2400
+          maximum_volumes: 64
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 64
+        hyperdisk_steady_state_iops: 160000
+        hyperdisk_steady_state_throughput_mibps: 2400
+      c4-standard-96-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 240000
+          maximum_throughput_mibps: 4800
+          maximum_volumes: 64
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 64
+        hyperdisk_steady_state_iops: 350000
+        hyperdisk_steady_state_throughput_mibps: 5000
+      c4-standard-96:
+        hyperdisk_balanced:
+          maximum_iops: 240000
+          maximum_throughput_mibps: 4800
+          maximum_volumes: 128
+        maximum_hyperdisk_volumes: 128
+        maximum_disks: 128
+        hyperdisk_steady_state_iops: 350000
+        hyperdisk_steady_state_throughput_mibps: 5000
+      c4-standard-144-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 240000
+          maximum_throughput_mibps: 6250
+          maximum_volumes: 64
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 64
+        hyperdisk_steady_state_iops: 350000
+        hyperdisk_steady_state_throughput_mibps: 5000
+      c4-standard-144:
+        hyperdisk_balanced:
+          maximum_iops: 240000
+          maximum_throughput_mibps: 6250
+          maximum_volumes: 128
+        maximum_hyperdisk_volumes: 128
+        maximum_disks: 128
+        hyperdisk_steady_state_iops: 350000
+        hyperdisk_steady_state_throughput_mibps: 5000
+      c4-standard-192-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 320000
+          maximum_throughput_mibps: 10000
+          maximum_volumes: 128
+        maximum_hyperdisk_volumes: 128
+        maximum_disks: 128
+        hyperdisk_steady_state_iops: 500000
+        hyperdisk_steady_state_throughput_mibps: 10000
+      c4-standard-192:
+        hyperdisk_balanced:
+          maximum_iops: 320000
+          maximum_throughput_mibps: 10000
+          maximum_volumes: 128
+        maximum_hyperdisk_volumes: 128
+        maximum_disks: 128
+        hyperdisk_steady_state_iops: 500000
+        hyperdisk_steady_state_throughput_mibps: 10000
+      c4-standard-288-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 320000
+          maximum_throughput_mibps: 12500
+          maximum_volumes: 128
+        maximum_hyperdisk_volumes: 128
+        maximum_disks: 128
+        hyperdisk_steady_state_iops: 500000
+        hyperdisk_steady_state_throughput_mibps: 12500
+      c4-standard-288:
+        hyperdisk_balanced:
+          maximum_iops: 320000
+          maximum_throughput_mibps: 12500
+          maximum_volumes: 128
+        maximum_hyperdisk_volumes: 128
+        maximum_disks: 128
+        hyperdisk_steady_state_iops: 500000
+        hyperdisk_steady_state_throughput_mibps: 12500
+      c4-highmem-4-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 50000
+          maximum_throughput_mibps: 400
+          maximum_volumes: 16
+        maximum_hyperdisk_volumes: 16
+        maximum_disks: 16
+        hyperdisk_steady_state_iops: 12500
+        hyperdisk_steady_state_throughput_mibps: 240
+      c4-highmem-4:
+        hyperdisk_balanced:
+          maximum_iops: 50000
+          maximum_throughput_mibps: 400
+          maximum_volumes: 16
+        maximum_hyperdisk_volumes: 16
+        maximum_disks: 16
+        hyperdisk_steady_state_iops: 12500
+        hyperdisk_steady_state_throughput_mibps: 240
+      c4-highmem-8-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 50000
+          maximum_throughput_mibps: 800
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 32
+        hyperdisk_steady_state_iops: 25000
+        hyperdisk_steady_state_throughput_mibps: 480
+      c4-highmem-8:
+        hyperdisk_balanced:
+          maximum_iops: 50000
+          maximum_throughput_mibps: 800
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 32
+        hyperdisk_steady_state_iops: 25000
+        hyperdisk_steady_state_throughput_mibps: 480
+      c4-highmem-16-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 100000
+          maximum_throughput_mibps: 1600
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 32
+        hyperdisk_steady_state_iops: 50000
+        hyperdisk_steady_state_throughput_mibps: 1000
+      c4-highmem-16:
+        hyperdisk_balanced:
+          maximum_iops: 100000
+          maximum_throughput_mibps: 1600
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 32
+        hyperdisk_steady_state_iops: 50000
+        hyperdisk_steady_state_throughput_mibps: 1000
+      c4-highmem-24-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 100000
+          maximum_throughput_mibps: 1600
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 32
+        hyperdisk_steady_state_iops: 75000
+        hyperdisk_steady_state_throughput_mibps: 1200
+      c4-highmem-24:
+        hyperdisk_balanced:
+          maximum_iops: 100000
+          maximum_throughput_mibps: 1600
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 32
+        hyperdisk_steady_state_iops: 75000
+        hyperdisk_steady_state_throughput_mibps: 1200
+      c4-highmem-32-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 100000
+          maximum_throughput_mibps: 1600
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 32
+        hyperdisk_steady_state_iops: 100000
+        hyperdisk_steady_state_throughput_mibps: 1600
+      c4-highmem-32:
+        hyperdisk_balanced:
+          maximum_iops: 100000
+          maximum_throughput_mibps: 1600
+          maximum_volumes: 64
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 64
+        hyperdisk_steady_state_iops: 100000
+        hyperdisk_steady_state_throughput_mibps: 1600
+      c4-highmem-48-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 160000
+          maximum_throughput_mibps: 2400
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 32
+        hyperdisk_steady_state_iops: 160000
+        hyperdisk_steady_state_throughput_mibps: 2400
+      c4-highmem-48:
+        hyperdisk_balanced:
+          maximum_iops: 160000
+          maximum_throughput_mibps: 2400
+          maximum_volumes: 64
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 64
+        hyperdisk_steady_state_iops: 160000
+        hyperdisk_steady_state_throughput_mibps: 2400
+      c4-highmem-96-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 240000
+          maximum_throughput_mibps: 4800
+          maximum_volumes: 64
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 64
+        hyperdisk_steady_state_iops: 350000
+        hyperdisk_steady_state_throughput_mibps: 5000
+      c4-highmem-96:
+        hyperdisk_balanced:
+          maximum_iops: 240000
+          maximum_throughput_mibps: 4800
+          maximum_volumes: 128
+        maximum_hyperdisk_volumes: 128
+        maximum_disks: 128
+        hyperdisk_steady_state_iops: 350000
+        hyperdisk_steady_state_throughput_mibps: 5000
+      c4-highmem-144-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 240000
+          maximum_throughput_mibps: 6250
+          maximum_volumes: 64
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 64
+        hyperdisk_steady_state_iops: 350000
+        hyperdisk_steady_state_throughput_mibps: 5000
+      c4-highmem-144:
+        hyperdisk_balanced:
+          maximum_iops: 240000
+          maximum_throughput_mibps: 6250
+          maximum_volumes: 128
+        maximum_hyperdisk_volumes: 128
+        maximum_disks: 128
+        hyperdisk_steady_state_iops: 350000
+        hyperdisk_steady_state_throughput_mibps: 5000
+      c4-highmem-192-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 320000
+          maximum_throughput_mibps: 10000
+          maximum_volumes: 128
+        maximum_hyperdisk_volumes: 128
+        maximum_disks: 128
+        hyperdisk_steady_state_iops: 500000
+        hyperdisk_steady_state_throughput_mibps: 10000
+      c4-highmem-192:
+        hyperdisk_balanced:
+          maximum_iops: 320000
+          maximum_throughput_mibps: 10000
+          maximum_volumes: 128
+        maximum_hyperdisk_volumes: 128
+        maximum_disks: 128
+        hyperdisk_steady_state_iops: 500000
+        hyperdisk_steady_state_throughput_mibps: 10000
+      c4-highmem-288-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 320000
+          maximum_throughput_mibps: 12500
+          maximum_volumes: 128
+        maximum_hyperdisk_volumes: 128
+        maximum_disks: 128
+        hyperdisk_steady_state_iops: 500000
+        hyperdisk_steady_state_throughput_mibps: 12500
+      c4-highmem-288:
+        hyperdisk_balanced:
+          maximum_iops: 320000
+          maximum_throughput_mibps: 12500
+          maximum_volumes: 128
+        maximum_hyperdisk_volumes: 128
+        maximum_disks: 128
+        hyperdisk_steady_state_iops: 500000
+        hyperdisk_steady_state_throughput_mibps: 12500
+      c4d-standard-8-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 50000
+          maximum_throughput_mibps: 800
+          maximum_volumes: 16
+        maximum_hyperdisk_volumes: 16
+        maximum_disks: 16
+        hyperdisk_steady_state_iops: 12500
+        hyperdisk_steady_state_throughput_mibps: 240
+      c4d-standard-8:
+        hyperdisk_balanced:
+          maximum_iops: 50000
+          maximum_throughput_mibps: 800
+          maximum_volumes: 16
+        maximum_hyperdisk_volumes: 16
+        maximum_disks: 16
+        hyperdisk_steady_state_iops: 12500
+        hyperdisk_steady_state_throughput_mibps: 240
+      c4d-standard-16-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 75000
+          maximum_throughput_mibps: 1200
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 32
+        hyperdisk_steady_state_iops: 25000
+        hyperdisk_steady_state_throughput_mibps: 480
+      c4d-standard-16:
+        hyperdisk_balanced:
+          maximum_iops: 75000
+          maximum_throughput_mibps: 1200
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 32
+        hyperdisk_steady_state_iops: 25000
+        hyperdisk_steady_state_throughput_mibps: 480
+      c4d-standard-32-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 75000
+          maximum_throughput_mibps: 1600
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 32
+        hyperdisk_steady_state_iops: 50000
+        hyperdisk_steady_state_throughput_mibps: 1000
+      c4d-standard-32:
+        hyperdisk_balanced:
+          maximum_iops: 75000
+          maximum_throughput_mibps: 1600
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 32
+        hyperdisk_steady_state_iops: 50000
+        hyperdisk_steady_state_throughput_mibps: 1000
+      c4d-standard-48-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 75000
+          maximum_throughput_mibps: 1600
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 32
+        hyperdisk_steady_state_iops: 75000
+        hyperdisk_steady_state_throughput_mibps: 1400
+      c4d-standard-48:
+        hyperdisk_balanced:
+          maximum_iops: 75000
+          maximum_throughput_mibps: 1600
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 32
+        hyperdisk_steady_state_iops: 75000
+        hyperdisk_steady_state_throughput_mibps: 1400
+      c4d-standard-64-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 160000
+          maximum_throughput_mibps: 2400
+          maximum_volumes: 64
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 64
+        hyperdisk_steady_state_iops: 350000
+        hyperdisk_steady_state_throughput_mibps: 5000
+      c4d-standard-64:
+        hyperdisk_balanced:
+          maximum_iops: 160000
+          maximum_throughput_mibps: 2400
+          maximum_volumes: 64
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 64
+        hyperdisk_steady_state_iops: 350000
+        hyperdisk_steady_state_throughput_mibps: 5000
+      c4d-standard-96-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 160000
+          maximum_throughput_mibps: 3125
+          maximum_volumes: 64
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 64
+        hyperdisk_steady_state_iops: 350000
+        hyperdisk_steady_state_throughput_mibps: 5000
+      c4d-standard-96:
+        hyperdisk_balanced:
+          maximum_iops: 160000
+          maximum_throughput_mibps: 3125
+          maximum_volumes: 64
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 64
+        hyperdisk_steady_state_iops: 350000
+        hyperdisk_steady_state_throughput_mibps: 5000
+      c4d-standard-192-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 240000
+          maximum_throughput_mibps: 4800
+          maximum_volumes: 64
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 64
+        hyperdisk_steady_state_iops: 350000
+        hyperdisk_steady_state_throughput_mibps: 6250
+      c4d-standard-192:
+        hyperdisk_balanced:
+          maximum_iops: 240000
+          maximum_throughput_mibps: 4800
+          maximum_volumes: 64
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 64
+        hyperdisk_steady_state_iops: 350000
+        hyperdisk_steady_state_throughput_mibps: 6250
+      c4d-standard-384-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 320000
+          maximum_throughput_mibps: 10000
+          maximum_volumes: 128
+        maximum_hyperdisk_volumes: 128
+        maximum_disks: 128
+        hyperdisk_steady_state_iops: 500000
+        hyperdisk_steady_state_throughput_mibps: 12500
+      c4d-standard-384:
+        hyperdisk_balanced:
+          maximum_iops: 320000
+          maximum_throughput_mibps: 10000
+          maximum_volumes: 128
+        maximum_hyperdisk_volumes: 128
+        maximum_disks: 128
+        hyperdisk_steady_state_iops: 500000
+        hyperdisk_steady_state_throughput_mibps: 12500
+      c4d-highmem-8-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 50000
+          maximum_throughput_mibps: 800
+          maximum_volumes: 16
+        maximum_hyperdisk_volumes: 16
+        maximum_disks: 16
+        hyperdisk_steady_state_iops: 12500
+        hyperdisk_steady_state_throughput_mibps: 240
+      c4d-highmem-8:
+        hyperdisk_balanced:
+          maximum_iops: 50000
+          maximum_throughput_mibps: 800
+          maximum_volumes: 16
+        maximum_hyperdisk_volumes: 16
+        maximum_disks: 16
+        hyperdisk_steady_state_iops: 12500
+        hyperdisk_steady_state_throughput_mibps: 240
+      c4d-highmem-16-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 75000
+          maximum_throughput_mibps: 1200
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 32
+        hyperdisk_steady_state_iops: 25000
+        hyperdisk_steady_state_throughput_mibps: 480
+      c4d-highmem-16:
+        hyperdisk_balanced:
+          maximum_iops: 75000
+          maximum_throughput_mibps: 1200
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 32
+        hyperdisk_steady_state_iops: 25000
+        hyperdisk_steady_state_throughput_mibps: 480
+      c4d-highmem-32-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 75000
+          maximum_throughput_mibps: 1600
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 32
+        hyperdisk_steady_state_iops: 50000
+        hyperdisk_steady_state_throughput_mibps: 1000
+      c4d-highmem-32:
+        hyperdisk_balanced:
+          maximum_iops: 75000
+          maximum_throughput_mibps: 1600
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 32
+        hyperdisk_steady_state_iops: 50000
+        hyperdisk_steady_state_throughput_mibps: 1000
+      c4d-highmem-48-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 75000
+          maximum_throughput_mibps: 1600
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 32
+        hyperdisk_steady_state_iops: 75000
+        hyperdisk_steady_state_throughput_mibps: 1400
+      c4d-highmem-48:
+        hyperdisk_balanced:
+          maximum_iops: 75000
+          maximum_throughput_mibps: 1600
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 32
+        hyperdisk_steady_state_iops: 75000
+        hyperdisk_steady_state_throughput_mibps: 1400
+      c4d-highmem-64-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 160000
+          maximum_throughput_mibps: 2400
+          maximum_volumes: 64
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 64
+        hyperdisk_steady_state_iops: 350000
+        hyperdisk_steady_state_throughput_mibps: 5000
+      c4d-highmem-64:
+        hyperdisk_balanced:
+          maximum_iops: 160000
+          maximum_throughput_mibps: 2400
+          maximum_volumes: 64
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 64
+        hyperdisk_steady_state_iops: 350000
+        hyperdisk_steady_state_throughput_mibps: 5000
+      c4d-highmem-96-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 160000
+          maximum_throughput_mibps: 3125
+          maximum_volumes: 64
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 64
+        hyperdisk_steady_state_iops: 350000
+        hyperdisk_steady_state_throughput_mibps: 5000
+      c4d-highmem-96:
+        hyperdisk_balanced:
+          maximum_iops: 160000
+          maximum_throughput_mibps: 3125
+          maximum_volumes: 64
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 64
+        hyperdisk_steady_state_iops: 350000
+        hyperdisk_steady_state_throughput_mibps: 5000
+      c4d-highmem-192-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 240000
+          maximum_throughput_mibps: 4800
+          maximum_volumes: 64
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 64
+        hyperdisk_steady_state_iops: 350000
+        hyperdisk_steady_state_throughput_mibps: 6250
+      c4d-highmem-192:
+        hyperdisk_balanced:
+          maximum_iops: 240000
+          maximum_throughput_mibps: 4800
+          maximum_volumes: 64
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 64
+        hyperdisk_steady_state_iops: 350000
+        hyperdisk_steady_state_throughput_mibps: 6250
+      c4d-highmem-384-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 320000
+          maximum_throughput_mibps: 10000
+          maximum_volumes: 128
+        maximum_hyperdisk_volumes: 128
+        maximum_disks: 128
+        hyperdisk_steady_state_iops: 500000
+        hyperdisk_steady_state_throughput_mibps: 12500
+      c4d-highmem-384:
+        hyperdisk_balanced:
+          maximum_iops: 320000
+          maximum_throughput_mibps: 10000
+          maximum_volumes: 128
+        maximum_hyperdisk_volumes: 128
+        maximum_disks: 128
+        hyperdisk_steady_state_iops: 500000
+        hyperdisk_steady_state_throughput_mibps: 12500
+      c3-standard-4-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 25000
+          maximum_throughput_mibps: 400
+          maximum_volumes: 16
+        maximum_hyperdisk_volumes: 24
+        maximum_disks: 128
+      c3-standard-4:
+        hyperdisk_balanced:
+          maximum_iops: 25000
+          maximum_throughput_mibps: 400
+          maximum_volumes: 16
+        maximum_hyperdisk_volumes: 24
+        maximum_disks: 128
+      c3-standard-8-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 50000
+          maximum_throughput_mibps: 800
+          maximum_volumes: 16
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 128
+      c3-standard-8:
+        hyperdisk_balanced:
+          maximum_iops: 50000
+          maximum_throughput_mibps: 800
+          maximum_volumes: 16
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 128
+      c3-standard-22-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 120000
+          maximum_throughput_mibps: 1800
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 48
+        maximum_disks: 128
+      c3-standard-22:
+        hyperdisk_balanced:
+          maximum_iops: 120000
+          maximum_throughput_mibps: 1800
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 48
+        maximum_disks: 128
+      c3-standard-44-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 160000
+          maximum_throughput_mibps: 2400
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 128
+      c3-standard-44:
+        hyperdisk_balanced:
+          maximum_iops: 160000
+          maximum_throughput_mibps: 2400
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 128
+      c3-standard-88-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 160000
+          maximum_throughput_mibps: 4800
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 128
+      c3-standard-88:
+        hyperdisk_balanced:
+          maximum_iops: 160000
+          maximum_throughput_mibps: 4800
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 128
+      c3-standard-176-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 160000
+          maximum_throughput_mibps: 10000
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 128
+      c3-standard-176:
+        hyperdisk_balanced:
+          maximum_iops: 160000
+          maximum_throughput_mibps: 10000
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 128
+      c3d-standard-8-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 50000
+          maximum_throughput_mibps: 800
+          maximum_volumes: 16
+        maximum_hyperdisk_volumes: 24
+        maximum_disks: 128
+      c3d-standard-8:
+        hyperdisk_balanced:
+          maximum_iops: 50000
+          maximum_throughput_mibps: 800
+          maximum_volumes: 16
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 128
+      c3d-standard-16-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 75000
+          maximum_throughput_mibps: 1200
+          maximum_volumes: 16
+        maximum_hyperdisk_volumes: 48
+        maximum_disks: 128
+      c3d-standard-16:
+        hyperdisk_balanced:
+          maximum_iops: 75000
+          maximum_throughput_mibps: 1200
+          maximum_volumes: 16
+        maximum_hyperdisk_volumes: 48
+        maximum_disks: 128
+      c3d-standard-30-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 75000
+          maximum_throughput_mibps: 1200
+          maximum_volumes: 16
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 128
+      c3d-standard-30:
+        hyperdisk_balanced:
+          maximum_iops: 75000
+          maximum_throughput_mibps: 1200
+          maximum_volumes: 16
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 128
+      c3d-standard-60-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 160000
+          maximum_throughput_mibps: 2400
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 128
+      c3d-standard-60:
+        hyperdisk_balanced:
+          maximum_iops: 160000
+          maximum_throughput_mibps: 2400
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 128
+      c3d-standard-90-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 160000
+          maximum_throughput_mibps: 2400
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 128
+      c3d-standard-90:
+        hyperdisk_balanced:
+          maximum_iops: 160000
+          maximum_throughput_mibps: 2400
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 128
+      c3d-standard-180-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 160000
+          maximum_throughput_mibps: 2400
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 128
+      c3d-standard-180:
+        hyperdisk_balanced:
+          maximum_iops: 160000
+          maximum_throughput_mibps: 2400
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 128
+      c3d-standard-360-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 160000
+          maximum_throughput_mibps: 2400
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 128
+      c3d-standard-360:
+        hyperdisk_balanced:
+          maximum_iops: 160000
+          maximum_throughput_mibps: 2400
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 128
+      c3d-highmem-8-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 50000
+          maximum_throughput_mibps: 800
+          maximum_volumes: 16
+        maximum_hyperdisk_volumes: 24
+        maximum_disks: 128
+      c3d-highmem-8:
+        hyperdisk_balanced:
+          maximum_iops: 50000
+          maximum_throughput_mibps: 800
+          maximum_volumes: 16
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 128
+      c3d-highmem-16-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 75000
+          maximum_throughput_mibps: 1200
+          maximum_volumes: 16
+        maximum_hyperdisk_volumes: 48
+        maximum_disks: 128
+      c3d-highmem-16:
+        hyperdisk_balanced:
+          maximum_iops: 75000
+          maximum_throughput_mibps: 1200
+          maximum_volumes: 16
+        maximum_hyperdisk_volumes: 48
+        maximum_disks: 128
+      c3d-highmem-30-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 75000
+          maximum_throughput_mibps: 1200
+          maximum_volumes: 16
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 128
+      c3d-highmem-30:
+        hyperdisk_balanced:
+          maximum_iops: 75000
+          maximum_throughput_mibps: 1200
+          maximum_volumes: 16
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 128
+      c3d-highmem-60-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 160000
+          maximum_throughput_mibps: 2400
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 128
+      c3d-highmem-60:
+        hyperdisk_balanced:
+          maximum_iops: 160000
+          maximum_throughput_mibps: 2400
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 128
+      c3d-highmem-90-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 160000
+          maximum_throughput_mibps: 2400
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 128
+      c3d-highmem-90:
+        hyperdisk_balanced:
+          maximum_iops: 160000
+          maximum_throughput_mibps: 2400
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 128
+      c3d-highmem-180-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 160000
+          maximum_throughput_mibps: 2400
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 128
+      c3d-highmem-180:
+        hyperdisk_balanced:
+          maximum_iops: 160000
+          maximum_throughput_mibps: 2400
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 128
+      c3d-highmem-360-lssd:
+        hyperdisk_balanced:
+          maximum_iops: 160000
+          maximum_throughput_mibps: 2400
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 128
+      c3d-highmem-360:
+        hyperdisk_balanced:
+          maximum_iops: 160000
+          maximum_throughput_mibps: 2400
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 64
+        maximum_disks: 128
+      z3-highmem-14-standardlssd:
+        hyperdisk_balanced:
+          maximum_iops: 100000
+          maximum_throughput_mibps: 1600
+          maximum_volumes: 16
+        maximum_hyperdisk_volumes: 16
+        maximum_disks: 128
+      z3-highmem-22-standardlssd:
+        hyperdisk_balanced:
+          maximum_iops: 120000
+          maximum_throughput_mibps: 1800
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 128
+      z3-highmem-44-standardlssd:
+        hyperdisk_balanced:
+          maximum_iops: 160000
+          maximum_throughput_mibps: 2400
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 128
+      z3-highmem-88-standardlssd:
+        hyperdisk_balanced:
+          maximum_iops: 160000
+          maximum_throughput_mibps: 4800
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 128
+      z3-highmem-176-standardlssd:
+        hyperdisk_balanced:
+          maximum_iops: 160000
+          maximum_throughput_mibps: 4800
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 128
+      z3-highmem-8-highlssd:
+        hyperdisk_balanced:
+          maximum_iops: 50000
+          maximum_throughput_mibps: 800
+          maximum_volumes: 16
+        maximum_hyperdisk_volumes: 16
+        maximum_disks: 128
+      z3-highmem-16-highlssd:
+        hyperdisk_balanced:
+          maximum_iops: 100000
+          maximum_throughput_mibps: 1600
+          maximum_volumes: 16
+        maximum_hyperdisk_volumes: 16
+        maximum_disks: 128
+      z3-highmem-22-highlssd:
+        hyperdisk_balanced:
+          maximum_iops: 120000
+          maximum_throughput_mibps: 1800
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 128
+      z3-highmem-32-highlssd:
+        hyperdisk_balanced:
+          maximum_iops: 160000
+          maximum_throughput_mibps: 2400
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 128
+      z3-highmem-44-highlssd:
+        hyperdisk_balanced:
+          maximum_iops: 160000
+          maximum_throughput_mibps: 2400
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 128
+      z3-highmem-88-highlssd:
+        hyperdisk_balanced:
+          maximum_iops: 160000
+          maximum_throughput_mibps: 4800
+          maximum_volumes: 32
+        maximum_hyperdisk_volumes: 32
+        maximum_disks: 128
+      n2-standard-2:
+        hyperdisk_balanced: false
+        maximum_disks: 128
+      n2-standard-4:
+        hyperdisk_balanced: false
+        maximum_disks: 128
+      n2-standard-8:
+        hyperdisk_balanced: false
+        maximum_disks: 128
+      n2-standard-16:
+        hyperdisk_balanced: false
+        maximum_disks: 128
+      n2-standard-32:
+        hyperdisk_balanced: false
+        maximum_disks: 128
+      n2-standard-48:
+        hyperdisk_balanced: false
+        maximum_disks: 128
+      n2-standard-64:
+        hyperdisk_balanced: false
+        maximum_disks: 128
+      n2-standard-96:
+        hyperdisk_balanced: false
+        maximum_disks: 128
+      n2-highmem-2:
+        hyperdisk_balanced: false
+        maximum_disks: 128
+      n2-highmem-4:
+        hyperdisk_balanced: false
+        maximum_disks: 128
+      n2-highmem-8:
+        hyperdisk_balanced: false
+        maximum_disks: 128
+      n2-highmem-16:
+        hyperdisk_balanced: false
+        maximum_disks: 128
+      n2-highmem-32:
+        hyperdisk_balanced: false
+        maximum_disks: 128
+      n2-highmem-48:
+        hyperdisk_balanced: false
+        maximum_disks: 128
+      n2-highmem-64:
+        hyperdisk_balanced: false
+        maximum_disks: 128
+      n2-highmem-96:
+        hyperdisk_balanced: false
+        maximum_disks: 128
     locations:
       gcp-africa-south1:
         families:

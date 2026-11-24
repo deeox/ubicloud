@@ -86,6 +86,15 @@ RSpec.describe PostgresServer::PrependMethods do # rubocop:disable RSpec/SpecFil
       end
     end
 
+    describe "#jolt_chunk_n" do
+      it "reads the chunk size of the server's own volume" do
+        configuration = PostgresResource.build_storage_configuration("gp3", 4096, nil, nil, cache: "jolt", vm_size: "m8gd.large", chunk_n: 16)
+        resource.update(target_storage_configuration: configuration)
+        attach_volume("gp3", 4096, configuration_id: configuration["id"])
+        expect(postgres_server.jolt_chunk_n).to eq(16)
+      end
+    end
+
     describe "#jolt_profile" do
       it "reads the profile of the server's own volume" do
         ordered = PostgresResource.build_storage_configuration("gp3", 4096, nil, nil, cache: "jolt_ordered", vm_size: "m8gd.large")

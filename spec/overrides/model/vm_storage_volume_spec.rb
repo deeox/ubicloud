@@ -21,14 +21,14 @@ RSpec.describe VmStorageVolume::PrependMethods do # rubocop:disable RSpec/SpecFi
       expect(VmStorageVolume.new(disk_index: 2, vm:).device_path).to eq("/dev/nvme2n1")
     end
 
-    it "names an attached GCP volume as a persistent disk" do
+    it "names an attached GCP volume by its disk name" do
       location = Location.create(name: "us-central1", provider: "gcp", project_id: project.id, display_name: "gcp-us-central1", ui_name: "GCP US Central 1", visible: true)
       vm = Vm.new_with_id(location:)
       nv = NetworkVolume.create(location_id: location.id, size_gib: 32, provider_id: "pg-data-2")
       GcpVolume.create_with_id(nv, volume_type: "hyperdisk-balanced")
 
       expect(VmStorageVolume.new(disk_index: 2, vm:, network_volume: nv).device_path)
-        .to eq("/dev/disk/by-id/google-persistent-disk-2")
+        .to eq("/dev/disk/by-id/google-pg-data-2")
     end
 
     it "falls through to the local SSD when no volume is attached" do

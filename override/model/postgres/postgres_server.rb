@@ -58,7 +58,12 @@ class PostgresServer
     end
 
     # The jolt profile of the server's own volume.
-    def jolt_profile = PostgresStorageConfiguration.data_device_spec(network_volume.storage_configuration.configuration)[PostgresStorageConfiguration::JsonField::PROFILE]
+    def jolt_profile = jolt_data_device_spec[PostgresStorageConfiguration::JsonField::PROFILE]
+
+    # The chunk size the server's own volume was built for.
+    def jolt_chunk_n = jolt_data_device_spec.fetch(PostgresStorageConfiguration::JsonField::CHUNK_N)
+
+    def jolt_data_device_spec = PostgresStorageConfiguration.data_device_spec(network_volume.storage_configuration.configuration)
 
     def needs_recycling?
       super || storage_layout_mismatch?

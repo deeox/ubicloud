@@ -1413,6 +1413,9 @@ paths:
                   $ref: '#/components/schemas/PostgresNetworkVolumeIops'
                 network_volume_throughput_mibps:
                   $ref: '#/components/schemas/PostgresNetworkVolumeThroughputMibps'
+                storage_configuration:
+                  description: A storage configuration from storage-plan, in place of storage_type, the network_volume fields and the storage cache tag
+                  type: object
                 version:
                   description: PostgreSQL version
                   type: string
@@ -1490,6 +1493,9 @@ paths:
                   $ref: '#/components/schemas/PostgresNetworkVolumeIops'
                 network_volume_throughput_mibps:
                   $ref: '#/components/schemas/PostgresNetworkVolumeThroughputMibps'
+                storage_configuration:
+                  description: A storage configuration from storage-plan, in place of storage_type, the network_volume fields and the storage cache tag
+                  type: object
                 tags:
                   description: Tags for the Postgres Database
                   type: array
@@ -2664,6 +2670,10 @@ paths:
           $ref: '#/components/responses/Error'
       tags:
         - VPC Peering
+  /project/{project_id}/location/{location}/storage-plan/postgres-bcache:
+    $ref: './openapi-clickgres.yml#/paths/~1project~1{project_id}~1location~1{location}~1storage-plan~1postgres-bcache'
+  /project/{project_id}/location/{location}/storage-plan/postgres-jolt:
+    $ref: './openapi-clickgres.yml#/paths/~1project~1{project_id}~1location~1{location}~1storage-plan~1postgres-jolt'
   /project/{project_id}/location/{location}/vm:
     get:
       operationId: listLocationVMs
@@ -3743,13 +3753,13 @@ components:
         - io2
         - hyperdisk-balanced
     PostgresNetworkVolumeSizeGib:
-      description: Network data volume size in GiB
+      description: Network data volume size in GiB, in total across a jolt layout's stripes
       type: integer
     PostgresNetworkVolumeIops:
-      description: Network data volume IOPS. Defaults to the volume type baseline
+      description: Network data volume IOPS, in total across a jolt layout's stripes. Defaults to the volume type baseline; jolt on gp3 defaults each stripe to a headroomed share of the instance's baseline; on Hyperdisk Balanced, only what is asked
       type: integer
     PostgresNetworkVolumeThroughputMibps:
-      description: Network data volume throughput in MiB/s. io2 derives throughput from IOPS
+      description: Network data volume throughput in MiB/s, in total across a jolt layout's stripes. io2 derives throughput from IOPS; jolt on gp3 defaults each stripe to a headroomed share of the instance's baseline; on Hyperdisk Balanced, only what is asked
       type: integer
     PostgresTag:
       type: object

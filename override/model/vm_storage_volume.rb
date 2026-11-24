@@ -20,11 +20,11 @@ class VmStorageVolume
       "/dev/disk/by-id/nvme-Amazon_Elastic_Block_Store_#{provider_id.sub("-", "")}"
     end
 
-    # Explicit device names expose non-boot disks as persistent-disk-<index>.
+    # A network volume is attached under its disk name.
     def gcp_device_path
-      return super unless network_volume_id
+      return super unless (provider_id = network_volume&.provider_id)
 
-      "/dev/disk/by-id/google-persistent-disk-#{disk_index}"
+      "/dev/disk/by-id/google-#{provider_id}"
     end
   end
 end

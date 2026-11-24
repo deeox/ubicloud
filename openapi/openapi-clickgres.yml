@@ -983,6 +983,99 @@ paths:
           $ref: './openapi.yml#/components/responses/Error'
       tags:
         - Postgres VPC Endpoint
+  /project/{project_id}/location/{location}/storage-plan/postgres-bcache:
+    parameters:
+      - $ref: './openapi.yml#/components/parameters/project_id'
+      - $ref: './openapi.yml#/components/parameters/location'
+    post:
+      operationId: planPostgresBcacheStorage
+      summary: Plan a PostgreSQL storage configuration with bcache in front of a network volume
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                size:
+                  description: Requested size for the underlying VM
+                  type: string
+                storage_type:
+                  description: Network storage type for the data
+                  allOf:
+                    - $ref: './openapi.yml#/components/schemas/PostgresStorageType'
+                network_volume_size_gib:
+                  $ref: './openapi.yml#/components/schemas/PostgresNetworkVolumeSizeGib'
+                network_volume_iops:
+                  $ref: './openapi.yml#/components/schemas/PostgresNetworkVolumeIops'
+                network_volume_throughput_mibps:
+                  $ref: './openapi.yml#/components/schemas/PostgresNetworkVolumeThroughputMibps'
+              additionalProperties: false
+              required:
+                - size
+                - storage_type
+                - network_volume_size_gib
+      responses:
+        '200':
+          $ref: '#/components/responses/PostgresStoragePlan'
+        default:
+          $ref: './openapi.yml#/components/responses/Error'
+      tags:
+        - Postgres Database
+  /project/{project_id}/location/{location}/storage-plan/postgres-jolt:
+    parameters:
+      - $ref: './openapi.yml#/components/parameters/project_id'
+      - $ref: './openapi.yml#/components/parameters/location'
+    post:
+      operationId: planPostgresJoltStorage
+      summary: Plan a PostgreSQL storage configuration with jolt in front of network volumes
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                size:
+                  description: Requested size for the underlying VM
+                  type: string
+                storage_type:
+                  description: Network storage type for the data
+                  allOf:
+                    - $ref: './openapi.yml#/components/schemas/PostgresStorageType'
+                network_volume_size_gib:
+                  description: Network data size in GiB, split evenly across the volumes
+                  allOf:
+                    - $ref: './openapi.yml#/components/schemas/PostgresNetworkVolumeSizeGib'
+                network_volume_iops:
+                  description: Total network data IOPS, split evenly across the volumes. On gp3, defaults to each volume's headroomed share of the instance's baseline, beyond what the volume includes; Hyperdisk Balanced provisions only what is asked
+                  allOf:
+                    - $ref: './openapi.yml#/components/schemas/PostgresNetworkVolumeIops'
+                network_volume_throughput_mibps:
+                  description: Total network data throughput in MiB/s, split evenly across the volumes. On gp3, defaults to each volume's headroomed share of the instance's baseline, beyond what the volume includes; Hyperdisk Balanced provisions only what is asked
+                  allOf:
+                    - $ref: './openapi.yml#/components/schemas/PostgresNetworkVolumeThroughputMibps'
+                mode:
+                  description: jolt's write ordering to the network volumes, unordered (the default) or ordered
+                  type: string
+                stripes:
+                  description: Network volumes jolt stripes across, a power of two up to 64. On gp3 and Hyperdisk Balanced, defaults to the fewest, from four, whose included IOPS and throughput cover the instance's baseline, within the volumes it attaches, and on every volume type keeps each volume within half the type's size, IOPS and throughput limits. Refused past the volumes the instance can attach
+                  type: integer
+                chunk_n:
+                  description: jolt's chunk size, one the image has a module build for. Where the cache holds less than 0.9 of the backing data, defaults to the smaller of 2 and 8 whose memory fits in 15% of the instance's, else 32
+                  type: integer
+              additionalProperties: false
+              required:
+                - size
+                - storage_type
+                - network_volume_size_gib
+      responses:
+        '200':
+          $ref: '#/components/responses/PostgresStoragePlan'
+        default:
+          $ref: './openapi.yml#/components/responses/Error'
+      tags:
+        - Postgres Database
 components:
   parameters:
     vpc_endpoint_id:
@@ -1421,6 +1514,39 @@ components:
         - initial_load
         - cdc
   responses:
+    PostgresStoragePlan:
+      description: A storage configuration, with every default resolved and no generation. PostgreSQL create and update take it as storage_configuration.
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              kind:
+                type: string
+              version:
+                type: integer
+              volumes:
+                type: array
+                items:
+                  type: object
+              partitions:
+                type: array
+                items:
+                  type: object
+              logical_volumes:
+                type: array
+                items:
+                  type: object
+              mounts:
+                type: object
+            required:
+              - kind
+              - version
+              - volumes
+              - partitions
+              - logical_volumes
+              - mounts
+            additionalProperties: false
     PostgresExtensions:
       description: PostgreSQL extensions available on the database
       content:

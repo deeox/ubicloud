@@ -41,6 +41,8 @@ class PostgresStorageConfiguration < Sequel::Model
     MEMBERS = "members"
     # The network volumes a jolt device stripes across, in stripe order.
     VOLUME_IDS = "volume_ids"
+    # jolt's chunk size: the module build its data device loads.
+    CHUNK_N = "chunk_n"
     # Names the parameters a logical volume's module runs with.
     PROFILE = "profile"
   end
@@ -102,13 +104,33 @@ class PostgresStorageConfiguration < Sequel::Model
 
   def self.bcache_spec(local_disks, volume_type:, size_gib:, iops:, throughput_mibps:)
     data = network_volume_spec(DEFAULT_DATA_VOLUME_ID, volume_type, size_gib, iops, throughput_mibps)
-    configuration_spec(local_disks, [data]) { |cache| {JsonField::ID => "dat", JsonField::KIND => Kind::BCACHE, JsonField::PROFILE => Profile::WRITETHROUGH, JsonField::CACHE => cache, JsonField::BACKING => DEFAULT_DATA_VOLUME_ID} }
+    configuration_spec(local_disks, [data]) do |cache|
+      {
+        JsonField::ID => "dat",
+        JsonField::KIND => Kind::BCACHE,
+        JsonField::PROFILE => Profile::WRITETHROUGH,
+        JsonField::CACHE => cache,
+        JsonField::BACKING => DEFAULT_DATA_VOLUME_ID,
+      }
+    end
   end
 
-  def self.jolt_spec(local_disks, volume_type:, size_gib:, iops:, throughput_mibps:, profile:, stripes: 1)
+  def self.jolt_spec(local_disks, volume_type:, size_gib:, iops:, throughput_mibps:, profile:, stripes: 1, chunk_n: Jolt::DEFAULT_CHUNK_N)
+    fail ArgumentError, "jolt has no build for chunk size #{chunk_n}" unless Jolt::CHUNK_NS.include?(chunk_n)
+    fail ArgumentError, "jolt stripes across #{Jolt.list(Jolt::STRIPES)} volumes, not #{stripes}" unless Jolt::STRIPES.include?(stripes)
+
     share = stripe_values(volume_type, size_gib, iops, throughput_mibps, stripes)
     volumes = Array.new(stripes) { network_volume_spec(data_volume_id(it), volume_type, *share) }
-    configuration_spec(local_disks, volumes) { |cache| {JsonField::ID => "dat", JsonField::KIND => Kind::JOLT, JsonField::PROFILE => profile, JsonField::CACHE => cache, JsonField::VOLUME_IDS => volumes.map { it[JsonField::ID] }} }
+    configuration_spec(local_disks, volumes) do |cache|
+      {
+        JsonField::ID => "dat",
+        JsonField::KIND => Kind::JOLT,
+        JsonField::PROFILE => profile,
+        JsonField::CHUNK_N => chunk_n,
+        JsonField::CACHE => cache,
+        JsonField::VOLUME_IDS => volumes.map { it[JsonField::ID] },
+      }
+    end
   end
 
   # In a stripe, shares round up to the volume type's minimum IOPS and
@@ -131,12 +153,13 @@ class PostgresStorageConfiguration < Sequel::Model
   def self.configuration_spec(local_disks, network_volumes)
     wal, cache, partitions, arrays = local_layout(local_disks)
     dat = yield(cache)
+    local_volumes = Array.new(local_disks.count) { {JsonField::ID => "nvme#{it}", JsonField::KIND => Kind::LOCAL_DISK, JsonField::DISK => it} }
     {
       JsonField::KIND => Kind::STORAGE_CONFIGURATION,
       JsonField::VERSION => FORMAT_VERSION,
       JsonField::ID => SecureRandom.uuid,
       JsonField::CREATED_AT => Time.now.utc.iso8601(6),
-      JsonField::VOLUMES => Array.new(local_disks.count) { {JsonField::ID => "nvme#{it}", JsonField::KIND => Kind::LOCAL_DISK, JsonField::DISK => it} } + network_volumes,
+      JsonField::VOLUMES => local_volumes + network_volumes,
       JsonField::PARTITIONS => partitions,
       JsonField::LOGICAL_VOLUMES => arrays + [dat],
       JsonField::MOUNTS => {WAL_PATH => wal, DATA_PATH => dat[JsonField::ID]},
@@ -148,8 +171,7 @@ class PostgresStorageConfiguration < Sequel::Model
   # spans disks. Members of that array may differ in size.
   def self.local_layout(local_disks)
     disks = Array.new(local_disks.count) { "nvme#{it}" }
-    wal_gb = [local_disks.count * local_disks.size_gb * WAL_SHARE_OF_LOCAL_DISKS, WAL_MIN_GIB * GB_PER_GIB].max
-    if wal_gb >= local_disks.size_gb
+    if wal_size_gb(local_disks) >= local_disks.size_gb
       fail ArgumentError, "no local disk left for the cache" if local_disks.count == 1
       wal, caches, partitions = disks.first, disks.drop(1), []
     else
@@ -163,6 +185,15 @@ class PostgresStorageConfiguration < Sequel::Model
     return [wal, caches.first, partitions, []] if caches.one?
 
     [wal, "cache-raid", partitions, [{JsonField::ID => "cache-raid", JsonField::KIND => Kind::MD_RAID0, JsonField::MEMBERS => caches}]]
+  end
+
+  def self.wal_size_gb(local_disks) = [local_disks.count * local_disks.size_gb * WAL_SHARE_OF_LOCAL_DISKS, WAL_MIN_GIB * GB_PER_GIB].max
+
+  # The local storage left for the cache once /wal has its share, in GB.
+  def self.cache_size_gb(local_disks)
+    total_gb = local_disks.count * local_disks.size_gb
+    wal_gb = wal_size_gb(local_disks)
+    (wal_gb >= local_disks.size_gb) ? total_gb - local_disks.size_gb : total_gb - wal_gb
   end
 
   # In stripe order: the order the data device lists them, which jolt
@@ -200,6 +231,31 @@ class PostgresStorageConfiguration < Sequel::Model
   def self.same_devices?(a, b)
     generation = [JsonField::ID, JsonField::CREATED_AT]
     a&.except(*generation) == b&.except(*generation)
+  end
+
+  # The builder's inputs for a submitted network configuration: totals across
+  # its volumes, its cache choice, stripe count and chunk size. nil where its
+  # shape is not one the builder makes, since the readers assume that shape.
+  BuildSettings = Data.define(:volume_type, :size_gib, :iops, :throughput_mibps, :cache, :stripes, :chunk_n)
+
+  def self.build_settings(configuration)
+    return unless network?(configuration)
+    return unless [JsonField::VOLUMES, JsonField::LOGICAL_VOLUMES].all? { (list = configuration[it]).is_a?(Array) && list.all?(Hash) }
+    return unless configuration[JsonField::MOUNTS].is_a?(Hash) && (dat = data_device_spec(configuration)) && (cache = cache_choice(configuration))
+
+    ids = configuration[JsonField::VOLUMES].select { it[JsonField::KIND] == Kind::NETWORK_VOLUME }.map { it[JsonField::ID] }
+    return if ids.empty? || Array(dat[JsonField::VOLUME_IDS] || dat[JsonField::BACKING]).tally != ids.tally
+
+    volumes = network_volume_specs(configuration)
+    share = volumes.first.slice(JsonField::VOLUME_TYPE, JsonField::SIZE_GIB, JsonField::IOPS, JsonField::THROUGHPUT_MIBPS)
+    return unless volumes.all? { it.slice(*share.keys) == share } && share[JsonField::SIZE_GIB].is_a?(Integer)
+    return unless [share[JsonField::IOPS], share[JsonField::THROUGHPUT_MIBPS]].all? { it.nil? || it.is_a?(Integer) }
+    # 16.0 equals 16, so a float chunk size would pass the build list.
+    return unless (chunk_n = dat.fetch(JsonField::CHUNK_N, Jolt::DEFAULT_CHUNK_N)).is_a?(Integer)
+
+    stripes = volumes.size
+    BuildSettings.new(share[JsonField::VOLUME_TYPE], share[JsonField::SIZE_GIB] * stripes, share[JsonField::IOPS]&.*(stripes),
+      share[JsonField::THROUGHPUT_MIBPS]&.*(stripes), cache, stripes, chunk_n)
   end
 end
 

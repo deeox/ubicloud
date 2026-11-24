@@ -134,13 +134,13 @@ RSpec.describe Prog::Storage::GcpNetworkVolumeNexus do
       end
     end
 
-    it "attaches the disk to the instance without auto-delete" do
+    it "attaches the disk to the instance under its own name, without auto-delete" do
       gcp_network_volume.update(provider_id: "testvm-1")
       expect(disks_client).to receive(:get).and_return(Google::Cloud::Compute::V1::Disk.new(users: [], self_link: "https://example/disks/testvm-1"))
       expect(instances_client).to receive(:attach_disk) do |args|
         expect(args[:instance]).to eq("testvm")
         expect(args[:attached_disk_resource].auto_delete).to be false
-        expect(args[:attached_disk_resource].device_name).to eq("persistent-disk-1")
+        expect(args[:attached_disk_resource].device_name).to eq("testvm-1")
         expect(args[:attached_disk_resource].source).to eq("https://example/disks/testvm-1")
       end
       expect { nx.attach }.to nap(2)

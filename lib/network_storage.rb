@@ -155,9 +155,104 @@ module NetworkStorage
   # The target_storage_configuration a PostgreSQL create request asks for, or
   # nil for local storage.
   def self.storage_configuration(params, location:, project:, size:)
-    configuration = requested_configuration(**requested_fields(params), location:, project:, size:)
+    fields = requested_fields(params)
+    configuration = if (submitted = submitted_storage_configuration(params, fields))
+      submitted_configuration(submitted, location:, project:, size:, tag_cache: fields[:cache])
+    else
+      requested_configuration(**fields, location:, project:, size:)
+    end
     ensure_family_allows!(size, network_storage: PostgresStorageConfiguration.network?(configuration))
     configuration
+  end
+
+  # A request names its storage as a configuration or by the simple fields,
+  # not both. A storage cache tag may come along, as a client resending the
+  # tags it read sends it, so long as it names the configuration's cache.
+  def self.submitted_storage_configuration(params, fields)
+    return unless (submitted = params.Hash("storage_configuration"))
+
+    if fields.except(:cache).values.any?
+      fail Validation::ValidationFailed.new({storage_configuration: "storage_configuration replaces storage_type and the network_volume fields; give one or the other"})
+    end
+    submitted
+  end
+
+  # The tags to store with a configuration. A storage cache tag naming
+  # another cache than a network configuration's is rewritten to its cache,
+  # so tags read back and resent keep it; without the tag, a resize keeps the
+  # current cache anyway.
+  def self.tags_with_cache(tags, configuration)
+    key = PostgresResource::TagKey::STORAGE_CACHE
+    return tags unless PostgresStorageConfiguration.network?(configuration)
+
+    choices = PostgresStorageConfiguration::CACHE_CHOICES
+    cache = PostgresStorageConfiguration.cache_choice(configuration)
+    tags.map { (it["key"] == key && choices[it["value"]] != choices.fetch(cache)) ? it.merge("value" => cache) : it }
+  end
+
+  # Each storage plan route, with what its cache reads from a plan beyond
+  # the network volume fields: its cache choice and any settings of its own.
+  PLAN_CACHES = {
+    "postgres-jolt" => Jolt.method(:plan_settings),
+    "postgres-bcache" => ->(_params) { {cache: "bcache"} },
+  }.freeze
+
+  # The storage configuration a PostgreSQL create would build for the
+  # request, every default resolved. It is stored nowhere and has no
+  # generation; the resource that takes it writes its own.
+  def self.plan(route, params, location:, project:)
+    size = params.nonempty_str!("size")
+    option_tree, option_parents = PostgresResource.generate_postgres_options(project)
+    begin
+      Validation.validate_from_option_tree(option_tree, option_parents, {"location" => location, "family" => Option::POSTGRES_SIZE_OPTIONS[size]&.family, "size" => size})
+    rescue Validation::ValidationFailed => e
+      fail Validation::ValidationFailed.new({size: "Invalid size for this location."}) if e.details.key?(:family)
+
+      raise e
+    end
+
+    if (types = volume_types(location)).empty?
+      fail Validation::ValidationFailed.new({location: "#{location.display_name} offers no network storage, so there is no storage to plan"})
+    end
+    fields = requested_fields(params).except(:cache)
+    if fields[:storage_type] == LOCAL_NVME
+      fail Validation::ValidationFailed.new({storage_type: "A storage plan needs a network storage type. Available options: #{types.join(", ")}"})
+    end
+
+    settings = PLAN_CACHES.fetch(route).call(params)
+    ensure_family_allows!(size, network_storage: true)
+    # Without the project's jolt flag, the refusal is keyed tags, the field
+    # create selects jolt by; it goes with the flag.
+    configuration = requested_configuration(**fields, **settings, location:, project:, size:)
+    configuration.except(PostgresStorageConfiguration::JsonField::ID, PostgresStorageConfiguration::JsonField::CREATED_AT)
+  end
+
+  # A submitted configuration, as Clover builds it. It is accepted only where
+  # it is exactly what the builder makes for its own settings, which also
+  # holds its local layout to the one the guest computes for the size.
+  # Clover's copy, with a generation of its own, is the one stored.
+  def self.submitted_configuration(submitted, location:, project:, size:, tag_cache:, kept_cache: nil)
+    unless (settings = PostgresStorageConfiguration.build_settings(submitted))
+      fail Validation::ValidationFailed.new({storage_configuration: "storage_configuration is not a network storage configuration as Clover builds one; plan one with storage-plan"})
+    end
+    choices = PostgresStorageConfiguration::CACHE_CHOICES
+    if tag_cache && choices.fetch(tag_cache) != choices.fetch(settings.cache)
+      fail Validation::ValidationFailed.new({tags: "#{PostgresResource::TagKey::STORAGE_CACHE} names #{tag_cache}, but storage_configuration is #{settings.cache}"})
+    end
+
+    begin
+      if PostgresStorageConfiguration::CACHE_CHOICES.fetch(settings.cache).first == PostgresStorageConfiguration::Kind::JOLT
+        Jolt.ensure_takes!(settings.stripes, settings.chunk_n)
+      end
+      built = requested_configuration(storage_type: settings.volume_type, size_gib: settings.size_gib, iops: settings.iops, throughput_mibps: settings.throughput_mibps,
+        cache: settings.cache, location:, project:, size:, kept_cache:, fixed_stripes: settings.stripes, chunk_n: settings.chunk_n)
+    rescue Validation::ValidationFailed => e
+      fail Validation::ValidationFailed.new({storage_configuration: e.details.map { |key, message| "#{key}: #{message}" }.join("; ")})
+    end
+    unless PostgresStorageConfiguration.same_devices?(built, submitted)
+      fail Validation::ValidationFailed.new({storage_configuration: "storage_configuration differs from what Clover builds for #{size} with its settings; plan one with storage-plan"})
+    end
+    built
   end
 
   def self.requested_fields(params)
@@ -183,7 +278,7 @@ module NetworkStorage
 
   # kept_cache is the cache the resource already has, which the project
   # flag does not take away.
-  def self.requested_configuration(storage_type:, size_gib:, iops:, throughput_mibps:, cache:, location:, project:, size:, kept_cache: nil, kept_stripes: 1)
+  def self.requested_configuration(storage_type:, size_gib:, iops:, throughput_mibps:, cache:, location:, project:, size:, kept_cache: nil, fixed_stripes: nil, stripes: nil, chunk_n: nil)
     storage_type ||= LOCAL_NVME
     if storage_type == LOCAL_NVME
       if size_gib || iops || throughput_mibps
@@ -209,13 +304,27 @@ module NetworkStorage
 
     cache ||= PostgresStorageConfiguration::DEFAULT_CACHE_CHOICE
     kind, = PostgresStorageConfiguration::CACHE_CHOICES.fetch(cache)
-    # A jolt resource keeps its stripe; bcache fronts one volume.
-    stripes = (kind == PostgresStorageConfiguration::Kind::JOLT) ? kept_stripes : 1
+    # bcache covers a single volume. jolt lays out fixed_stripes as given,
+    # which keeps a resource's stripes between updates; otherwise it takes the
+    # stripes requested or the default, with defaults for the chunk size and
+    # provisioning wherever the request omits them.
+    if kind != PostgresStorageConfiguration::Kind::JOLT
+      stripes = 1
+    elsif fixed_stripes
+      stripes = fixed_stripes
+    else
+      stripes ||= Jolt.default_stripes(size, storage_type, provider: location.provider_dispatcher_group_name, size_gib:, iops:, throughput_mibps:)
+      chunk_n ||= Jolt.default_chunk_n(size, size_gib, stripes)
+      default_iops, default_throughput_mibps = Jolt.default_provisioning(size, storage_type, size_gib, stripes, iops:)
+      iops ||= default_iops
+      throughput_mibps ||= default_throughput_mibps
+    end
     begin
       validate_volume_config(storage_type, size_gib, iops, throughput_mibps, stripes:)
     rescue Validation::ValidationFailed => e
       fail Validation::ValidationFailed.new(e.details.to_h { |key, value| [API_KEYS.fetch(key, key), value] })
     end
+    ensure_attachable!(size, stripes, location)
 
     # Without the project flag, nothing newly selects jolt; resources that
     # have it keep it, may change its mode, and pass it to their replicas and
@@ -224,7 +333,7 @@ module NetworkStorage
     if kind == PostgresStorageConfiguration::Kind::JOLT && kept_kind != kind && !project.get_ff_postgres_jolt_cache
       fail Validation::ValidationFailed.new({tags: "jolt is not available for this project"})
     end
-    PostgresResource.build_storage_configuration(storage_type, size_gib, iops, throughput_mibps, vm_size: size, cache:, stripes:)
+    PostgresResource.build_storage_configuration(storage_type, size_gib, iops, throughput_mibps, vm_size: size, cache:, stripes:, chunk_n: chunk_n || Jolt::DEFAULT_CHUNK_N)
   end
 
   # The local disks of a PostgreSQL size. Every AWS and GCP size has them;
@@ -260,9 +369,20 @@ module NetworkStorage
     configuration
   end
 
+  # Fail if the layout has more volumes than the instance can attach.
+  def self.ensure_attachable!(size, stripes, location)
+    return unless (attachments = Jolt.data_attachments(size, location.provider_dispatcher_group_name)) && stripes > attachments
+
+    fail Validation::ValidationFailed.new({size: "#{size} attaches at most #{attachments} network volumes, not the #{stripes} this layout takes"})
+  end
+
   def self.resolve_resized_configuration(pg, params, project:, target_storage_size_gib:, size:)
     current = pg.target_storage_configuration
     fields = requested_fields(params)
+    if (submitted = submitted_storage_configuration(params, fields))
+      requested = submitted_configuration(submitted, location: pg.location, project:, size:, tag_cache: fields[:cache], kept_cache: (pg.storage_cache if pg.network_backed?))
+      return settle_requested_configuration(pg, requested, current, target_storage_size_gib)
+    end
     if fields.values.none?
       unless pg.network_backed?
         ensure_local_fits_after_switch!(pg, target_storage_size_gib)
@@ -270,12 +390,15 @@ module NetworkStorage
       end
 
       relaid = pg.copy_storage_configuration(vm_size: size)
+      ensure_attachable!(size, PostgresStorageConfiguration.network_volume_specs(relaid).size, pg.location)
       return PostgresStorageConfiguration.same_devices?(relaid, current) ? current : relaid
     end
 
     # Omitted fields keep their values. IOPS and throughput carry over only
     # within a volume type because its limits determine valid values.
     stays_network = pg.network_backed? && fields[:storage_type] != LOCAL_NVME
+    # Only a jolt layout has stripes and a chunk size of its own to keep.
+    stays_jolt = stays_network && PostgresStorageConfiguration.cache_kind(current) == PostgresStorageConfiguration::Kind::JOLT
     if stays_network
       keeps_type = fields[:storage_type].nil? || fields[:storage_type] == pg.storage_type
       fields[:storage_type] ||= pg.storage_type
@@ -286,7 +409,13 @@ module NetworkStorage
         fields[:throughput_mibps] ||= pg.network_volume_throughput_mibps
       end
     end
-    requested = requested_configuration(**fields, location: pg.location, project:, size:, kept_cache: (pg.storage_cache if pg.network_backed?), kept_stripes: (stays_network ? pg.network_volume_count : 1))
+    requested = requested_configuration(**fields, location: pg.location, project:, size:, kept_cache: (pg.storage_cache if pg.network_backed?), fixed_stripes: (pg.network_volume_count if stays_jolt), chunk_n: (pg.jolt_chunk_n if stays_jolt))
+    settle_requested_configuration(pg, requested, current, target_storage_size_gib)
+  end
+
+  # The current configuration where a request asks for the same devices,
+  # else the requested one once it holds the data.
+  def self.settle_requested_configuration(pg, requested, current, target_storage_size_gib)
     if PostgresStorageConfiguration.same_devices?(requested, current)
       ensure_local_fits_after_switch!(pg, target_storage_size_gib)
       return current
@@ -361,9 +490,10 @@ module NetworkStorage
         fail Validation::ValidationFailed.new({provisioned_iops: "IOPS for #{volume_type} must be between #{limits.iops.begin} and #{limits.iops.end}."})
       end
 
-      max_for_size = limits.max_iops_per_gib * size_gib.to_i
+      # A volume of any size takes the IOPS its type includes.
+      max_for_size = [limits.max_iops_per_gib * size_gib.to_i, limits.default_iops].max
       if iops > max_for_size
-        fail Validation::ValidationFailed.new({provisioned_iops: "IOPS for #{volume_type} cannot exceed #{limits.max_iops_per_gib} per GiB, which is #{max_for_size} at #{size_gib} GiB."})
+        fail Validation::ValidationFailed.new({provisioned_iops: "IOPS for #{volume_type} cannot exceed #{max_for_size} at #{size_gib} GiB."})
       end
     end
 

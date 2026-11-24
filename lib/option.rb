@@ -202,6 +202,19 @@ module Option
   # and EBS limits. bin/generate_instance_availability.rb writes it.
   AWS_INSTANCE_TYPES = OptionTreeFilter.data.dig("providers", "aws", "instance_types").freeze
 
+  # Hyperdisk limits per GCE machine type, keyed by the name the VM nexus
+  # boots, with and without -lssd, whose attachment limits can differ.
+  # Kept by hand from Google's docs, since the API omits them:
+  #   https://cloud.google.com/compute/docs/disks/hyperdisk-perf-limits
+  #   https://cloud.google.com/compute/docs/general-purpose-machines
+  #   https://cloud.google.com/compute/docs/storage-optimized-machines
+  # Throughput is in MiB/s, as published. hyperdisk_balanced is false where
+  # the type cannot attach it (N2 needs an account team allowlist).
+  # maximum_disks counts Hyperdisk and Persistent Disk, not Local SSD.
+  # hyperdisk_steady_state_* (C4, C4D) is the sustained level shared by all
+  # Hyperdisk types on the instance; Balanced still caps at its maximum.
+  GCP_MACHINE_TYPES = OptionTreeFilter.data.dig("providers", "gcp", "machine_types").freeze
+
   # Families without local disks get a data volume of these sizes, which
   # match the local disks of same-sized families that have them.
   ebs_volume_size_options = {1 => [59], 2 => [118], 4 => [237], 8 => [474], 16 => [950], 32 => [1900], 48 => [2850], 64 => [3800], 96 => [5700], 128 => [7600], 192 => [11400]}.freeze
