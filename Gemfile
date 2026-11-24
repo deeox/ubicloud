@@ -37,11 +37,8 @@ gem "google-apis-cloudresourcemanager_v3"
 gem "google-apis-container_v1"
 gem "google-apis-dns_v1"
 gem "google-apis-iam_v1"
-<<<<<<< HEAD
 gem "google-apis-monitoring_v3"
-=======
 gem "google-apis-iap_v1"
->>>>>>> 28721e46cdba8068e3c3ef59872d0451e63ba228
 gem "google-cloud-compute-v1", "~> 3.4"
 gem "google-cloud-storage", "~> 1.58"
 gem "bcrypt_pbkdf"
