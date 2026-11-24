@@ -202,8 +202,9 @@ GEM
       google-apis-core (>= 0.15.0, < 2.a)
     google-apis-iamcredentials_v1 (0.28.0)
       google-apis-core (>= 0.15.0, < 2.a)
-    google-apis-monitoring_v3 (0.85.0)
     google-apis-iap_v1 (0.59.0)
+      google-apis-core (>= 0.15.0, < 2.a)
+    google-apis-monitoring_v3 (0.85.0)
       google-apis-core (>= 0.15.0, < 2.a)
     google-apis-storage_v1 (0.65.0)
       google-apis-core (>= 0.15.0, < 2.a)
@@ -668,8 +669,8 @@ DEPENDENCIES
   google-apis-dns_v1
   google-apis-iam_v1
   google-apis-iamcredentials_v1
-  google-apis-monitoring_v3
   google-apis-iap_v1
+  google-apis-monitoring_v3
   google-cloud-compute-v1 (~> 3.4)
   google-cloud-storage (~> 1.58)
   jwt
