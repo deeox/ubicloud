@@ -288,7 +288,7 @@ RSpec.describe Prog::Postgres::AwsToGcpMigrationSource do
       nx.incr_rollback
       nx.final_lsn = "1A/2B3C4D5E"
       nx.fenced = true
-      nx.register_deadline("wait_finish", 600)
+      nx.register_deadline("wait_finish", 600, message: "finish the cutover after stopping writes")
       expect(sshable).to receive(:_cmd).with(*remove_marker)
       expect { nx.rollback_cutover }.to hop("wait_cutover")
       expect(nx.final_lsn).to be_nil

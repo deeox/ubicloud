@@ -371,7 +371,7 @@ RSpec.describe Prog::Postgres::PostgresResourceNexus::PrependMethods do # ruboco
       allow(nx.postgres_resource).to receive_messages(servers: [primary, standby], timeline:)
 
       expect(timeline).to receive(:incr_take_backup_for_converge)
-      expect(nx).to receive(:register_deadline).with("destroy", Prog::Postgres::PostgresResourceNexus::BILLING_DEACTIVATE_DEADLINE_SECONDS)
+      expect(nx).to receive(:register_deadline).with("destroy", Prog::Postgres::PostgresResourceNexus::BILLING_DEACTIVATE_DEADLINE_SECONDS, message: "suspend for billing deactivation")
       expect(standby).to receive(:apply_lockout).ordered
       expect(primary).to receive(:apply_lockout).ordered
 
@@ -398,7 +398,7 @@ RSpec.describe Prog::Postgres::PostgresResourceNexus::PrependMethods do # ruboco
       shared_timeline = instance_double(PostgresTimeline, id: "shared-timeline-id")
       parent = instance_double(PostgresResource, timeline: shared_timeline)
       allow(nx.postgres_resource).to receive_messages(parent:, timeline: shared_timeline)
-      expect(nx).to receive(:register_deadline).with("destroy", Prog::Postgres::PostgresResourceNexus::BILLING_DEACTIVATE_DEADLINE_SECONDS)
+      expect(nx).to receive(:register_deadline).with("destroy", Prog::Postgres::PostgresResourceNexus::BILLING_DEACTIVATE_DEADLINE_SECONDS, message: "suspend for billing deactivation")
       expect(nx.postgres_resource).not_to receive(:servers)
       expect(shared_timeline).not_to receive(:incr_take_backup_for_converge)
 

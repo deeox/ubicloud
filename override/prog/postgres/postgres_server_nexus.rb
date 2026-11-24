@@ -66,7 +66,7 @@ class Prog::Postgres::PostgresServerNexus
     #     to use it.
     #   - wait: the frontier can't be confirmed yet leads the standby -> block
     def prepare_listener_recovery
-      register_deadline("wait", 10 * 60)
+      register_deadline("wait", 10 * 60, message: "confirm the WAL listener recovery point")
       if !postgres_server.read_replica? && (listener = resource.wal_listener)
         standby_lsn = postgres_server.run_query("SELECT COALESCE(pg_last_wal_receive_lsn(), pg_last_wal_replay_lsn(), '0/0'::pg_lsn)::text").chomp
         mode, recovery_floor = listener.recovery_decision(standby_lsn:)
@@ -129,7 +129,7 @@ class Prog::Postgres::PostgresServerNexus
       unless wal_shadow_deadline
         self.wal_shadow_deadline = Time.now.to_i + WAL_SHADOW_PROMOTION_GATE_TIMEOUT
         # gate waits come on top of take over's own budget
-        register_deadline("backfill_wal_archive", WAL_SHADOW_PROMOTION_GATE_TIMEOUT + 5 * 60, allow_extension: true)
+        register_deadline("backfill_wal_archive", WAL_SHADOW_PROMOTION_GATE_TIMEOUT + 5 * 60, allow_extension: true, message: "pass the walshadow promotion gate")
       end
       begin
         # repoint while target is still in recovery, so walshadow checks replay on it
@@ -284,7 +284,7 @@ class Prog::Postgres::PostgresServerNexus
     # not exceptions, so intercept the throw, re-lock on a Hop, then re-throw so the
     # strand runner still processes the transition.
     def configure
-      register_deadline("wait", 10 * 60)
+      register_deadline("wait", 10 * 60, message: "finish configuring")
       flow_control = catch(:prog_return) { super }
       reapply_lockout_if_still_deactivated if flow_control.is_a?(Prog::Base::Hop)
       throw(:prog_return, flow_control)
@@ -300,7 +300,7 @@ class Prog::Postgres::PostgresServerNexus
     end
 
     def setup_otel_collector
-      register_deadline("bootstrap_rhizome", 2 * 60)
+      register_deadline("bootstrap_rhizome", 2 * 60, message: "set up the OpenTelemetry collector")
       setup_otel
       vm.sshable.cmd("sudo systemctl enable --now otelcol-contrib")
       vm.sshable.cmd("sudo systemctl reload otelcol-contrib || sudo systemctl restart otelcol-contrib")

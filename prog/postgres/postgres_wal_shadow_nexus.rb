@@ -71,7 +71,7 @@ class Prog::Postgres::PostgresWalShadowNexus < Prog::Base
       decr_restart
       if %w[start_daemon configure_otel wait].include?(strand.label)
         # registered before any ssh so an unreachable VM still pages
-        register_deadline("wait", 30 * 60)
+        register_deadline("wait", 30 * 60, message: "finish restarting")
         hop_restart
       end
     end
@@ -88,7 +88,7 @@ class Prog::Postgres::PostgresWalShadowNexus < Prog::Base
 
   label def start
     # bound the whole provision so a stuck step pages instead of retrying invisibly
-    register_deadline("wait", 30 * 60)
+    register_deadline("wait", 30 * 60, message: "finish provisioning")
     wal_level = postgres_resource.representative_server.run_query("SHOW wal_level")
     fail "walshadow requires wal_level=logical, got #{wal_level}; set via user_config and restart servers first" unless wal_level == "logical"
     hop_create_vm
@@ -229,12 +229,12 @@ class Prog::Postgres::PostgresWalShadowNexus < Prog::Base
       decr_resume
       unregister_deadline(nil)
     rescue Sshable::SshError, *Sshable::SSH_CONNECTION_ERRORS => e
-      register_deadline(nil, 10 * 60)
+      register_deadline(nil, 10 * 60, message: "resume after a switchover")
       Clog.emit("walshadow switchover resume failed", Util.exception_to_hash(e, into: {postgres_wal_shadow: postgres_wal_shadow.ubid}))
     end
 
     when_configure_otel_set? do
-      register_deadline("wait", 15 * 60)
+      register_deadline("wait", 15 * 60, message: "configure OpenTelemetry")
       hop_configure_otel
     end
 
@@ -262,7 +262,7 @@ class Prog::Postgres::PostgresWalShadowNexus < Prog::Base
   end
 
   label def upgrade_rhizome
-    register_deadline("wait", 30 * 60)
+    register_deadline("wait", 30 * 60, message: "upgrade rhizome")
     bud Prog::InstallRhizome, {"target_folder" => "postgres", "subject_id" => vm.id}
     hop_wait_upgrade_rhizome
   end
@@ -295,7 +295,7 @@ class Prog::Postgres::PostgresWalShadowNexus < Prog::Base
   end
 
   label def restart_daemon
-    register_deadline("wait", 15 * 60)
+    register_deadline("wait", 15 * 60, message: "restart the walshadow daemon")
     refresh_status
     nap 30 unless postgres_wal_shadow.upgradable?
 

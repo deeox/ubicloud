@@ -121,7 +121,7 @@ RSpec.describe Prog::Postgres::Gcp::VpcEndpointNexus do
 
   describe "#start" do
     it "registers a deadline and hops to the subnet" do
-      expect(nx).to receive(:register_deadline).with("wait", 20 * 60)
+      expect(nx).to receive(:register_deadline).with("wait", 20 * 60, message: "provision the PSC endpoint")
       expect { nx.start }.to hop("ensure_subnet")
     end
   end
@@ -535,7 +535,7 @@ RSpec.describe Prog::Postgres::Gcp::VpcEndpointNexus do
       ve.update(state: "failed", error: "The endpoint no longer exists in GCP")
       ve.incr_refresh_state
       expect(forwarding_rules_client).not_to receive(:delete)
-      expect(nx).to receive(:register_deadline).with("wait", 20 * 60)
+      expect(nx).to receive(:register_deadline).with("wait", 20 * 60, message: "recreate the failed PSC endpoint")
       expect { nx.failed }.to hop("wait_forwarding_rule_deleted")
       expect(ve.reload.state).to eq "creating"
     end
@@ -556,7 +556,7 @@ RSpec.describe Prog::Postgres::Gcp::VpcEndpointNexus do
   describe "#destroy" do
     it "marks the endpoint deleting and starts with the records" do
       ve.incr_destroy
-      expect(nx).to receive(:register_deadline).with(nil, 15 * 60)
+      expect(nx).to receive(:register_deadline).with(nil, 15 * 60, message: "finish destroying")
       expect { nx.destroy }.to hop("delete_dns_records")
       expect(ve.reload.state).to eq "deleting"
     end

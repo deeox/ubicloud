@@ -273,7 +273,7 @@ class Prog::Postgres::AwsToGcpMigrationTarget < Prog::Base
     end
     self.promote_lsn = lsn
     # The source is down from here, so a stuck promote has to page.
-    register_deadline("wait_enable_writes", 10 * 60)
+    register_deadline("wait_enable_writes", 10 * 60, message: "promote and enable writes")
     # Promote locked out and read-only, so nothing writes before the logical
     # slots exist. Slots are made over the local socket, which lockout allows.
     sshable.cmd("sudo postgres/bin/lockout :version", version:)
