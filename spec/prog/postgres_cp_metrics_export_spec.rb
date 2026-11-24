@@ -7,6 +7,14 @@ RSpec.describe Prog::PostgresCpMetricsExport do
     described_class.new(Strand.create_with_id("ffffffff-ff00-833a-87c0-cb01ddb031a0", prog: "PostgresCpMetricsExport", label: "wait"))
   }
 
+  let(:project) { Project.create(name: "postgres-service") }
+  let(:resource) { create_postgres_resource(project:, location_id: Location::HETZNER_FSN1_ID) }
+  let(:rows) { POSTGRES_MONITOR_DB[:postgres_int_metric_monitor] }
+
+  # POSTGRES_MONITOR_DB is a separate connection, so the suite rollback does
+  # not cover it.
+  after { rows.delete }
+
   describe "#wait" do
     # The expectation goes on SINGLETON rather than on PostgresCpMetricsExporter
     # itself: clover_freeze freezes the autoloaded class objects, and rspec-mocks
@@ -20,21 +28,16 @@ RSpec.describe Prog::PostgresCpMetricsExport do
 
     it "exports the full table state and naps the export interval when enabled" do
       allow(Config).to receive(:postgres_cp_metrics_export_enabled).and_return(true)
+      server = create_postgres_server(resource:)
+      server.timeline.update(latest_backup_lsn: "C2/C6000028")
       expect(PostgresCpMetricsExporter::SINGLETON).to receive(:export)
       expect { nx.wait }.to nap(30)
+      expect(rows.select_map(:postgres_server_id)).to eq([server.id])
     end
   end
 
   describe "#refresh_backup_lsn_metrics" do
     let(:timeline) { create_postgres_timeline(location_id: Location::HETZNER_FSN1_ID) }
-
-    let(:project) { Project.create(name: "postgres-service") }
-    let(:resource) { create_postgres_resource(project:, location_id: Location::HETZNER_FSN1_ID) }
-    let(:rows) { POSTGRES_MONITOR_DB[:postgres_int_metric_monitor] }
-
-    # POSTGRES_MONITOR_DB is a separate connection, so the suite rollback does
-    # not cover it.
-    after { rows.delete }
 
     before { allow(Config).to receive(:postgres_cp_metrics_export_enabled).and_return(true) }
 
@@ -46,7 +49,7 @@ RSpec.describe Prog::PostgresCpMetricsExport do
       nx.refresh_backup_lsn_metrics
 
       expect(rows.count).to eq(1)
-      expect(rows.where(postgres_server_id: server.id, metric_name: "pg_last_backup_lsn_bytes").get(:value)).to eq(836545544232)
+      expect(rows.where(postgres_server_id: server.id, metric_name: PostgresServer::BACKUP_LSN_METRIC).get(:value)).to eq(836545544232)
     end
 
     it "skips an LSN too big for the value column and publishes the rest" do

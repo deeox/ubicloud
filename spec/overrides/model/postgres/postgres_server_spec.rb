@@ -655,7 +655,7 @@ RSpec.describe PostgresServer::PrependMethods do # rubocop:disable RSpec/SpecFil
 
     # Dropped before the switch, so this holds even when the switch fails.
     it "drops the backup metrics but leaves the pulse alone" do
-      [PostgresServer::BACKUP_BUCKET_SIZE_METRIC, PostgresServer::BACKUP_BILLABLE_METRIC, "pg_cp_up"].each do |name|
+      [PostgresServer::BACKUP_BUCKET_SIZE_METRIC, PostgresServer::BACKUP_BILLABLE_METRIC, PostgresServer::BACKUP_LSN_METRIC, "pg_cp_up"].each do |name|
         POSTGRES_MONITOR_DB[:postgres_int_metric_monitor].insert(
           postgres_server_id: postgres_server.id, metric_name: name, value: 1, observed_at: Time.now,
         )
