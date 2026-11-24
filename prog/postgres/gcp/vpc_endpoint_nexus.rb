@@ -124,7 +124,7 @@ class Prog::Postgres::Gcp::VpcEndpointNexus < Prog::Base
   end
 
   label def start
-    register_deadline("wait", 20 * 60)
+    register_deadline("wait", 20 * 60, message: "provision the PSC endpoint")
     hop_ensure_subnet
   end
 
@@ -340,7 +340,7 @@ class Prog::Postgres::Gcp::VpcEndpointNexus < Prog::Base
         gcp_resource.update(psc_connection_id: nil, psc_connection_status: nil)
       end
       postgres_vpc_endpoint.update(state: State::CREATING, error: nil)
-      register_deadline("wait", 20 * 60)
+      register_deadline("wait", 20 * 60, message: "recreate the failed PSC endpoint")
       hop_wait_forwarding_rule_deleted
     end
     nap STATE_REFRESH_NAP
@@ -348,7 +348,7 @@ class Prog::Postgres::Gcp::VpcEndpointNexus < Prog::Base
 
   label def destroy
     decr_destroy
-    register_deadline(nil, 15 * 60)
+    register_deadline(nil, 15 * 60, message: "finish destroying")
     postgres_vpc_endpoint.update(state: State::DELETING)
     log("Destroying PSC endpoint", psc_connection_id: gcp_resource.psc_connection_id)
     hop_delete_dns_records

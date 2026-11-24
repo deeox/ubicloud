@@ -28,7 +28,7 @@ class Prog::Postgres::TriggerServerUpgrade < Prog::Base
   end
 
   label def start
-    register_deadline(nil, 30 * 60)
+    register_deadline(nil, 30 * 60, message: "trigger the standby upgrades")
     target_standbys.each { trigger(it) }
     hop_wait_standbys
   end

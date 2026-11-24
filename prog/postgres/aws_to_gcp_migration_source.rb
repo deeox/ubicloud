@@ -172,7 +172,7 @@ class Prog::Postgres::AwsToGcpMigrationSource < Prog::Base
   label def stop_writes
     primary.vm.sshable.cmd("sudo postgres/bin/lockout :version", version: primary.version)
     # Clients are locked out from here, so a stuck cutover has to page.
-    register_deadline("wait_finish", 10 * 60)
+    register_deadline("wait_finish", 10 * 60, message: "finish the cutover after stopping writes")
     hop_wait_writers_gone
   end
 

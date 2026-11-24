@@ -61,7 +61,7 @@ RSpec.describe SkipGeneratedImageMigrations do
         !described_class.generated_image_migration?(path)
     end
     # Hand-written upstream migrations touching these tables go here once reviewed.
-    reviewed = []
+    reviewed = %w[20261123_register_pg19_images.rb]
     expect(unmarked).to eq reviewed
   end
 end

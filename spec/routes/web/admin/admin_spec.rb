@@ -2027,17 +2027,48 @@ RSpec.describe CloverAdmin do
     expect(page.driver.response.headers["Location"]).to eq "http://github.com/test-org"
   end
 
-  it "supports force stopping all runners for GithubInstallation" do
-    ins = GithubInstallation.create(installation_id: 123, name: "test-org", type: "Organization")
-    runner = GithubRunner.create(installation_id: ins.id, repository_name: "test-org/test-repo", label: "ubicloud")
-    Strand.create(prog: "Github::GithubRunnerNexus", label: "start") { it.id = runner.id }
+  it "supports force stopping selected resources for GithubInstallation" do
+    project = Project.create(name: "test")
+    ins = GithubInstallation.create(installation_id: 123, name: "test-org", type: "Organization", project_id: project.id)
+    repository = GithubRepository.create(name: "test-org/test-repo", installation_id: ins.id)
+    Strand.create_with_id(repository, prog: "Github::GithubRepositoryNexus", label: "wait")
+    runner = GithubRunner.create(installation_id: ins.id, repository_name: repository.name, label: "ubicloud")
+    Strand.create_with_id(runner, prog: "Github::GithubRunnerNexus", label: "start")
+    workflow_run = GithubActiveWorkflowRun.create(installation_id: ins.id, repository_id: repository.id, repository_name: repository.name, run_id: 111, run_attempt: 1, create_date: Date.today, event: "push", status: "queued", display_title: "CI", actor_login: "al", cache_scope: "main")
+    Strand.create_with_id(workflow_run, prog: "Github::GithubActiveWorkflowRunNexus", label: "wait")
+    private_subnet = Prog::Vnet::SubnetNexus.assemble(project.id, allow_only_ssh: true).subject
+    ins.add_private_subnet(private_subnet)
+    firewall = private_subnet.firewalls.first
 
     visit "/model/GithubInstallation/#{ins.ubid}"
-    click_link "Force Stop All Runners"
-    click_button "Force Stop All Runners"
+    click_link "Force Stop Resources"
+    expect(page.all(:checkbox).select(&:checked?).map(&:value)).to eq %w[runners repositories active_workflow_runs private_subnets]
+    uncheck "repositories"
+    uncheck "private_subnets"
+    click_button "Force Stop Resources"
     expect(page.title).to eq "Ubicloud Admin - GithubInstallation #{ins.ubid}"
-    expect(page).to have_flash_notice "Force stop scheduled for all runners of GitHub installation"
-    expect(runner.reload.semaphores.map(&:name).sort).to eq ["destroy", "skip_deregistration"]
+    expect(page).to have_flash_notice "Force stop scheduled for selected resources of GitHub installation"
+    expect(runner.semaphores_dataset.select_order_map(:name)).to eq ["destroy", "skip_deregistration"]
+    expect(workflow_run.semaphores_dataset.select_order_map(:name)).to eq ["destroy"]
+    expect(repository.semaphores_dataset.select_order_map(:name)).to eq []
+    expect(private_subnet.destroy_set?(cached: false)).to be false
+    expect(firewall).to exist
+
+    click_link "Force Stop Resources"
+    uncheck "runners"
+    uncheck "active_workflow_runs"
+    click_button "Force Stop Resources"
+    expect(page).to have_flash_notice "Force stop scheduled for selected resources of GitHub installation"
+    expect(runner.semaphores_dataset.select_order_map(:name)).to eq ["destroy", "skip_deregistration"]
+    expect(workflow_run.semaphores_dataset.select_order_map(:name)).to eq ["destroy"]
+    expect(repository.semaphores_dataset.select_order_map(:name)).to eq ["destroy"]
+    expect(private_subnet.destroy_set?(cached: false)).to be true
+    expect(firewall).not_to exist
+
+    click_link "Force Stop Resources"
+    page.all(:checkbox).each(&:uncheck)
+    click_button "Force Stop Resources"
+    expect(page).to have_flash_error "Invalid parameter submitted: resources"
   end
 
   it "supports moving GithubInstallation to US" do
@@ -3607,6 +3638,48 @@ RSpec.describe CloverAdmin do
 
     click_link "big-us-only"
     expect(page.title).to eq "Ubicloud Admin - GithubInstallation #{us_only.ubid}"
+  end
+
+  it "shows weekly GitHub runner revenue on metal and spilled to AWS since the first recorded day" do
+    rows = -> { page.all(".github-runner-revenue-table tbody tr").map { it.all("td").map(&:text) } }
+
+    today = Date.new(2026, 11, 26)
+    expect(Date).to receive(:today).at_least(:once) { today }
+    click_link "GitHub Runner Revenue"
+    expect(page.title).to eq "Ubicloud Admin - GitHub Runner Revenue"
+    expect(page).to have_content("No data available for By Week table")
+
+    today = Date.new(2026, 12, 26)
+    week_label = ->(week) { (today - 7 * week - 7).to_s }
+    project = Project.create(name: "customer")
+    resource_id = GithubInstallation.generate_uuid
+    runner_rate_id = ->(family) { BillingRate.from_resource_properties("GitHubRunnerMinutes", family, "global")["id"] }
+    create_record = lambda do |billing_rate_id, days_ago, amount, resource_tags = {}|
+      BillingRecord.create(project_id: project.id, resource_id:, resource_name: "Daily Usage", billing_rate_id:, span: Sequel.pg_range((today - days_ago).to_time...(today - days_ago + 1).to_time), amount:, resource_tags:)
+    end
+    create_record.call(runner_rate_id.call("standard-2"), 0, 1000, {"aws_standard_minutes" => 400})
+    create_record.call(runner_rate_id.call("standard-2"), 1, 2000, {"aws_standard_minutes" => 400, "aws_premium_minutes" => 200})
+    create_record.call(BillingRate.from_resource_properties("VmVCpu", "standard", "hetzner-fsn1")["id"], 1, 2)
+    create_record.call(runner_rate_id.call("premium-2"), 3, 500, {"aws_premium_minutes" => 100})
+    create_record.call(runner_rate_id.call("standard-4"), 8, 600)
+    create_record.call(runner_rate_id.call("standard-2"), 22, 800)
+    create_record.call(runner_rate_id.call("standard-2"), 33, 400)
+
+    recent_weeks = [
+      [week_label.call(0), "$1.75", "$0.50", "$0.80", "$0.45", "$3.50", "27.1%"],
+      [week_label.call(1), "$1.50", "$0.00", "$0.00", "$0.00", "$1.50", "0.0%"],
+    ]
+    page.refresh
+    expect(page.all(".github-runner-revenue-table thead th").map(&:text)).to eq ["Week", "Metal Standard", "Spilled Standard", "Metal Premium", "Spilled Premium", "Total", "Spilled Share"]
+    expect(rows.call).to eq [
+      *recent_weeks,
+      [week_label.call(2), "$0.00", "$0.00", "$0.00", "$0.00", "$0.00", "-"],
+      [week_label.call(3), "$1.00", "$0.00", "$0.00", "$0.00", "$1.00", "0.0%"],
+    ]
+
+    fill_in "Weeks", with: "2"
+    click_button "Show Revenue"
+    expect(rows.call).to eq recent_weeks
   end
 
   it "shows unavailable VMs" do

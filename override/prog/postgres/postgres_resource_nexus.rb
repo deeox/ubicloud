@@ -148,7 +148,7 @@ class Prog::Postgres::PostgresResourceNexus
 
     def billing_deactivate_suspend
       decr_billing_deactivate
-      register_deadline("destroy", BILLING_DEACTIVATE_DEADLINE_SECONDS)
+      register_deadline("destroy", BILLING_DEACTIVATE_DEADLINE_SECONDS, message: "suspend for billing deactivation")
 
       # Finalize here: hop_destroy below skips before_run's finalize (no destroy semaphore).
       postgres_resource.active_billing_records.each(&:finalize)
@@ -206,7 +206,7 @@ class Prog::Postgres::PostgresResourceNexus
       endpoints = postgres_resource.vpc_endpoints_dataset
       PostgresVpcEndpoint.incr_destroy(endpoints.exclude(id: Semaphore.where(name: %w[destroy destroying]).select(:strand_id)).select(:id))
       if postgres_resource.wal_listener || !endpoints.empty?
-        register_deadline(nil, CHILD_TEARDOWN_DEADLINE_SECONDS, allow_extension: CHILD_TEARDOWN_DEADLINE_SECONDS)
+        register_deadline(nil, CHILD_TEARDOWN_DEADLINE_SECONDS, allow_extension: CHILD_TEARDOWN_DEADLINE_SECONDS, message: "tear down its WAL listener and VPC endpoints")
         nap 5
       end
       super

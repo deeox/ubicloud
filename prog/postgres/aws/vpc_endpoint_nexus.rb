@@ -74,7 +74,7 @@ class Prog::Postgres::Aws::VpcEndpointNexus < Prog::Base
   end
 
   label def start
-    register_deadline("wait", 15 * 60)
+    register_deadline("wait", 15 * 60, message: "provision the VPC endpoint")
     hop_create_security_group
   end
 
@@ -193,7 +193,7 @@ class Prog::Postgres::Aws::VpcEndpointNexus < Prog::Base
       decr_refresh_state
       log("Retrying VPC endpoint creation", previous_error: postgres_vpc_endpoint.error, vpc_endpoint_id: aws_resource.vpc_endpoint_id)
       postgres_vpc_endpoint.update(state: State::CREATING, error: nil)
-      register_deadline("wait", 15 * 60)
+      register_deadline("wait", 15 * 60, message: "recreate the failed VPC endpoint")
       if (vpc_endpoint_id = aws_resource.vpc_endpoint_id) && !LIVE_ENDPOINT_STATES.include?(aws_resource.vpc_endpoint_state)
         ec2.delete_vpc_endpoints(vpc_endpoint_ids: [vpc_endpoint_id])
         # CreateVpcEndpoint replays a completed request with the same client
@@ -216,7 +216,7 @@ class Prog::Postgres::Aws::VpcEndpointNexus < Prog::Base
 
   label def destroy
     decr_destroy
-    register_deadline(nil, 10 * 60)
+    register_deadline(nil, 10 * 60, message: "finish destroying")
     postgres_vpc_endpoint.update(state: State::DELETING)
     log("Destroying VPC endpoint", vpc_endpoint_id: aws_resource.vpc_endpoint_id)
     hop_delete_dns_records

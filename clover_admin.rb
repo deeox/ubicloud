@@ -82,6 +82,7 @@ class CloverAdmin < Roda
   plugin :public
   plugin :flash
   plugin :h
+  plugin :disallow_multipart_parsing
 
   plugin :content_security_policy do |csp|
     csp.default_src :none
@@ -582,13 +583,20 @@ class CloverAdmin < Roda
         run(&github_page_run)
       end
 
-      action "force_stop_runners", "Force Stop All Runners" do
-        flash "Force stop scheduled for all runners of GitHub installation"
-        run do |obj|
-          runner_ids = obj.runners_dataset.select(:id)
+      action "force_stop_resources", "Force Stop Resources" do
+        resources = %w[runners repositories active_workflow_runs private_subnets].freeze
+        flash "Force stop scheduled for selected resources of GitHub installation"
+        param :resources, typecast: [:array!, :nonempty_str], type: :checkboxset, options: resources, value: resources, tag_wrapper: :div, required: nil
+        run do |obj, selected|
           DB.transaction do
-            GithubRunner.incr_skip_deregistration(runner_ids)
-            GithubRunner.incr_destroy(runner_ids)
+            if selected.include?("runners")
+              runner_ids = obj.runners_dataset.select(:id)
+              GithubRunner.incr_skip_deregistration(runner_ids)
+              GithubRunner.incr_destroy(runner_ids)
+            end
+            GithubRepository.incr_destroy(obj.repositories_dataset.select(:id)) if selected.include?("repositories")
+            GithubActiveWorkflowRun.incr_destroy(obj.active_workflow_runs_dataset.select(:id)) if selected.include?("active_workflow_runs")
+            obj.destroy_private_subnets if selected.include?("private_subnets")
           end
         end
       end
@@ -1730,7 +1738,7 @@ class CloverAdmin < Roda
 
             r.post(action_type != :direct) do
               begin
-                params = @params.map { |k, v| typecast_params.send(v[:typecast], k.to_s) }
+                params = @params.map { |k, v| typecast_params.send(*v[:typecast], k.to_s) }
               rescue Roda::RodaPlugins::TypecastParams::Error => e
                 flash.now["error"] = "Invalid parameter submitted: #{e.param_name}"
                 next view("object_action")
@@ -2229,6 +2237,61 @@ class CloverAdmin < Roda
       @aws_vpcs = DB[:github_installation_private_subnet].where(location_id: Config.github_runner_aws_location_id).count
 
       view("github_runner_usage")
+    end
+
+    r.get "github-runner-revenue" do
+      @weeks = (typecast_params.pos_int("weeks") || 8).clamp(1, 52)
+      @first_day = Date.new(2026, 11, 24)
+      end_date = Date.today
+      recorded_weeks = ((end_date - @first_day).to_i / 7).clamp(0, nil)
+      week_count = [@weeks, recorded_weeks].min
+      begin_date = end_date - 7 * week_count
+      day = Sequel.function(:lower, :span)
+      tags = Sequel.pg_jsonb_op(:resource_tags)
+      sum_aws_minutes = ->(family) { Sequel.function(:sum, Sequel.function(:coalesce, tags.get_text("aws_#{family}_minutes").cast(:integer), 0)) }
+      runner_rates = BillingRate.from_resource_type("GitHubRunnerMinutes").to_h { [it["id"], it] }
+
+      records = DB[:billing_record]
+        .where(billing_rate_id: runner_rates.keys)
+        .where { Sequel.pg_range(it.span).overlaps(Sequel.pg_range(begin_date.to_time...end_date.to_time)) }
+        .select_group(day.as(:day), :billing_rate_id)
+        .select_append { sum(:amount).as(:minutes) }
+        .select_append(sum_aws_minutes.call("standard").as(:aws_standard_minutes), sum_aws_minutes.call("premium").as(:aws_premium_minutes))
+        .all
+
+      weeks = Array.new(week_count) do |i|
+        {begin_date: end_date - 7 * (i + 1), metal_standard: 0, spilled_standard: 0, metal_premium: 0, spilled_premium: 0}
+      end
+      records.each do |row|
+        week = weeks[(end_date - row[:day].to_date - 1).to_i / 7]
+        rate = runner_rates[row[:billing_rate_id]]
+        price = rate["unit_price"]
+        week[:spilled_standard] += row[:aws_standard_minutes] * price
+        week[:spilled_premium] += row[:aws_premium_minutes] * price
+        metal_revenue = (row[:minutes] - row[:aws_standard_minutes] - row[:aws_premium_minutes]) * price
+        if rate["resource_family"].start_with?("premium")
+          week[:metal_premium] += metal_revenue
+        else
+          week[:metal_standard] += metal_revenue
+        end
+      end
+
+      @data = weeks.map do |week|
+        spilled = week[:spilled_standard] + week[:spilled_premium]
+        total = week[:metal_standard] + week[:metal_premium] + spilled
+        spilled_share = total.zero? ? "-" : format("%.1f%%", spilled * 100 / total)
+        {
+          "Week" => week[:begin_date].to_s,
+          "Metal Standard" => table_cost(week[:metal_standard]),
+          "Spilled Standard" => table_cost(week[:spilled_standard]),
+          "Metal Premium" => table_cost(week[:metal_premium]),
+          "Spilled Premium" => table_cost(week[:spilled_premium]),
+          "Total" => table_cost(total),
+          "Spilled Share" => spilled_share,
+        }
+      end
+
+      view("github_runner_revenue")
     end
 
     r.get "us-fleet" do

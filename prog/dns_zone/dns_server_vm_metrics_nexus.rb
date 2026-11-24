@@ -164,7 +164,7 @@ class Prog::DnsZone::DnsServerVmMetricsNexus < Prog::Base
   label def wait_metrics
     pop "DNS metrics no longer needed" unless metrics_wanted?
     if metrics_config_digest != desired_metrics_config_digest
-      register_deadline("wait_metrics", 15 * 60, page: "warning")
+      register_deadline("wait_metrics", 15 * 60, page: "warning", message: "apply the DNS metrics config")
       hop_configure_metrics
     end
 

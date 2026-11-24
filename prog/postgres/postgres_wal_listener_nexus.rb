@@ -34,7 +34,7 @@ class Prog::Postgres::PostgresWalListenerNexus < Prog::Base
   end
 
   label def start
-    register_deadline("wait", 10 * 60)
+    register_deadline("wait", 10 * 60, message: "finish provisioning")
     postgres_wal_listener.incr_initial_provisioning
     hop_open_firewall
   end
@@ -193,12 +193,12 @@ class Prog::Postgres::PostgresWalListenerNexus < Prog::Base
     cache_replication_lsns
 
     when_reconcile_cr_set? do
-      register_deadline("wait", 10 * 60)
+      register_deadline("wait", 10 * 60, message: "reconcile its custom resource")
       hop_write_cr
     end
 
     when_update_primary_set? do
-      register_deadline("wait", 10 * 60)
+      register_deadline("wait", 10 * 60, message: "repoint to the new primary")
       hop_update_primary
     end
 
@@ -225,7 +225,7 @@ class Prog::Postgres::PostgresWalListenerNexus < Prog::Base
 
   label def destroy
     decr_destroy
-    register_deadline(nil, 10 * 60)
+    register_deadline(nil, 10 * 60, message: "finish destroying")
 
     if operator_configured?
       # delete_* swallow not-found, so this is idempotent.

@@ -72,6 +72,7 @@ class Prog::Github::GithubRunnerNexus < Prog::Base
     location_id = Location::GITHUB_RUNNERS_ID
     size = label_data["vm_size"]
     alternative_families = []
+    nested_virtualization = false
     alien_ratio = project.get_ff_aws_alien_runners_ratio || 0
     if alien_allowed? && (github_runner.spill_over_set? || (support_alien? && rand < alien_ratio))
       boot_image = Config.send(:"#{boot_image.tr("-", "_")}_#{arch}_aws_ami_version")
@@ -79,7 +80,11 @@ class Prog::Github::GithubRunnerNexus < Prog::Base
       # AWS has no 30 vCPU instance size, so 30 vCPU runners get a 32 vCPU
       # instance, but the customer is still billed for 30 vCPUs.
       vcpus = (label_data["vcpus"] == 30) ? 32 : label_data["vcpus"]
-      if x64?
+      if x64? && listed_repository?(project.get_ff_kvm_alien_runner_repositories)
+        size = Option.aws_instance_type_name("m8i", vcpus)
+        alternative_families = ["m7i"]
+        nested_virtualization = true
+      elsif x64?
         size = Option.aws_instance_type_name("m8a", vcpus)
         alternative_families = ["m8i", "m7a", "m7i", "m6a"]
       else
@@ -134,6 +139,7 @@ class Prog::Github::GithubRunnerNexus < Prog::Base
       swap_size_bytes: 4294963200, # ~4096MB, the same value with GitHub hosted runners
       private_subnet_id: ps.id,
       alternative_families:,
+      nested_virtualization:,
       use_eip: false,
       waiting_strand_id: strand.id,
       allocated_waiting_strand_id: strand.id,
@@ -151,11 +157,12 @@ class Prog::Github::GithubRunnerNexus < Prog::Base
     # If the runner is destroyed before it's ready or doesn't pick a job, don't charge for it.
     return unless github_runner.ready_at && github_runner.has_workflow_job_info?
 
+    alien = vm.location.aws?
     billed_vm_size = if installation.free_runner_upgrade?(github_runner.created_at)
       # If we enable free upgrades for the project, we should charge
       # the customer for the label's VM size instead of the effective VM size.
       label_data["vm_size"]
-    elsif vm.location.aws?
+    elsif alien
       # Alien runners are billed by the label's vCPU count, not the instance's;
       # 30 vCPU labels run on 32 vCPU instances but are still billed for 30.
       "standard-#{label_data["vcpus"]}"
@@ -178,6 +185,8 @@ class Prog::Github::GithubRunnerNexus < Prog::Base
       billed_from = [billed_from, Time.new(started_at)].max
     end
 
+    runner_family = (x64? && installation.premium_runner_enabled?) ? "premium" : label_data["family"]
+    aws_minutes_key = "aws_#{runner_family}_minutes"
     retries = 0
     begin
       begin_time = now.to_date.to_time
@@ -192,6 +201,11 @@ class Prog::Github::GithubRunnerNexus < Prog::Base
 
       if today_record
         today_record.amount = Sequel[:amount] + used_amount
+        if alien
+          tags = Sequel.pg_jsonb_op(:resource_tags)
+          aws_minutes = Sequel.function(:coalesce, tags.get_text(aws_minutes_key).cast(:integer), 0) + used_amount
+          today_record.resource_tags = tags.set([aws_minutes_key], Sequel.function(:to_jsonb, aws_minutes))
+        end
         today_record.save_changes(validate: false)
       else
         BillingRecord.create(
@@ -201,6 +215,7 @@ class Prog::Github::GithubRunnerNexus < Prog::Base
           billing_rate_id: rate_id,
           span: Sequel.pg_range(begin_time...end_time),
           amount: used_amount,
+          resource_tags: alien ? {aws_minutes_key => used_amount} : {},
         )
       end
     rescue Sequel::Postgres::ExclusionConstraintViolation
@@ -364,7 +379,11 @@ class Prog::Github::GithubRunnerNexus < Prog::Base
   end
 
   def alien_allowed?
-    !installation.us_only? && !project.get_ff_no_alien_runners && !project.get_ff_no_alien_runner_repositories&.any? { it.casecmp?(github_runner.repository_name) }
+    !installation.us_only? && !project.get_ff_no_alien_runners && !listed_repository?(project.get_ff_no_alien_runner_repositories)
+  end
+
+  def listed_repository?(repository_names)
+    repository_names&.any? { it.casecmp?(github_runner.repository_name) }
   end
 
   def before_destroy

@@ -1159,7 +1159,7 @@ RSpec.describe Prog::Postgres::PostgresServerNexus do
     end
 
     it "registers a deadline so a persistently-failing configure cannot loop forever" do
-      expect(nx).to receive(:register_deadline).with("wait", 10 * 60)
+      expect(nx).to receive(:register_deadline).with("wait", 10 * 60, message: "finish configuring")
       expect(server).to receive(:configure_hash).and_return("dummy-configure-hash")
       expect(sshable).to receive(:_cmd).with("common/bin/daemonizer2 run configure_postgres sudo postgres/bin/configure 18", {log: true, stdin: JSON.generate("dummy-configure-hash")})
       expect(sshable).to receive(:_cmd).with("common/bin/daemonizer2 check configure_postgres").and_return("Failed")
