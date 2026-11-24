@@ -57,6 +57,33 @@ class PostgresServer
       PostgresStorageConfiguration.network_volume_specs(network_volume.storage_configuration.configuration).map { by_id.fetch(it[PostgresStorageConfiguration::JsonField::ID]) }
     end
 
+    # The jolt status fields Clover pages on, with each page's tag and
+    # severity.
+    JOLT_PAGES = {
+      "journal_broken" => ["PGJoltJournalBroken", "warning"],
+      "failed" => ["PGJoltDeviceFailed", "warning"],
+    }.freeze
+
+    def export_metrics(session:, tsdb_client:)
+      count = super
+      observe_jolt(session) if session[:export_count] % 12 == 1 && jolt_cache?
+      count
+    end
+
+    # For each field in JOLT_PAGES, send a page if the field reads 1, or look
+    # up and resolve an existing page if it reads 0. If the field is missing
+    # from the status (e.g. when dmsetup fails), do nothing.
+    def observe_jolt(session)
+      status = session[:ssh_session].exec!("sudo dmsetup status jolt-dat 2>/dev/null || true")
+      fields = status.split.filter_map { it.split("=", 2) if it.include?("=") }.to_h
+      JOLT_PAGES.each do |field, (tag, severity)|
+        case fields[field]
+        when "1" then Prog::PageNexus.assemble("#{ubid} jolt #{field}", [tag, id], ubid, resource_id: id, severity:)
+        when "0" then Page.from_tag_parts(tag, id)&.incr_resolve
+        end
+      end
+    end
+
     # The jolt profile of the server's own volume.
     def jolt_profile = jolt_data_device_spec[PostgresStorageConfiguration::JsonField::PROFILE]
 

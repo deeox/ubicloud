@@ -111,6 +111,74 @@ RSpec.describe PostgresServer::PrependMethods do # rubocop:disable RSpec/SpecFil
       end
     end
 
+    describe "jolt pages" do
+      let(:session) { {ssh_session: Net::SSH::Connection::Session.allocate, export_count: 0} }
+      let(:cat) { "sudo dmsetup status jolt-dat 2>/dev/null || true" }
+
+      def jolt!
+        jolt = PostgresResource.build_storage_configuration("gp3", 4096, nil, nil, cache: "jolt", vm_size: "m8gd.large")
+        resource.update(target_storage_configuration: jolt)
+        attach_volume("gp3", 4096, configuration_id: jolt["id"])
+      end
+
+      def status(journal_broken:, failed:) = "0 2097152000 jolt integrity_fault=0 journal_broken=#{journal_broken} journal_broken_err=0 failed=#{failed} failed_cause=0 sn_io_ops_s[c_rd/c_wr]=2414:706\n"
+
+      it "pages each field that reads 1 and resolves it once it reads 0" do
+        expect(session[:ssh_session]).to receive(:_exec!).with(cat).and_return(status(journal_broken: 1, failed: 0), status(journal_broken: 0, failed: 1))
+        postgres_server.observe_jolt(session)
+        page = Page.from_tag_parts("PGJoltJournalBroken", postgres_server.id)
+        expect([page.summary, page.severity]).to eq(["#{postgres_server.ubid} jolt journal_broken", "warning"])
+        expect(Page.from_tag_parts("PGJoltDeviceFailed", postgres_server.id)).to be_nil
+
+        postgres_server.observe_jolt(session)
+        expect(Semaphore.where(strand_id: page.id, name: "resolve").count).to eq(1)
+        failed = Page.from_tag_parts("PGJoltDeviceFailed", postgres_server.id)
+        expect([failed.summary, failed.severity]).to eq(["#{postgres_server.ubid} jolt failed", "warning"])
+      end
+
+      it "pages nothing when the status cannot be read" do
+        expect(session[:ssh_session]).to receive(:_exec!).with(cat).and_return("")
+        postgres_server.observe_jolt(session)
+        expect(Page.count).to eq(0)
+      end
+
+      it "keeps a page open while the status cannot be read" do
+        expect(session[:ssh_session]).to receive(:_exec!).with(cat).and_return(status(journal_broken: 1, failed: 0), "")
+        2.times { postgres_server.observe_jolt(session) }
+        page = Page.from_tag_parts("PGJoltJournalBroken", postgres_server.id)
+        expect(Semaphore.where(strand_id: page.id, name: "resolve").count).to eq(0)
+      end
+
+      def export_twice
+        tsdb_client = instance_double(VictoriaMetrics::Client)
+        allow(postgres_server).to receive_messages(scrape_endpoints: [], observe_data_disk_usage: nil, observe_root_disk_usage: nil, observe_archival_backlog: nil,
+          observe_io_throttle: nil, observe_metrics_backlog: nil, observe_replica_lag: nil)
+        session[:export_count] = 12
+        2.times { postgres_server.export_metrics(session:, tsdb_client:) }
+      end
+
+      it "observes jolt once on the export cadence" do
+        jolt!
+        expect(session[:ssh_session]).to receive(:_exec!).with(cat).once.and_return(status(journal_broken: 1, failed: 0))
+        export_twice
+        expect(Page.from_tag_parts("PGJoltJournalBroken", postgres_server.id)).not_to be_nil
+      end
+
+      it "leaves a failed export's error for the monitor to classify" do
+        jolt!
+        expect(postgres_server).to receive(:scrape_endpoints).and_raise(IOError, "closed stream")
+        expect(session[:ssh_session]).not_to receive(:_exec!)
+        session[:export_count] = 12
+        expect { postgres_server.export_metrics(session:, tsdb_client: instance_double(VictoriaMetrics::Client)) }.to raise_error(IOError, "closed stream")
+      end
+
+      it "does not observe jolt on another server" do
+        expect(session[:ssh_session]).not_to receive(:_exec!)
+        export_twice
+        expect(Page.count).to eq(0)
+      end
+    end
+
     describe "#jolt_cache?" do
       it "is false for a local-storage server" do
         expect(postgres_server.jolt_cache?).to be false

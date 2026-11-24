@@ -371,6 +371,35 @@ AccuracySec=1s
 WantedBy=timers.target
 TIMER
 
+      # The file is always current: jolt-status-prom reports a failed dmsetup
+      # in it (jolt_status_up 0) rather than exiting nonzero. Root writes in
+      # its own directory and renames into place because ubi_monitoring owns
+      # node_exporter's, and root writing there could follow a planted link.
+      vm.sshable.write_file("/etc/systemd/system/jolt-metrics.service", <<SERVICE)
+[Unit]
+Description=jolt status export for node_exporter
+
+[Service]
+Type=oneshot
+StateDirectory=jolt-metrics
+StateDirectoryMode=0700
+TimeoutStartSec=15s
+ExecStart=/bin/sh -c '/usr/local/sbin/jolt-status-prom jolt-dat > /var/lib/jolt-metrics/jolt.prom && mv -fT /var/lib/jolt-metrics/jolt.prom /var/lib/node_exporter/jolt.prom'
+SERVICE
+
+      vm.sshable.write_file("/etc/systemd/system/jolt-metrics.timer", <<TIMER)
+[Unit]
+Description=Export jolt status periodically
+
+[Timer]
+OnBootSec=30s
+OnUnitActiveSec=30s
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target
+TIMER
+
       vm.sshable.write_file("/etc/systemd/system/pg-sample@.service", <<SERVICE)
 [Unit]
 Description=Postgres sample %i
@@ -431,6 +460,13 @@ SERVICE
         vm.sshable.cmd("sudo systemctl disable --now pgbouncer-metrics.timer")
         vm.sshable.cmd("sudo systemctl stop pgbouncer-metrics.service")
         vm.sshable.cmd("sudo rm -f /var/lib/node_exporter/pgbouncer.prom")
+      end
+      if postgres_server.jolt_cache?
+        vm.sshable.cmd("sudo systemctl enable --now jolt-metrics.timer")
+      else
+        vm.sshable.cmd("sudo systemctl disable --now jolt-metrics.timer")
+        vm.sshable.cmd("sudo systemctl stop jolt-metrics.service")
+        vm.sshable.cmd("sudo rm -f /var/lib/node_exporter/jolt.prom")
       end
       {
         "pg_blocking" => Config.postgres_pg_blocking_sampling_enabled && resource.blocking_queries_enabled?,
