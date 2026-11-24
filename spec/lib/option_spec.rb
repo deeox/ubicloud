@@ -48,12 +48,8 @@ RSpec.describe Option do
         "c3-standard-lssd",
         "c3d-standard-lssd", "c3d-highmem-lssd",
         "z3-highmem-standardlssd", "z3-highmem-highlssd",
-<<<<<<< HEAD
         "n2-standard-2xlssd", "n2-standard-4xlssd",
         "n2-highmem-2xlssd", "n2-highmem-4xlssd", "n2-highmem-8xlssd", "n2-highmem-16xlssd",
-=======
-        "n2d-standard", "n2d-highmem",
->>>>>>> 8fd8dd1231f9c67b3920d16921c6a058eece6e9c
       ])
     end
 
@@ -78,23 +74,6 @@ RSpec.describe Option do
       end
     end
 
-<<<<<<< HEAD
-=======
-    it "offers one and two local SSDs per vcpu for an n2d size, capped at 24 disks" do
-      expect(Option::GCP_STORAGE_SIZE_OPTIONS["n2d-highmem"][2]).to eq([750, 1500])
-      expect(Option::GCP_STORAGE_SIZE_OPTIONS["n2d-highmem"][8]).to eq([3000, 6000])
-      expect(Option::GCP_STORAGE_SIZE_OPTIONS["n2d-highmem"][16]).to eq([6000, 9000])
-      expect(Option::GCP_STORAGE_SIZE_OPTIONS["n2d-highmem"][32]).to eq([9000])
-      expect(Option::GCP_STORAGE_SIZE_OPTIONS["n2d-standard"][224]).to eq([9000])
-    end
-
-    it "counts the local SSDs the VM nexus attaches from the data volume size" do
-      expect(described_class.gcp_local_ssd_count("n2d-highmem", 6000)).to eq(16)
-      expect(described_class.gcp_local_ssd_count("n2d-highmem", 0)).to eq(0)
-      expect(described_class.gcp_local_ssd_count("c4a-standard-lssd", 750)).to eq(0)
-    end
-
->>>>>>> 8fd8dd1231f9c67b3920d16921c6a058eece6e9c
     it "has matching size options for each GCP family and vcpu" do
       Option::GCP_STORAGE_SIZE_OPTIONS.each do |family, vcpu_map|
         vcpu_map.each_key do |vcpu|
@@ -139,7 +118,6 @@ RSpec.describe Option do
       expect(described_class.gcp_instance_type_name("c3d-highmem-lssd", 360)).to eq("c3d-highmem-360-lssd")
       expect(described_class.gcp_instance_type_name("z3-highmem-standardlssd", 44)).to eq("z3-highmem-44-standardlssd")
       expect(described_class.gcp_instance_type_name("z3-highmem-highlssd", 32)).to eq("z3-highmem-32-highlssd")
-<<<<<<< HEAD
       expect(described_class.gcp_instance_type_name("c4a-highmem-lssd", 72)).to eq("c4a-highmem-72-lssd")
     end
 
@@ -156,10 +134,6 @@ RSpec.describe Option do
       expect(described_class.gcp_local_ssd_count("n2-standard-2xlssd", 96, 0)).to eq(0)
       expect(described_class.gcp_local_ssd_count("c4a-standard-lssd", 8, 750)).to eq(0)
       expect(described_class.gcp_local_ssd_count("z3-highmem-highlssd", 88, 36000)).to eq(0)
-=======
-      expect(described_class.gcp_instance_type_name("n2d-highmem", 8)).to eq("n2d-highmem-8")
-      expect(described_class.gcp_instance_type_name("n2d-standard", 224, lssd: false)).to eq("n2d-standard-224")
->>>>>>> 8fd8dd1231f9c67b3920d16921c6a058eece6e9c
     end
 
     it "terminates rather than live migrates above the local SSD migration limit" do
@@ -167,11 +141,7 @@ RSpec.describe Option do
       expect(described_class.gcp_on_host_maintenance("z3-highmem-highlssd", 88)).to eq("TERMINATE")
       expect(described_class.gcp_on_host_maintenance("z3-highmem-standardlssd", 176)).to eq("TERMINATE")
       expect(described_class.gcp_on_host_maintenance("c4-standard-lssd", 288)).to eq("MIGRATE")
-<<<<<<< HEAD
       expect(described_class.gcp_on_host_maintenance("n2-highmem-16xlssd", 16)).to eq("MIGRATE")
-=======
-      expect(described_class.gcp_on_host_maintenance("n2d-highmem", 96)).to eq("MIGRATE")
->>>>>>> 8fd8dd1231f9c67b3920d16921c6a058eece6e9c
     end
 
     it "raises rather than building a machine type for an unknown family" do
@@ -191,17 +161,12 @@ RSpec.describe Option do
         "c3d-highmem-lssd" => {8 => [375], 16 => [375], 30 => [750], 60 => [1500], 90 => [3000], 180 => [6000], 360 => [12000]},
         "z3-highmem-standardlssd" => {14 => [3000], 22 => [6000], 44 => [9000], 88 => [18000], 176 => [36000]},
         "z3-highmem-highlssd" => {8 => [3000], 16 => [6000], 22 => [9000], 32 => [12000], 44 => [18000], 88 => [36000]},
-<<<<<<< HEAD
         "n2-standard-2xlssd" => {4 => [375], 8 => [750], 16 => [1500], 32 => [3000], 48 => [6000], 64 => [6000], 96 => [9000]},
         "n2-standard-4xlssd" => {2 => [375], 4 => [750], 8 => [1500], 16 => [3000], 32 => [6000], 48 => [9000]},
         "n2-highmem-2xlssd" => {4 => [375], 8 => [750], 16 => [1500], 32 => [3000], 48 => [6000], 64 => [6000], 96 => [9000]},
         "n2-highmem-4xlssd" => {2 => [375], 4 => [750], 8 => [1500], 16 => [3000], 32 => [6000], 48 => [9000]},
         "n2-highmem-8xlssd" => {2 => [750], 4 => [1500], 8 => [3000], 16 => [6000], 32 => [9000]},
         "n2-highmem-16xlssd" => {2 => [1500], 4 => [3000], 8 => [6000], 16 => [9000]},
-=======
-        "n2d-standard" => {2 => [750, 1500], 4 => [1500, 3000], 8 => [3000, 6000], 16 => [6000, 9000], 32 => [9000], 48 => [9000], 64 => [9000], 80 => [9000], 96 => [9000], 128 => [9000], 224 => [9000]},
-        "n2d-highmem" => {2 => [750, 1500], 4 => [1500, 3000], 8 => [3000, 6000], 16 => [6000, 9000], 32 => [9000], 48 => [9000], 64 => [9000], 80 => [9000], 96 => [9000]},
->>>>>>> 8fd8dd1231f9c67b3920d16921c6a058eece6e9c
       })
     end
 

@@ -8724,7 +8724,6 @@ providers:
               memory_gib: 384
               storage_size_options:
               - 9000
-<<<<<<< HEAD
           n2-standard-4xlssd:
             sizes:
             - name: n2-standard-4xlssd-2
@@ -8759,20 +8758,6 @@ providers:
               - 9000
           z3-highmem-highlssd:
             sizes:
-=======
-            - name: n2d-standard-128
-              vcpus: 128
-              memory_gib: 512
-              storage_size_options:
-              - 9000
-            - name: n2d-standard-224
-              vcpus: 224
-              memory_gib: 896
-              storage_size_options:
-              - 9000
-          z3-highmem-highlssd:
-            sizes:
->>>>>>> 8fd8dd1231f9c67b3920d16921c6a058eece6e9c
             - name: z3-highmem-highlssd-8
               vcpus: 8
               memory_gib: 64
@@ -9748,7 +9733,6 @@ providers:
               memory_gib: 384
               storage_size_options:
               - 9000
-<<<<<<< HEAD
           n2-standard-4xlssd:
             sizes:
             - name: n2-standard-4xlssd-2
@@ -9783,20 +9767,6 @@ providers:
               - 9000
           z3-highmem-highlssd:
             sizes:
-=======
-            - name: n2d-standard-128
-              vcpus: 128
-              memory_gib: 512
-              storage_size_options:
-              - 9000
-            - name: n2d-standard-224
-              vcpus: 224
-              memory_gib: 896
-              storage_size_options:
-              - 9000
-          z3-highmem-highlssd:
-            sizes:
->>>>>>> 8fd8dd1231f9c67b3920d16921c6a058eece6e9c
             - name: z3-highmem-highlssd-8
               vcpus: 8
               memory_gib: 64
@@ -10672,7 +10642,6 @@ providers:
               memory_gib: 384
               storage_size_options:
               - 9000
-<<<<<<< HEAD
           n2-standard-4xlssd:
             sizes:
             - name: n2-standard-4xlssd-2
@@ -10707,20 +10676,6 @@ providers:
               - 9000
           z3-highmem-highlssd:
             sizes:
-=======
-            - name: n2d-standard-128
-              vcpus: 128
-              memory_gib: 512
-              storage_size_options:
-              - 9000
-            - name: n2d-standard-224
-              vcpus: 224
-              memory_gib: 896
-              storage_size_options:
-              - 9000
-          z3-highmem-highlssd:
-            sizes:
->>>>>>> 8fd8dd1231f9c67b3920d16921c6a058eece6e9c
             - name: z3-highmem-highlssd-8
               vcpus: 8
               memory_gib: 64
@@ -11655,7 +11610,6 @@ providers:
               memory_gib: 384
               storage_size_options:
               - 9000
-<<<<<<< HEAD
           n2-standard-4xlssd:
             sizes:
             - name: n2-standard-4xlssd-2
@@ -11690,20 +11644,6 @@ providers:
               - 9000
           z3-highmem-highlssd:
             sizes:
-=======
-            - name: n2d-standard-128
-              vcpus: 128
-              memory_gib: 512
-              storage_size_options:
-              - 9000
-            - name: n2d-standard-224
-              vcpus: 224
-              memory_gib: 896
-              storage_size_options:
-              - 9000
-          z3-highmem-highlssd:
-            sizes:
->>>>>>> 8fd8dd1231f9c67b3920d16921c6a058eece6e9c
             - name: z3-highmem-highlssd-8
               vcpus: 8
               memory_gib: 64
@@ -14094,7 +14034,6 @@ providers:
               memory_gib: 384
               storage_size_options:
               - 9000
-<<<<<<< HEAD
           n2-standard-4xlssd:
             sizes:
             - name: n2-standard-4xlssd-2
@@ -14129,20 +14068,6 @@ providers:
               - 9000
           z3-highmem-highlssd:
             sizes:
-=======
-            - name: n2d-standard-128
-              vcpus: 128
-              memory_gib: 512
-              storage_size_options:
-              - 9000
-            - name: n2d-standard-224
-              vcpus: 224
-              memory_gib: 896
-              storage_size_options:
-              - 9000
-          z3-highmem-highlssd:
-            sizes:
->>>>>>> 8fd8dd1231f9c67b3920d16921c6a058eece6e9c
             - name: z3-highmem-highlssd-8
               vcpus: 8
               memory_gib: 64
@@ -14441,7 +14366,6 @@ providers:
               memory_gib: 384
               storage_size_options:
               - 9000
-<<<<<<< HEAD
           n2-standard-4xlssd:
             sizes:
             - name: n2-standard-4xlssd-2
@@ -14476,20 +14400,6 @@ providers:
               - 9000
           z3-highmem-highlssd:
             sizes:
-=======
-            - name: n2d-standard-128
-              vcpus: 128
-              memory_gib: 512
-              storage_size_options:
-              - 9000
-            - name: n2d-standard-224
-              vcpus: 224
-              memory_gib: 896
-              storage_size_options:
-              - 9000
-          z3-highmem-highlssd:
-            sizes:
->>>>>>> 8fd8dd1231f9c67b3920d16921c6a058eece6e9c
             - name: z3-highmem-highlssd-8
               vcpus: 8
               memory_gib: 64
@@ -14549,174 +14459,23 @@ providers:
               - 36000
       gcp-europe-west12:
         families:
-<<<<<<< HEAD
           n2-highmem-2xlssd:
             sizes:
             - name: n2-highmem-2xlssd-4
-=======
-          c3-standard-lssd:
-            sizes:
-            - name: c3-standard-lssd-4
-              vcpus: 4
-              memory_gib: 16
-              storage_size_options:
-              - 375
-            - name: c3-standard-lssd-8
-              vcpus: 8
-              memory_gib: 32
-              storage_size_options:
-              - 750
-            - name: c3-standard-lssd-22
-              vcpus: 22
-              memory_gib: 88
-              storage_size_options:
-              - 1500
-            - name: c3-standard-lssd-44
-              vcpus: 44
-              memory_gib: 176
-              storage_size_options:
-              - 3000
-            - name: c3-standard-lssd-88
-              vcpus: 88
-              memory_gib: 352
-              storage_size_options:
-              - 6000
-            - name: c3-standard-lssd-176
-              vcpus: 176
-              memory_gib: 704
-              storage_size_options:
-              - 12000
-          c4-highmem-lssd:
-            sizes:
-            - name: c4-highmem-lssd-4
-              vcpus: 4
-              memory_gib: 31
-              storage_size_options:
-              - 375
-            - name: c4-highmem-lssd-8
-              vcpus: 8
-              memory_gib: 62
-              storage_size_options:
-              - 375
-            - name: c4-highmem-lssd-16
-              vcpus: 16
-              memory_gib: 124
-              storage_size_options:
-              - 750
-            - name: c4-highmem-lssd-24
-              vcpus: 24
-              memory_gib: 186
-              storage_size_options:
-              - 1500
-            - name: c4-highmem-lssd-32
-              vcpus: 32
-              memory_gib: 248
-              storage_size_options:
-              - 1875
-            - name: c4-highmem-lssd-48
-              vcpus: 48
-              memory_gib: 372
-              storage_size_options:
-              - 3000
-            - name: c4-highmem-lssd-96
-              vcpus: 96
-              memory_gib: 744
-              storage_size_options:
-              - 6000
-            - name: c4-highmem-lssd-144
-              vcpus: 144
-              memory_gib: 1116
-              storage_size_options:
-              - 9000
-            - name: c4-highmem-lssd-192
-              vcpus: 192
-              memory_gib: 1488
-              storage_size_options:
-              - 12000
-            - name: c4-highmem-lssd-288
-              vcpus: 288
-              memory_gib: 2232
-              storage_size_options:
-              - 18000
-          c4-standard-lssd:
-            sizes:
-            - name: c4-standard-lssd-4
-              vcpus: 4
-              memory_gib: 15
-              storage_size_options:
-              - 375
-            - name: c4-standard-lssd-8
-              vcpus: 8
-              memory_gib: 30
-              storage_size_options:
-              - 375
-            - name: c4-standard-lssd-16
-              vcpus: 16
-              memory_gib: 60
-              storage_size_options:
-              - 750
-            - name: c4-standard-lssd-24
-              vcpus: 24
-              memory_gib: 90
-              storage_size_options:
-              - 1500
-            - name: c4-standard-lssd-32
-              vcpus: 32
-              memory_gib: 120
-              storage_size_options:
-              - 1875
-            - name: c4-standard-lssd-48
-              vcpus: 48
-              memory_gib: 180
-              storage_size_options:
-              - 3000
-            - name: c4-standard-lssd-96
-              vcpus: 96
-              memory_gib: 360
-              storage_size_options:
-              - 6000
-            - name: c4-standard-lssd-144
-              vcpus: 144
-              memory_gib: 540
-              storage_size_options:
-              - 9000
-            - name: c4-standard-lssd-192
-              vcpus: 192
-              memory_gib: 720
-              storage_size_options:
-              - 12000
-            - name: c4-standard-lssd-288
-              vcpus: 288
-              memory_gib: 1080
-              storage_size_options:
-              - 18000
-          c4a-highmem-lssd:
-            sizes:
-            - name: c4a-highmem-lssd-4
->>>>>>> 8fd8dd1231f9c67b3920d16921c6a058eece6e9c
               vcpus: 4
               memory_gib: 32
               storage_size_options:
               - 375
-<<<<<<< HEAD
             - name: n2-highmem-2xlssd-8
-=======
-            - name: c4a-highmem-lssd-8
->>>>>>> 8fd8dd1231f9c67b3920d16921c6a058eece6e9c
               vcpus: 8
               memory_gib: 64
               storage_size_options:
               - 750
-<<<<<<< HEAD
             - name: n2-highmem-2xlssd-16
-=======
-            - name: c4a-highmem-lssd-16
->>>>>>> 8fd8dd1231f9c67b3920d16921c6a058eece6e9c
               vcpus: 16
               memory_gib: 128
               storage_size_options:
               - 1500
-<<<<<<< HEAD
             - name: n2-highmem-2xlssd-32
               vcpus: 32
               memory_gib: 256
@@ -14733,196 +14492,6 @@ providers:
               storage_size_options:
               - 6000
             - name: n2-highmem-2xlssd-96
-=======
-            - name: c4a-highmem-lssd-32
-              vcpus: 32
-              memory_gib: 256
-              storage_size_options:
-              - 2250
-            - name: c4a-highmem-lssd-48
-              vcpus: 48
-              memory_gib: 384
-              storage_size_options:
-              - 3750
-            - name: c4a-highmem-lssd-64
-              vcpus: 64
-              memory_gib: 512
-              storage_size_options:
-              - 5250
-            - name: c4a-highmem-lssd-72
-              vcpus: 72
-              memory_gib: 576
-              storage_size_options:
-              - 6000
-          c4a-standard-lssd:
-            sizes:
-            - name: c4a-standard-lssd-4
-              vcpus: 4
-              memory_gib: 16
-              storage_size_options:
-              - 375
-            - name: c4a-standard-lssd-8
-              vcpus: 8
-              memory_gib: 32
-              storage_size_options:
-              - 750
-            - name: c4a-standard-lssd-16
-              vcpus: 16
-              memory_gib: 64
-              storage_size_options:
-              - 1500
-            - name: c4a-standard-lssd-32
-              vcpus: 32
-              memory_gib: 128
-              storage_size_options:
-              - 2250
-            - name: c4a-standard-lssd-48
-              vcpus: 48
-              memory_gib: 192
-              storage_size_options:
-              - 3750
-            - name: c4a-standard-lssd-64
-              vcpus: 64
-              memory_gib: 256
-              storage_size_options:
-              - 5250
-            - name: c4a-standard-lssd-72
-              vcpus: 72
-              memory_gib: 288
-              storage_size_options:
-              - 6000
-          c4d-highmem-lssd:
-            sizes:
-            - name: c4d-highmem-lssd-8
-              vcpus: 8
-              memory_gib: 63
-              storage_size_options:
-              - 375
-            - name: c4d-highmem-lssd-16
-              vcpus: 16
-              memory_gib: 126
-              storage_size_options:
-              - 375
-            - name: c4d-highmem-lssd-32
-              vcpus: 32
-              memory_gib: 252
-              storage_size_options:
-              - 750
-            - name: c4d-highmem-lssd-48
-              vcpus: 48
-              memory_gib: 378
-              storage_size_options:
-              - 1500
-            - name: c4d-highmem-lssd-64
-              vcpus: 64
-              memory_gib: 504
-              storage_size_options:
-              - 2250
-            - name: c4d-highmem-lssd-96
-              vcpus: 96
-              memory_gib: 756
-              storage_size_options:
-              - 3000
-            - name: c4d-highmem-lssd-192
-              vcpus: 192
-              memory_gib: 1512
-              storage_size_options:
-              - 6000
-            - name: c4d-highmem-lssd-384
-              vcpus: 384
-              memory_gib: 3024
-              storage_size_options:
-              - 12000
-          c4d-standard-lssd:
-            sizes:
-            - name: c4d-standard-lssd-8
-              vcpus: 8
-              memory_gib: 31
-              storage_size_options:
-              - 375
-            - name: c4d-standard-lssd-16
-              vcpus: 16
-              memory_gib: 62
-              storage_size_options:
-              - 375
-            - name: c4d-standard-lssd-32
-              vcpus: 32
-              memory_gib: 124
-              storage_size_options:
-              - 750
-            - name: c4d-standard-lssd-48
-              vcpus: 48
-              memory_gib: 186
-              storage_size_options:
-              - 1500
-            - name: c4d-standard-lssd-64
-              vcpus: 64
-              memory_gib: 248
-              storage_size_options:
-              - 2250
-            - name: c4d-standard-lssd-96
-              vcpus: 96
-              memory_gib: 372
-              storage_size_options:
-              - 3000
-            - name: c4d-standard-lssd-192
-              vcpus: 192
-              memory_gib: 744
-              storage_size_options:
-              - 6000
-            - name: c4d-standard-lssd-384
-              vcpus: 384
-              memory_gib: 1488
-              storage_size_options:
-              - 12000
-          n2d-highmem:
-            sizes:
-            - name: n2d-highmem-2
-              vcpus: 2
-              memory_gib: 16
-              storage_size_options:
-              - 750
-              - 1500
-            - name: n2d-highmem-4
-              vcpus: 4
-              memory_gib: 32
-              storage_size_options:
-              - 1500
-              - 3000
-            - name: n2d-highmem-8
-              vcpus: 8
-              memory_gib: 64
-              storage_size_options:
-              - 3000
-              - 6000
-            - name: n2d-highmem-16
-              vcpus: 16
-              memory_gib: 128
-              storage_size_options:
-              - 6000
-              - 9000
-            - name: n2d-highmem-32
-              vcpus: 32
-              memory_gib: 256
-              storage_size_options:
-              - 9000
-            - name: n2d-highmem-48
-              vcpus: 48
-              memory_gib: 384
-              storage_size_options:
-              - 9000
-            - name: n2d-highmem-64
-              vcpus: 64
-              memory_gib: 512
-              storage_size_options:
-              - 9000
-            - name: n2d-highmem-80
-              vcpus: 80
-              memory_gib: 640
-              storage_size_options:
-              - 9000
-            - name: n2d-highmem-96
->>>>>>> 8fd8dd1231f9c67b3920d16921c6a058eece6e9c
               vcpus: 96
               memory_gib: 768
               storage_size_options:
@@ -15410,7 +14979,6 @@ providers:
               memory_gib: 768
               storage_size_options:
               - 9000
-<<<<<<< HEAD
           n2-highmem-4xlssd:
             sizes:
             - name: n2-highmem-4xlssd-2
@@ -15456,25 +15024,15 @@ providers:
               storage_size_options:
               - 1500
             - name: n2-highmem-8xlssd-8
-=======
-          z3-highmem-highlssd:
-            sizes:
-            - name: z3-highmem-highlssd-8
->>>>>>> 8fd8dd1231f9c67b3920d16921c6a058eece6e9c
               vcpus: 8
               memory_gib: 64
               storage_size_options:
               - 3000
-<<<<<<< HEAD
             - name: n2-highmem-8xlssd-16
-=======
-            - name: z3-highmem-highlssd-16
->>>>>>> 8fd8dd1231f9c67b3920d16921c6a058eece6e9c
               vcpus: 16
               memory_gib: 128
               storage_size_options:
               - 6000
-<<<<<<< HEAD
             - name: n2-highmem-8xlssd-32
               vcpus: 32
               memory_gib: 256
@@ -15583,8 +15141,6 @@ providers:
               memory_gib: 128
               storage_size_options:
               - 6000
-=======
->>>>>>> 8fd8dd1231f9c67b3920d16921c6a058eece6e9c
             - name: z3-highmem-highlssd-22
               vcpus: 22
               memory_gib: 176
@@ -16036,7 +15592,6 @@ providers:
               memory_gib: 384
               storage_size_options:
               - 9000
-<<<<<<< HEAD
           n2-standard-4xlssd:
             sizes:
             - name: n2-standard-4xlssd-2
@@ -16071,20 +15626,6 @@ providers:
               - 9000
           z3-highmem-highlssd:
             sizes:
-=======
-            - name: n2d-standard-128
-              vcpus: 128
-              memory_gib: 512
-              storage_size_options:
-              - 9000
-            - name: n2d-standard-224
-              vcpus: 224
-              memory_gib: 896
-              storage_size_options:
-              - 9000
-          z3-highmem-highlssd:
-            sizes:
->>>>>>> 8fd8dd1231f9c67b3920d16921c6a058eece6e9c
             - name: z3-highmem-highlssd-8
               vcpus: 8
               memory_gib: 64
@@ -16630,7 +16171,6 @@ providers:
               memory_gib: 384
               storage_size_options:
               - 9000
-<<<<<<< HEAD
           n2-standard-4xlssd:
             sizes:
             - name: n2-standard-4xlssd-2
@@ -16665,20 +16205,6 @@ providers:
               - 9000
           z3-highmem-highlssd:
             sizes:
-=======
-            - name: n2d-standard-128
-              vcpus: 128
-              memory_gib: 512
-              storage_size_options:
-              - 9000
-            - name: n2d-standard-224
-              vcpus: 224
-              memory_gib: 896
-              storage_size_options:
-              - 9000
-          z3-highmem-highlssd:
-            sizes:
->>>>>>> 8fd8dd1231f9c67b3920d16921c6a058eece6e9c
             - name: z3-highmem-highlssd-8
               vcpus: 8
               memory_gib: 64
@@ -17071,7 +16597,6 @@ providers:
               memory_gib: 384
               storage_size_options:
               - 9000
-<<<<<<< HEAD
           n2-standard-4xlssd:
             sizes:
             - name: n2-standard-4xlssd-2
@@ -17106,20 +16631,6 @@ providers:
               - 9000
           z3-highmem-highlssd:
             sizes:
-=======
-            - name: n2d-standard-128
-              vcpus: 128
-              memory_gib: 512
-              storage_size_options:
-              - 9000
-            - name: n2d-standard-224
-              vcpus: 224
-              memory_gib: 896
-              storage_size_options:
-              - 9000
-          z3-highmem-highlssd:
-            sizes:
->>>>>>> 8fd8dd1231f9c67b3920d16921c6a058eece6e9c
             - name: z3-highmem-highlssd-8
               vcpus: 8
               memory_gib: 64
@@ -21033,7 +20544,6 @@ providers:
               memory_gib: 384
               storage_size_options:
               - 9000
-<<<<<<< HEAD
           n2-standard-4xlssd:
             sizes:
             - name: n2-standard-4xlssd-2
@@ -21068,20 +20578,6 @@ providers:
               - 9000
           z3-highmem-highlssd:
             sizes:
-=======
-            - name: n2d-standard-128
-              vcpus: 128
-              memory_gib: 512
-              storage_size_options:
-              - 9000
-            - name: n2d-standard-224
-              vcpus: 224
-              memory_gib: 896
-              storage_size_options:
-              - 9000
-          z3-highmem-highlssd:
-            sizes:
->>>>>>> 8fd8dd1231f9c67b3920d16921c6a058eece6e9c
             - name: z3-highmem-highlssd-8
               vcpus: 8
               memory_gib: 64
@@ -21664,7 +21160,6 @@ providers:
               memory_gib: 384
               storage_size_options:
               - 9000
-<<<<<<< HEAD
           n2-standard-4xlssd:
             sizes:
             - name: n2-standard-4xlssd-2
@@ -21699,20 +21194,6 @@ providers:
               - 9000
           z3-highmem-highlssd:
             sizes:
-=======
-            - name: n2d-standard-128
-              vcpus: 128
-              memory_gib: 512
-              storage_size_options:
-              - 9000
-            - name: n2d-standard-224
-              vcpus: 224
-              memory_gib: 896
-              storage_size_options:
-              - 9000
-          z3-highmem-highlssd:
-            sizes:
->>>>>>> 8fd8dd1231f9c67b3920d16921c6a058eece6e9c
             - name: z3-highmem-highlssd-8
               vcpus: 8
               memory_gib: 64
@@ -22258,7 +21739,6 @@ providers:
               memory_gib: 384
               storage_size_options:
               - 9000
-<<<<<<< HEAD
           n2-standard-4xlssd:
             sizes:
             - name: n2-standard-4xlssd-2
@@ -22293,20 +21773,6 @@ providers:
               - 9000
           z3-highmem-highlssd:
             sizes:
-=======
-            - name: n2d-standard-128
-              vcpus: 128
-              memory_gib: 512
-              storage_size_options:
-              - 9000
-            - name: n2d-standard-224
-              vcpus: 224
-              memory_gib: 896
-              storage_size_options:
-              - 9000
-          z3-highmem-highlssd:
-            sizes:
->>>>>>> 8fd8dd1231f9c67b3920d16921c6a058eece6e9c
             - name: z3-highmem-highlssd-8
               vcpus: 8
               memory_gib: 64
@@ -22815,7 +22281,6 @@ providers:
               memory_gib: 384
               storage_size_options:
               - 9000
-<<<<<<< HEAD
           n2-standard-4xlssd:
             sizes:
             - name: n2-standard-4xlssd-2
@@ -22850,20 +22315,6 @@ providers:
               - 9000
           z3-highmem-highlssd:
             sizes:
-=======
-            - name: n2d-standard-128
-              vcpus: 128
-              memory_gib: 512
-              storage_size_options:
-              - 9000
-            - name: n2d-standard-224
-              vcpus: 224
-              memory_gib: 896
-              storage_size_options:
-              - 9000
-          z3-highmem-highlssd:
-            sizes:
->>>>>>> 8fd8dd1231f9c67b3920d16921c6a058eece6e9c
             - name: z3-highmem-highlssd-8
               vcpus: 8
               memory_gib: 64
@@ -23288,7 +22739,6 @@ providers:
               memory_gib: 384
               storage_size_options:
               - 9000
-<<<<<<< HEAD
           n2-standard-4xlssd:
             sizes:
             - name: n2-standard-4xlssd-2
@@ -23323,20 +22773,6 @@ providers:
               - 9000
           z3-highmem-highlssd:
             sizes:
-=======
-            - name: n2d-standard-128
-              vcpus: 128
-              memory_gib: 512
-              storage_size_options:
-              - 9000
-            - name: n2d-standard-224
-              vcpus: 224
-              memory_gib: 896
-              storage_size_options:
-              - 9000
-          z3-highmem-highlssd:
-            sizes:
->>>>>>> 8fd8dd1231f9c67b3920d16921c6a058eece6e9c
             - name: z3-highmem-highlssd-8
               vcpus: 8
               memory_gib: 64
@@ -23761,7 +23197,6 @@ providers:
               memory_gib: 384
               storage_size_options:
               - 9000
-<<<<<<< HEAD
           n2-standard-4xlssd:
             sizes:
             - name: n2-standard-4xlssd-2
@@ -23796,20 +23231,6 @@ providers:
               - 9000
           z3-highmem-highlssd:
             sizes:
-=======
-            - name: n2d-standard-128
-              vcpus: 128
-              memory_gib: 512
-              storage_size_options:
-              - 9000
-            - name: n2d-standard-224
-              vcpus: 224
-              memory_gib: 896
-              storage_size_options:
-              - 9000
-          z3-highmem-highlssd:
-            sizes:
->>>>>>> 8fd8dd1231f9c67b3920d16921c6a058eece6e9c
             - name: z3-highmem-highlssd-8
               vcpus: 8
               memory_gib: 64

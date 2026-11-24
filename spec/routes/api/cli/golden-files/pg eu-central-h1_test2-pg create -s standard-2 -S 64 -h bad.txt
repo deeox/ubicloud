@@ -29,7 +29,6 @@ Allowed Option Values:
           c8gd.4xlarge c8gd.8xlarge c8gd.12xlarge c8gd.16xlarge c8id.large
           c8id.xlarge c8id.2xlarge c8id.4xlarge c8id.8xlarge c8id.12xlarge
           c8id.16xlarge m6id.large m6id.xlarge m6id.2xlarge m6id.4xlarge
-<<<<<<< HEAD
           m6id.8xlarge m6id.12xlarge m6id.16xlarge m6idn.large m6idn.xlarge
           m6idn.2xlarge m6idn.4xlarge m6idn.8xlarge m6idn.12xlarge
           m6idn.16xlarge m6gd.large m6gd.xlarge m6gd.2xlarge m6gd.4xlarge
@@ -54,29 +53,6 @@ Allowed Option Values:
           r8gd.medium r8gd.large r8gd.xlarge r8gd.2xlarge r8gd.4xlarge
           r8gd.8xlarge r8gd.12xlarge r8gd.16xlarge r8id.large r8id.xlarge
           r8id.2xlarge r8id.4xlarge r8id.8xlarge r8id.12xlarge r8id.16xlarge
-=======
-          m6id.8xlarge m6id.12xlarge m6id.16xlarge m6gd.large m6gd.xlarge
-          m6gd.2xlarge m6gd.4xlarge m6gd.8xlarge m6gd.12xlarge m6gd.16xlarge
-          m7gd.large m7gd.xlarge m7gd.2xlarge m7gd.4xlarge m7gd.8xlarge
-          m7gd.12xlarge m7gd.16xlarge m8gd.large m8gd.xlarge m8gd.2xlarge
-          m8gd.4xlarge m8gd.8xlarge m8gd.12xlarge m8gd.16xlarge m8id.large
-          m8id.xlarge m8id.2xlarge m8id.4xlarge m8id.8xlarge m8id.12xlarge
-          m8id.16xlarge i8g.large i8g.xlarge i8g.2xlarge i8g.4xlarge i8g.8xlarge
-          i8g.12xlarge i8g.16xlarge i8g.24xlarge i8g.48xlarge i8ge.large
-          i8ge.xlarge i8ge.2xlarge i8ge.3xlarge i8ge.6xlarge i8ge.12xlarge
-          i8ge.18xlarge i8ge.24xlarge i8ge.48xlarge i7i.large i7i.xlarge
-          i7i.2xlarge i7i.4xlarge i7i.8xlarge i7i.12xlarge i7i.16xlarge
-          i7i.24xlarge i7i.48xlarge i7ie.large i7ie.xlarge i7ie.2xlarge
-          i7ie.3xlarge i7ie.6xlarge i7ie.12xlarge i7ie.18xlarge i7ie.24xlarge
-          i7ie.48xlarge r6gd.medium r6gd.large r6gd.xlarge r6gd.2xlarge
-          r6gd.4xlarge r6gd.8xlarge r6gd.12xlarge r6gd.16xlarge r6id.large
-          r6id.xlarge r6id.2xlarge r6id.4xlarge r6id.8xlarge r6id.12xlarge
-          r6id.16xlarge r7gd.medium r7gd.large r7gd.xlarge r7gd.2xlarge
-          r7gd.4xlarge r7gd.8xlarge r7gd.12xlarge r7gd.16xlarge r8gd.medium
-          r8gd.large r8gd.xlarge r8gd.2xlarge r8gd.4xlarge r8gd.8xlarge
-          r8gd.12xlarge r8gd.16xlarge r8id.large r8id.xlarge r8id.2xlarge
-          r8id.4xlarge r8id.8xlarge r8id.12xlarge r8id.16xlarge
->>>>>>> 8fd8dd1231f9c67b3920d16921c6a058eece6e9c
           c4a-standard-lssd-4 c4a-standard-lssd-8 c4a-standard-lssd-16
           c4a-standard-lssd-32 c4a-standard-lssd-48 c4a-standard-lssd-64
           c4a-standard-lssd-72 c4a-highmem-lssd-4 c4a-highmem-lssd-8
@@ -105,7 +81,6 @@ Allowed Option Values:
           z3-highmem-standardlssd-88 z3-highmem-standardlssd-176
           z3-highmem-highlssd-8 z3-highmem-highlssd-16 z3-highmem-highlssd-22
           z3-highmem-highlssd-32 z3-highmem-highlssd-44 z3-highmem-highlssd-88
-<<<<<<< HEAD
           n2-standard-2xlssd-4 n2-standard-2xlssd-8 n2-standard-2xlssd-16
           n2-standard-2xlssd-32 n2-standard-2xlssd-48 n2-standard-2xlssd-64
           n2-standard-2xlssd-96 n2-standard-4xlssd-2 n2-standard-4xlssd-4
@@ -118,12 +93,5 @@ Allowed Option Values:
           n2-highmem-8xlssd-4 n2-highmem-8xlssd-8 n2-highmem-8xlssd-16
           n2-highmem-8xlssd-32 n2-highmem-16xlssd-2 n2-highmem-16xlssd-4
           n2-highmem-16xlssd-8 n2-highmem-16xlssd-16
-=======
-          n2d-standard-2 n2d-standard-4 n2d-standard-8 n2d-standard-16
-          n2d-standard-32 n2d-standard-48 n2d-standard-64 n2d-standard-80
-          n2d-standard-96 n2d-standard-128 n2d-standard-224 n2d-highmem-2
-          n2d-highmem-4 n2d-highmem-8 n2d-highmem-16 n2d-highmem-32
-          n2d-highmem-48 n2d-highmem-64 n2d-highmem-80 n2d-highmem-96
->>>>>>> 8fd8dd1231f9c67b3920d16921c6a058eece6e9c
     Storage Size: 16 32 64 128 256 512 1024 2048 4096
     Version: 19 18 17 16
