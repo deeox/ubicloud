@@ -3,6 +3,7 @@
 class PostgresServer
   BACKUP_BUCKET_SIZE_METRIC = "pg_cp_backup_bucket_size_bytes"
   BACKUP_BILLABLE_METRIC = "pg_cp_billable_backup_storage_bytes"
+  BACKUP_LSN_METRIC = "pg_cp_last_backup_lsn_bytes"
 
   module PrependClassMethods
     # One statement for any number of servers, and never raises: a failed write
@@ -351,7 +352,7 @@ class PostgresServer
 
     # Best-effort: a monitor database outage must not fail a failover or restore.
     def drop_backup_metrics
-      cp_metric_monitor_ds.where(metric_name: [BACKUP_BUCKET_SIZE_METRIC, BACKUP_BILLABLE_METRIC]).delete
+      cp_metric_monitor_ds.where(metric_name: [BACKUP_BUCKET_SIZE_METRIC, BACKUP_BILLABLE_METRIC, BACKUP_LSN_METRIC]).delete
     rescue Sequel::Error => ex
       Clog.emit("postgres cp metric delete failed", Util.exception_to_hash(ex, into: {ubid:}))
     end

@@ -24,6 +24,6 @@ class Prog::PostgresCpMetricsExport < Prog::Base
         Sequel[:postgres_server][:id].as(:postgres_server_id),
         Sequel.lit("(postgres_timeline.latest_backup_lsn - '0/0'::pg_lsn)::bigint").as(:value),
       ])
-    PostgresServer.bulk_record_cp_metrics(rows.to_h { |server_id, bytes| [server_id, {"pg_last_backup_lsn_bytes" => bytes}] })
+    PostgresServer.bulk_record_cp_metrics(rows.to_h { |server_id, bytes| [server_id, {PostgresServer::BACKUP_LSN_METRIC => bytes}] })
   end
 end
