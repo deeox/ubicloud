@@ -2108,6 +2108,9 @@ paths:
                 name:
                   description: Name for the read replica
                   type: string
+                read_replica_location:
+                  description: Display name of the location for the read replica, as used in the URL path. Defaults to the parent's location.
+                  type: string
                 pg_config:
                   type: object
                   example:

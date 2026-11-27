@@ -168,11 +168,11 @@ RSpec.configure do |config|
       account
     end
 
-    def create_private_location(project:)
+    def create_private_location(project:, name: "us-west-2", zone_id: "usw2-az1")
       loc = Location.create(
-        name: "us-west-2",
-        display_name: "aws-us-west-2",
-        ui_name: "aws-us-west-2",
+        name:,
+        display_name: "aws-#{name}",
+        ui_name: "aws-#{name}",
         visible: true,
         provider: "aws",
         project_id: project.id,
@@ -182,7 +182,7 @@ RSpec.configure do |config|
         access_key: "access-key-id",
         secret_key: "secret-access-key",
       ) { it.id = loc.id }
-      LocationAz.create(location_id: loc.id, az: "a", zone_id: "usw2-az1")
+      LocationAz.create(location_id: loc.id, az: "a", zone_id:)
       loc
     end
 
