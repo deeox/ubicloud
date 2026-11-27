@@ -673,6 +673,7 @@ DEPENDENCIES
   google-apis-monitoring_v3
   google-cloud-compute-v1 (~> 3.4)
   google-cloud-storage (~> 1.58)
+  json_schema
   jwt
   kubeclient
   mail

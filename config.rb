@@ -269,6 +269,11 @@ module Config
   optional :postgres_timeseries_match_name_export_regex, string
   override :walshadow_release_base_url, "https://github.com/ClickHouse/walshadow/releases/download", string
 
+  # Opsapi
+  override :opsapi_enabled, false, bool
+  optional :opsapi_oidc_config_path, string
+  override :opsapi_strict_responses, test?, bool
+
   # Logging
   optional :database_logger_level, string
   optional :ingest_key, string, clear: true

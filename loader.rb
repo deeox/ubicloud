@@ -132,13 +132,18 @@ module VictoriaMetrics; end
 
 module WalListener; end
 
+module Opsapi; end
+module Opsapi::Serializers; end
+
 provider_dirs = %w[aws metal gcp].freeze
 autoload_normal.call("model", flat: true, exclude_dirs: provider_dirs)
 %w[lib clover.rb clover_admin.rb].freeze.each { autoload_normal.call(it) }
 %w[scheduling prog serializers].freeze.each { autoload_normal.call(it, include_first: true) }
+autoload_normal.call("opsapi", include_first: true, exclude_dirs: %w[routes helpers].freeze)
 
 if ENV["LOAD_FILES_SEPARATELY_CHECK"] == "1"
-  files = %w[model lib scheduling prog serializers].freeze.flat_map { Dir["#{it}/**/*.rb"] }
+  files = %w[model lib scheduling prog serializers opsapi/serializers].freeze.flat_map { Dir["#{it}/**/*.rb"] }
+  files.concat(Dir["opsapi/*.rb"])
   files << "clover.rb"
   files << "clover_admin.rb"
 
@@ -253,6 +258,8 @@ def clover_freeze
     Minio,
     Minio::Client::Blob,
     Minio::Crypto::AesGcmCipherProvider,
+    Opsapi,
+    Opsapi::Serializers,
     PostgresResource::HaType,
     Prog,
     Prog::Ai,

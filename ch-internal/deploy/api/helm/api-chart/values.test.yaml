@@ -1,6 +1,25 @@
 clickgresApi:
   serviceMonitor:
     enabled: true
+  opsapi:
+    enabled: true
+    env:
+      OPSAPI_EXAMPLE: example
+    oidc:
+      providers:
+        - issuer_url: https://idp.example.com/oauth2/default
+          audiences: [opsapi, clickgresctl]
+          username_claim: email
+          group_mapping:
+            support: [dataplanectl-support]
+            admin: [dataplanectl-admin]
+            readonly: [engineering]
+        - issuer_url: https://other-idp.example.com
+          audiences: [opsapi]
+          jwks_uri: https://other-idp.example.com/keys
+          groups_claim: roles
+          group_mapping:
+            support: [support-engineers]
   config:
     env:
       KMS_DECRYPT_CLOVER_COLUMN_ENCRYPTION_KEY_WITH_ARN: arn:aws:kms:us-east-1:123456789012:key/test-key-id
@@ -12,6 +31,15 @@ istioGateway:
   enabled: true
   hosts:
     api-external:
+      whitelistSourceRanges:
+        - "1.1.1.1"
+    opsapi-internal-dummy:
+      host: opsapi.clickgres-internal
+      destination:
+        serviceName: "clickgres-opsapi"
+        portNumber: "{{ $.Values.clickgresApi.service.http.port }}"
+      useClickgresCert: true
+      is_internal: true
       whitelistSourceRanges:
         - "1.1.1.1"
     api-internal-dummy:

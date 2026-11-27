@@ -1,15 +1,22 @@
 {{- if .Values.clickgresApi.service.enabled -}}
+{{- $components := list "clickgres-api" }}
+{{- if .Values.clickgresApi.opsapi.enabled }}
+{{- $components = append $components "clickgres-opsapi" }}
+{{- end }}
+{{- range $component := $components }}
+{{- with $ }}
+---
 apiVersion: v1
 kind: Service
 metadata:
-  name: clickgres-api
+  name: {{ $component }}
   labels:
     {{- include "clickgres-api.common.labels" . | nindent 4 }}
-    {{ include "component.labelKey" . }}: clickgres-api
+    {{ include "component.labelKey" . }}: {{ $component }}
 spec:
   selector:
       {{- include "clickgres-api.common.selectorLabels" . | nindent 6 }}
-      {{ include "component.labelKey" . }}: clickgres-api
+      {{ include "component.labelKey" . }}: {{ $component }}
   type: {{ .Values.clickgresApi.service.type }}
   ports:
     - protocol: TCP
@@ -22,4 +29,6 @@ spec:
       port: {{ .Values.clickgresApi.service.metrics.port }}
       targetPort: {{ .Values.clickgresApi.service.metrics.containerPort }}
     {{- end }}
+{{- end }}
+{{- end }}
 {{- end -}}

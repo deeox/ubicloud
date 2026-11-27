@@ -1,0 +1,62 @@
+{
+  "$schema": "http://json-schema.org/draft-04/schema#",
+  "title": "OpsapiOidcConfig",
+  "description": "Schema for the YAML file named by OPSAPI_OIDC_CONFIG_PATH: the OIDC providers whose bearer tokens opsapi accepts.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["providers"],
+  "properties": {
+    "providers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["issuer_url", "audiences"],
+        "properties": {
+          "issuer_url": {
+            "type": "string",
+            "pattern": "^https://\\S+$",
+            "description": "The iss claim of the provider's tokens."
+          },
+          "audiences": {
+            "type": "array",
+            "minItems": 1,
+            "items": {"type": "string", "minLength": 1},
+            "description": "A token must carry at least one of these in its aud claim."
+          },
+          "jwks_uri": {
+            "type": "string",
+            "pattern": "^https://\\S+$",
+            "description": "Where the signing keys are published. Defaults to the jwks_uri in the issuer's discovery document."
+          },
+          "username_claim": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Claim logged as the caller's name. Defaults to sub."
+          },
+          "groups_claim": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Claim that lists the caller's groups. Defaults to groups."
+          },
+          "group_mapping": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "For each opsapi group that routes list, the provider's groups that are in it. An opsapi group that is left out has no members.",
+            "properties": {
+              "support": {"$ref": "#/definitions/groups"},
+              "admin": {"$ref": "#/definitions/groups"},
+              "readonly": {"$ref": "#/definitions/groups"}
+            }
+          }
+        }
+      }
+    }
+  },
+  "definitions": {
+    "groups": {
+      "type": "array",
+      "items": {"type": "string", "minLength": 1}
+    }
+  }
+}

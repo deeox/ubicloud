@@ -171,12 +171,14 @@ class Clover < Roda
   # simplecov:enable
 
   plugin :host_routing, scope_predicates: true do |hosts|
-    hosts.register :api, :web, :runtime, :admin
+    hosts.register :api, :web, :runtime, :admin, :opsapi
     hosts.default :web do |host|
       if host.start_with?("api.")
         :api
       elsif host.start_with?("admin.")
         :admin
+      elsif host.start_with?("opsapi.")
+        :opsapi
       elsif request.path_info == "/runtime" || request.path_info.start_with?("/runtime/")
         :runtime
       end
@@ -1142,6 +1144,13 @@ class Clover < Roda
       end
     elsif r.admin?
       r.run(CloverAdmin.app)
+    elsif r.opsapi?
+      # Only processes started with OPSAPI_ENABLED serve the opsapi. host.
+      r.run(Opsapi::App.app) if Config.opsapi_enabled
+
+      response.status = 404
+      response.content_type = :json
+      next {error: {code: 404, type: "ResourceNotFound", message: "Sorry, we couldn't find the resource you're looking for."}}.to_json
     else
       r.on "runtime" do
         response.json = true

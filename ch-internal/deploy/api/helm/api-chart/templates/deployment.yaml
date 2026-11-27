@@ -2,21 +2,33 @@
 {{- if and (not .Values.clickgresApi.config.env.KMS_DECRYPT_CLOVER_COLUMN_ENCRYPTION_KEY_WITH_ARN) (not .Values.clickgresApi.config.env.KMS_DECRYPT_CLOVER_COLUMN_ENCRYPTION_KEY_WITH_GCP_KMS_KEY) }}
 {{- fail "At least one of clickgresApi.config.env.KMS_DECRYPT_CLOVER_COLUMN_ENCRYPTION_KEY_WITH_ARN or clickgresApi.config.env.KMS_DECRYPT_CLOVER_COLUMN_ENCRYPTION_KEY_WITH_GCP_KMS_KEY is required" }}
 {{- end }}
+{{- /*
+One Deployment per component. clickgres-opsapi is the same pod as
+clickgres-api with OPSAPI_ENABLED set, so only it serves the opsapi. host.
+*/}}
+{{- $components := list "clickgres-api" }}
+{{- if .Values.clickgresApi.opsapi.enabled }}
+{{- $components = append $components "clickgres-opsapi" }}
+{{- end }}
+{{- range $component := $components }}
+{{- $isOpsapi := eq $component "clickgres-opsapi" }}
+{{- with $ }}
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: clickgres-api
+  name: {{ $component }}
   annotations:
     {{- include "clickgres-api.common.annotations" . | nindent 4 }}
   labels:
     {{- include "clickgres-api.common.labels" . | nindent 4 }}
-    {{ include "component.labelKey" . }}: clickgres-api
+    {{ include "component.labelKey" . }}: {{ $component }}
 spec:
-  replicas: {{ .Values.clickgresApi.replicaCount }}
+  replicas: {{ ternary .Values.clickgresApi.opsapi.replicaCount .Values.clickgresApi.replicaCount $isOpsapi }}
   selector:
     matchLabels:
       {{- include "clickgres-api.common.selectorLabels" . | nindent 6 }}
-      {{ include "component.labelKey" . }}: clickgres-api
+      {{ include "component.labelKey" . }}: {{ $component }}
   template:
     metadata:
       annotations:
@@ -25,7 +37,7 @@ spec:
       labels:
         {{- include "clickgres-api.common.labels" . | nindent 8 }}
 {{/*        {{ include "clickgres-api.common.podlabels" . | nindent 8 }}*/}}
-        {{ include "component.labelKey" . }}: clickgres-api
+        {{ include "component.labelKey" . }}: {{ $component }}
     spec:
       serviceAccountName: {{ include "serviceAccount.name" . }}
       terminationGracePeriodSeconds: {{ default 60 .Values.clickgresApi.terminationGracePeriodSeconds }}
@@ -40,7 +52,7 @@ spec:
           labelSelector:
             matchLabels:
               {{- include "clickgres-api.common.selectorLabels" . | nindent 14 }}
-              {{ include "component.labelKey" . }}: clickgres-api
+              {{ include "component.labelKey" . }}: {{ $component }}
         - maxSkew: {{ $tsc.hostname.maxSkew }}
           topologyKey: kubernetes.io/hostname
           whenUnsatisfiable: {{ $tsc.hostname.whenUnsatisfiable }}
@@ -49,7 +61,7 @@ spec:
           labelSelector:
             matchLabels:
               {{- include "clickgres-api.common.selectorLabels" . | nindent 14 }}
-              {{ include "component.labelKey" . }}: clickgres-api
+              {{ include "component.labelKey" . }}: {{ $component }}
       {{- end }}
       initContainers:
         # Run migrations first
@@ -106,8 +118,7 @@ spec:
           {{- end }}
         {{- end }}
       containers:
-        {{- $containerName := "clickgres-api" }}
-        - name: {{ $containerName }}
+        - name: {{ $component }}
           image: "{{ .Values.clickgresApi.image.registry | default .Values.imageRegistry }}:{{ .Values.clickgresApi.image.tag }}"
           imagePullPolicy: {{ .Values.clickgresApi.image.pullPolicy }}
           command:
@@ -134,6 +145,16 @@ spec:
               value: /overrides/setup/setup.yaml
             - name: GIT_COMMIT_HASH
               value: "{{ .Values.buildInfo.ubicloudVersionTag }}-pgAmiRun+{{ .Values.buildInfo.pgAmisRunNumber }}"
+            {{- if $isOpsapi }}
+            - name: OPSAPI_ENABLED
+              value: "true"
+            - name: OPSAPI_OIDC_CONFIG_PATH
+              value: /overrides/opsapi/oidc.yaml
+            {{- range $key, $value := .Values.clickgresApi.opsapi.env }}
+            - name: {{ $key }}
+              value: {{ $value | quote }}
+            {{- end }}
+            {{- end }}
             {{- include "clickgres-api.otelEnv" . | nindent 12 }}
           envFrom:
             - secretRef:
@@ -147,6 +168,10 @@ spec:
               subPath: default_quotas.yml
             - mountPath: /overrides/setup
               name: {{ include "clickgres-api.setupSecretName" . }}
+            {{- if $isOpsapi }}
+            - mountPath: /overrides/opsapi
+              name: clickgres-opsapi-oidc
+            {{- end }}
 {{/*          livenessProbe:*/}}
 {{/*            grpc:*/}}
 {{/*              port: {{ .Values.clickgresApi.service.grpc.containerPort }}*/}}
@@ -182,4 +207,11 @@ spec:
         - name: {{ include "clickgres-api.setupSecretName" . }}
           secret:
             secretName: {{ include "clickgres-api.setupSecretName" . }}
+        {{- if $isOpsapi }}
+        - name: clickgres-opsapi-oidc
+          configMap:
+            name: clickgres-opsapi-oidc
+        {{- end }}
+{{- end }}
+{{- end }}
 {{- end -}}

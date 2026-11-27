@@ -42,6 +42,9 @@ A Helm chart for Clickgres API
 | clickgresApi.image.pullPolicy | string | `"IfNotPresent"` |  |
 | clickgresApi.image.registry | string | `nil` |  |
 | clickgresApi.image.tag | string | `nil` |  |
+| clickgresApi.opsapi | object | `{"enabled":true,"env":{},"oidc":{"providers":[]},"replicaCount":2}` | Renders a second Deployment and Service named clickgres-opsapi. Its pods are the clickgres-api pods plus OPSAPI_ENABLED "true", so only they serve the opsapi. host; clickgres-api pods answer it with 404. Everything else (image, config, resources, init containers) is shared with clickgres-api. Point an istioGateway host at serviceName clickgres-opsapi to expose it. |
+| clickgresApi.opsapi.env | object | `{}` | Env for the clickgres-opsapi pods only, in addition to config.env. |
+| clickgresApi.opsapi.oidc | object | `{"providers":[]}` | The OIDC providers whose bearer tokens opsapi accepts. Rendered to the clickgres-opsapi-oidc ConfigMap and mounted where OPSAPI_OIDC_CONFIG_PATH points. With no providers every request gets 401. Each provider takes: issuer_url and audiences (required; a token must carry the issuer and one of the audiences), jwks_uri (default: from the issuer's discovery document), username_claim (default sub), groups_claim (default groups) and group_mapping, which lists for the opsapi groups support, admin and readonly the provider's groups that are in them. Example:   - issuer_url: https://idp.example.com/oauth2/default     audiences: [opsapi, clickgresctl]     username_claim: email     group_mapping:       support: [dataplanectl-support]       admin: [dataplanectl-admin] |
 | clickgresApi.pods.tolerations[0].effect | string | `"NoSchedule"` |  |
 | clickgresApi.pods.tolerations[0].key | string | `"node_architecture"` |  |
 | clickgresApi.pods.tolerations[0].operator | string | `"Equal"` |  |

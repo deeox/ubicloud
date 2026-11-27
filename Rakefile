@@ -465,6 +465,9 @@ namespace :linter do
     sh "npx redocly lint openapi/openapi.yml --config openapi/redocly.yml"
     sh "npx @stoplight/spectral-cli lint openapi/openapi.yml --fail-severity=warn --ruleset openapi/.spectral.yml"
     sh "npx openapi-format openapi/openapi.yml --configFile openapi/openapi_format.yml"
+    sh "npx redocly lint opsapi/openapi.yml --config openapi/redocly.yml"
+    sh "npx @stoplight/spectral-cli lint opsapi/openapi.yml --fail-severity=warn --ruleset openapi/.spectral.yml"
+    sh "npx openapi-format opsapi/openapi.yml --configFile openapi/openapi_format.yml --output opsapi/openapi.yml"
   end
 
   desc "Check for potentially unsafe <%== usage in ERB templates"

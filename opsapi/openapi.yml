@@ -1,0 +1,366 @@
+openapi: 3.0.3
+info:
+  description: Internal API for ClickHouse operator tooling. Callers present a bearer token from the configured OIDC provider; each operation admits only tokens that carry one of the groups its route lists.
+  title: Clover internal API
+  version: 0.1.0
+  contact:
+    url: https://www.clickhouse.com/
+    email: support@clickhouse.com
+  license:
+    name: GNU Affero General Public License v3.0 (AGPL-3.0)
+    url: https://www.gnu.org/licenses/agpl-3.0.en.html
+servers:
+  - url: https://opsapi.ubicloud.com
+paths:
+  /postgres:
+    get:
+      operationId: listPostgres
+      summary: List Postgres resources that have a tag whose value starts with a prefix
+      parameters:
+        - name: tag_key
+          in: query
+          description: Key of the tag to match
+          required: true
+          schema:
+            type: string
+            minLength: 1
+          example: chc_org_id
+        - name: tag_value_prefix
+          in: query
+          description: Prefix of the tag value. LIKE wildcards are matched literally.
+          required: true
+          schema:
+            type: string
+            minLength: 1
+        - name: limit
+          in: query
+          description: Maximum number of resources to return
+          required: false
+          schema:
+            type: integer
+            default: 50
+            maximum: 500
+            minimum: 1
+      responses:
+        '200':
+          $ref: '#/components/responses/PostgresList'
+        default:
+          $ref: '#/components/responses/Error'
+      tags:
+        - Postgres
+  /postgres/{ubid}:
+    parameters:
+      - name: ubid
+        in: path
+        description: UBID of a Postgres resource, of one of its servers or of its walshadow. All return the parent resource.
+        required: true
+        schema:
+          type: string
+          pattern: ^[a-tv-z0-9]{26}$
+    get:
+      operationId: getPostgres
+      summary: Retrieve a Postgres resource with its servers and the details needed to open a session on their VMs
+      responses:
+        '200':
+          $ref: '#/components/responses/PostgresDetail'
+        default:
+          $ref: '#/components/responses/Error'
+      tags:
+        - Postgres
+components:
+  schemas:
+    Error:
+      type: object
+      properties:
+        error:
+          type: object
+          additionalProperties: false
+          properties:
+            code:
+              type: integer
+              example: 403
+            message:
+              type: string
+              example: token is not in a group allowed to call this route
+            type:
+              type: string
+              example: Forbidden
+          required:
+            - code
+            - message
+            - type
+      additionalProperties: false
+      required:
+        - error
+    Postgres:
+      type: object
+      properties:
+        location:
+          type: string
+          example: us-east-1
+        name:
+          type: string
+        tags:
+          type: array
+          items:
+            $ref: '#/components/schemas/Tag'
+        ubid:
+          type: string
+      additionalProperties: false
+      required:
+        - location
+        - name
+        - tags
+        - ubid
+    PostgresDetail:
+      type: object
+      properties:
+        created_at:
+          type: string
+          format: date-time
+        ha_type:
+          type: string
+          example: sync
+        location:
+          type: string
+          example: us-east-1
+        name:
+          type: string
+        provider:
+          type: string
+          example: aws
+        requested:
+          description: What the UBID in the request path named
+          type: object
+          additionalProperties: false
+          properties:
+            kind:
+              type: string
+              enum:
+                - postgres_resource
+                - postgres_server
+                - postgres_wal_shadow
+            ubid:
+              type: string
+          required:
+            - kind
+            - ubid
+        servers:
+          type: array
+          items:
+            $ref: '#/components/schemas/PostgresServer'
+        strand_label:
+          type: string
+        tags:
+          type: array
+          items:
+            $ref: '#/components/schemas/Tag'
+        target_storage_size_gib:
+          type: integer
+        target_version:
+          type: string
+        target_vm_size:
+          type: string
+        ubid:
+          type: string
+        wal_shadow:
+          $ref: '#/components/schemas/PostgresWalShadow'
+      additionalProperties: false
+      required:
+        - created_at
+        - ha_type
+        - location
+        - name
+        - provider
+        - requested
+        - servers
+        - strand_label
+        - tags
+        - target_storage_size_gib
+        - target_version
+        - target_vm_size
+        - ubid
+        - wal_shadow
+    PostgresServer:
+      type: object
+      properties:
+        created_at:
+          type: string
+          format: date-time
+        image_family:
+          type: string
+        is_representative:
+          type: boolean
+        needs_recycling:
+          description: Null when the server has no VM, since recycling compares the VM's size.
+          type: boolean
+          nullable: true
+        role:
+          type: string
+          enum:
+            - primary
+            - standby
+            - pitr
+        semaphores:
+          type: array
+          items:
+            type: string
+        strand_changed_at:
+          type: string
+          format: date-time
+          nullable: true
+        strand_label:
+          type: string
+        sync_status:
+          type: string
+        timeline:
+          type: object
+          additionalProperties: false
+          properties:
+            latest_backup_started_at:
+              type: string
+              format: date-time
+              nullable: true
+            ubid:
+              type: string
+          required:
+            - latest_backup_started_at
+            - ubid
+        timeline_access:
+          type: string
+        ubid:
+          type: string
+        version:
+          type: string
+        vm:
+          $ref: '#/components/schemas/Vm'
+      additionalProperties: false
+      required:
+        - created_at
+        - image_family
+        - is_representative
+        - needs_recycling
+        - role
+        - semaphores
+        - strand_changed_at
+        - strand_label
+        - sync_status
+        - timeline
+        - timeline_access
+        - ubid
+        - version
+        - vm
+    PostgresWalShadow:
+      description: Null when the resource has no walshadow
+      type: object
+      properties:
+        image_family:
+          type: string
+        strand_label:
+          type: string
+        ubid:
+          type: string
+        vm:
+          $ref: '#/components/schemas/Vm'
+      additionalProperties: false
+      nullable: true
+      required:
+        - image_family
+        - strand_label
+        - ubid
+        - vm
+    Tag:
+      type: object
+      properties:
+        key:
+          type: string
+        value:
+          type: string
+      additionalProperties: false
+      required:
+        - key
+        - value
+    Vm:
+      description: A VM and what is needed to open a cloud-native session on it. Null while the VM does not exist. The instance fields are present only on the VM's cloud.
+      type: object
+      properties:
+        arch:
+          type: string
+        family:
+          type: string
+        instance_id:
+          description: AWS only. EC2 instance id, null until the instance exists.
+          type: string
+          nullable: true
+        instance_name:
+          description: GCP only
+          type: string
+        memory_gib:
+          type: integer
+        name:
+          type: string
+        project:
+          description: GCP only
+          type: string
+        size:
+          description: Display name of the VM's size
+          type: string
+          example: standard-2
+        storage_size_gib:
+          type: integer
+        ubid:
+          type: string
+        vcpus:
+          type: integer
+        zone:
+          description: GCP only. Null until the VM is placed.
+          type: string
+          nullable: true
+      additionalProperties: false
+      nullable: true
+      required:
+        - arch
+        - family
+        - memory_gib
+        - name
+        - size
+        - storage_size_gib
+        - ubid
+        - vcpus
+  responses:
+    Error:
+      description: An error response
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    PostgresDetail:
+      description: A Postgres resource with its servers
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/PostgresDetail'
+    PostgresList:
+      description: A list of Postgres resources
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              items:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Postgres'
+            additionalProperties: false
+            required:
+              - items
+  securitySchemes:
+    BearerAuth:
+      bearerFormat: JWT
+      scheme: bearer
+      type: http
+tags:
+  - description: Postgres Operations
+    name: Postgres
+security:
+  - BearerAuth: []

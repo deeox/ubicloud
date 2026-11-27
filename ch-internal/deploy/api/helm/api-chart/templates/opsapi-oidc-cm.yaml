@@ -1,0 +1,11 @@
+{{- if and .Values.clickgresApi.enabled .Values.clickgresApi.opsapi.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: clickgres-opsapi-oidc
+  labels:
+    {{- include "clickgres-api.common.labels" . | nindent 4 }}
+data:
+  oidc.yaml: |
+    {{- toYaml .Values.clickgresApi.opsapi.oidc | nindent 4 }}
+{{- end }}
