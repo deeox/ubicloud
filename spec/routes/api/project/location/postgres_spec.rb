@@ -1320,6 +1320,102 @@ RSpec.describe Clover, "postgres" do
         expect(last_response.status).to eq(200)
       end
 
+      it "read-replica in another location" do
+        project.set_ff_postgres_cross_region_read_replica(true)
+        parent_location = create_private_location(project:)
+        replica_location = create_private_location(project:, name: "us-east-1", zone_id: "use1-az1")
+        parent = Prog::Postgres::PostgresResourceNexus.assemble(project_id: project.id, location_id: parent_location.id, name: "aws-parent", target_vm_size: "m8gd.large", target_storage_size_gib: 118, target_version: "16", private_subnet_ipv4_range: "10.50.0.0/24").subject
+        parent.timeline.update(cached_earliest_backup_at: Time.now)
+
+        # The range is taken in the parent's location only, so it is free in the replica's.
+        post "/project/#{project.ubid}/location/aws-us-west-2/postgres/#{parent.name}/read-replica", {name: "east-replica", read_replica_location: "aws-us-east-1", private_subnet_ipv4_range: "10.50.0.0/24"}.to_json
+
+        expect(last_response.status).to eq(200)
+        replica = PostgresResource.first(name: "east-replica")
+        expect(replica.location_id).to eq(replica_location.id)
+        expect(replica.timeline.id).to eq(parent.timeline.id)
+        expect(replica.private_subnet.net4.to_s).to eq("10.50.0.0/24")
+      end
+
+      it "read-replica in another location needs the project flag" do
+        create_private_location(project:)
+
+        post "/project/#{project.ubid}/location/eu-central-h1/postgres/#{pg.name}/read-replica", {name: "r", read_replica_location: "aws-us-west-2"}.to_json
+
+        expect(last_response).to have_api_error(400, "Validation failed for following fields: read_replica_location", {"read_replica_location" => "Read replicas in another location are not enabled for this project"})
+      end
+
+      it "read-replica ignores a location query parameter" do
+        pg.timeline.update(cached_earliest_backup_at: Time.now)
+
+        post "/project/#{project.ubid}/location/eu-central-h1/postgres/#{pg.name}/read-replica?location=nowhere", {name: "my-read-replica"}.to_json
+
+        expect(last_response.status).to eq(200)
+        expect(PostgresResource.first(name: "my-read-replica").location_id).to eq(pg.location_id)
+      end
+
+      it "read-replica in the parent's own location needs no project flag" do
+        pg.timeline.update(cached_earliest_backup_at: Time.now)
+
+        post "/project/#{project.ubid}/location/eu-central-h1/postgres/#{pg.name}/read-replica", {name: "my-read-replica", read_replica_location: "eu-central-h1"}.to_json
+
+        expect(last_response.status).to eq(200)
+        expect(PostgresResource.first(name: "my-read-replica").location_id).to eq(pg.location_id)
+      end
+
+      it "limits a resize to sizes the read replica's location offers" do
+        project.set_ff_postgres_cross_region_read_replica(true)
+        create_private_location(project:, name: "eu-west-1", zone_id: "euw1-az1")
+        parent = Prog::Postgres::PostgresResourceNexus.assemble(project_id: project.id, location_id: create_private_location(project:).id, name: "aws-parent", target_vm_size: "m8gd.large", target_storage_size_gib: 118, target_version: "16").subject
+        parent.timeline.update(cached_earliest_backup_at: Time.now)
+        post "/project/#{project.ubid}/location/aws-us-west-2/postgres/#{parent.name}/read-replica", {name: "eu-replica", read_replica_location: "aws-eu-west-1"}.to_json
+        expect(last_response.status).to eq(200)
+
+        # eu-west-1 has no m8id.
+        project.set_ff_enable_m8id(true)
+        patch "/project/#{project.ubid}/location/aws-us-west-2/postgres/#{parent.name}", {size: "m8id.large", storage_size: 118}.to_json
+        expect(last_response).to have_api_error(400, "Validation failed for following fields: size", {"size" => "Invalid size. Not offered in aws-eu-west-1, where a read replica runs."})
+        expect(parent.reload.target_vm_size).to eq("m8gd.large")
+
+        patch "/project/#{project.ubid}/location/aws-us-west-2/postgres/#{parent.name}", {size: "m8gd.xlarge", storage_size: 237}.to_json
+        expect(last_response.status).to eq(200)
+        expect(parent.reload.target_vm_size).to eq("m8gd.xlarge")
+      end
+
+      it "read-replica rejects an unknown location" do
+        post "/project/#{project.ubid}/location/eu-central-h1/postgres/#{pg.name}/read-replica", {name: "r", read_replica_location: "nowhere"}.to_json
+
+        expect(last_response).to have_api_error(400, "Validation failed for following fields: read_replica_location", {"read_replica_location" => "Invalid location"})
+      end
+
+      it "read-replica in another location is refused where the provider does not support it" do
+        project.set_ff_postgres_cross_region_read_replica(true)
+        create_private_location(project:)
+
+        post "/project/#{project.ubid}/location/eu-central-h1/postgres/#{pg.name}/read-replica", {name: "r", read_replica_location: "aws-us-west-2"}.to_json
+
+        expect(last_response).to have_api_error(400, "Validation failed for following fields: read_replica_location", {"read_replica_location" => "Read replicas in another location are not supported for this provider"})
+      end
+
+      it "read-replica in another location must offer the parent's size" do
+        project.set_ff_postgres_cross_region_read_replica(true)
+        project.set_ff_enable_m8id(true)
+        create_private_location(project:, name: "eu-west-1", zone_id: "euw1-az1")
+        parent = Prog::Postgres::PostgresResourceNexus.assemble(project_id: project.id, location_id: create_private_location(project:).id, name: "aws-parent", target_vm_size: "m8id.large", target_storage_size_gib: 118, target_version: "16").subject
+        parent.timeline.update(cached_earliest_backup_at: Time.now)
+
+        # eu-west-1 has no m8id.
+        post "/project/#{project.ubid}/location/aws-us-west-2/postgres/#{parent.name}/read-replica", {name: "eu-replica", read_replica_location: "aws-eu-west-1"}.to_json
+
+        expect(last_response).to have_api_error(400, "Validation failed for following fields: read_replica_location", {"read_replica_location" => "aws-eu-west-1 does not offer the parent's size"})
+      end
+
+      it "read-replica rejects a location the project cannot see" do
+        post "/project/#{project.ubid}/location/eu-central-h1/postgres/#{pg.name}/read-replica", {name: "r", read_replica_location: "us-west-2"}.to_json
+
+        expect(last_response).to have_api_error(400, "Validation failed for following fields: read_replica_location", {"read_replica_location" => "Invalid location"})
+      end
+
       it "read-replica carries the parent's whole storage configuration" do
         expect(PostgresTimeline).to receive(:earliest_restore_time).and_return(true)
         allow(Prog::Postgres::PostgresResourceNexus).to receive(:assemble).and_call_original

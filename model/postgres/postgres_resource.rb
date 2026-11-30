@@ -616,6 +616,10 @@ class PostgresResource < Sequel::Model
       .min_by { [Option::POSTGRES_SIZE_OPTIONS[it["size"]].vcpu_count, it["storage_size"]] }
   end
 
+  def cross_region_replica_locations
+    Location.where(id: read_replicas_dataset.select(:location_id)).exclude(id: location_id).all
+  end
+
   def vcpu_delta(target_option)
     current_vcpu = Option::POSTGRES_SIZE_OPTIONS[vm_size].vcpu_count
     new_vcpu = Option::POSTGRES_SIZE_OPTIONS[target_option["size"]].vcpu_count

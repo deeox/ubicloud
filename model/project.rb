@@ -385,6 +385,7 @@ class Project < Sequel::Model
     :postgres_checkpoint_timeout_tuning,
     :postgres_gcp_dual_nic,
     :postgres_gcp_ssh_ipv6,
+    :postgres_cross_region_read_replica,
   )
 end
 

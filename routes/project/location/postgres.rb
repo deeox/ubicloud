@@ -101,6 +101,8 @@ class Clover
         current_standby_count = pg.target_standby_count
 
         DB.transaction do
+          pg.lock! # Fork-only: orders the read replica size check against a replica create
+          validate_cross_region_replica_sizes(pg, postgres_params) # Fork-only: cross-region read replicas
           pg.update_target_sizes_with_replicas(target_vm_size: requested_parsed_size.name, target_storage_size_gib:, ha_type:, tags: NetworkStorage.tags_with_cache(tags, target_storage_configuration)) # Fork-only: network storage
           pg.update_storage_configuration(target_storage_configuration) # Fork-only: network storage
 
@@ -504,7 +506,8 @@ class Clover
         tags = typecast_params.array(:Hash, "tags", [])
 
         Validation.validate_name(name)
-        private_subnet_ipv4_range = postgres_private_subnet_ipv4_range(pg.location)
+        location = postgres_read_replica_location(pg) # Fork-only: cross-region read replicas
+        private_subnet_ipv4_range = postgres_private_subnet_ipv4_range(location)
 
         Validation.validate_vcpu_quota(@project, "PostgresVCpu", Option::POSTGRES_SIZE_OPTIONS[pg.target_vm_size].vcpu_count)
         unless pg.ready_for_read_replica?
@@ -517,12 +520,13 @@ class Clover
         replica = nil
         DB.transaction do
           pg.lock!
+          validate_cross_region_read_replica(name, pg, location) # Fork-only: cross-region read replicas
           Validation.validate_postgres_restart_sensitive_params(pg.version, user_config, parent: pg)
 
           configuration = pg.copy_storage_configuration # Fork-only: network storage
           replica = Prog::Postgres::PostgresResourceNexus.assemble(
             project_id: @project.id,
-            location_id: pg.location_id,
+            location_id: location.id,
             name:,
             target_vm_size: pg.target_vm_size,
             target_storage_size_gib: pg.target_storage_size_gib,
