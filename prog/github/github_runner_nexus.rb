@@ -11,7 +11,7 @@ class Prog::Github::GithubRunnerNexus < Prog::Base
   def_delegators :github_runner, :installation, :vm, :label_data
   def_delegators :installation, :project
 
-  frame_accessor :boot_bug_checked, :vm_family
+  frame_accessor :boot_bug_checked, :vm_family, :concurrency_limited
 
   SHOW_RUNNER_SCRIPT_SUBSTATE = "systemctl show -p SubState --value runner-script"
   RUNNER_SCRIPT_SUBSTATE_COMMAND = "sudo #{SHOW_RUNNER_SCRIPT_SUBSTATE} 2>/dev/null || #{SHOW_RUNNER_SCRIPT_SUBSTATE}".freeze
@@ -73,23 +73,35 @@ class Prog::Github::GithubRunnerNexus < Prog::Base
     size = label_data["vm_size"]
     alternative_families = []
     nested_virtualization = false
+    gcp = false
     alien_ratio = project.get_ff_aws_alien_runners_ratio || 0
     if alien_allowed? && (github_runner.spill_over_set? || (support_alien? && rand < alien_ratio))
-      boot_image = Config.send(:"#{boot_image.tr("-", "_")}_#{arch}_aws_ami_version")
-      location_id = Config.github_runner_aws_location_id
-      # AWS has no 30 vCPU instance size, so 30 vCPU runners get a 32 vCPU
+      # Neither cloud has a 30 vCPU size, so 30 vCPU runners get a 32 vCPU
       # instance, but the customer is still billed for 30 vCPUs.
       vcpus = (label_data["vcpus"] == 30) ? 32 : label_data["vcpus"]
-      if x64? && listed_repository?(project.get_ff_kvm_alien_runner_repositories)
-        size = Option.aws_instance_type_name("m8i", vcpus)
-        alternative_families = ["m7i"]
-        nested_virtualization = true
-      elsif x64?
-        size = Option.aws_instance_type_name("m8a", vcpus)
-        alternative_families = ["m8i", "m7a", "m7i", "m6a"]
+      if (gcp = draw_gcp_spill?)
+        Clog.emit("spilled runner to gcp", {gcp_spilled_runner: {label: github_runner.label, repository_name: github_runner.repository_name}})
+        boot_image = Config.send(:"#{boot_image.tr("-", "_")}_x64_gce_image")
+        location_id = Config.github_runner_gcp_location_id
+        size = "n4d-standard-#{vcpus}"
+        alternative_families = ["c4-standard-lssd"]
       else
-        size = Option.aws_instance_type_name("m9g", vcpus)
-        alternative_families = ["m8g", "m7g"]
+        boot_image = Config.send(:"#{boot_image.tr("-", "_")}_#{arch}_aws_ami_version")
+        location_id = Config.github_runner_aws_location_id
+        if x64? && listed_repository?(project.get_ff_kvm_alien_runner_repositories)
+          size = Option.aws_instance_type_name("m8i", vcpus)
+          alternative_families = ["m7i"]
+          nested_virtualization = true
+        elsif runner_family == "premium"
+          size = Option.aws_instance_type_name("m8a", vcpus)
+          alternative_families = ["m7a"]
+        elsif x64?
+          size = Option.aws_instance_type_name("m8i", vcpus)
+          alternative_families = ["m7i"]
+        else
+          size = Option.aws_instance_type_name("m9g", vcpus)
+          alternative_families = ["m8g", "m7g"]
+        end
       end
     end
 
@@ -97,7 +109,9 @@ class Prog::Github::GithubRunnerNexus < Prog::Base
       ch_version = "53.0"
     end
 
-    if location_id != Location::GITHUB_RUNNERS_ID
+    if gcp
+      ps = PrivateSubnet.with_pk!(Config.github_runner_gcp_private_subnet_id)
+    elsif location_id != Location::GITHUB_RUNNERS_ID
       unless (ps = installation_private_subnet(location_id))
         # Only the first runner of the installation creates the subnet. FOR NO KEY UPDATE lets webhooks keep
         # inserting runners, and the lock lasts until the label commits, so keep network requests out of it.
@@ -157,7 +171,7 @@ class Prog::Github::GithubRunnerNexus < Prog::Base
     # If the runner is destroyed before it's ready or doesn't pick a job, don't charge for it.
     return unless github_runner.ready_at && github_runner.has_workflow_job_info?
 
-    alien = vm.location.aws?
+    alien = !vm.location.metal?
     billed_vm_size = if installation.free_runner_upgrade?(github_runner.created_at)
       # If we enable free upgrades for the project, we should charge
       # the customer for the label's VM size instead of the effective VM size.
@@ -182,18 +196,22 @@ class Prog::Github::GithubRunnerNexus < Prog::Base
 
     billed_from = github_runner.ready_at
     if (started_at = github_runner.workflow_job["started_at"])
-      billed_from = [billed_from, Time.new(started_at)].max
+      started_at = Time.new(started_at)
+      observe_duration("pickup", [started_at - billed_from, 0].max)
+      observe_duration("wait", started_at - github_runner.created_at)
+      billed_from = [billed_from, started_at].max
     end
 
-    runner_family = (x64? && installation.premium_runner_enabled?) ? "premium" : label_data["family"]
-    aws_minutes_key = "aws_#{runner_family}_minutes"
+    duration = Time.now - billed_from
+    used_amount = (duration / 60).ceil
+    observe_duration("job", duration)
+    github_runner.log_duration("runner_completed", duration)
+
+    alien_minutes_key = "#{vm.location.provider}_#{runner_family}_minutes"
     retries = 0
     begin
       begin_time = now.to_date.to_time
       end_time = begin_time + 24 * 60 * 60
-      duration = Time.now - billed_from
-      used_amount = (duration / 60).ceil
-      github_runner.log_duration("runner_completed", duration)
       today_record = BillingRecord
         .where(project_id: project.id, resource_id:, billing_rate_id: rate_id)
         .where { Sequel.pg_range(it.span).overlaps(Sequel.pg_range(begin_time...end_time)) }
@@ -203,8 +221,8 @@ class Prog::Github::GithubRunnerNexus < Prog::Base
         today_record.amount = Sequel[:amount] + used_amount
         if alien
           tags = Sequel.pg_jsonb_op(:resource_tags)
-          aws_minutes = Sequel.function(:coalesce, tags.get_text(aws_minutes_key).cast(:integer), 0) + used_amount
-          today_record.resource_tags = tags.set([aws_minutes_key], Sequel.function(:to_jsonb, aws_minutes))
+          alien_minutes = Sequel.function(:coalesce, tags.get_text(alien_minutes_key).cast(:integer), 0) + used_amount
+          today_record.resource_tags = tags.set([alien_minutes_key], Sequel.function(:to_jsonb, alien_minutes))
         end
         today_record.save_changes(validate: false)
       else
@@ -215,7 +233,7 @@ class Prog::Github::GithubRunnerNexus < Prog::Base
           billing_rate_id: rate_id,
           span: Sequel.pg_range(begin_time...end_time),
           amount: used_amount,
-          resource_tags: alien ? {aws_minutes_key => used_amount} : {},
+          resource_tags: alien ? {alien_minutes_key => used_amount} : {},
         )
       end
     rescue Sequel::Postgres::ExclusionConstraintViolation
@@ -226,6 +244,16 @@ class Prog::Github::GithubRunnerNexus < Prog::Base
       retry unless retries > 4
       raise
     end
+  end
+
+  def observe_duration(stage, duration)
+    github_runner.observe_duration(stage, duration, concurrency_limited: !!concurrency_limited)
+  end
+
+  def log_registered
+    registration = github_runner.ready_at - github_runner.allocated_at
+    observe_duration("registration", registration)
+    github_runner.log_duration("runner_registered", registration)
   end
 
   def client
@@ -370,6 +398,10 @@ class Prog::Github::GithubRunnerNexus < Prog::Base
     arch == "x64"
   end
 
+  def runner_family
+    (x64? && installation.premium_runner_enabled?) ? "premium" : label_data["family"]
+  end
+
   def runners_path(suffix = nil)
     "/repos/#{github_runner.repository_name}/actions/runners#{"/#{suffix}" if suffix}"
   end
@@ -418,6 +450,18 @@ class Prog::Github::GithubRunnerNexus < Prog::Base
     project.quota_available?(resource_type, 0)
   end
 
+  # A runner bound for an alien cloud goes to GCP instead of AWS with the
+  # project's ratio as its chance. Runners that need KVM stay on AWS.
+  def draw_gcp_spill?
+    (ratio = project.get_ff_gcp_alien_runners_ratio) &&
+      x64? &&
+      [8, 16, 30].include?(label_data["vcpus"]) &&
+      !listed_repository?(project.get_ff_kvm_alien_runner_repositories) &&
+      Config.github_runner_gcp_location_id &&
+      Config.github_runner_gcp_private_subnet_id &&
+      rand < ratio
+  end
+
   def aws_spill_capacity_available?
     aws_spill_vpc_available? && GithubRunner.aws_vm_usage.first < Config.github_runner_aws_spill_vcpu_capacity
   end
@@ -444,7 +488,9 @@ class Prog::Github::GithubRunnerNexus < Prog::Base
   end
 
   def destroy_vm
-    subnets_ds = vm.private_subnets_dataset.exclude(Sequel[:private_subnet][:id] => installation.private_subnets_dataset.select(:id))
+    subnets_ds = vm.private_subnets_dataset
+      .exclude(Sequel[:private_subnet][:id] => installation.private_subnets_dataset.select(:id))
+      .exclude(Sequel[:private_subnet][:name] => PrivateSubnet::GCP_GITHUB_RUNNER_SUBNET_NAME, Sequel[:private_subnet][:project_id] => Config.github_runner_service_project_id)
     subnets_ds.all do |subnet|
       subnet.firewalls_dataset.destroy
     end
@@ -461,12 +507,16 @@ class Prog::Github::GithubRunnerNexus < Prog::Base
       hop_wait_allocation_slot
     end
 
+    self.concurrency_limited = true unless concurrency_limited
+
     if project.reputation == "limited"
+      ControlPlaneMetrics.count_runner_admission(decision: "limited_reputation")
       Clog.emit("not allowed because of limited reputation", {limited_reputation: {label: github_runner.label, repository_name: github_runner.repository_name}})
       nap rand(5..15)
     end
 
     if project.get_ff_hard_runner_concurrency_limit
+      ControlPlaneMetrics.count_runner_admission(decision: "hard_concurrency_limit")
       Clog.emit("not allowed because of hard concurrency limit", {hard_concurrency_limit: {label: github_runner.label, repository_name: github_runner.repository_name}})
       nap rand(5..15)
     end
@@ -489,9 +539,10 @@ class Prog::Github::GithubRunnerNexus < Prog::Base
     prem_util = family_utilization.fetch("premium", 100)
 
     is_high_util = if x64? && label_data["family"] == "standard" && installation.premium_runner_enabled?
-      prem_util > 80 && std_util > 80
+      prem_util > 90 && std_util > 80
     else
-      family_utilization.fetch(label_data["family"], 0) > 80
+      family = label_data["family"]
+      family_utilization.fetch(family, 0) > ((family == "premium") ? 90 : 80)
     end
 
     if is_high_util
@@ -503,22 +554,26 @@ class Prog::Github::GithubRunnerNexus < Prog::Base
 
       if should_spill_over
         unless aws_spill_capacity_available?
+          ControlPlaneMetrics.count_runner_admission(decision: "spill_capacity_exceeded")
           Clog.emit("not allowed because of high utilization and spill capacity exceeded", {exceeded_spill_capacity: {family_utilization:, label: github_runner.label, arch:, repository_name: github_runner.repository_name}})
           nap rand(5..15)
         end
 
+        ControlPlaneMetrics.count_runner_admission(decision: "spilled_over")
         Clog.emit("spilled over runner", {spilled_over_runner: {family_utilization:, label: github_runner.label, arch:, repository_name: github_runner.repository_name}})
         github_runner.incr_spill_over
         hop_allocate_vm
       end
 
+      ControlPlaneMetrics.count_runner_admission(decision: "high_utilization")
       Clog.emit("not allowed because of high utilization", {reached_concurrency_limit: {family_utilization:, label: github_runner.label, arch:, repository_name: github_runner.repository_name}})
       nap rand(5..15)
     end
 
-    if x64? && ((prem_util > 80) || (installation.free_runner_upgrade? && prem_util > 50))
+    if x64? && ((prem_util > 90) || (installation.free_runner_upgrade? && prem_util > 50))
       github_runner.incr_not_upgrade_premium
     end
+    ControlPlaneMetrics.count_runner_admission(decision: "low_utilization")
     Clog.emit("allowed because of low utilization", {exceeded_concurrency_limit: {family_utilization:, label: github_runner.label, repository_name: github_runner.repository_name}})
 
     hop_apply_custom_label_quota if github_runner.custom_label
@@ -562,7 +617,10 @@ class Prog::Github::GithubRunnerNexus < Prog::Base
     picked_vm = pick_vm
     github_runner.update(vm_id: picked_vm.id, location_id: picked_vm.location_id, allocated_at: Time.now)
     picked_vm.update(name: github_runner.ubid.to_s)
-    github_runner.reload.log_duration("runner_allocated", github_runner.allocated_at - github_runner.created_at)
+    github_runner.reload
+    allocation = github_runner.allocated_at - github_runner.created_at
+    observe_duration("allocation", allocation)
+    github_runner.log_duration("runner_allocated", allocation)
 
     hop_wait_vm
   end
@@ -642,7 +700,7 @@ class Prog::Github::GithubRunnerNexus < Prog::Base
       COMMAND
     end
 
-    if vm.location.aws?
+    unless vm.location.metal?
       command << NetSsh.command(<<~COMMAND, private_ipv4:)
         echo :private_ipv4" ubicloudhostplaceholder.blob.core.windows.net" | sudo tee -a /etc/hosts > /dev/null
       COMMAND
@@ -698,7 +756,7 @@ class Prog::Github::GithubRunnerNexus < Prog::Base
     sudo -u runner tee /home/runner/actions-runner/.jit_token > /dev/null
     sudo systemctl start runner-script.service
     COMMAND
-    github_runner.log_duration("runner_registered", github_runner.ready_at - github_runner.allocated_at)
+    log_registered
 
     hop_wait
   rescue Octokit::Conflict => e
@@ -790,7 +848,7 @@ class Prog::Github::GithubRunnerNexus < Prog::Base
     sudo systemctl start runner-script.service
     COMMAND
     github_runner.update(ready_at: Time.now, encoded_jit_config: nil)
-    github_runner.log_duration("runner_registered", github_runner.ready_at - github_runner.allocated_at)
+    log_registered
 
     hop_wait
   end
@@ -877,23 +935,13 @@ class Prog::Github::GithubRunnerNexus < Prog::Base
       Clog.emit("Remaining DockerHub rate limits", {dockerhub_rate_limits:})
     end
 
-    if (cache_proxy_log = vm.sshable.cmd("sudo cat /var/log/cacheproxy.log", log: false))
+    if (cache_proxy_log = vm.sshable.cmd(%q(sudo test -f /var/log/cacheproxy.log && sudo grep -vE -e '"level":"INFO"' -e '"error_type":"backend".*"status_code":(204|409)[,}]' /var/log/cacheproxy.log | tail -n 200), log: false))
       cache_proxy_log.each_line do |line|
         line.strip!
         next if line.empty?
-        message = if cache_proxy_log.start_with?("{")
-          # New cache proxy log format
-          begin
-            parsed = JSON.parse(line)
-            next if parsed["level"] == "INFO" || (parsed["error_type"] == "backend" && [204, 409].include?(parsed["status_code"]))
-            parsed
-          rescue JSON::ParserError
-            line
-          end
-        else
-          # Old cache proxy log format
-          next if !line.include?("Error") && (!line.include?("failed") || line.match?(/code:\s*204/))
-          line.gsub!(/ host: \S+/, "")
+        message = begin
+          JSON.parse(line)
+        rescue JSON::ParserError
           line
         end
         Clog.emit("Cache proxy error", {cache_proxy_error: {message:, label: github_runner.label, repository_name: github_runner.repository_name, conclusion:, vm_host_ubid: vm_host&.ubid, data_center: vm_host&.data_center}})

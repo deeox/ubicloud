@@ -30,6 +30,8 @@ class Project < Sequel::Model
   RESOURCE_ASSOCIATIONS = %i[vms minio_clusters private_subnets postgres_resources firewalls load_balancers kubernetes_clusters github_runners github_installations]
 
   SERVICE_PROJECT_ID_CONFIGS = %i[
+    api_metrics_service_project_id
+    control_plane_metrics_service_project_id
     dns_service_project_id
     github_runner_service_project_id
     inference_endpoint_service_project_id
@@ -343,6 +345,7 @@ class Project < Sequel::Model
     :enable_z3_highmem_highlssd,
     :enable_z3_highmem_standardlssd,
     :free_runner_upgrade_until,
+    :gcp_alien_runners_ratio,
     :github_billing_by_repository,
     :gpu_vm,
     :hard_runner_concurrency_limit,

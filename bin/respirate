@@ -46,6 +46,8 @@ SSH_SESSION_LOCK_NAME = "respirate"
 
 clover_freeze
 
+metrics_reporter = MetricsReporter.new(metrics: ControlPlaneMetrics, name: "respirate", project_id: Config.control_plane_metrics_service_project_id, interval: 30).tap(&:run_thread) if Config.control_plane_metrics_report_enabled
+
 if partition_number
   # Start with a random offset, so that multiple respirate processes are unlikely
   # to run the old strand scan at the same time.
@@ -53,6 +55,7 @@ if partition_number
 end
 no_old_strands = true
 
+Process.warmup
 d.handle_disconnects("unexpected respirate scan thread error", db: DB) do
   until d.shutting_down
     no_strands = d.start_cohort
@@ -91,5 +94,7 @@ Thread.new do
   d.shutdown_and_cleanup_threads
   exit_status = 0
 end.join(2)
+
+metrics_reporter&.shutdown!
 
 exit exit_status

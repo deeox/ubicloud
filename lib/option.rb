@@ -140,6 +140,7 @@ module Option
   c4_shapes = {4 => 1, 8 => 1, 16 => 2, 24 => 4, 32 => 5, 48 => 8, 96 => 16, 144 => 24, 192 => 32, 288 => 48}
   c4d_shapes = {8 => 1, 16 => 1, 32 => 2, 48 => 4, 64 => 6, 96 => 8, 192 => 16, 384 => 32}
   c3d_shapes = {8 => 1, 16 => 1, 30 => 2, 60 => 4, 90 => 8, 180 => 16, 360 => 32}
+<<<<<<< HEAD
   # n2 has no lssd machine types; a nil gce_suffix makes the VM nexus attach
   # shapes[vcpu] SCRATCH local SSDs explicitly. The <k>xlssd suffix is the local
   # SSD count of the 8 vCPU shape, as in the CHC billing profiles, so k * 375
@@ -153,6 +154,15 @@ module Option
   n2_4xlssd_shapes = {2 => 1, 4 => 2, 8 => 4, 16 => 8, 32 => 16, 48 => 24}
   n2_8xlssd_shapes = {2 => 2, 4 => 4, 8 => 8, 16 => 16, 32 => 24}
   n2_16xlssd_shapes = {2 => 4, 4 => 8, 8 => 16, 16 => 24}
+=======
+  # n2d has no lssd machine type: the VM nexus attaches the local SSDs itself,
+  # one or two per vcpu within the 24 GCE allows, and GCE would default the
+  # boot disk to pd-standard.
+  n2d_shapes = {2 => [2, 4], 4 => [4, 8], 8 => [8, 16], 16 => [16, 24], 32 => [24], 48 => [24], 64 => [24], 80 => [24], 96 => [24]}
+  # n4d takes no local SSD and boots only from Hyperdisk. GitHub runners use
+  # it, so it stays out of the Postgres options.
+  n4d_shapes = {8 => 0, 16 => 0, 32 => 0}
+>>>>>>> 4aa5069ee26742f74e4de7866208cde345a178df
 
   # shapes maps a vcpu count to the number of bundled local SSDs, not to a
   # storage size: the size is that count times ssd_gib. Families without an
@@ -177,12 +187,19 @@ module Option
                                   memory_gib_overrides: {176 => 1406}},
     "z3-highmem-highlssd" => {gce_prefix: "z3-highmem", gce_suffix: "highlssd", arch: "x64", mem_ratio: 8, ssd_gib: 3000,
                               shapes: {8 => 1, 16 => 2, 22 => 3, 32 => 4, 44 => 6, 88 => 12}},
+<<<<<<< HEAD
     "n2-standard-2xlssd" => {gce_prefix: "n2-standard", gce_suffix: nil, arch: "x64", mem_ratio: 4, ssd_gib: 375, shapes: n2_2xlssd_shapes},
     "n2-standard-4xlssd" => {gce_prefix: "n2-standard", gce_suffix: nil, arch: "x64", mem_ratio: 4, ssd_gib: 375, shapes: n2_4xlssd_shapes},
     "n2-highmem-2xlssd" => {gce_prefix: "n2-highmem", gce_suffix: nil, arch: "x64", mem_ratio: 8, ssd_gib: 375, shapes: n2_2xlssd_shapes},
     "n2-highmem-4xlssd" => {gce_prefix: "n2-highmem", gce_suffix: nil, arch: "x64", mem_ratio: 8, ssd_gib: 375, shapes: n2_4xlssd_shapes},
     "n2-highmem-8xlssd" => {gce_prefix: "n2-highmem", gce_suffix: nil, arch: "x64", mem_ratio: 8, ssd_gib: 375, shapes: n2_8xlssd_shapes},
     "n2-highmem-16xlssd" => {gce_prefix: "n2-highmem", gce_suffix: nil, arch: "x64", mem_ratio: 8, ssd_gib: 375, shapes: n2_16xlssd_shapes},
+=======
+    "n2d-standard" => {gce_prefix: "n2d-standard", gce_suffix: nil, arch: "x64", mem_ratio: 4, ssd_gib: 375, shapes: n2d_shapes.merge(128 => [24], 224 => [24]), boot_disk_type: "pd-balanced"},
+    "n2d-highmem" => {gce_prefix: "n2d-highmem", gce_suffix: nil, arch: "x64", mem_ratio: 8, ssd_gib: 375, shapes: n2d_shapes, boot_disk_type: "pd-balanced"},
+    "n4d-standard" => {gce_prefix: "n4d-standard", gce_suffix: nil, arch: "x64", mem_ratio: 4, ssd_gib: 375, shapes: n4d_shapes, boot_disk_type: "hyperdisk-balanced", runner_only: true,
+                       missing_zones: ["europe-west3-c"]},
+>>>>>>> 4aa5069ee26742f74e4de7866208cde345a178df
   }.freeze
 
   # GCE can live migrate a VM with at most this much attached local SSD.
@@ -196,7 +213,7 @@ module Option
     (total_gib > GCP_LIVE_MIGRATION_MAX_LOCAL_SSD_GIB) ? "TERMINATE" : "MIGRATE"
   end
 
-  GCP_FAMILY_OPTIONS = GCP_FAMILY_VM_CONFIG.keys.freeze
+  GCP_FAMILY_OPTIONS = GCP_FAMILY_VM_CONFIG.reject { |_, config| config[:runner_only] }.keys.freeze
 
   # What AWS publishes per instance type: local disks as [count, size_gb]
   # and EBS limits. bin/generate_instance_availability.rb writes it.
@@ -345,9 +362,157 @@ module Option
     ["standard", 60, 240],
     ["hobby", 1, 2],
     ["hobby", 2, 4],
+<<<<<<< HEAD
   ].concat(AWS_FAMILY_VM_CONFIG.select { |family, _| POSTGRES_FAMILY_OPTIONS.key?(family) }.flat_map { |family, config|
     config[:vcpus].map { |vcpu| [family, vcpu, vcpu * config[:mem_ratio]] }
   }).concat(GCP_FAMILY_VM_CONFIG.flat_map { |family, config|
+=======
+    ["c6gd", 2, 4],
+    ["c6gd", 4, 8],
+    ["c6gd", 8, 16],
+    ["c6gd", 16, 32],
+    ["c6gd", 32, 64],
+    ["c6gd", 48, 96],
+    ["c6gd", 64, 128],
+    ["c6id", 2, 4],
+    ["c6id", 4, 8],
+    ["c6id", 8, 16],
+    ["c6id", 16, 32],
+    ["c6id", 32, 64],
+    ["c6id", 48, 96],
+    ["c6id", 64, 128],
+    ["c7gd", 2, 4],
+    ["c7gd", 4, 8],
+    ["c7gd", 8, 16],
+    ["c7gd", 16, 32],
+    ["c7gd", 32, 64],
+    ["c7gd", 48, 96],
+    ["c7gd", 64, 128],
+    ["c8gd", 2, 4],
+    ["c8gd", 4, 8],
+    ["c8gd", 8, 16],
+    ["c8gd", 16, 32],
+    ["c8gd", 32, 64],
+    ["c8gd", 48, 96],
+    ["c8gd", 64, 128],
+    ["c8id", 2, 4],
+    ["c8id", 4, 8],
+    ["c8id", 8, 16],
+    ["c8id", 16, 32],
+    ["c8id", 32, 64],
+    ["c8id", 48, 96],
+    ["c8id", 64, 128],
+    ["m6id", 2, 8],
+    ["m6id", 4, 16],
+    ["m6id", 8, 32],
+    ["m6id", 16, 64],
+    ["m6id", 32, 128],
+    ["m6id", 48, 192],
+    ["m6id", 64, 256],
+    ["m6gd", 2, 8],
+    ["m6gd", 4, 16],
+    ["m6gd", 8, 32],
+    ["m6gd", 16, 64],
+    ["m6gd", 32, 128],
+    ["m6gd", 48, 192],
+    ["m6gd", 64, 256],
+    ["m7gd", 2, 8],
+    ["m7gd", 4, 16],
+    ["m7gd", 8, 32],
+    ["m7gd", 16, 64],
+    ["m7gd", 32, 128],
+    ["m7gd", 48, 192],
+    ["m7gd", 64, 256],
+    ["m8gd", 2, 8],
+    ["m8gd", 4, 16],
+    ["m8gd", 8, 32],
+    ["m8gd", 16, 64],
+    ["m8gd", 32, 128],
+    ["m8gd", 48, 192],
+    ["m8gd", 64, 256],
+    ["m8id", 2, 8],
+    ["m8id", 4, 16],
+    ["m8id", 8, 32],
+    ["m8id", 16, 64],
+    ["m8id", 32, 128],
+    ["m8id", 48, 192],
+    ["m8id", 64, 256],
+    ["i8g", 2, 16],
+    ["i8g", 4, 32],
+    ["i8g", 8, 64],
+    ["i8g", 16, 128],
+    ["i8g", 32, 256],
+    ["i8g", 48, 384],
+    ["i8g", 64, 512],
+    ["i8g", 96, 768],
+    ["i8g", 192, 1536],
+    ["i8ge", 2, 16],
+    ["i8ge", 4, 32],
+    ["i8ge", 8, 64],
+    ["i8ge", 12, 96],
+    ["i8ge", 24, 192],
+    ["i8ge", 48, 384],
+    ["i8ge", 72, 576],
+    ["i8ge", 96, 768],
+    ["i8ge", 192, 1536],
+    ["i7i", 2, 16],
+    ["i7i", 4, 32],
+    ["i7i", 8, 64],
+    ["i7i", 16, 128],
+    ["i7i", 32, 256],
+    ["i7i", 48, 384],
+    ["i7i", 64, 512],
+    ["i7i", 96, 768],
+    ["i7i", 192, 1536],
+    ["i7ie", 2, 16],
+    ["i7ie", 4, 32],
+    ["i7ie", 8, 64],
+    ["i7ie", 12, 96],
+    ["i7ie", 24, 192],
+    ["i7ie", 48, 384],
+    ["i7ie", 72, 576],
+    ["i7ie", 96, 768],
+    ["i7ie", 192, 1536],
+    ["r6gd", 1, 8],
+    ["r6gd", 2, 16],
+    ["r6gd", 4, 32],
+    ["r6gd", 8, 64],
+    ["r6gd", 16, 128],
+    ["r6gd", 32, 256],
+    ["r6gd", 48, 384],
+    ["r6gd", 64, 512],
+    ["r6id", 2, 16],
+    ["r6id", 4, 32],
+    ["r6id", 8, 64],
+    ["r6id", 16, 128],
+    ["r6id", 32, 256],
+    ["r6id", 48, 384],
+    ["r6id", 64, 512],
+    ["r7gd", 1, 8],
+    ["r7gd", 2, 16],
+    ["r7gd", 4, 32],
+    ["r7gd", 8, 64],
+    ["r7gd", 16, 128],
+    ["r7gd", 32, 256],
+    ["r7gd", 48, 384],
+    ["r7gd", 64, 512],
+    ["r8gd", 1, 8],
+    ["r8gd", 2, 16],
+    ["r8gd", 4, 32],
+    ["r8gd", 8, 64],
+    ["r8gd", 16, 128],
+    ["r8gd", 32, 256],
+    ["r8gd", 48, 384],
+    ["r8gd", 64, 512],
+    ["r8id", 2, 16],
+    ["r8id", 4, 32],
+    ["r8id", 8, 64],
+    ["r8id", 16, 128],
+    ["r8id", 32, 256],
+    ["r8id", 48, 384],
+    ["r8id", 64, 512],
+  ].concat(GCP_FAMILY_VM_CONFIG.slice(*GCP_FAMILY_OPTIONS).flat_map { |family, config|
+>>>>>>> 4aa5069ee26742f74e4de7866208cde345a178df
     config[:shapes].keys.map { |vcpu| [family, vcpu, gcp_memory_gib(family, vcpu)] }
   }).to_h do |args|
     name = if AWS_FAMILY_OPTIONS.include?(args[0])

@@ -52,10 +52,11 @@ class Scheduling::Dispatcher
 
     needed_db_connections = 1
     needed_db_connections += 1 if partition_number
+    needed_db_connections += 1 if Config.control_plane_metrics_report_enabled
     # Ensure thread pool size is sane.  It needs to be at least 1, we cannot
     # use more threads than database connections (db_pool_respirate - 1),
-    # and we need separate database connections for the scan thread and the
-    # repartition thread.
+    # and we need separate database connections for the scan thread, the
+    # repartition thread, and the metrics reporter thread.
     pool_size = pool_size.clamp(1, Config.db_pool_respirate - 1 - needed_db_connections)
 
     # The queue size is 4 times the size of the thread pool by default, as that should
@@ -212,14 +213,13 @@ class Scheduling::Dispatcher
   end
 
   def setup_prepared_statements(strand_id_range:)
-    # A prepared statement to get the strands to run.  A prepared statement
-    # is used to reduce parsing/planning work in the database.
+    # Actual prepared statements do not work with pgBouncer, so this emulates
+    # a prepared statement approach using a Sequel PlaceholderLiteralizer.
     ds = Strand
       .where(Sequel[:lease] < Sequel::CURRENT_TIMESTAMP)
       .where(exitval: nil)
       .order_by(:schedule)
       .limit(@queue_size)
-      .exclude(id: Sequel.function(:ANY, Sequel.cast(:$skip_strands, "uuid[]")))
       .select(:id, :schedule, :lease)
       .for_no_key_update
       .skip_locked
@@ -230,19 +230,23 @@ class Scheduling::Dispatcher
     if strand_id_range
       # The old strand prepared statement does not change based on the
       # number of partitions, so no reason to reprepare it.
-      @old_strand_ps ||= ds
-        .where(Sequel[:schedule] < Sequel::CURRENT_TIMESTAMP - Sequel.cast(Sequel.cast(:$old_strand_delay, String) + " seconds", :interval))
-        .prepare(:select, :get_old_strand_cohort)
+      @old_strand_pl ||= Sequel::Postgres::AutoParameterize::PlaceholderLiteralizer.loader(ds) do |pl, ds|
+        ds
+          .exclude(id: Sequel.function(:ANY, pl.arg))
+          .where(Sequel[:schedule] < Sequel::CURRENT_TIMESTAMP - Sequel.cast(Sequel.cast(pl.arg, String) + " seconds", :interval))
+      end
 
       ds = ds.where(id: strand_id_range)
       Clog.emit("respirate repartitioning", {partition: strand_id_range})
     else
-      @old_strand_ps = nil
+      @old_strand_pl = nil
     end
 
-    @strand_ps = ds
-      .where(Sequel[:schedule] < Sequel::CURRENT_TIMESTAMP)
-      .prepare(:select, :get_strand_cohort)
+    @strand_pl = Sequel::Postgres::AutoParameterize::PlaceholderLiteralizer.loader(ds) do |pl, ds|
+      ds
+        .exclude(id: Sequel.function(:ANY, pl.arg))
+        .where(Sequel[:schedule] < Sequel::CURRENT_TIMESTAMP)
+    end
   end
 
   # Thread responsible for collecting and emitting metrics. This emits after every
@@ -252,10 +256,24 @@ class Scheduling::Dispatcher
     array = []
     t = Time.now
     while (metric = metrics_queue.pop)
+      next unless metric.complete?
+
+      ControlPlaneMetrics.observe_respirate_dispatch(
+        scan_delay: metric.scan_delay,
+        queue_delay: metric.queue_delay,
+        lease_delay: metric.lease_delay,
+        total_delay: metric.total_delay,
+        queue_size: metric.queue_size,
+        available_workers: metric.available_workers,
+        lease_acquired: metric.lease_acquired,
+        old_strand: metric.old_strand,
+        lease_expired: metric.lease_expired,
+      )
       array << metric
       if array.size == METRICS_EVERY
         new_t = Time.now
         Clog.emit("respirate metrics", {respirate_metrics: metrics_hash(array, new_t - t)})
+        ControlPlaneMetrics.set_respirate_current_strand_delay(@current_strand_delay)
         t = new_t
         array.clear
       end
@@ -406,7 +424,7 @@ class Scheduling::Dispatcher
   # If respirate processes are partitioned, this will only return
   # strands for the current partition.
   def scan
-    @shutting_down ? [] : @strand_ps.call(skip_strands:).each(&:scan_picked_up!)
+    @shutting_down ? [] : @strand_pl.all(skip_strands, &:scan_picked_up!)
   end
 
   # Similar to scan, but return older strands which may not be
@@ -415,7 +433,10 @@ class Scheduling::Dispatcher
   # crashes or experiences apoptosis.
   def scan_old
     unless @shutting_down
-      @old_strand_ps&.call(skip_strands:, old_strand_delay:)&.each(&:scan_picked_up!)&.each(&:old_strand!)
+      @old_strand_pl&.all(skip_strands, old_strand_delay) do
+        it.scan_picked_up!
+        it.old_strand!
+      end
     end || []
   end
 
@@ -432,9 +453,11 @@ class Scheduling::Dispatcher
 
   # A pg_array for the strand ids to skip.  These are the strand
   # ids that have been enqueued or are currently being processed
-  # by strand threads.
+  # by strand threads.  The array type makes the array a single
+  # bound parameter, so the query text does not change with the
+  # number of ids.
   def skip_strands
-    Sequel.pg_array(@mutex.synchronize { @current_strands.keys })
+    Sequel.pg_array(@mutex.synchronize { @current_strands.keys }, :uuid)
   end
 
   # The number of strands the thread pool is currently running.

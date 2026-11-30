@@ -1863,6 +1863,7 @@ providers:
           maximum_throughput_mbps: 1250.0
           maximum_attachments: 26
           attachment_limit_type: shared
+<<<<<<< HEAD
       m6idn.12xlarge:
         vcpus: 48
         memory_gib: 192
@@ -2013,6 +2014,8 @@ providers:
           maximum_throughput_mbps: 3125.0
           maximum_attachments: 26
           attachment_limit_type: shared
+=======
+>>>>>>> 4aa5069ee26742f74e4de7866208cde345a178df
       m7a.12xlarge:
         vcpus: 48
         memory_gib: 192
@@ -3282,6 +3285,7 @@ providers:
           maximum_throughput_mbps: 1250.0
           maximum_attachments: 32
           attachment_limit_type: dedicated
+<<<<<<< HEAD
       m8idb.12xlarge:
         vcpus: 48
         memory_gib: 192
@@ -3477,6 +3481,8 @@ providers:
           maximum_throughput_mbps: 3125.0
           maximum_attachments: 32
           attachment_limit_type: dedicated
+=======
+>>>>>>> 4aa5069ee26742f74e4de7866208cde345a178df
       m9g.12xlarge:
         vcpus: 48
         memory_gib: 192

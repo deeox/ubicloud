@@ -393,6 +393,7 @@ class Prog::Postgres::PostgresResourceNexus < Prog::Base
     hop_wait
   end
 
+<<<<<<< HEAD
   label def wait_refresh_public_cert
     # Can remove this label after no strands at label
     wait_for_public_cert("refresh_cert_id")
@@ -402,6 +403,8 @@ class Prog::Postgres::PostgresResourceNexus < Prog::Base
     hop_wait
   end
 
+=======
+>>>>>>> 4aa5069ee26742f74e4de7866208cde345a178df
   label def wait_servers
     nap 5 unless Strand.where(id: server_ids_dataset).exclude(label: "wait").empty?
     hop_update_billing_records

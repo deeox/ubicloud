@@ -25,12 +25,29 @@ RSpec.describe Prog::Github::GithubRunnerNexus do
   let(:project) { installation.project }
   let(:client) { instance_double(Octokit::Client) }
   let(:now) { Time.utc(2026, 2, 5, 19, 0) }
+  let(:gcp_location) { Location.create(name: "gcp-europe-west3", provider: "gcp", project_id: vm.project_id, display_name: "gcp-europe-west3", ui_name: "GCP Frankfurt", visible: false) }
   let(:boot_bug_grep) { "sudo grep -qszE EXT4-fs\\ error.\\*ext4_mb_generate_buddy.\\*block\\ bitmap\\ and\\ bg\\ descriptor\\ inconsistent\\|kernel\\ BUG\\ at\\ arch/x86/kernel/alternative.c:\\[0-9\\]+\\|GRUB_FORCE_PARTUUID\\ set,\\ attempting\\ initrdless\\ boot\\\\.\\\\s\\*\\$\\|EFI\\ stub:\\ WARNING:\\ Decompression\\ failed:\\ ZSTD-compressed\\ data\\ is\\ corrupt\\|EFI\\ stub:\\ ERROR:\\ Failed\\ to\\ decompress\\ kernel /vm/#{vm.inhost_name}/serial.log && echo match || true" }
+
+  let(:gcp_runner_subnet) {
+    PrivateSubnet.create(name: PrivateSubnet::GCP_GITHUB_RUNNER_SUBNET_NAME, location_id: gcp_location.id, net4: "10.20.0.0/16", net6: "fd30:1:2:3::/64", state: "waiting", project_id: vm.project_id)
+  }
+
+  def enable_gcp_spill
+    project.set_ff_gcp_alien_runners_ratio(0.05)
+    allow(Config).to receive_messages(
+      github_runner_gcp_location_id: gcp_location.id,
+      github_runner_gcp_private_subnet_id: gcp_runner_subnet.id,
+    )
+  end
 
   before do
     allow(Config).to receive(:github_runner_service_project_id).and_return(vm.project_id)
     allow(Github).to receive(:installation_client).and_return(client)
     allow(Time).to receive(:now).and_return(now)
+  end
+
+  def runner_duration(stage, concurrency_limited: "false")
+    control_plane_metric(:github_runner_duration_seconds, stage:, vm_size: "standard-4", arch: "x64", concurrency_limited:)
   end
 
   def add_aws_vpc(installation)
@@ -181,7 +198,7 @@ RSpec.describe Prog::Github::GithubRunnerNexus do
       expect(picked_vm.family).to eq("m8a")
       expect(picked_vm.location.aws?).to be(true)
       expect(picked_vm.boot_image).to eq(Config.github_ubuntu_2404_x64_aws_ami_version)
-      expect(picked_vm.strand.stack.first["alternative_families"]).to eq(["m8i", "m7a", "m7i", "m6a"])
+      expect(picked_vm.strand.stack.first["alternative_families"]).to eq(["m7a"])
       expect(picked_vm.user_nic.strand.stack.first["use_eip"]).to be(false)
     end
 
@@ -193,16 +210,39 @@ RSpec.describe Prog::Github::GithubRunnerNexus do
       expect(picked_vm.location.aws?).to be(false)
     end
 
-    it "uses alien x64 vms if spilled over" do
-      runner.incr_spill_over
-      location = Location.create(name: "eu-central-1", provider: "aws", project_id: vm.project_id, display_name: "aws-eu-central-1", ui_name: "AWS Frankfurt", visible: true)
-      LocationCredentialAws.create(access_key: "test-access-key", secret_key: "test-secret-key") { it.id = location.id }
-      LocationAz.create(location_id: location.id, az: "b", zone_id: "euc1-az1")
-      expect(Config).to receive(:github_runner_aws_location_id).and_return(location.id)
-      picked_vm = nx.pick_vm
-      expect(picked_vm.family).to eq("m8a")
-      expect(picked_vm.location.aws?).to be(true)
-      expect(picked_vm.boot_image).to eq(Config.github_ubuntu_2404_x64_aws_ami_version)
+    describe "for a spilled over x64 runner" do
+      before do
+        runner.incr_spill_over
+        location = Location.create(name: "eu-central-1", provider: "aws", project_id: vm.project_id, display_name: "aws-eu-central-1", ui_name: "AWS Frankfurt", visible: true)
+        LocationCredentialAws.create(access_key: "test-access-key", secret_key: "test-secret-key") { it.id = location.id }
+        LocationAz.create(location_id: location.id, az: "b", zone_id: "euc1-az1")
+        expect(Config).to receive(:github_runner_aws_location_id).and_return(location.id)
+      end
+
+      it "uses an Intel alien vm for a standard label" do
+        installation.update(allocator_preferences: {})
+        picked_vm = nx.pick_vm
+        expect(picked_vm.family).to eq("m8i")
+        expect(picked_vm.location.aws?).to be(true)
+        expect(picked_vm.boot_image).to eq(Config.github_ubuntu_2404_x64_aws_ami_version)
+        expect(picked_vm.strand.stack.first["alternative_families"]).to eq(["m7i"])
+        expect(picked_vm.strand.stack.first["nested_virtualization"]).to be(false)
+      end
+
+      it "uses an AMD alien vm for a premium label" do
+        installation.update(allocator_preferences: {})
+        runner.update(label: "ubicloud-premium-4")
+        picked_vm = nx.pick_vm
+        expect(picked_vm.family).to eq("m8a")
+        expect(picked_vm.strand.stack.first["alternative_families"]).to eq(["m7a"])
+      end
+
+      it "uses an AMD alien vm for a standard label if the installation prefers premium runners" do
+        installation.update(allocator_preferences: {"family_filter" => ["premium", "standard"]})
+        picked_vm = nx.pick_vm
+        expect(picked_vm.family).to eq("m8a")
+        expect(picked_vm.strand.stack.first["alternative_families"]).to eq(["m7a"])
+      end
     end
 
     it "uses a 32 vCPU alien vm for 30 vCPU runners if spilled over" do
@@ -257,6 +297,72 @@ RSpec.describe Prog::Github::GithubRunnerNexus do
       expect(picked_vm.family).to eq("m9g")
       expect(picked_vm.location.aws?).to be(true)
       expect(picked_vm.boot_image).to eq(Config.github_ubuntu_2404_arm64_aws_ami_version)
+    end
+
+    describe "for a spilled over premium runner whose GCP draw misses" do
+      before do
+        runner.update(label: "ubicloud-premium-8")
+        runner.incr_spill_over
+        enable_gcp_spill
+        location = Location.create(name: "eu-central-1", provider: "aws", project_id: vm.project_id, display_name: "aws-eu-central-1", ui_name: "AWS Frankfurt", visible: true)
+        LocationCredentialAws.create(access_key: "test-access-key", secret_key: "test-secret-key") { it.id = location.id }
+        LocationAz.create(location_id: location.id, az: "b", zone_id: "euc1-az1")
+        expect(Config).to receive(:github_runner_aws_location_id).and_return(location.id)
+      end
+
+      it "places it on AWS" do
+        expect(nx).to receive(:rand).and_return(0.05)
+        expect(nx.pick_vm.location.aws?).to be(true)
+      end
+    end
+
+    describe "for a spilled over runner drawn for gcp" do
+      before do
+        runner.update(label: "ubicloud-premium-8")
+        runner.incr_spill_over
+        enable_gcp_spill
+        project.set_ff_gcp_alien_runners_ratio(1.0)
+        LocationCredentialGcp.create_with_id(gcp_location, project_id: "runner-gcp", service_account_email: "runner@runner-gcp.iam.gserviceaccount.com", credentials_json: "{}")
+      end
+
+      it "places it on n4d in the shared GCP runner subnet" do
+        expect(Clog).to receive(:emit).with("spilled runner to gcp", {gcp_spilled_runner: {label: "ubicloud-premium-8", repository_name: "test-repo"}}).and_call_original
+        picked_vm = nx.pick_vm
+        expect(picked_vm.location_id).to eq(gcp_location.id)
+        expect(picked_vm.family).to eq("n4d-standard")
+        expect(picked_vm.vcpus).to eq(8)
+        expect(picked_vm.boot_image).to eq(Config.github_ubuntu_2404_x64_gce_image)
+        expect(picked_vm.strand.stack.first["alternative_families"]).to eq(["c4-standard-lssd"])
+        expect(picked_vm.nics.map(&:private_subnet_id)).to eq([gcp_runner_subnet.id])
+        expect(picked_vm.user_nic.private_ipv4).to be_nil
+        expect(picked_vm.user_nic.strand.stack.first["use_eip"]).to be(false)
+        expect(installation.private_subnets).to be_empty
+      end
+
+      it "places a 30 vCPU runner on a 32 vCPU n4d with the image of its Ubuntu version" do
+        runner.update(label: "ubicloud-premium-30-ubuntu-2204")
+        picked_vm = nx.pick_vm
+        expect(picked_vm.family).to eq("n4d-standard")
+        expect(picked_vm.vcpus).to eq(32)
+        expect(picked_vm.boot_image).to eq(Config.github_ubuntu_2204_x64_gce_image)
+      end
+
+      it "keeps it on metal when alien runners are disabled for the project" do
+        project.set_ff_no_alien_runners(true)
+        picked_vm = nx.pick_vm
+        expect(picked_vm.location_id).to eq(Location::GITHUB_RUNNERS_ID)
+        expect(picked_vm.nics.map(&:private_subnet_id)).not_to include(gcp_runner_subnet.id)
+      end
+    end
+
+    it "draws GCP for a runner the ratio flag sends to alien clouds" do
+      runner.update(label: "ubicloud-premium-8")
+      project.set_ff_aws_alien_runners_ratio(1.0)
+      enable_gcp_spill
+      project.set_ff_gcp_alien_runners_ratio(1.0)
+      LocationCredentialGcp.create_with_id(gcp_location, project_id: "runner-gcp", service_account_email: "runner@runner-gcp.iam.gserviceaccount.com", credentials_json: "{}")
+      expect(runner.spill_over_set?).to be(false)
+      expect(nx.pick_vm.location_id).to eq(gcp_location.id)
     end
 
     it "uses metal vms if alien runners are disabled for the project" do
@@ -395,6 +501,46 @@ RSpec.describe Prog::Github::GithubRunnerNexus do
     end
   end
 
+  describe "#draw_gcp_spill?" do
+    before do
+      runner.update(label: "ubicloud-premium-8")
+      enable_gcp_spill
+    end
+
+    it "draws GCP for a premium label runner when the random number hits the ratio" do
+      expect(nx).to receive(:rand).and_return(0.049)
+      expect(nx.draw_gcp_spill?).to be(true)
+    end
+
+    it "draws AWS when the random number misses the ratio" do
+      expect(nx).to receive(:rand).and_return(0.05)
+      expect(nx.draw_gcp_spill?).to be(false)
+    end
+
+    it "draws for a standard label runner of an installation without premium" do
+      installation.update(allocator_preferences: {})
+      runner.update(label: "ubicloud-standard-16-ubuntu-2604")
+      expect(installation.premium_runner_enabled?).to be(false)
+      expect(nx).to receive(:rand).and_return(0)
+      expect(nx.draw_gcp_spill?).to be(true)
+    end
+
+    {
+      "an arm64 runner" => -> { runner.update(label: "ubicloud-standard-8-arm") },
+      "a runner below 8 vCPUs" => -> { runner.update(label: "ubicloud-premium-4") },
+      "a repository that needs KVM" => -> { project.set_ff_kvm_alien_runner_repositories([runner.repository_name]) },
+      "a project without a GCP ratio" => -> { project.set_ff_gcp_alien_runners_ratio(nil) },
+      "a missing GCP runner location" => -> { allow(Config).to receive(:github_runner_gcp_location_id).and_return(nil) },
+      "a missing GCP runner subnet" => -> { allow(Config).to receive(:github_runner_gcp_private_subnet_id).and_return(nil) },
+    }.each do |label, setup|
+      it "does not draw for #{label}" do
+        instance_exec(&setup)
+        expect(nx).not_to receive(:rand)
+        expect(nx).not_to be_draw_gcp_spill
+      end
+    end
+  end
+
   describe ".update_billing_record" do
     it "not updates billing record if the runner is destroyed before it's ready" do
       runner.update(ready_at: nil)
@@ -421,10 +567,24 @@ RSpec.describe Prog::Github::GithubRunnerNexus do
     end
 
     it "bills from the job start when the runner waited for a job" do
-      runner.update(ready_at: now - 10 * 60, workflow_job: {"id" => 123, "started_at" => "2026-02-05T18:55:00Z"})
-      nx.update_billing_record
+      runner.update(created_at: now - 12 * 60, ready_at: now - 10 * 60, workflow_job: {"id" => 123, "started_at" => "2026-02-05T18:55:00Z"})
+      expect { nx.update_billing_record }
+        .to change { runner_duration("pickup").fetch("sum") }.by(a_value_within(0.001).of(5 * 60))
+        .and change { runner_duration("wait").fetch("sum") }.by(a_value_within(0.001).of(7 * 60))
+        .and change { runner_duration("job").fetch("sum") }.by(a_value_within(0.001).of(5 * 60))
 
       expect(BillingRecord[resource_id: installation.id].amount).to eq(5)
+    end
+
+    it "records a zero pickup when the job started before the runner was ready" do
+      runner.update(created_at: now - 12 * 60, ready_at: now - 10 * 60, workflow_job: {"id" => 123, "started_at" => "2026-02-05T18:49:00Z"})
+      expect { nx.update_billing_record }
+        .to change { runner_duration("pickup").fetch("+Inf") }.by(1)
+        .and change { runner_duration("pickup").fetch("sum") }.by(0)
+        .and change { runner_duration("wait").fetch("sum") }.by(a_value_within(0.001).of(60))
+        .and change { runner_duration("job").fetch("sum") }.by(a_value_within(0.001).of(10 * 60))
+
+      expect(BillingRecord[resource_id: installation.id].amount).to eq(10)
     end
 
     it "bills from ready_at when the job has no started_at" do
@@ -539,6 +699,54 @@ RSpec.describe Prog::Github::GithubRunnerNexus do
       expect(br.duration(now, now)).to eq(1)
       expect(br.billing_rate["resource_family"]).to eq("standard-30")
       expect(runner.billed_vm_size).to eq("standard-30")
+    end
+
+    it "uses standard billing rate for runners on gcp" do
+      runner.update(label: "ubicloud-standard-4", ready_at: now - 5 * 60)
+      vm.update(location_id: gcp_location.id, family: "c4d-standard", vcpus: 4)
+      expect(BillingRecord).to receive(:create).and_call_original
+      nx.update_billing_record
+
+      br = BillingRecord[resource_id: installation.id]
+      expect(br.amount).to eq(5)
+      expect(br.duration(now, now)).to eq(1)
+      expect(br.billing_rate["resource_family"]).to eq("standard-4")
+      expect(br.resource_tags).to eq({"gcp_premium_minutes" => 5})
+      expect(runner.billed_vm_size).to eq("standard-4")
+    end
+
+    it "uses separate billing rate for arm64 runners on gcp" do
+      runner.update(label: "ubicloud-standard-4-arm", ready_at: now - 5 * 60)
+      vm.update(location_id: gcp_location.id, family: "c4a-standard", vcpus: 4, arch: "arm64")
+      expect(BillingRecord).to receive(:create).and_call_original
+      nx.update_billing_record
+
+      br = BillingRecord[resource_id: installation.id]
+      expect(br.amount).to eq(5)
+      expect(br.billing_rate["resource_family"]).to eq("standard-4-arm")
+      expect(br.resource_tags).to eq({"gcp_standard_minutes" => 5})
+      expect(runner.billed_vm_size).to eq("standard-4-arm")
+    end
+
+    it "uses the label's vm size for runners on gcp during a free upgrade" do
+      runner.update(label: "ubicloud-premium-4", ready_at: now - 5 * 60, created_at: now - 100)
+      project.set_ff_free_runner_upgrade_until(now - 50).reload
+      vm.update(location_id: gcp_location.id, family: "c4d-standard", vcpus: 4)
+      expect(BillingRecord).to receive(:create).and_call_original
+      nx.update_billing_record
+
+      expect(BillingRecord[resource_id: installation.id].billing_rate["resource_family"]).to eq("premium-4")
+      expect(runner.billed_vm_size).to eq("premium-4")
+    end
+
+    it "uses standard billing rate for premium labels on gcp" do
+      runner.update(label: "ubicloud-premium-4", ready_at: now - 5 * 60)
+      vm.update(location_id: gcp_location.id, family: "c4d-standard", vcpus: 4)
+      expect(BillingRecord).to receive(:create).and_call_original
+      nx.update_billing_record
+
+      expect(BillingRecord[resource_id: installation.id].billing_rate["resource_family"]).to eq("standard-4")
+      expect(runner.billed_vm_size).to eq("standard-4")
     end
 
     it "updates the amount of existing billing record" do
@@ -662,6 +870,10 @@ RSpec.describe Prog::Github::GithubRunnerNexus do
   end
 
   describe "#wait_concurrency_limit" do
+    def admissions(decision)
+      control_plane_metric(:runner_admissions_total, decision:)
+    end
+
     before do
       [
         [Location::HETZNER_FSN1_ID, "x64", "standard"],
@@ -689,6 +901,15 @@ RSpec.describe Prog::Github::GithubRunnerNexus do
     it "hops to wait_allocation_slot when customer concurrency limit frees up" do
       expect(project).to receive(:quota_available?).with("GithubRunnerVCpu", 0).and_return(true)
       expect { nx.wait_concurrency_limit }.to hop("wait_allocation_slot")
+      expect(nx.concurrency_limited).to be_nil
+    end
+
+    it "marks a runner over its installation's concurrency limit as concurrency limited" do
+      expect(project).to receive(:quota_available?).with("GithubRunnerVCpu", 0).and_return(false).twice
+      expect { nx.wait_concurrency_limit }.to nap
+      expect(nx.concurrency_limited).to be(true)
+      expect { nx.wait_concurrency_limit }.to nap
+      expect(nx.concurrency_limited).to be(true)
     end
 
     it "hops to apply_custom_label_quota when the label is a custom label" do
@@ -702,21 +923,21 @@ RSpec.describe Prog::Github::GithubRunnerNexus do
     context "when standard runner" do
       it "waits if standard utilization is high" do
         expect(project).to receive(:quota_available?).with("GithubRunnerVCpu", 0).and_return(false)
-        expect { nx.wait_concurrency_limit }.to nap
+        expect { nx.wait_concurrency_limit }.to nap.and change { admissions("high_utilization") }.by(1)
       end
 
       it "waits if reputation is limited" do
         expect(project).to receive(:quota_available?).with("GithubRunnerVCpu", 0).and_return(false)
         VmHost[arch: "x64", family: "standard"].update(used_cores: 8)
         project.update(reputation: "limited")
-        expect { nx.wait_concurrency_limit }.to nap
+        expect { nx.wait_concurrency_limit }.to nap.and change { admissions("limited_reputation") }.by(1)
       end
 
       it "waits if the project has a hard concurrency limit" do
         expect(project).to receive(:quota_available?).with("GithubRunnerVCpu", 0).and_return(false)
         VmHost[arch: "x64", family: "standard"].update(used_cores: 8)
         project.set_ff_hard_runner_concurrency_limit(true)
-        expect { nx.wait_concurrency_limit }.to nap
+        expect { nx.wait_concurrency_limit }.to nap.and change { admissions("hard_concurrency_limit") }.by(1)
       end
 
       it "waits if utilization is high and spill over enabled but not waited enough" do
@@ -735,7 +956,7 @@ RSpec.describe Prog::Github::GithubRunnerNexus do
         expect(Config).to receive(:github_runner_aws_spill_vcpu_capacity).and_return(10)
         create_aws_vm(vcpus: 16)
 
-        expect { nx.wait_concurrency_limit }.to nap
+        expect { nx.wait_concurrency_limit }.to nap.and change { admissions("spill_capacity_exceeded") }.by(1)
         expect(runner.spill_over_set?).to be(false)
       end
 
@@ -779,7 +1000,7 @@ RSpec.describe Prog::Github::GithubRunnerNexus do
         project.set_ff_spill_to_alien_runners(true)
         runner.update(created_at: now - 40)
 
-        expect { nx.wait_concurrency_limit }.to hop("allocate_vm")
+        expect { nx.wait_concurrency_limit }.to hop("allocate_vm").and change { admissions("spilled_over") }.by(1)
         expect(runner.spill_over_set?).to be(true)
       end
 
@@ -815,7 +1036,7 @@ RSpec.describe Prog::Github::GithubRunnerNexus do
       it "allocates if standard utilization is low" do
         expect(project).to receive(:quota_available?).with("GithubRunnerVCpu", 0).and_return(false)
         VmHost[arch: "x64", family: "standard"].update(used_cores: 8)
-        expect { nx.wait_concurrency_limit }.to hop("wait_allocation_slot")
+        expect { nx.wait_concurrency_limit }.to hop("wait_allocation_slot").and change { admissions("low_utilization") }.by(1)
       end
 
       it "allocates if standard utilization is low in the installation's locations" do
@@ -862,6 +1083,13 @@ RSpec.describe Prog::Github::GithubRunnerNexus do
         expect(runner.not_upgrade_premium_set?).to be(false)
       end
 
+      it "allocates with upgrade if premium utilization is below 90" do
+        expect(project).to receive(:quota_available?).with("GithubRunnerVCpu", 0).and_return(false)
+        VmHost[arch: "x64", family: "premium"].update(used_cores: 14)
+        expect { nx.wait_concurrency_limit }.to hop("wait_allocation_slot")
+        expect(runner.not_upgrade_premium_set?).to be(false)
+      end
+
       it "allocates without upgrade if premium utilization is high but standard utilization is low" do
         expect(project).to receive(:quota_available?).with("GithubRunnerVCpu", 0).and_return(false)
         VmHost[arch: "x64", family: "standard"].update(used_cores: 8)
@@ -899,6 +1127,15 @@ RSpec.describe Prog::Github::GithubRunnerNexus do
         expect(project).to receive(:quota_available?).with("GithubRunnerVCpu", 0).and_return(false)
         VmHost[arch: "x64", family: "premium"].update(used_cores: 8)
         expect { nx.wait_concurrency_limit }.to hop("wait_allocation_slot")
+      end
+
+      it "allocates without spilling over if premium utilization is below 90" do
+        expect(project).to receive(:quota_available?).with("GithubRunnerVCpu", 0).and_return(false)
+        runner.update(created_at: now - 40)
+        project.set_ff_spill_to_alien_runners(true)
+        VmHost[arch: "x64", family: "premium"].update(used_cores: 14)
+        expect { nx.wait_concurrency_limit }.to hop("wait_allocation_slot")
+        expect(runner.spill_over_set?).to be(false)
       end
 
       it "waits if premium utilization is high but standard utilization is low" do
@@ -1000,11 +1237,17 @@ RSpec.describe Prog::Github::GithubRunnerNexus do
       picked_vm = create_vm(name: "picked-vm")
       expect(nx).to receive(:pick_vm).and_return(picked_vm)
       expect(Clog).to receive(:emit).with("runner_allocated", instance_of(Hash)).and_call_original
-      expect { nx.allocate_vm }.to hop("wait_vm")
+      expect { nx.allocate_vm }.to hop("wait_vm").and change { runner_duration("allocation").fetch("+Inf") }.by(1)
       expect(runner.vm_id).to eq(picked_vm.id)
       expect(runner.location_id).to eq(picked_vm.location_id)
       expect(runner.allocated_at).to eq(now)
       expect(picked_vm.name).to eq(runner.ubid)
+    end
+
+    it "records the allocation of a concurrency limited runner as concurrency limited" do
+      nx.concurrency_limited = true
+      expect(nx).to receive(:pick_vm).and_return(create_vm(name: "picked-vm"))
+      expect { nx.allocate_vm }.to hop("wait_vm").and change { runner_duration("allocation", concurrency_limited: "true").fetch("+Inf") }.by(1)
     end
 
     it "destroys the runner without allocating a vm if the project has hit spending cutoff" do
@@ -1323,6 +1566,23 @@ RSpec.describe Prog::Github::GithubRunnerNexus do
       expect { nx.setup_environment }.to hop("register_runner")
     end
 
+    it "resolves the transparent cache domain to the vm on gcp" do
+      installation.update(use_docker_mirror: false, cache_enabled: false)
+      ps = PrivateSubnet.create(name: "runner-subnet", location_id: gcp_location.id, net4: "10.0.0.0/26", net6: "fd10:9b0b:6b4b:8fbb::/64", state: "waiting", project_id: vm.project_id)
+      Nic.create(private_subnet_id: ps.id, private_ipv4: "10.0.0.5/32", private_ipv6: "fd10:9b0b:6b4b:8fbb::/79", name: "runner-nic", state: "active", vm_id: vm.id)
+      vm.update(location_id: gcp_location.id, vm_host_id: nil)
+      expect(vm.sshable).to receive(:_cmd).with("bash", stdin: <<~COMMAND, log: :on_error)
+        set -ueo pipefail
+        jq '. += ['\\{\\"group\\":\\"Ubicloud\\ Managed\\ Runner\\",\\"detail\\":\\"Name:\\ #{runner.ubid}\\\\nLabel:\\ ubicloud-standard-4\\\\nVM\\ Family:\\ standard\\\\nArch:\\ x64\\\\nImage:\\ github-ubuntu-2204\\\\nVM\\ Host:\\ \\\\nVM\\ Pool:\\ \\\\nLocation:\\ \\\\nDatacenter:\\ \\\\nProject:\\ #{project.ubid}\\\\nConsole\\ URL:\\ http://localhost:9292/project/#{project.ubid}/github\\"\\}']' /imagegeneration/imagedata.json | sudo -u runner tee /home/runner/actions-runner/.setup_info > /dev/null
+        echo "UBICLOUD_RUNTIME_TOKEN="#{vm.runtime_token}"
+        UBICLOUD_CACHE_URL="http://localhost:9292"/runtime/github/" | sudo tee -a /etc/environment > /dev/null
+        echo "ACTIONS_CACHE_SERVICE_V2=true" | sudo tee -a /etc/environment > /dev/null
+        echo 10.0.0.5" ubicloudhostplaceholder.blob.core.windows.net" | sudo tee -a /etc/hosts > /dev/null
+      COMMAND
+
+      expect { nx.setup_environment }.to hop("register_runner")
+    end
+
     it "hops to register_runner with cache proxy replacement" do
       installation.update(use_docker_mirror: false, cache_enabled: false)
       project.set_ff_cache_proxy_download_url({"x64" => "https://example.com/cache-proxy-x64.tar.gz", "arm64" => "https://example.com/cache-proxy-arm64.tar.gz"})
@@ -1430,7 +1690,7 @@ RSpec.describe Prog::Github::GithubRunnerNexus do
         sudo -u runner tee /home/runner/actions-runner/.jit_token > /dev/null
         sudo systemctl start runner-script.service
       COMMAND
-      expect { nx.register_runner }.to hop("wait")
+      expect { nx.register_runner }.to hop("wait").and change { runner_duration("registration").fetch("+Inf") }.by(1)
       expect(runner.runner_id).to eq(123)
       expect(runner.ready_at).to eq(now)
     end
@@ -1838,8 +2098,8 @@ RSpec.describe Prog::Github::GithubRunnerNexus do
         TOKEN=$(curl -m 10 -s "https://auth.docker.io/token?service=registry.docker.io&scope=repository:ratelimitpreview/test:pull" | jq -r .token)
         curl -m 10 -s --head -H "Authorization: Bearer $TOKEN" https://registry-1.docker.io/v2/ratelimitpreview/test/manifests/latest | grep ratelimit
       COMMAND
-      expect(vm.sshable).to receive(:_cmd).with("sudo cat /var/log/cacheproxy.log", log: false).and_return("Received request - method: GET urlPath: foo\nReserveCache request failed with status code: 409\n")
-      expect(Clog).to receive(:emit).with("Cache proxy error", {cache_proxy_error: {message: "ReserveCache request failed with status code: 409", label: "ubicloud-standard-4", repository_name: "test-repo", conclusion: nil, vm_host_ubid: nil, data_center: nil}})
+      expect(vm.sshable).to receive(:_cmd).with(%q(sudo test -f /var/log/cacheproxy.log && sudo grep -vE -e '"level":"INFO"' -e '"error_type":"backend".*"status_code":(204|409)[,}]' /var/log/cacheproxy.log | tail -n 200), log: false).and_return(%({"level":"ERROR","msg":"Request failed","error_type":"r2","function_name":"UploadChunk","status_code":500}\n))
+      expect(Clog).to receive(:emit).with("Cache proxy error", {cache_proxy_error: {message: {"level" => "ERROR", "msg" => "Request failed", "error_type" => "r2", "function_name" => "UploadChunk", "status_code" => 500}, label: "ubicloud-standard-4", repository_name: "test-repo", conclusion: nil, vm_host_ubid: nil, data_center: nil}})
 
       nx.collect_final_telemetry
     end
@@ -1852,8 +2112,8 @@ RSpec.describe Prog::Github::GithubRunnerNexus do
         TOKEN=$(curl -m 10 -s "https://auth.docker.io/token?service=registry.docker.io&scope=repository:ratelimitpreview/test:pull" | jq -r .token)
         curl -m 10 -s --head -H "Authorization: Bearer $TOKEN" https://registry-1.docker.io/v2/ratelimitpreview/test/manifests/latest | grep ratelimit
       COMMAND
-      expect(vm.sshable).to receive(:_cmd).with("sudo cat /var/log/cacheproxy.log", log: false).and_return("Received request - method: GET urlPath: foo\nReserveCache request failed with status code: 409\n")
-      expect(Clog).to receive(:emit).with("Cache proxy error", {cache_proxy_error: {message: "ReserveCache request failed with status code: 409", label: "ubicloud-standard-4", repository_name: "test-repo", conclusion: "failure", vm_host_ubid: vm.vm_host.ubid, data_center: "FSN1-DC8"}})
+      expect(vm.sshable).to receive(:_cmd).with(%q(sudo test -f /var/log/cacheproxy.log && sudo grep -vE -e '"level":"INFO"' -e '"error_type":"backend".*"status_code":(204|409)[,}]' /var/log/cacheproxy.log | tail -n 200), log: false).and_return(%({"level":"ERROR","msg":"Request failed","error_type":"r2","function_name":"UploadChunk","status_code":500}\n))
+      expect(Clog).to receive(:emit).with("Cache proxy error", {cache_proxy_error: {message: {"level" => "ERROR", "msg" => "Request failed", "error_type" => "r2", "function_name" => "UploadChunk", "status_code" => 500}, label: "ubicloud-standard-4", repository_name: "test-repo", conclusion: "failure", vm_host_ubid: vm.vm_host.ubid, data_center: "FSN1-DC8"}})
 
       nx.collect_final_telemetry
     end
@@ -1866,37 +2126,9 @@ RSpec.describe Prog::Github::GithubRunnerNexus do
         TOKEN=$(curl -m 10 -s "https://auth.docker.io/token?service=registry.docker.io&scope=repository:ratelimitpreview/test:pull" | jq -r .token)
         curl -m 10 -s --head -H "Authorization: Bearer $TOKEN" https://registry-1.docker.io/v2/ratelimitpreview/test/manifests/latest | grep ratelimit
       COMMAND
-      expect(vm.sshable).to receive(:_cmd).with("sudo cat /var/log/cacheproxy.log", log: false).and_return("Received request - method: GET urlPath: foo\nReserveCache request failed with status code: 409\n")
+      expect(vm.sshable).to receive(:_cmd).with(%q(sudo test -f /var/log/cacheproxy.log && sudo grep -vE -e '"level":"INFO"' -e '"error_type":"backend".*"status_code":(204|409)[,}]' /var/log/cacheproxy.log | tail -n 200), log: false).and_return(%({"level":"ERROR","msg":"Request failed","error_type":"r2","function_name":"UploadChunk","status_code":500}\n))
 
-      expect(Clog).to receive(:emit).with("Cache proxy error", {cache_proxy_error: {message: "ReserveCache request failed with status code: 409", label: "ubicloud-standard-4", repository_name: "test-repo", conclusion: nil, vm_host_ubid: vm.vm_host.ubid, data_center: "FSN1-DC8"}})
-
-      nx.collect_final_telemetry
-    end
-
-    it "Logs docker limits and cache proxy log if workflow_job is successful" do
-      runner.update(workflow_job: {"conclusion" => "success"})
-      expect(vm.sshable).to receive(:_cmd).with(<<~COMMAND, log: false).and_return("docker-ratelimit-source: 192.168.1.1\nx-ratelimit-limit: 100;w=21600\nratelimit-limit: 100;w=21600\nx-ratelimit-remaining: 98;w=21600\nratelimit-remaining: 98;w=21600\n")
-        TOKEN=$(curl -m 10 -s "https://auth.docker.io/token?service=registry.docker.io&scope=repository:ratelimitpreview/test:pull" | jq -r .token)
-        curl -m 10 -s --head -H "Authorization: Bearer $TOKEN" https://registry-1.docker.io/v2/ratelimitpreview/test/manifests/latest | grep ratelimit
-      COMMAND
-      expect(Clog).to receive(:emit).with("Remaining DockerHub rate limits", {dockerhub_rate_limits: {limit: 100, limit_window: 21600, remaining: 98, remaining_window: 21600, source: "192.168.1.1"}})
-      expect(vm.sshable).to receive(:_cmd).with("sudo cat /var/log/cacheproxy.log", log: false).and_return(<<~LOG)
-        Received request - method: GET urlPath: /random_token/_apis/artifactcache/cache host: 172_27_211_181:51123
-        Received request - method: GET urlPath: /random_token/_apis/artifactcache/cache host: 172.27.211.182:51123
-        Received request - method: POST urlPath: /random_token/_apis/artifactcache/caches host: 10_0_0_1:51123
-        ReserveCache request failed with status code: 409
-        ReserveCache request failed with status code: 409
-        Error copying response: readfrom tcp 10_163_176_47:51123->10_163_176_47:46162: context canceled
-        PUT request failed with status code: 500
-
-        GetCacheEntry request failed with status code: 204
-        Starting cache proxy server
-
-      LOG
-
-      expect(Clog).to receive(:emit).with("Cache proxy error", {cache_proxy_error: {message: "ReserveCache request failed with status code: 409", label: "ubicloud-standard-4", repository_name: "test-repo", conclusion: "success", vm_host_ubid: vm.vm_host.ubid, data_center: "FSN1-DC8"}}).twice
-      expect(Clog).to receive(:emit).with("Cache proxy error", {cache_proxy_error: {message: "Error copying response: readfrom tcp 10_163_176_47:51123->10_163_176_47:46162: context canceled", label: "ubicloud-standard-4", repository_name: "test-repo", conclusion: "success", vm_host_ubid: vm.vm_host.ubid, data_center: "FSN1-DC8"}})
-      expect(Clog).to receive(:emit).with("Cache proxy error", {cache_proxy_error: {message: "PUT request failed with status code: 500", label: "ubicloud-standard-4", repository_name: "test-repo", conclusion: "success", vm_host_ubid: vm.vm_host.ubid, data_center: "FSN1-DC8"}})
+      expect(Clog).to receive(:emit).with("Cache proxy error", {cache_proxy_error: {message: {"level" => "ERROR", "msg" => "Request failed", "error_type" => "r2", "function_name" => "UploadChunk", "status_code" => 500}, label: "ubicloud-standard-4", repository_name: "test-repo", conclusion: nil, vm_host_ubid: vm.vm_host.ubid, data_center: "FSN1-DC8"}})
 
       nx.collect_final_telemetry
     end
@@ -1907,13 +2139,10 @@ RSpec.describe Prog::Github::GithubRunnerNexus do
         TOKEN=$(curl -m 10 -s "https://auth.docker.io/token?service=registry.docker.io&scope=repository:ratelimitpreview/test:pull" | jq -r .token)
         curl -m 10 -s --head -H "Authorization: Bearer $TOKEN" https://registry-1.docker.io/v2/ratelimitpreview/test/manifests/latest | grep ratelimit
       COMMAND
-      expect(vm.sshable).to receive(:_cmd).with("sudo cat /var/log/cacheproxy.log", log: false).and_return(<<~LOG)
-        {"time":"2026-02-16T16:20:55.11602513Z","level":"INFO","msg":"Received request","version":"0.7.0","http_method":"GET","url_path":"/random_token/_apis/artifactcache/cache","host":"10.67.229.168:51123"}
-        {"time":"2026-02-16T16:20:55.146469774Z","level":"ERROR","msg":"Request failed with unexpected status code","version":"0.7.0","error_type":"backend","function_name":"GetCacheEntry","status_code":204}
+      expect(vm.sshable).to receive(:_cmd).with(%q(sudo test -f /var/log/cacheproxy.log && sudo grep -vE -e '"level":"INFO"' -e '"error_type":"backend".*"status_code":(204|409)[,}]' /var/log/cacheproxy.log | tail -n 200), log: false).and_return(<<~LOG)
         {"time":"2026-02-16T16:20:55.146469774Z","level":"ERROR","msg":"Request failed with unexpected status code","version":"0.7.0","error_type":"backend","function_name":"GetCacheEntry","status_code":500}
-        {"time":"2026-02-16T16:20:55.146956456Z","level":"INFO","msg":"Received request","version":"0.7.0","http_method":"POST","url_path":"/random_token/_apis/artifactcache/caches","host":"10.67.229.168:51123"}
         {"time":"2026-02-16T16:20:55.730648373Z","level":"WARN","msg":"Retrying request","version":"0.7.0","error_type":"r2","retry_count":1,"max_retries":3,"error":"write tcp: connection reset by peer","status_code":0}
-        {"time":"2026-02-16T16:20:55.730648373Z","level":"ERROR","msg":"Request failed","version":"0.7.0","error_type":"backend","function_name":"ReserveCache","status_code":409}
+
         invalid json line
       LOG
 
@@ -1935,7 +2164,7 @@ RSpec.describe Prog::Github::GithubRunnerNexus do
         curl -m 10 -s --head -H "Authorization: Bearer $TOKEN" https://registry-1.docker.io/v2/ratelimitpreview/test/manifests/latest | grep ratelimit
       COMMAND
       expect(Clog).to receive(:emit).with("Remaining DockerHub rate limits", {dockerhub_rate_limits: {limit: 100, limit_window: 21600, remaining: 98, remaining_window: 21600, source: "192.168.1.1"}})
-      expect(vm.sshable).to receive(:_cmd).with("sudo cat /var/log/cacheproxy.log", log: false).and_return("")
+      expect(vm.sshable).to receive(:_cmd).with(%q(sudo test -f /var/log/cacheproxy.log && sudo grep -vE -e '"level":"INFO"' -e '"error_type":"backend".*"status_code":(204|409)[,}]' /var/log/cacheproxy.log | tail -n 200), log: false).and_return("")
 
       nx.collect_final_telemetry
     end
@@ -1947,7 +2176,7 @@ RSpec.describe Prog::Github::GithubRunnerNexus do
         curl -m 10 -s --head -H "Authorization: Bearer $TOKEN" https://registry-1.docker.io/v2/ratelimitpreview/test/manifests/latest | grep ratelimit
       COMMAND
       expect(Clog).to receive(:emit).with("Remaining DockerHub rate limits", {dockerhub_rate_limits: {limit: 100, limit_window: 21600, remaining: 98, remaining_window: 21600, source: "192.168.1.1"}})
-      expect(vm.sshable).to receive(:_cmd).with("sudo cat /var/log/cacheproxy.log", log: false).and_return(nil)
+      expect(vm.sshable).to receive(:_cmd).with(%q(sudo test -f /var/log/cacheproxy.log && sudo grep -vE -e '"level":"INFO"' -e '"error_type":"backend".*"status_code":(204|409)[,}]' /var/log/cacheproxy.log | tail -n 200), log: false).and_return(nil)
 
       nx.collect_final_telemetry
     end
@@ -1959,7 +2188,20 @@ RSpec.describe Prog::Github::GithubRunnerNexus do
         curl -m 10 -s --head -H "Authorization: Bearer $TOKEN" https://registry-1.docker.io/v2/ratelimitpreview/test/manifests/latest | grep ratelimit
       COMMAND
       expect(Clog).to receive(:emit).with("Remaining DockerHub rate limits", {dockerhub_rate_limits: {limit: 100, limit_window: 21600, remaining: 98, remaining_window: 21600, source: nil}})
-      expect(vm.sshable).to receive(:_cmd).with("sudo cat /var/log/cacheproxy.log", log: false).and_return(nil)
+      expect(vm.sshable).to receive(:_cmd).with(%q(sudo test -f /var/log/cacheproxy.log && sudo grep -vE -e '"level":"INFO"' -e '"error_type":"backend".*"status_code":(204|409)[,}]' /var/log/cacheproxy.log | tail -n 200), log: false).and_return(nil)
+
+      nx.collect_final_telemetry
+    end
+
+    it "logs a failure when the cache proxy log does not exist" do
+      runner.update(workflow_job: {"conclusion" => "success"})
+      expect(vm.sshable).to receive(:_cmd).with(<<~COMMAND, log: false)
+        TOKEN=$(curl -m 10 -s "https://auth.docker.io/token?service=registry.docker.io&scope=repository:ratelimitpreview/test:pull" | jq -r .token)
+        curl -m 10 -s --head -H "Authorization: Bearer $TOKEN" https://registry-1.docker.io/v2/ratelimitpreview/test/manifests/latest | grep ratelimit
+      COMMAND
+      expect(vm.sshable).to receive(:_cmd).with(%q(sudo test -f /var/log/cacheproxy.log && sudo grep -vE -e '"level":"INFO"' -e '"error_type":"backend".*"status_code":(204|409)[,}]' /var/log/cacheproxy.log | tail -n 200), log: false)
+        .and_raise(Sshable::SshError.new("test -f", "", "", 1, nil))
+      expect(Clog).to receive(:emit).with("Failed to collect final telemetry", instance_of(GithubRunner)).and_call_original
 
       nx.collect_final_telemetry
     end
@@ -2025,6 +2267,17 @@ RSpec.describe Prog::Github::GithubRunnerNexus do
       expect { nx.destroy }.to hop("wait_vm_destroy")
       expect(ps.destroy_set?).to be(false)
       expect(firewall).to exist
+      expect(vm.destroy_set?(cached: false)).to be(true)
+    end
+
+    it "keeps the GCP runner subnet all GCP runners share" do
+      runner.incr_skip_deregistration
+      Strand.create_with_id(vm, prog: "Vm::Nexus", label: "wait")
+      Strand.create_with_id(gcp_runner_subnet, prog: "Vnet::Gcp::SubnetNexus", label: "wait")
+      Nic.create(private_subnet_id: gcp_runner_subnet.id, private_ipv4: "10.20.0.5/32", private_ipv6: "fd30:1:2:3::5/128", name: "runner-nic", state: "active", vm_id: vm.id)
+
+      expect { nx.destroy }.to hop("wait_vm_destroy")
+      expect(gcp_runner_subnet.destroy_set?).to be(false)
       expect(vm.destroy_set?(cached: false)).to be(true)
     end
 
