@@ -34,6 +34,14 @@ spec:
       annotations:
         {{- include "clickgres-api.common.annotations" . | nindent 8 }}
         checksum/values: {{ $.Values | toYaml | sha256sum | quote }}
+        {{- if .Values.istioMesh.enabled }}
+        {{- /* The run-migrations and run-setup init containers connect to
+        Postgres. As a native sidecar (an init container with restartPolicy:
+        Always that runs before them), istio-proxy is up by the time they
+        start. A classic sidecar would only start after them, with the
+        traffic redirect already in place, so they could not connect. */}}
+        sidecar.istio.io/nativeSidecar: "true"
+        {{- end }}
       labels:
         {{- include "clickgres-api.common.labels" . | nindent 8 }}
 {{/*        {{ include "clickgres-api.common.podlabels" . | nindent 8 }}*/}}
