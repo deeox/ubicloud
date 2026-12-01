@@ -29,6 +29,7 @@ clickgresApi:
 
 istioGateway:
   enabled: true
+  baseDomain: test-region.aws.example.com
   hosts:
     api-external:
       whitelistSourceRanges:

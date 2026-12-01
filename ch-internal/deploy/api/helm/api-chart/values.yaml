@@ -555,6 +555,48 @@ istioGateway:
       # -- TLS secret for the Gateway, overrides the name derived from is_internal/useClickgresCert
       # (e.g. istio-infra-ingress-clickgres-regulated-external-credential)
       credentialName: ~
+# -- Istio service mesh for the clickgres-api and clickgres-opsapi pods: sidecar
+# injection, mTLS policy, and routing for the tailscale nginx proxies.
+istioMesh:
+  # -- Adds the sidecar.istio.io/inject: "true" pod label (restarts the pods) and
+  # renders the PeerAuthentications and the tailscale VirtualServices below.
+  enabled: true
+  mtls:
+    # -- PeerAuthentication mode for the namespace. Stay PERMISSIVE until every
+    # caller (istio ingress gateways, tailscale nginx) has a sidecar, then STRICT.
+    mode: PERMISSIVE
+    # -- Container ports that stay PERMISSIVE under STRICT. The metrics port is
+    # scraped in plaintext by the Lighthouse Prometheus, which is not in the mesh.
+    permissivePorts:
+      - "{{ $.Values.clickgresApi.service.metrics.containerPort }}"
+  # -- PodMonitor scraping the sidecars' Envoy stats (15090), for
+  # istio_requests_total with reporter="destination": connection_security_policy
+  # and source_principal show which callers use mTLS. 15090 is not intercepted,
+  # so the plaintext scrape works under STRICT.
+  podMonitor:
+    enabled: true
+    interval: 30s
+  tailscale:
+    # -- Renders mesh-only VirtualServices for the tailscale nginx hostnames.
+    # nginx keeps the client Host header (the app routes web/admin/api/opsapi by
+    # it), so without them its sidecar finds no route for those hostnames and
+    # sends the request through PassthroughCluster: plaintext, no mTLS.
+    enabled: true
+    # -- Namespace of the tailscale nginx pods; the VirtualServices are only
+    # exported to it.
+    namespace: tailscale
+    # -- Hostname suffix of the tailscale nginx servers ([cell.]region.cloud.domain).
+    # Defaults to istioGateway.baseDomain.
+    baseDomain: ~
+    # -- Tailscale nginx host prefixes (hostsMap.<entry>.host.local), keyed by the
+    # Service they proxy to. clickgres-opsapi only renders with clickgresApi.opsapi.enabled.
+    hosts:
+      clickgres-api:
+        - ui.clickgres
+        - admin.clickgres
+        - api.clickgres
+      clickgres-opsapi:
+        - opsapi.clickgres
 # -- Provenance of the image and AMIs this chart deploys. Stamped at chart-package
 # time by ch-internal-reusable-build-and-push-helm.yml (ubicloudVersionTag) and by
 # the AMI-bump PR from ch-internal-pg-amis-latest.yml (pgAmisRunNumber). Defaults

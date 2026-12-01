@@ -38,6 +38,9 @@ spec:
         {{- include "clickgres-api.common.labels" . | nindent 8 }}
 {{/*        {{ include "clickgres-api.common.podlabels" . | nindent 8 }}*/}}
         {{ include "component.labelKey" . }}: {{ $component }}
+        {{- if .Values.istioMesh.enabled }}
+        sidecar.istio.io/inject: "true"
+        {{- end }}
     spec:
       serviceAccountName: {{ include "serviceAccount.name" . }}
       terminationGracePeriodSeconds: {{ default 60 .Values.clickgresApi.terminationGracePeriodSeconds }}

@@ -76,6 +76,15 @@ A Helm chart for Clickgres API
 | istioGateway.hosts.api-external.is_internal | bool | `false` |  |
 | istioGateway.hosts.api-external.useClickgresCert | bool | `true` |  |
 | istioGateway.hosts.api-external.whitelistSourceRanges | list | `[]` |  |
+| istioMesh | object | `{"enabled":true,"mtls":{"mode":"PERMISSIVE","permissivePorts":["{{ $.Values.clickgresApi.service.metrics.containerPort }}"]},"podMonitor":{"enabled":true,"interval":"30s"},"tailscale":{"baseDomain":null,"enabled":true,"hosts":{"clickgres-api":["ui.clickgres","admin.clickgres","api.clickgres"],"clickgres-opsapi":["opsapi.clickgres"]},"namespace":"tailscale"}}` | Istio service mesh for the clickgres-api and clickgres-opsapi pods: sidecar injection, mTLS policy, and routing for the tailscale nginx proxies. |
+| istioMesh.enabled | bool | `true` | Adds the sidecar.istio.io/inject: "true" pod label (restarts the pods) and renders the PeerAuthentications and the tailscale VirtualServices below. |
+| istioMesh.mtls.mode | string | `"PERMISSIVE"` | PeerAuthentication mode for the namespace. Stay PERMISSIVE until every caller (istio ingress gateways, tailscale nginx) has a sidecar, then STRICT. |
+| istioMesh.mtls.permissivePorts | list | `["{{ $.Values.clickgresApi.service.metrics.containerPort }}"]` | Container ports that stay PERMISSIVE under STRICT. The metrics port is scraped in plaintext by the Lighthouse Prometheus, which is not in the mesh. |
+| istioMesh.podMonitor | object | `{"enabled":true,"interval":"30s"}` | PodMonitor scraping the sidecars' Envoy stats (15090), for istio_requests_total with reporter="destination": connection_security_policy and source_principal show which callers use mTLS. 15090 is not intercepted, so the plaintext scrape works under STRICT. |
+| istioMesh.tailscale.baseDomain | string | `nil` | Hostname suffix of the tailscale nginx servers ([cell.]region.cloud.domain). Defaults to istioGateway.baseDomain. |
+| istioMesh.tailscale.enabled | bool | `true` | Renders mesh-only VirtualServices for the tailscale nginx hostnames. nginx keeps the client Host header (the app routes web/admin/api/opsapi by it), so without them its sidecar finds no route for those hostnames and sends the request through PassthroughCluster: plaintext, no mTLS. |
+| istioMesh.tailscale.hosts | object | `{"clickgres-api":["ui.clickgres","admin.clickgres","api.clickgres"],"clickgres-opsapi":["opsapi.clickgres"]}` | Tailscale nginx host prefixes (hostsMap.<entry>.host.local), keyed by the Service they proxy to. clickgres-opsapi only renders with clickgresApi.opsapi.enabled. |
+| istioMesh.tailscale.namespace | string | `"tailscale"` | Namespace of the tailscale nginx pods; the VirtualServices are only exported to it. |
 | nameOverride | string | `nil` |  |
 | serviceAccount.nameOverride | string | `nil` |  |
 
