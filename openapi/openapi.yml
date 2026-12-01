@@ -1539,6 +1539,8 @@ paths:
           $ref: '#/components/responses/Error'
       tags:
         - Postgres Database
+  /project/{project_id}/location/{location}/postgres/{postgres_database_reference}/branching:
+    $ref: './openapi-clickgres.yml#/paths/~1project~1{project_id}~1location~1{location}~1postgres~1{postgres_database_reference}~1branching'
   /project/{project_id}/location/{location}/postgres/{postgres_database_reference}/ca-certificates:
     parameters:
       - $ref: '#/components/parameters/project_id'
@@ -6079,6 +6081,8 @@ tags:
     name: Postgres Log Destination
   - description: Postgres Walshadow CDC Operations
     name: Postgres Walshadow
+  - description: Postgres Branching Operations
+    name: Postgres Branching
   - description: Postgres VPC Endpoint Operations
     name: Postgres VPC Endpoint
   - description: Private Link Service Operations

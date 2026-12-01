@@ -1008,6 +1008,8 @@ RSpec.describe "UbicloudSetup" do
         expect(project.send(:"get_ff_enable_#{family}")).to be(true), "expected ff enable_#{family} to be enabled"
       end
 
+      expect(project.get_ff_postgres_branching).to be(true)
+
       us_west_2 = Location.where(name: "us-west-2", ui_name: "dev-us-west-2-cell0-clickgres").first
       us_east_1 = Location.where(name: "us-east-1", ui_name: "dev-us-east-1-cell0-clickgres").first
       expect(OtelOtlpDestination[us_west_2.id]).to have_attributes(

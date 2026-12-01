@@ -846,6 +846,43 @@ paths:
           $ref: './openapi.yml#/components/responses/Error'
       tags:
         - Postgres Walshadow
+  /project/{project_id}/location/{location}/postgres/{postgres_database_reference}/branching:
+    parameters:
+      - $ref: './openapi.yml#/components/parameters/project_id'
+      - $ref: './openapi.yml#/components/parameters/location'
+      - $ref: './openapi.yml#/components/parameters/postgres_database_reference'
+    post:
+      operationId: enableLocationPostgresBranching
+      summary: Enable branching for a PostgreSQL database
+      description: Idempotent; enabling a database that already has branching enabled changes nothing and answers 200.
+      responses:
+        '200':
+          $ref: '#/components/responses/PostgresBranching'
+        default:
+          $ref: './openapi.yml#/components/responses/Error'
+      tags:
+        - Postgres Branching
+    get:
+      operationId: getLocationPostgresBranching
+      summary: Get whether branching is enabled for a PostgreSQL database
+      responses:
+        '200':
+          $ref: '#/components/responses/PostgresBranching'
+        default:
+          $ref: './openapi.yml#/components/responses/Error'
+      tags:
+        - Postgres Branching
+    delete:
+      operationId: disableLocationPostgresBranching
+      summary: Disable branching for a PostgreSQL database
+      description: Idempotent; disabling a database without branching changes nothing. Works even when the project feature flag is off.
+      responses:
+        '204':
+          $ref: './openapi.yml#/components/responses/Delete'
+        default:
+          $ref: './openapi.yml#/components/responses/Error'
+      tags:
+        - Postgres Branching
   /project/{project_id}/location/{location}/postgres/{postgres_database_reference}/extensions:
     parameters:
       - $ref: './openapi.yml#/components/parameters/project_id'
@@ -1250,6 +1287,14 @@ components:
           items:
             type: string
       additionalProperties: false
+    PostgresBranching:
+      type: object
+      properties:
+        enabled:
+          type: boolean
+      additionalProperties: false
+      required:
+        - enabled
     WalShadow:
       type: object
       properties:
@@ -1790,6 +1835,12 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/WalShadowStatus'
+    PostgresBranching:
+      description: Whether branching is enabled for a PostgreSQL database
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/PostgresBranching'
     PostgresVpcEndpoint:
       description: A VPC endpoint of a PostgreSQL database
       content:
@@ -1841,6 +1892,8 @@ tags:
     name: Clickgres Testing
   - description: Postgres Walshadow CDC Operations
     name: Postgres Walshadow
+  - description: Postgres Branching Operations
+    name: Postgres Branching
   - description: Postgres VPC Endpoint Operations
     name: Postgres VPC Endpoint
 security:

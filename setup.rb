@@ -30,6 +30,8 @@ module UbicloudSetup
     project.set_ff_private_locations true
     Clog.emit "Setting project #{project} ff=postgres_instance_type_fallback"
     project.set_ff_postgres_instance_type_fallback true
+    Clog.emit "Setting project #{project} ff=postgres_branching"
+    project.set_ff_postgres_branching true
     Clog.emit "Updating project to be billable"
     project.update(billable: true)
     Clog.emit "Creating api key for project #{project}"

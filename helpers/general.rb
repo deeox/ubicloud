@@ -126,12 +126,14 @@ class Clover < Roda
     destroy_invitation
     destroy_version
     detach_vm
+    disable_branching
     disable_cache
     disable_cache_scope
     disable_premium
     disable_ssl
     disassociate
     disconnect
+    enable_branching
     enable_cache
     enable_cache_scope
     enable_premium
