@@ -59,8 +59,8 @@ aws:
       - mx-central-1
     activeFrom: "2025-10-20T00:00:00Z"
     # Instance families that appear in instance availability but are intentionally
-    # NOT priced by this matrix. Consumed only by the availability-coverage spec
-    # (spec/lib/billing_rate_availability_coverage_spec.rb) to exempt them; the
+    # NOT priced by this matrix. Consumed only by the availability-coverage check
+    # (bin/check_billing_rate_availability_coverage.rb) to exempt them; the
     # generator ignores this key, so billing-rate output is unaffected.
     excludedFamilies:
       - c6id
@@ -92,9 +92,14 @@ gcp:
       - n2-highmem-4xlssd
       - n2-highmem-8xlssd
       - n2-highmem-16xlssd
+      - c3-standard-lssd
+      - c3d-standard-lssd
+      - c3d-highmem-lssd
     regions:
       - gcp-us-central1
       - gcp-us-east4
+      - gcp-europe-west1
+      - gcp-europe-west3
       - gcp-us-east1
       - gcp-europe-west2
       - gcp-europe-west4
