@@ -188,16 +188,18 @@ class PostgresServer
       DB[:postgres_int_metric_monitor].where(postgres_server_id: id)
     end
 
-    def before_destroy
+    # After the row delete, which waits out a metering write holding the row's share lock.
+    def after_destroy
       super
       cp_metric_monitor_ds.delete
     end
 
-    # Drops the old bucket's measurement. Twice, because super stops wal-g over
-    # ssh and a metering wake can land in that window, causing wrong billing.
+    # Lock first: meter_batch share-locks the servers it writes and skips locked ones.
     def switch_to_new_timeline(...)
-      drop_backup_metrics
-      super.tap { drop_backup_metrics }
+      this.for_no_key_update.get(:id)
+      super.tap do
+        cp_metric_monitor_ds.where(metric_name: [BACKUP_BUCKET_SIZE_METRIC, BACKUP_BILLABLE_METRIC, BACKUP_LSN_METRIC]).delete
+      end
     end
 
     def configure_hash
@@ -351,16 +353,6 @@ class PostgresServer
 
     def aws_cross_region_s3_policy_arn(tl)
       "arn:aws:iam::#{vm.location.location_credential_aws.aws_iam_account_id}:policy/#{aws_cross_region_s3_policy_name(tl)}"
-    end
-
-    # Best-effort: a monitor database outage must not fail a failover or restore.
-    def drop_backup_metrics
-      # As in bulk_record_cp_metrics, a failed delete must not abort the caller's transaction.
-      DB.transaction(savepoint: true) do
-        cp_metric_monitor_ds.where(metric_name: [BACKUP_BUCKET_SIZE_METRIC, BACKUP_BILLABLE_METRIC, BACKUP_LSN_METRIC]).delete
-      end
-    rescue Sequel::Error => ex
-      Clog.emit("postgres cp metric delete failed", Util.exception_to_hash(ex, into: {ubid:}))
     end
 
     def record_cp_pulse(value)

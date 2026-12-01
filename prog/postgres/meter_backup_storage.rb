@@ -19,6 +19,7 @@ class Prog::Postgres::MeterBackupStorage < Prog::Base
   SERVERS_PER_RUN = PostgresTimeline::BUCKET_SIZE_QUERIES_PER_CALL
 
   ZERO_RETRY_SECONDS = 60 * 60
+  SKIPPED_LOG_LIMIT = 10
 
   # How long a figure keeps billing after its last successful measurement.
   STALE_MEASUREMENT_SECONDS = 2 * SWEEP_INTERVAL_SECONDS
@@ -111,14 +112,25 @@ class Prog::Postgres::MeterBackupStorage < Prog::Base
     end
 
     # A switch during the batch leaves the reading describing the old bucket.
-    current = PostgresServer.where(id: measured.keys).select_hash(:id, :timeline_id)
+    current = lock_timeline_ids(measured.keys)
+    skipped = measured.keys - current.keys
     measured.select! { |id, _| current[id] == measured_timelines[id] }
 
     # One statement for the wake, however many locations it covered.
     PostgresServer.bulk_record_cp_metrics(measured)
 
+    if skipped.any?
+      Clog.emit("postgres backup metering skipped locked or deleted servers",
+        {skipped: skipped.length, servers: skipped.first(SKIPPED_LOG_LIMIT).map { UBID.to_ubid(it) }})
+    end
     Clog.emit("postgres backup metering could not measure some locations", {failures:}) if failures.any?
     Clog.emit("postgres backup buckets stopped reporting", {stale:}) if stale > 0
+  end
+
+  # Leaves out a server whose row another transaction is changing, such as a
+  # timeline switch, and makes a switch that starts later wait for this wake's write.
+  def lock_timeline_ids(server_ids)
+    PostgresServer.where(id: server_ids).for_share.skip_locked.select_hash(:id, :timeline_id)
   end
 
   def due_servers(per_run = SERVERS_PER_RUN)

@@ -711,54 +711,24 @@ RSpec.describe PostgresServer::PrependMethods do # rubocop:disable RSpec/SpecFil
   end
 
   describe "#switch_to_new_timeline" do
-    # Dropped before the switch, so this holds even when the switch fails.
+    # No blob storage skips the wal-g stop, so the switch needs no stubbing.
     it "drops the backup metrics but leaves the pulse alone" do
       [PostgresServer::BACKUP_BUCKET_SIZE_METRIC, PostgresServer::BACKUP_BILLABLE_METRIC, PostgresServer::BACKUP_LSN_METRIC, "pg_cp_up"].each do |name|
         DB[:postgres_int_metric_monitor].insert(
           postgres_server_id: postgres_server.id, metric_name: name, value: 1, observed_at: Time.now,
         )
       end
-      # No blob storage skips the wal-g stop, and a missing parent fails the
-      # switch, so neither needs stubbing.
+      postgres_server.resource.update(location_id: Location::HETZNER_HEL1_ID)
       postgres_server.timeline.update(location_id: Location::HETZNER_HEL1_ID)
-      expect { postgres_server.switch_to_new_timeline(parent_id: PostgresTimeline.generate_uuid) }
-        .to raise_error(/No existing parent/)
+
+      expect { postgres_server.switch_to_new_timeline }.to change(postgres_server, :timeline_id)
 
       expect(DB[:postgres_int_metric_monitor]
         .where(postgres_server_id: postgres_server.id).select_map(:metric_name)).to eq(["pg_cp_up"])
     end
-
-    # A metering wake can land between the first delete and the new timeline_id.
-    it "drops a reading written while the switch was in flight" do
-      postgres_server.resource.update(location_id: Location::HETZNER_HEL1_ID)
-      postgres_server.timeline.update(location_id: Location::HETZNER_HEL1_ID)
-      expect(postgres_server).to receive(:detach_s3_policy) do
-        DB[:postgres_int_metric_monitor].insert(
-          postgres_server_id: postgres_server.id, value: 5, observed_at: Time.now,
-          metric_name: PostgresServer::BACKUP_BUCKET_SIZE_METRIC,
-        )
-      end
-
-      postgres_server.switch_to_new_timeline
-
-      expect(DB[:postgres_int_metric_monitor]
-        .where(postgres_server_id: postgres_server.id).select_map(:metric_name)).to be_empty
-    end
-
-    # The switch fails on its own error, not on the metric delete.
-    it "does not turn a monitor database failure into the switch's failure" do
-      postgres_server.timeline.update(location_id: Location::HETZNER_HEL1_ID)
-      DB.rename_table(:postgres_int_metric_monitor, :postgres_int_metric_monitor_gone)
-      expect(Clog).to receive(:emit)
-        .with("postgres cp metric delete failed", hash_including(ubid: postgres_server.ubid))
-        .and_call_original
-
-      expect { postgres_server.switch_to_new_timeline(parent_id: PostgresTimeline.generate_uuid) }
-        .to raise_error(/No existing parent/)
-    end
   end
 
-  describe "#before_destroy" do
+  describe "#after_destroy" do
     it "removes the server's pulse monitor row" do
       DB[:postgres_int_metric_monitor].insert(postgres_server_id: postgres_server.id, metric_name: "pg_cp_up", value: 1, observed_at: Time.now)
       postgres_server.destroy

@@ -211,6 +211,20 @@ RSpec.describe Prog::Postgres::MeterBackupStorage do
       expect(metric_rows(aws_server)).to be_empty
     end
 
+    it "counts and names a server whose row is gone" do
+      aws_server
+      expect_cloudwatch
+      expect(cloudwatch).to receive(:get_metric_data) do
+        DB[:postgres_server].where(id: aws_server.id).delete
+        metric_data(5_000_000_000.0)
+      end
+      expect(Clog).to receive(:emit).with("postgres backup metering skipped locked or deleted servers", {skipped: 1, servers: [aws_server.ubid]}).and_call_original
+
+      nx.meter_batch(Time.now + 60)
+
+      expect(metric_rows(aws_server)).to be_empty
+    end
+
     it "says nothing when every bucket measured" do
       aws_server
       expect_cloudwatch
