@@ -44,7 +44,9 @@ spec:
       mode: PERMISSIVE
     {{- end }}
   {{- end }}
-{{- if $mesh.podMonitor.enabled }}
+{{- /* Behind clickgresApi.serviceMonitor.enabled too, so the prometheus-operator
+CRDs stay behind one switch. */}}
+{{- if and $mesh.podMonitor.enabled .Values.clickgresApi.serviceMonitor.enabled }}
 ---
 apiVersion: monitoring.coreos.com/v1
 kind: PodMonitor
@@ -67,11 +69,14 @@ spec:
             - __meta_kubernetes_pod_container_name
           regex: istio-proxy
 {{- end }}
-{{- if $mesh.tailscale.enabled }}
+{{- /* Without a base domain there are no hostnames to route, so the
+VirtualServices are skipped. Under STRICT that would break the tailscale proxies
+(their plaintext requests are refused), so it fails the render instead. */}}
 {{- $baseDomain := $mesh.tailscale.baseDomain | default .Values.istioGateway.baseDomain }}
-{{- if not $baseDomain }}
-{{- fail "istioMesh.tailscale.baseDomain (or istioGateway.baseDomain) is required when istioMesh.tailscale.enabled is true" }}
+{{- if and $mesh.tailscale.enabled (not $baseDomain) (eq $mesh.mtls.mode "STRICT") }}
+{{- fail "istioMesh.tailscale.baseDomain (or istioGateway.baseDomain) is required with istioMesh.mtls.mode STRICT: without the VirtualServices the tailscale nginx requests are plaintext and get refused. Set a base domain or istioMesh.tailscale.enabled: false" }}
 {{- end }}
+{{- if and $mesh.tailscale.enabled $baseDomain }}
 {{- range $service, $prefixes := $mesh.tailscale.hosts }}
 {{- if and $prefixes (or (ne $service "clickgres-opsapi") $.Values.clickgresApi.opsapi.enabled) }}
 ---

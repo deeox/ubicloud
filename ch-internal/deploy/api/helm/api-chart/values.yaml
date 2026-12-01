@@ -572,7 +572,8 @@ istioMesh:
   # -- PodMonitor scraping the sidecars' Envoy stats (15090), for
   # istio_requests_total with reporter="destination": connection_security_policy
   # and source_principal show which callers use mTLS. 15090 is not intercepted,
-  # so the plaintext scrape works under STRICT.
+  # so the plaintext scrape works under STRICT. Only renders together with
+  # clickgresApi.serviceMonitor.enabled (needs the prometheus-operator CRDs).
   podMonitor:
     enabled: true
     interval: 30s
@@ -586,7 +587,8 @@ istioMesh:
     # exported to it.
     namespace: tailscale
     # -- Hostname suffix of the tailscale nginx servers ([cell.]region.cloud.domain).
-    # Defaults to istioGateway.baseDomain.
+    # Defaults to istioGateway.baseDomain. With neither set, the VirtualServices
+    # are skipped, and with mtls.mode STRICT the render fails.
     baseDomain: ~
     # -- Tailscale nginx host prefixes (hostsMap.<entry>.host.local), keyed by the
     # Service they proxy to. clickgres-opsapi only renders with clickgresApi.opsapi.enabled.
