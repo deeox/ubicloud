@@ -41,6 +41,13 @@ spec:
         start. A classic sidecar would only start after them, with the
         traffic redirect already in place, so they could not connect. */}}
         sidecar.istio.io/nativeSidecar: "true"
+        {{- /* Outbound traffic to these addresses bypasses the sidecar (for all
+        containers of the pod, init containers included), so cloud credential
+        lookups never depend on envoy: 169.254.169.254 is the EC2 instance
+        metadata service on AWS and the metadata server (Workload Identity) on
+        GKE; 169.254.170.23 is the EKS Pod Identity agent
+        (AWS_CONTAINER_CREDENTIALS_FULL_URI). */}}
+        traffic.sidecar.istio.io/excludeOutboundIPRanges: "169.254.169.254/32,169.254.170.23/32"
         {{- end }}
       labels:
         {{- include "clickgres-api.common.labels" . | nindent 8 }}
