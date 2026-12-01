@@ -1863,7 +1863,6 @@ providers:
           maximum_throughput_mbps: 1250.0
           maximum_attachments: 26
           attachment_limit_type: shared
-<<<<<<< HEAD
       m6idn.12xlarge:
         vcpus: 48
         memory_gib: 192
@@ -2014,8 +2013,6 @@ providers:
           maximum_throughput_mbps: 3125.0
           maximum_attachments: 26
           attachment_limit_type: shared
-=======
->>>>>>> 4aa5069ee26742f74e4de7866208cde345a178df
       m7a.12xlarge:
         vcpus: 48
         memory_gib: 192
@@ -3285,7 +3282,6 @@ providers:
           maximum_throughput_mbps: 1250.0
           maximum_attachments: 32
           attachment_limit_type: dedicated
-<<<<<<< HEAD
       m8idb.12xlarge:
         vcpus: 48
         memory_gib: 192
@@ -3481,8 +3477,6 @@ providers:
           maximum_throughput_mbps: 3125.0
           maximum_attachments: 32
           attachment_limit_type: dedicated
-=======
->>>>>>> 4aa5069ee26742f74e4de7866208cde345a178df
       m9g.12xlarge:
         vcpus: 48
         memory_gib: 192
@@ -4801,6 +4795,19 @@ providers:
           - c7gd.12xlarge
           - c7gd.16xlarge
           - c7gd.metal
+          c8gd:
+          - c8gd.medium
+          - c8gd.large
+          - c8gd.xlarge
+          - c8gd.2xlarge
+          - c8gd.4xlarge
+          - c8gd.8xlarge
+          - c8gd.12xlarge
+          - c8gd.16xlarge
+          - c8gd.24xlarge
+          - c8gd.metal-24xl
+          - c8gd.metal-48xl
+          - c8gd.48xlarge
           i7i:
           - i7i.large
           - i7i.xlarge
@@ -4981,6 +4988,19 @@ providers:
           - r6gd.12xlarge
           - r6gd.16xlarge
           - r6gd.metal
+          r8gd:
+          - r8gd.medium
+          - r8gd.large
+          - r8gd.xlarge
+          - r8gd.2xlarge
+          - r8gd.4xlarge
+          - r8gd.8xlarge
+          - r8gd.12xlarge
+          - r8gd.16xlarge
+          - r8gd.24xlarge
+          - r8gd.metal-24xl
+          - r8gd.metal-48xl
+          - r8gd.48xlarge
       ap-south-1:
         families:
           c6gd:
@@ -5003,6 +5023,33 @@ providers:
           - c7gd.12xlarge
           - c7gd.metal
           - c7gd.16xlarge
+          c8gd:
+          - c8gd.medium
+          - c8gd.large
+          - c8gd.xlarge
+          - c8gd.2xlarge
+          - c8gd.4xlarge
+          - c8gd.8xlarge
+          - c8gd.12xlarge
+          - c8gd.16xlarge
+          - c8gd.metal-24xl
+          - c8gd.24xlarge
+          - c8gd.metal-48xl
+          - c8gd.48xlarge
+          c8id:
+          - c8id.large
+          - c8id.xlarge
+          - c8id.2xlarge
+          - c8id.4xlarge
+          - c8id.8xlarge
+          - c8id.12xlarge
+          - c8id.16xlarge
+          - c8id.24xlarge
+          - c8id.32xlarge
+          - c8id.48xlarge
+          - c8id.metal-48xl
+          - c8id.metal-96xl
+          - c8id.96xlarge
           i7i:
           - i7i.large
           - i7i.xlarge
@@ -5083,6 +5130,33 @@ providers:
           - m6idn.24xlarge
           - m6idn.32xlarge
           - m6idn.metal
+          m8gd:
+          - m8gd.medium
+          - m8gd.large
+          - m8gd.xlarge
+          - m8gd.2xlarge
+          - m8gd.4xlarge
+          - m8gd.8xlarge
+          - m8gd.12xlarge
+          - m8gd.16xlarge
+          - m8gd.24xlarge
+          - m8gd.metal-24xl
+          - m8gd.48xlarge
+          - m8gd.metal-48xl
+          m8id:
+          - m8id.large
+          - m8id.xlarge
+          - m8id.2xlarge
+          - m8id.4xlarge
+          - m8id.8xlarge
+          - m8id.12xlarge
+          - m8id.16xlarge
+          - m8id.24xlarge
+          - m8id.32xlarge
+          - m8id.metal-48xl
+          - m8id.48xlarge
+          - m8id.96xlarge
+          - m8id.metal-96xl
           r6gd:
           - r6gd.medium
           - r6gd.large
@@ -5104,6 +5178,33 @@ providers:
           - r6id.24xlarge
           - r6id.32xlarge
           - r6id.metal
+          r8gd:
+          - r8gd.medium
+          - r8gd.large
+          - r8gd.xlarge
+          - r8gd.2xlarge
+          - r8gd.4xlarge
+          - r8gd.8xlarge
+          - r8gd.12xlarge
+          - r8gd.16xlarge
+          - r8gd.metal-24xl
+          - r8gd.24xlarge
+          - r8gd.metal-48xl
+          - r8gd.48xlarge
+          r8id:
+          - r8id.large
+          - r8id.xlarge
+          - r8id.2xlarge
+          - r8id.4xlarge
+          - r8id.8xlarge
+          - r8id.12xlarge
+          - r8id.16xlarge
+          - r8id.24xlarge
+          - r8id.32xlarge
+          - r8id.48xlarge
+          - r8id.metal-48xl
+          - r8id.metal-96xl
+          - r8id.96xlarge
       ap-south-2:
         families:
           i7i:
@@ -5118,6 +5219,30 @@ providers:
           - i7i.metal-24xl
           - i7i.48xlarge
           - i7i.metal-48xl
+          i7ie:
+          - i7ie.large
+          - i7ie.xlarge
+          - i7ie.2xlarge
+          - i7ie.3xlarge
+          - i7ie.6xlarge
+          - i7ie.12xlarge
+          - i7ie.18xlarge
+          - i7ie.metal-24xl
+          - i7ie.24xlarge
+          - i7ie.metal-48xl
+          - i7ie.48xlarge
+          i8ge:
+          - i8ge.large
+          - i8ge.xlarge
+          - i8ge.2xlarge
+          - i8ge.3xlarge
+          - i8ge.6xlarge
+          - i8ge.12xlarge
+          - i8ge.18xlarge
+          - i8ge.metal-24xl
+          - i8ge.24xlarge
+          - i8ge.48xlarge
+          - i8ge.metal-48xl
           m6gd:
           - m6gd.medium
           - m6gd.large
@@ -5128,6 +5253,17 @@ providers:
           - m6gd.12xlarge
           - m6gd.16xlarge
           - m6gd.metal
+          m6idn:
+          - m6idn.large
+          - m6idn.xlarge
+          - m6idn.2xlarge
+          - m6idn.4xlarge
+          - m6idn.8xlarge
+          - m6idn.12xlarge
+          - m6idn.16xlarge
+          - m6idn.24xlarge
+          - m6idn.metal
+          - m6idn.32xlarge
       ap-southeast-1:
         families:
           c6gd:
@@ -5161,6 +5297,19 @@ providers:
           - c7gd.12xlarge
           - c7gd.16xlarge
           - c7gd.metal
+          c8gd:
+          - c8gd.medium
+          - c8gd.large
+          - c8gd.xlarge
+          - c8gd.2xlarge
+          - c8gd.4xlarge
+          - c8gd.8xlarge
+          - c8gd.12xlarge
+          - c8gd.16xlarge
+          - c8gd.metal-24xl
+          - c8gd.24xlarge
+          - c8gd.48xlarge
+          - c8gd.metal-48xl
           i7i:
           - i7i.large
           - i7i.xlarge
@@ -5241,6 +5390,19 @@ providers:
           - m6idn.24xlarge
           - m6idn.32xlarge
           - m6idn.metal
+          m8gd:
+          - m8gd.medium
+          - m8gd.large
+          - m8gd.xlarge
+          - m8gd.2xlarge
+          - m8gd.4xlarge
+          - m8gd.8xlarge
+          - m8gd.12xlarge
+          - m8gd.16xlarge
+          - m8gd.metal-24xl
+          - m8gd.24xlarge
+          - m8gd.48xlarge
+          - m8gd.metal-48xl
           r6gd:
           - r6gd.medium
           - r6gd.large
@@ -5262,6 +5424,19 @@ providers:
           - r6id.24xlarge
           - r6id.metal
           - r6id.32xlarge
+          r8gd:
+          - r8gd.medium
+          - r8gd.large
+          - r8gd.xlarge
+          - r8gd.2xlarge
+          - r8gd.4xlarge
+          - r8gd.8xlarge
+          - r8gd.12xlarge
+          - r8gd.16xlarge
+          - r8gd.24xlarge
+          - r8gd.metal-24xl
+          - r8gd.48xlarge
+          - r8gd.metal-48xl
       ap-southeast-2:
         families:
           c6gd:
@@ -5308,6 +5483,20 @@ providers:
           - c8gd.24xlarge
           - c8gd.48xlarge
           - c8gd.metal-48xl
+          c8id:
+          - c8id.large
+          - c8id.xlarge
+          - c8id.2xlarge
+          - c8id.4xlarge
+          - c8id.8xlarge
+          - c8id.12xlarge
+          - c8id.16xlarge
+          - c8id.24xlarge
+          - c8id.32xlarge
+          - c8id.48xlarge
+          - c8id.metal-48xl
+          - c8id.96xlarge
+          - c8id.metal-96xl
           i7i:
           - i7i.large
           - i7i.xlarge
@@ -5401,6 +5590,20 @@ providers:
           - m8gd.metal-24xl
           - m8gd.48xlarge
           - m8gd.metal-48xl
+          m8id:
+          - m8id.large
+          - m8id.xlarge
+          - m8id.2xlarge
+          - m8id.4xlarge
+          - m8id.8xlarge
+          - m8id.12xlarge
+          - m8id.16xlarge
+          - m8id.24xlarge
+          - m8id.32xlarge
+          - m8id.metal-48xl
+          - m8id.48xlarge
+          - m8id.96xlarge
+          - m8id.metal-96xl
           r6gd:
           - r6gd.medium
           - r6gd.large
@@ -5435,6 +5638,20 @@ providers:
           - r8gd.metal-24xl
           - r8gd.metal-48xl
           - r8gd.48xlarge
+          r8id:
+          - r8id.large
+          - r8id.xlarge
+          - r8id.2xlarge
+          - r8id.4xlarge
+          - r8id.8xlarge
+          - r8id.12xlarge
+          - r8id.16xlarge
+          - r8id.24xlarge
+          - r8id.32xlarge
+          - r8id.metal-48xl
+          - r8id.48xlarge
+          - r8id.metal-96xl
+          - r8id.96xlarge
       ap-southeast-3:
         families:
           c6gd:
@@ -5481,6 +5698,18 @@ providers:
           - i7ie.metal-24xl
           - i7ie.metal-48xl
           - i7ie.48xlarge
+          i8g:
+          - i8g.large
+          - i8g.xlarge
+          - i8g.2xlarge
+          - i8g.4xlarge
+          - i8g.8xlarge
+          - i8g.12xlarge
+          - i8g.16xlarge
+          - i8g.metal-24xl
+          - i8g.24xlarge
+          - i8g.48xlarge
+          - i8g.metal-48xl
           m6gd:
           - m6gd.medium
           - m6gd.large
@@ -5550,6 +5779,32 @@ providers:
           - m6gd.12xlarge
           - m6gd.16xlarge
           - m6gd.metal
+          m8gd:
+          - m8gd.medium
+          - m8gd.large
+          - m8gd.xlarge
+          - m8gd.2xlarge
+          - m8gd.4xlarge
+          - m8gd.8xlarge
+          - m8gd.12xlarge
+          - m8gd.16xlarge
+          - m8gd.24xlarge
+          - m8gd.metal-24xl
+          - m8gd.metal-48xl
+          - m8gd.48xlarge
+          r8gd:
+          - r8gd.medium
+          - r8gd.large
+          - r8gd.xlarge
+          - r8gd.2xlarge
+          - r8gd.4xlarge
+          - r8gd.8xlarge
+          - r8gd.12xlarge
+          - r8gd.16xlarge
+          - r8gd.metal-24xl
+          - r8gd.24xlarge
+          - r8gd.48xlarge
+          - r8gd.metal-48xl
       ca-central-1:
         families:
           c6gd:
@@ -5596,6 +5851,20 @@ providers:
           - c8gd.24xlarge
           - c8gd.metal-48xl
           - c8gd.48xlarge
+          c8id:
+          - c8id.large
+          - c8id.xlarge
+          - c8id.2xlarge
+          - c8id.4xlarge
+          - c8id.8xlarge
+          - c8id.12xlarge
+          - c8id.16xlarge
+          - c8id.24xlarge
+          - c8id.32xlarge
+          - c8id.metal-48xl
+          - c8id.48xlarge
+          - c8id.96xlarge
+          - c8id.metal-96xl
           i7i:
           - i7i.large
           - i7i.xlarge
@@ -5632,6 +5901,18 @@ providers:
           - i8g.24xlarge
           - i8g.48xlarge
           - i8g.metal-48xl
+          i8ge:
+          - i8ge.large
+          - i8ge.xlarge
+          - i8ge.2xlarge
+          - i8ge.3xlarge
+          - i8ge.6xlarge
+          - i8ge.12xlarge
+          - i8ge.18xlarge
+          - i8ge.metal-24xl
+          - i8ge.24xlarge
+          - i8ge.48xlarge
+          - i8ge.metal-48xl
           m6gd:
           - m6gd.medium
           - m6gd.large
@@ -5677,6 +5958,20 @@ providers:
           - m8gd.metal-24xl
           - m8gd.48xlarge
           - m8gd.metal-48xl
+          m8id:
+          - m8id.large
+          - m8id.xlarge
+          - m8id.2xlarge
+          - m8id.4xlarge
+          - m8id.8xlarge
+          - m8id.12xlarge
+          - m8id.16xlarge
+          - m8id.24xlarge
+          - m8id.32xlarge
+          - m8id.48xlarge
+          - m8id.metal-48xl
+          - m8id.metal-96xl
+          - m8id.96xlarge
           r6gd:
           - r6gd.medium
           - r6gd.large
@@ -5700,6 +5995,20 @@ providers:
           - r8gd.24xlarge
           - r8gd.metal-48xl
           - r8gd.48xlarge
+          r8id:
+          - r8id.large
+          - r8id.xlarge
+          - r8id.2xlarge
+          - r8id.4xlarge
+          - r8id.8xlarge
+          - r8id.12xlarge
+          - r8id.16xlarge
+          - r8id.24xlarge
+          - r8id.32xlarge
+          - r8id.metal-48xl
+          - r8id.48xlarge
+          - r8id.96xlarge
+          - r8id.metal-96xl
       ca-west-1:
         families:
           c6id:
@@ -6084,6 +6393,19 @@ providers:
           - r6gd.12xlarge
           - r6gd.metal
           - r6gd.16xlarge
+          r8gd:
+          - r8gd.medium
+          - r8gd.large
+          - r8gd.xlarge
+          - r8gd.2xlarge
+          - r8gd.4xlarge
+          - r8gd.8xlarge
+          - r8gd.12xlarge
+          - r8gd.16xlarge
+          - r8gd.metal-24xl
+          - r8gd.24xlarge
+          - r8gd.48xlarge
+          - r8gd.metal-48xl
       eu-north-1:
         families:
           c6gd:
@@ -6106,6 +6428,33 @@ providers:
           - c7gd.12xlarge
           - c7gd.16xlarge
           - c7gd.metal
+          c8gd:
+          - c8gd.medium
+          - c8gd.large
+          - c8gd.xlarge
+          - c8gd.2xlarge
+          - c8gd.4xlarge
+          - c8gd.8xlarge
+          - c8gd.12xlarge
+          - c8gd.16xlarge
+          - c8gd.24xlarge
+          - c8gd.metal-24xl
+          - c8gd.48xlarge
+          - c8gd.metal-48xl
+          c8id:
+          - c8id.large
+          - c8id.xlarge
+          - c8id.2xlarge
+          - c8id.4xlarge
+          - c8id.8xlarge
+          - c8id.12xlarge
+          - c8id.16xlarge
+          - c8id.24xlarge
+          - c8id.32xlarge
+          - c8id.48xlarge
+          - c8id.metal-48xl
+          - c8id.metal-96xl
+          - c8id.96xlarge
           i7i:
           - i7i.large
           - i7i.xlarge
@@ -6175,6 +6524,33 @@ providers:
           - m6idn.24xlarge
           - m6idn.32xlarge
           - m6idn.metal
+          m8gd:
+          - m8gd.medium
+          - m8gd.large
+          - m8gd.xlarge
+          - m8gd.2xlarge
+          - m8gd.4xlarge
+          - m8gd.8xlarge
+          - m8gd.12xlarge
+          - m8gd.16xlarge
+          - m8gd.metal-24xl
+          - m8gd.24xlarge
+          - m8gd.48xlarge
+          - m8gd.metal-48xl
+          m8id:
+          - m8id.large
+          - m8id.xlarge
+          - m8id.2xlarge
+          - m8id.4xlarge
+          - m8id.8xlarge
+          - m8id.12xlarge
+          - m8id.16xlarge
+          - m8id.24xlarge
+          - m8id.32xlarge
+          - m8id.48xlarge
+          - m8id.metal-48xl
+          - m8id.96xlarge
+          - m8id.metal-96xl
           r6gd:
           - r6gd.medium
           - r6gd.large
@@ -6185,6 +6561,33 @@ providers:
           - r6gd.12xlarge
           - r6gd.16xlarge
           - r6gd.metal
+          r8gd:
+          - r8gd.medium
+          - r8gd.large
+          - r8gd.xlarge
+          - r8gd.2xlarge
+          - r8gd.4xlarge
+          - r8gd.8xlarge
+          - r8gd.12xlarge
+          - r8gd.16xlarge
+          - r8gd.24xlarge
+          - r8gd.metal-24xl
+          - r8gd.metal-48xl
+          - r8gd.48xlarge
+          r8id:
+          - r8id.large
+          - r8id.xlarge
+          - r8id.2xlarge
+          - r8id.4xlarge
+          - r8id.8xlarge
+          - r8id.12xlarge
+          - r8id.16xlarge
+          - r8id.24xlarge
+          - r8id.32xlarge
+          - r8id.48xlarge
+          - r8id.metal-48xl
+          - r8id.96xlarge
+          - r8id.metal-96xl
       eu-south-1:
         families:
           c6id:
@@ -6243,6 +6646,19 @@ providers:
           - m6id.24xlarge
           - m6id.metal
           - m6id.32xlarge
+          r8gd:
+          - r8gd.medium
+          - r8gd.large
+          - r8gd.xlarge
+          - r8gd.2xlarge
+          - r8gd.4xlarge
+          - r8gd.8xlarge
+          - r8gd.12xlarge
+          - r8gd.16xlarge
+          - r8gd.metal-24xl
+          - r8gd.24xlarge
+          - r8gd.metal-48xl
+          - r8gd.48xlarge
       eu-south-2:
         families:
           c6gd:
@@ -6349,6 +6765,17 @@ providers:
           - m6id.24xlarge
           - m6id.metal
           - m6id.32xlarge
+          m6idn:
+          - m6idn.large
+          - m6idn.xlarge
+          - m6idn.2xlarge
+          - m6idn.4xlarge
+          - m6idn.8xlarge
+          - m6idn.12xlarge
+          - m6idn.16xlarge
+          - m6idn.24xlarge
+          - m6idn.32xlarge
+          - m6idn.metal
           m8gd:
           - m8gd.medium
           - m8gd.large
@@ -6376,6 +6803,18 @@ providers:
           - m8id.48xlarge
           - m8id.metal-96xl
           - m8id.96xlarge
+          m8idb:
+          - m8idb.large
+          - m8idb.xlarge
+          - m8idb.2xlarge
+          - m8idb.4xlarge
+          - m8idb.8xlarge
+          - m8idb.12xlarge
+          - m8idb.16xlarge
+          - m8idb.24xlarge
+          - m8idb.32xlarge
+          - m8idb.48xlarge
+          - m8idb.96xlarge
           r6gd:
           - r6gd.medium
           - r6gd.large
@@ -6563,6 +7002,20 @@ providers:
           - m8gd.metal-24xl
           - m8gd.48xlarge
           - m8gd.metal-48xl
+          m8id:
+          - m8id.large
+          - m8id.xlarge
+          - m8id.2xlarge
+          - m8id.4xlarge
+          - m8id.8xlarge
+          - m8id.12xlarge
+          - m8id.16xlarge
+          - m8id.24xlarge
+          - m8id.32xlarge
+          - m8id.48xlarge
+          - m8id.metal-48xl
+          - m8id.metal-96xl
+          - m8id.96xlarge
           m8idb:
           - m8idb.large
           - m8idb.xlarge
@@ -6609,6 +7062,20 @@ providers:
           - r8gd.metal-24xl
           - r8gd.metal-48xl
           - r8gd.48xlarge
+          r8id:
+          - r8id.large
+          - r8id.xlarge
+          - r8id.2xlarge
+          - r8id.4xlarge
+          - r8id.8xlarge
+          - r8id.12xlarge
+          - r8id.16xlarge
+          - r8id.24xlarge
+          - r8id.32xlarge
+          - r8id.metal-48xl
+          - r8id.48xlarge
+          - r8id.metal-96xl
+          - r8id.96xlarge
       eu-west-2:
         families:
           c6gd:
@@ -6690,6 +7157,18 @@ providers:
           - i8g.metal-24xl
           - i8g.24xlarge
           - i8g.48xlarge
+          i8ge:
+          - i8ge.large
+          - i8ge.xlarge
+          - i8ge.2xlarge
+          - i8ge.3xlarge
+          - i8ge.6xlarge
+          - i8ge.12xlarge
+          - i8ge.18xlarge
+          - i8ge.metal-24xl
+          - i8ge.24xlarge
+          - i8ge.metal-48xl
+          - i8ge.48xlarge
           m6gd:
           - m6gd.medium
           - m6gd.large
@@ -6735,6 +7214,20 @@ providers:
           - m8gd.metal-24xl
           - m8gd.metal-48xl
           - m8gd.48xlarge
+          m8id:
+          - m8id.large
+          - m8id.xlarge
+          - m8id.2xlarge
+          - m8id.4xlarge
+          - m8id.8xlarge
+          - m8id.12xlarge
+          - m8id.16xlarge
+          - m8id.24xlarge
+          - m8id.32xlarge
+          - m8id.metal-48xl
+          - m8id.48xlarge
+          - m8id.96xlarge
+          - m8id.metal-96xl
           r6gd:
           - r6gd.medium
           - r6gd.large
@@ -6769,6 +7262,20 @@ providers:
           - r8gd.metal-24xl
           - r8gd.metal-48xl
           - r8gd.48xlarge
+          r8id:
+          - r8id.large
+          - r8id.xlarge
+          - r8id.2xlarge
+          - r8id.4xlarge
+          - r8id.8xlarge
+          - r8id.12xlarge
+          - r8id.16xlarge
+          - r8id.24xlarge
+          - r8id.32xlarge
+          - r8id.metal-48xl
+          - r8id.48xlarge
+          - r8id.96xlarge
+          - r8id.metal-96xl
       eu-west-3:
         families:
           c6gd:
@@ -6826,6 +7333,18 @@ providers:
           - i7ie.24xlarge
           - i7ie.48xlarge
           - i7ie.metal-48xl
+          i8g:
+          - i8g.large
+          - i8g.xlarge
+          - i8g.2xlarge
+          - i8g.4xlarge
+          - i8g.8xlarge
+          - i8g.12xlarge
+          - i8g.16xlarge
+          - i8g.metal-24xl
+          - i8g.24xlarge
+          - i8g.metal-48xl
+          - i8g.48xlarge
           i8ge:
           - i8ge.large
           - i8ge.xlarge
@@ -6848,6 +7367,19 @@ providers:
           - m6gd.12xlarge
           - m6gd.metal
           - m6gd.16xlarge
+          m8gd:
+          - m8gd.medium
+          - m8gd.large
+          - m8gd.xlarge
+          - m8gd.2xlarge
+          - m8gd.4xlarge
+          - m8gd.8xlarge
+          - m8gd.12xlarge
+          - m8gd.16xlarge
+          - m8gd.24xlarge
+          - m8gd.metal-24xl
+          - m8gd.metal-48xl
+          - m8gd.48xlarge
           r6gd:
           - r6gd.medium
           - r6gd.large
@@ -6858,6 +7390,19 @@ providers:
           - r6gd.12xlarge
           - r6gd.metal
           - r6gd.16xlarge
+          r8gd:
+          - r8gd.medium
+          - r8gd.large
+          - r8gd.xlarge
+          - r8gd.2xlarge
+          - r8gd.4xlarge
+          - r8gd.8xlarge
+          - r8gd.12xlarge
+          - r8gd.16xlarge
+          - r8gd.metal-24xl
+          - r8gd.24xlarge
+          - r8gd.48xlarge
+          - r8gd.metal-48xl
       il-central-1:
         families:
           c6id:
@@ -6871,6 +7416,18 @@ providers:
           - c6id.24xlarge
           - c6id.metal
           - c6id.32xlarge
+          i7i:
+          - i7i.large
+          - i7i.xlarge
+          - i7i.2xlarge
+          - i7i.4xlarge
+          - i7i.8xlarge
+          - i7i.12xlarge
+          - i7i.16xlarge
+          - i7i.metal-24xl
+          - i7i.24xlarge
+          - i7i.metal-48xl
+          - i7i.48xlarge
           m6gd:
           - m6gd.medium
           - m6gd.large
@@ -7587,6 +8144,19 @@ providers:
           - m6idn.24xlarge
           - m6idn.32xlarge
           - m6idn.metal
+          m8gd:
+          - m8gd.medium
+          - m8gd.large
+          - m8gd.xlarge
+          - m8gd.2xlarge
+          - m8gd.4xlarge
+          - m8gd.8xlarge
+          - m8gd.12xlarge
+          - m8gd.16xlarge
+          - m8gd.metal-24xl
+          - m8gd.24xlarge
+          - m8gd.metal-48xl
+          - m8gd.48xlarge
           r6gd:
           - r6gd.medium
           - r6gd.large
@@ -9195,6 +9765,102 @@ providers:
               memory_gib: 1080
               storage_size_options:
               - 18000
+          c4a-highmem-lssd:
+            sizes:
+            - name: c4a-highmem-lssd-4
+              vcpus: 4
+              memory_gib: 32
+              storage_size_options:
+              - 375
+            - name: c4a-highmem-lssd-8
+              vcpus: 8
+              memory_gib: 64
+              storage_size_options:
+              - 750
+            - name: c4a-highmem-lssd-16
+              vcpus: 16
+              memory_gib: 128
+              storage_size_options:
+              - 1500
+            - name: c4a-highmem-lssd-32
+              vcpus: 32
+              memory_gib: 256
+              storage_size_options:
+              - 2250
+            - name: c4a-highmem-lssd-48
+              vcpus: 48
+              memory_gib: 384
+              storage_size_options:
+              - 3750
+            - name: c4a-highmem-lssd-64
+              vcpus: 64
+              memory_gib: 512
+              storage_size_options:
+              - 5250
+            - name: c4a-highmem-lssd-72
+              vcpus: 72
+              memory_gib: 576
+              storage_size_options:
+              - 6000
+          c4a-standard-lssd:
+            sizes:
+            - name: c4a-standard-lssd-4
+              vcpus: 4
+              memory_gib: 16
+              storage_size_options:
+              - 375
+            - name: c4a-standard-lssd-8
+              vcpus: 8
+              memory_gib: 32
+              storage_size_options:
+              - 750
+            - name: c4a-standard-lssd-16
+              vcpus: 16
+              memory_gib: 64
+              storage_size_options:
+              - 1500
+            - name: c4a-standard-lssd-32
+              vcpus: 32
+              memory_gib: 128
+              storage_size_options:
+              - 2250
+            - name: c4a-standard-lssd-48
+              vcpus: 48
+              memory_gib: 192
+              storage_size_options:
+              - 3750
+            - name: c4a-standard-lssd-64
+              vcpus: 64
+              memory_gib: 256
+              storage_size_options:
+              - 5250
+            - name: c4a-standard-lssd-72
+              vcpus: 72
+              memory_gib: 288
+              storage_size_options:
+              - 6000
+          n2-highmem-16xlssd:
+            sizes:
+            - name: n2-highmem-16xlssd-2
+              vcpus: 2
+              memory_gib: 16
+              storage_size_options:
+              - 1500
+            - name: n2-highmem-16xlssd-4
+              vcpus: 4
+              memory_gib: 32
+              storage_size_options:
+              - 3000
+            - name: n2-highmem-16xlssd-8
+              vcpus: 8
+              memory_gib: 64
+              storage_size_options:
+              - 6000
+            - name: n2-highmem-16xlssd-16
+              vcpus: 16
+              memory_gib: 128
+              storage_size_options:
+              - 9000
           n2-highmem-2xlssd:
             sizes:
             - name: n2-highmem-2xlssd-4
@@ -9289,28 +9955,6 @@ providers:
             - name: n2-highmem-8xlssd-32
               vcpus: 32
               memory_gib: 256
-              storage_size_options:
-              - 9000
-          n2-highmem-16xlssd:
-            sizes:
-            - name: n2-highmem-16xlssd-2
-              vcpus: 2
-              memory_gib: 16
-              storage_size_options:
-              - 1500
-            - name: n2-highmem-16xlssd-4
-              vcpus: 4
-              memory_gib: 32
-              storage_size_options:
-              - 3000
-            - name: n2-highmem-16xlssd-8
-              vcpus: 8
-              memory_gib: 64
-              storage_size_options:
-              - 6000
-            - name: n2-highmem-16xlssd-16
-              vcpus: 16
-              memory_gib: 128
               storage_size_options:
               - 9000
           n2-standard-2xlssd:
@@ -9683,6 +10327,28 @@ providers:
               memory_gib: 1488
               storage_size_options:
               - 12000
+          n2-highmem-16xlssd:
+            sizes:
+            - name: n2-highmem-16xlssd-2
+              vcpus: 2
+              memory_gib: 16
+              storage_size_options:
+              - 1500
+            - name: n2-highmem-16xlssd-4
+              vcpus: 4
+              memory_gib: 32
+              storage_size_options:
+              - 3000
+            - name: n2-highmem-16xlssd-8
+              vcpus: 8
+              memory_gib: 64
+              storage_size_options:
+              - 6000
+            - name: n2-highmem-16xlssd-16
+              vcpus: 16
+              memory_gib: 128
+              storage_size_options:
+              - 9000
           n2-highmem-2xlssd:
             sizes:
             - name: n2-highmem-2xlssd-4
@@ -9777,28 +10443,6 @@ providers:
             - name: n2-highmem-8xlssd-32
               vcpus: 32
               memory_gib: 256
-              storage_size_options:
-              - 9000
-          n2-highmem-16xlssd:
-            sizes:
-            - name: n2-highmem-16xlssd-2
-              vcpus: 2
-              memory_gib: 16
-              storage_size_options:
-              - 1500
-            - name: n2-highmem-16xlssd-4
-              vcpus: 4
-              memory_gib: 32
-              storage_size_options:
-              - 3000
-            - name: n2-highmem-16xlssd-8
-              vcpus: 8
-              memory_gib: 64
-              storage_size_options:
-              - 6000
-            - name: n2-highmem-16xlssd-16
-              vcpus: 16
-              memory_gib: 128
               storage_size_options:
               - 9000
           n2-standard-2xlssd:
@@ -9976,6 +10620,28 @@ providers:
               memory_gib: 1080
               storage_size_options:
               - 18000
+          n2-highmem-16xlssd:
+            sizes:
+            - name: n2-highmem-16xlssd-2
+              vcpus: 2
+              memory_gib: 16
+              storage_size_options:
+              - 1500
+            - name: n2-highmem-16xlssd-4
+              vcpus: 4
+              memory_gib: 32
+              storage_size_options:
+              - 3000
+            - name: n2-highmem-16xlssd-8
+              vcpus: 8
+              memory_gib: 64
+              storage_size_options:
+              - 6000
+            - name: n2-highmem-16xlssd-16
+              vcpus: 16
+              memory_gib: 128
+              storage_size_options:
+              - 9000
           n2-highmem-2xlssd:
             sizes:
             - name: n2-highmem-2xlssd-4
@@ -10070,28 +10736,6 @@ providers:
             - name: n2-highmem-8xlssd-32
               vcpus: 32
               memory_gib: 256
-              storage_size_options:
-              - 9000
-          n2-highmem-16xlssd:
-            sizes:
-            - name: n2-highmem-16xlssd-2
-              vcpus: 2
-              memory_gib: 16
-              storage_size_options:
-              - 1500
-            - name: n2-highmem-16xlssd-4
-              vcpus: 4
-              memory_gib: 32
-              storage_size_options:
-              - 3000
-            - name: n2-highmem-16xlssd-8
-              vcpus: 8
-              memory_gib: 64
-              storage_size_options:
-              - 6000
-            - name: n2-highmem-16xlssd-16
-              vcpus: 16
-              memory_gib: 128
               storage_size_options:
               - 9000
           n2-standard-2xlssd:
@@ -10459,6 +11103,28 @@ providers:
               memory_gib: 1488
               storage_size_options:
               - 12000
+          n2-highmem-16xlssd:
+            sizes:
+            - name: n2-highmem-16xlssd-2
+              vcpus: 2
+              memory_gib: 16
+              storage_size_options:
+              - 1500
+            - name: n2-highmem-16xlssd-4
+              vcpus: 4
+              memory_gib: 32
+              storage_size_options:
+              - 3000
+            - name: n2-highmem-16xlssd-8
+              vcpus: 8
+              memory_gib: 64
+              storage_size_options:
+              - 6000
+            - name: n2-highmem-16xlssd-16
+              vcpus: 16
+              memory_gib: 128
+              storage_size_options:
+              - 9000
           n2-highmem-2xlssd:
             sizes:
             - name: n2-highmem-2xlssd-4
@@ -10553,28 +11219,6 @@ providers:
             - name: n2-highmem-8xlssd-32
               vcpus: 32
               memory_gib: 256
-              storage_size_options:
-              - 9000
-          n2-highmem-16xlssd:
-            sizes:
-            - name: n2-highmem-16xlssd-2
-              vcpus: 2
-              memory_gib: 16
-              storage_size_options:
-              - 1500
-            - name: n2-highmem-16xlssd-4
-              vcpus: 4
-              memory_gib: 32
-              storage_size_options:
-              - 3000
-            - name: n2-highmem-16xlssd-8
-              vcpus: 8
-              memory_gib: 64
-              storage_size_options:
-              - 6000
-            - name: n2-highmem-16xlssd-16
-              vcpus: 16
-              memory_gib: 128
               storage_size_options:
               - 9000
           n2-standard-2xlssd:
@@ -10739,6 +11383,132 @@ providers:
               memory_gib: 704
               storage_size_options:
               - 12000
+          c4-highmem-lssd:
+            sizes:
+            - name: c4-highmem-lssd-4
+              vcpus: 4
+              memory_gib: 31
+              storage_size_options:
+              - 375
+            - name: c4-highmem-lssd-8
+              vcpus: 8
+              memory_gib: 62
+              storage_size_options:
+              - 375
+            - name: c4-highmem-lssd-16
+              vcpus: 16
+              memory_gib: 124
+              storage_size_options:
+              - 750
+            - name: c4-highmem-lssd-24
+              vcpus: 24
+              memory_gib: 186
+              storage_size_options:
+              - 1500
+            - name: c4-highmem-lssd-32
+              vcpus: 32
+              memory_gib: 248
+              storage_size_options:
+              - 1875
+            - name: c4-highmem-lssd-48
+              vcpus: 48
+              memory_gib: 372
+              storage_size_options:
+              - 3000
+            - name: c4-highmem-lssd-96
+              vcpus: 96
+              memory_gib: 744
+              storage_size_options:
+              - 6000
+            - name: c4-highmem-lssd-144
+              vcpus: 144
+              memory_gib: 1116
+              storage_size_options:
+              - 9000
+            - name: c4-highmem-lssd-192
+              vcpus: 192
+              memory_gib: 1488
+              storage_size_options:
+              - 12000
+            - name: c4-highmem-lssd-288
+              vcpus: 288
+              memory_gib: 2232
+              storage_size_options:
+              - 18000
+          c4-standard-lssd:
+            sizes:
+            - name: c4-standard-lssd-4
+              vcpus: 4
+              memory_gib: 15
+              storage_size_options:
+              - 375
+            - name: c4-standard-lssd-8
+              vcpus: 8
+              memory_gib: 30
+              storage_size_options:
+              - 375
+            - name: c4-standard-lssd-16
+              vcpus: 16
+              memory_gib: 60
+              storage_size_options:
+              - 750
+            - name: c4-standard-lssd-24
+              vcpus: 24
+              memory_gib: 90
+              storage_size_options:
+              - 1500
+            - name: c4-standard-lssd-32
+              vcpus: 32
+              memory_gib: 120
+              storage_size_options:
+              - 1875
+            - name: c4-standard-lssd-48
+              vcpus: 48
+              memory_gib: 180
+              storage_size_options:
+              - 3000
+            - name: c4-standard-lssd-96
+              vcpus: 96
+              memory_gib: 360
+              storage_size_options:
+              - 6000
+            - name: c4-standard-lssd-144
+              vcpus: 144
+              memory_gib: 540
+              storage_size_options:
+              - 9000
+            - name: c4-standard-lssd-192
+              vcpus: 192
+              memory_gib: 720
+              storage_size_options:
+              - 12000
+            - name: c4-standard-lssd-288
+              vcpus: 288
+              memory_gib: 1080
+              storage_size_options:
+              - 18000
+          n2-highmem-16xlssd:
+            sizes:
+            - name: n2-highmem-16xlssd-2
+              vcpus: 2
+              memory_gib: 16
+              storage_size_options:
+              - 1500
+            - name: n2-highmem-16xlssd-4
+              vcpus: 4
+              memory_gib: 32
+              storage_size_options:
+              - 3000
+            - name: n2-highmem-16xlssd-8
+              vcpus: 8
+              memory_gib: 64
+              storage_size_options:
+              - 6000
+            - name: n2-highmem-16xlssd-16
+              vcpus: 16
+              memory_gib: 128
+              storage_size_options:
+              - 9000
           n2-highmem-2xlssd:
             sizes:
             - name: n2-highmem-2xlssd-4
@@ -10833,28 +11603,6 @@ providers:
             - name: n2-highmem-8xlssd-32
               vcpus: 32
               memory_gib: 256
-              storage_size_options:
-              - 9000
-          n2-highmem-16xlssd:
-            sizes:
-            - name: n2-highmem-16xlssd-2
-              vcpus: 2
-              memory_gib: 16
-              storage_size_options:
-              - 1500
-            - name: n2-highmem-16xlssd-4
-              vcpus: 4
-              memory_gib: 32
-              storage_size_options:
-              - 3000
-            - name: n2-highmem-16xlssd-8
-              vcpus: 8
-              memory_gib: 64
-              storage_size_options:
-              - 6000
-            - name: n2-highmem-16xlssd-16
-              vcpus: 16
-              memory_gib: 128
               storage_size_options:
               - 9000
           n2-standard-2xlssd:
@@ -11032,6 +11780,28 @@ providers:
               memory_gib: 1080
               storage_size_options:
               - 18000
+          n2-highmem-16xlssd:
+            sizes:
+            - name: n2-highmem-16xlssd-2
+              vcpus: 2
+              memory_gib: 16
+              storage_size_options:
+              - 1500
+            - name: n2-highmem-16xlssd-4
+              vcpus: 4
+              memory_gib: 32
+              storage_size_options:
+              - 3000
+            - name: n2-highmem-16xlssd-8
+              vcpus: 8
+              memory_gib: 64
+              storage_size_options:
+              - 6000
+            - name: n2-highmem-16xlssd-16
+              vcpus: 16
+              memory_gib: 128
+              storage_size_options:
+              - 9000
           n2-highmem-2xlssd:
             sizes:
             - name: n2-highmem-2xlssd-4
@@ -11126,28 +11896,6 @@ providers:
             - name: n2-highmem-8xlssd-32
               vcpus: 32
               memory_gib: 256
-              storage_size_options:
-              - 9000
-          n2-highmem-16xlssd:
-            sizes:
-            - name: n2-highmem-16xlssd-2
-              vcpus: 2
-              memory_gib: 16
-              storage_size_options:
-              - 1500
-            - name: n2-highmem-16xlssd-4
-              vcpus: 4
-              memory_gib: 32
-              storage_size_options:
-              - 3000
-            - name: n2-highmem-16xlssd-8
-              vcpus: 8
-              memory_gib: 64
-              storage_size_options:
-              - 6000
-            - name: n2-highmem-16xlssd-16
-              vcpus: 16
-              memory_gib: 128
               storage_size_options:
               - 9000
           n2-standard-2xlssd:
@@ -11468,6 +12216,28 @@ providers:
               memory_gib: 288
               storage_size_options:
               - 6000
+          n2-highmem-16xlssd:
+            sizes:
+            - name: n2-highmem-16xlssd-2
+              vcpus: 2
+              memory_gib: 16
+              storage_size_options:
+              - 1500
+            - name: n2-highmem-16xlssd-4
+              vcpus: 4
+              memory_gib: 32
+              storage_size_options:
+              - 3000
+            - name: n2-highmem-16xlssd-8
+              vcpus: 8
+              memory_gib: 64
+              storage_size_options:
+              - 6000
+            - name: n2-highmem-16xlssd-16
+              vcpus: 16
+              memory_gib: 128
+              storage_size_options:
+              - 9000
           n2-highmem-2xlssd:
             sizes:
             - name: n2-highmem-2xlssd-4
@@ -11562,28 +12332,6 @@ providers:
             - name: n2-highmem-8xlssd-32
               vcpus: 32
               memory_gib: 256
-              storage_size_options:
-              - 9000
-          n2-highmem-16xlssd:
-            sizes:
-            - name: n2-highmem-16xlssd-2
-              vcpus: 2
-              memory_gib: 16
-              storage_size_options:
-              - 1500
-            - name: n2-highmem-16xlssd-4
-              vcpus: 4
-              memory_gib: 32
-              storage_size_options:
-              - 3000
-            - name: n2-highmem-16xlssd-8
-              vcpus: 8
-              memory_gib: 64
-              storage_size_options:
-              - 6000
-            - name: n2-highmem-16xlssd-16
-              vcpus: 16
-              memory_gib: 128
               storage_size_options:
               - 9000
           n2-standard-2xlssd:
@@ -11820,6 +12568,102 @@ providers:
               memory_gib: 1080
               storage_size_options:
               - 18000
+          c4a-highmem-lssd:
+            sizes:
+            - name: c4a-highmem-lssd-4
+              vcpus: 4
+              memory_gib: 32
+              storage_size_options:
+              - 375
+            - name: c4a-highmem-lssd-8
+              vcpus: 8
+              memory_gib: 64
+              storage_size_options:
+              - 750
+            - name: c4a-highmem-lssd-16
+              vcpus: 16
+              memory_gib: 128
+              storage_size_options:
+              - 1500
+            - name: c4a-highmem-lssd-32
+              vcpus: 32
+              memory_gib: 256
+              storage_size_options:
+              - 2250
+            - name: c4a-highmem-lssd-48
+              vcpus: 48
+              memory_gib: 384
+              storage_size_options:
+              - 3750
+            - name: c4a-highmem-lssd-64
+              vcpus: 64
+              memory_gib: 512
+              storage_size_options:
+              - 5250
+            - name: c4a-highmem-lssd-72
+              vcpus: 72
+              memory_gib: 576
+              storage_size_options:
+              - 6000
+          c4a-standard-lssd:
+            sizes:
+            - name: c4a-standard-lssd-4
+              vcpus: 4
+              memory_gib: 16
+              storage_size_options:
+              - 375
+            - name: c4a-standard-lssd-8
+              vcpus: 8
+              memory_gib: 32
+              storage_size_options:
+              - 750
+            - name: c4a-standard-lssd-16
+              vcpus: 16
+              memory_gib: 64
+              storage_size_options:
+              - 1500
+            - name: c4a-standard-lssd-32
+              vcpus: 32
+              memory_gib: 128
+              storage_size_options:
+              - 2250
+            - name: c4a-standard-lssd-48
+              vcpus: 48
+              memory_gib: 192
+              storage_size_options:
+              - 3750
+            - name: c4a-standard-lssd-64
+              vcpus: 64
+              memory_gib: 256
+              storage_size_options:
+              - 5250
+            - name: c4a-standard-lssd-72
+              vcpus: 72
+              memory_gib: 288
+              storage_size_options:
+              - 6000
+          n2-highmem-16xlssd:
+            sizes:
+            - name: n2-highmem-16xlssd-2
+              vcpus: 2
+              memory_gib: 16
+              storage_size_options:
+              - 1500
+            - name: n2-highmem-16xlssd-4
+              vcpus: 4
+              memory_gib: 32
+              storage_size_options:
+              - 3000
+            - name: n2-highmem-16xlssd-8
+              vcpus: 8
+              memory_gib: 64
+              storage_size_options:
+              - 6000
+            - name: n2-highmem-16xlssd-16
+              vcpus: 16
+              memory_gib: 128
+              storage_size_options:
+              - 9000
           n2-highmem-2xlssd:
             sizes:
             - name: n2-highmem-2xlssd-4
@@ -11914,28 +12758,6 @@ providers:
             - name: n2-highmem-8xlssd-32
               vcpus: 32
               memory_gib: 256
-              storage_size_options:
-              - 9000
-          n2-highmem-16xlssd:
-            sizes:
-            - name: n2-highmem-16xlssd-2
-              vcpus: 2
-              memory_gib: 16
-              storage_size_options:
-              - 1500
-            - name: n2-highmem-16xlssd-4
-              vcpus: 4
-              memory_gib: 32
-              storage_size_options:
-              - 3000
-            - name: n2-highmem-16xlssd-8
-              vcpus: 8
-              memory_gib: 64
-              storage_size_options:
-              - 6000
-            - name: n2-highmem-16xlssd-16
-              vcpus: 16
-              memory_gib: 128
               storage_size_options:
               - 9000
           n2-standard-2xlssd:
@@ -12377,6 +13199,28 @@ providers:
               memory_gib: 1488
               storage_size_options:
               - 12000
+          n2-highmem-16xlssd:
+            sizes:
+            - name: n2-highmem-16xlssd-2
+              vcpus: 2
+              memory_gib: 16
+              storage_size_options:
+              - 1500
+            - name: n2-highmem-16xlssd-4
+              vcpus: 4
+              memory_gib: 32
+              storage_size_options:
+              - 3000
+            - name: n2-highmem-16xlssd-8
+              vcpus: 8
+              memory_gib: 64
+              storage_size_options:
+              - 6000
+            - name: n2-highmem-16xlssd-16
+              vcpus: 16
+              memory_gib: 128
+              storage_size_options:
+              - 9000
           n2-highmem-2xlssd:
             sizes:
             - name: n2-highmem-2xlssd-4
@@ -12471,28 +13315,6 @@ providers:
             - name: n2-highmem-8xlssd-32
               vcpus: 32
               memory_gib: 256
-              storage_size_options:
-              - 9000
-          n2-highmem-16xlssd:
-            sizes:
-            - name: n2-highmem-16xlssd-2
-              vcpus: 2
-              memory_gib: 16
-              storage_size_options:
-              - 1500
-            - name: n2-highmem-16xlssd-4
-              vcpus: 4
-              memory_gib: 32
-              storage_size_options:
-              - 3000
-            - name: n2-highmem-16xlssd-8
-              vcpus: 8
-              memory_gib: 64
-              storage_size_options:
-              - 6000
-            - name: n2-highmem-16xlssd-16
-              vcpus: 16
-              memory_gib: 128
               storage_size_options:
               - 9000
           n2-standard-2xlssd:
@@ -12803,6 +13625,28 @@ providers:
               memory_gib: 288
               storage_size_options:
               - 6000
+          n2-highmem-16xlssd:
+            sizes:
+            - name: n2-highmem-16xlssd-2
+              vcpus: 2
+              memory_gib: 16
+              storage_size_options:
+              - 1500
+            - name: n2-highmem-16xlssd-4
+              vcpus: 4
+              memory_gib: 32
+              storage_size_options:
+              - 3000
+            - name: n2-highmem-16xlssd-8
+              vcpus: 8
+              memory_gib: 64
+              storage_size_options:
+              - 6000
+            - name: n2-highmem-16xlssd-16
+              vcpus: 16
+              memory_gib: 128
+              storage_size_options:
+              - 9000
           n2-highmem-2xlssd:
             sizes:
             - name: n2-highmem-2xlssd-4
@@ -12897,28 +13741,6 @@ providers:
             - name: n2-highmem-8xlssd-32
               vcpus: 32
               memory_gib: 256
-              storage_size_options:
-              - 9000
-          n2-highmem-16xlssd:
-            sizes:
-            - name: n2-highmem-16xlssd-2
-              vcpus: 2
-              memory_gib: 16
-              storage_size_options:
-              - 1500
-            - name: n2-highmem-16xlssd-4
-              vcpus: 4
-              memory_gib: 32
-              storage_size_options:
-              - 3000
-            - name: n2-highmem-16xlssd-8
-              vcpus: 8
-              memory_gib: 64
-              storage_size_options:
-              - 6000
-            - name: n2-highmem-16xlssd-16
-              vcpus: 16
-              memory_gib: 128
               storage_size_options:
               - 9000
           n2-standard-2xlssd:
@@ -13345,6 +14167,28 @@ providers:
               memory_gib: 288
               storage_size_options:
               - 6000
+          n2-highmem-16xlssd:
+            sizes:
+            - name: n2-highmem-16xlssd-2
+              vcpus: 2
+              memory_gib: 16
+              storage_size_options:
+              - 1500
+            - name: n2-highmem-16xlssd-4
+              vcpus: 4
+              memory_gib: 32
+              storage_size_options:
+              - 3000
+            - name: n2-highmem-16xlssd-8
+              vcpus: 8
+              memory_gib: 64
+              storage_size_options:
+              - 6000
+            - name: n2-highmem-16xlssd-16
+              vcpus: 16
+              memory_gib: 128
+              storage_size_options:
+              - 9000
           n2-highmem-2xlssd:
             sizes:
             - name: n2-highmem-2xlssd-4
@@ -13439,28 +14283,6 @@ providers:
             - name: n2-highmem-8xlssd-32
               vcpus: 32
               memory_gib: 256
-              storage_size_options:
-              - 9000
-          n2-highmem-16xlssd:
-            sizes:
-            - name: n2-highmem-16xlssd-2
-              vcpus: 2
-              memory_gib: 16
-              storage_size_options:
-              - 1500
-            - name: n2-highmem-16xlssd-4
-              vcpus: 4
-              memory_gib: 32
-              storage_size_options:
-              - 3000
-            - name: n2-highmem-16xlssd-8
-              vcpus: 8
-              memory_gib: 64
-              storage_size_options:
-              - 6000
-            - name: n2-highmem-16xlssd-16
-              vcpus: 16
-              memory_gib: 128
               storage_size_options:
               - 9000
           n2-standard-2xlssd:
@@ -13855,6 +14677,28 @@ providers:
               memory_gib: 1488
               storage_size_options:
               - 12000
+          n2-highmem-16xlssd:
+            sizes:
+            - name: n2-highmem-16xlssd-2
+              vcpus: 2
+              memory_gib: 16
+              storage_size_options:
+              - 1500
+            - name: n2-highmem-16xlssd-4
+              vcpus: 4
+              memory_gib: 32
+              storage_size_options:
+              - 3000
+            - name: n2-highmem-16xlssd-8
+              vcpus: 8
+              memory_gib: 64
+              storage_size_options:
+              - 6000
+            - name: n2-highmem-16xlssd-16
+              vcpus: 16
+              memory_gib: 128
+              storage_size_options:
+              - 9000
           n2-highmem-2xlssd:
             sizes:
             - name: n2-highmem-2xlssd-4
@@ -13949,28 +14793,6 @@ providers:
             - name: n2-highmem-8xlssd-32
               vcpus: 32
               memory_gib: 256
-              storage_size_options:
-              - 9000
-          n2-highmem-16xlssd:
-            sizes:
-            - name: n2-highmem-16xlssd-2
-              vcpus: 2
-              memory_gib: 16
-              storage_size_options:
-              - 1500
-            - name: n2-highmem-16xlssd-4
-              vcpus: 4
-              memory_gib: 32
-              storage_size_options:
-              - 3000
-            - name: n2-highmem-16xlssd-8
-              vcpus: 8
-              memory_gib: 64
-              storage_size_options:
-              - 6000
-            - name: n2-highmem-16xlssd-16
-              vcpus: 16
-              memory_gib: 128
               storage_size_options:
               - 9000
           n2-standard-2xlssd:
@@ -14118,6 +14940,28 @@ providers:
               memory_gib: 288
               storage_size_options:
               - 6000
+          n2-highmem-16xlssd:
+            sizes:
+            - name: n2-highmem-16xlssd-2
+              vcpus: 2
+              memory_gib: 16
+              storage_size_options:
+              - 1500
+            - name: n2-highmem-16xlssd-4
+              vcpus: 4
+              memory_gib: 32
+              storage_size_options:
+              - 3000
+            - name: n2-highmem-16xlssd-8
+              vcpus: 8
+              memory_gib: 64
+              storage_size_options:
+              - 6000
+            - name: n2-highmem-16xlssd-16
+              vcpus: 16
+              memory_gib: 128
+              storage_size_options:
+              - 9000
           n2-highmem-2xlssd:
             sizes:
             - name: n2-highmem-2xlssd-4
@@ -14212,28 +15056,6 @@ providers:
             - name: n2-highmem-8xlssd-32
               vcpus: 32
               memory_gib: 256
-              storage_size_options:
-              - 9000
-          n2-highmem-16xlssd:
-            sizes:
-            - name: n2-highmem-16xlssd-2
-              vcpus: 2
-              memory_gib: 16
-              storage_size_options:
-              - 1500
-            - name: n2-highmem-16xlssd-4
-              vcpus: 4
-              memory_gib: 32
-              storage_size_options:
-              - 3000
-            - name: n2-highmem-16xlssd-8
-              vcpus: 8
-              memory_gib: 64
-              storage_size_options:
-              - 6000
-            - name: n2-highmem-16xlssd-16
-              vcpus: 16
-              memory_gib: 128
               storage_size_options:
               - 9000
           n2-standard-2xlssd:
@@ -14522,6 +15344,28 @@ providers:
               memory_gib: 288
               storage_size_options:
               - 6000
+          n2-highmem-16xlssd:
+            sizes:
+            - name: n2-highmem-16xlssd-2
+              vcpus: 2
+              memory_gib: 16
+              storage_size_options:
+              - 1500
+            - name: n2-highmem-16xlssd-4
+              vcpus: 4
+              memory_gib: 32
+              storage_size_options:
+              - 3000
+            - name: n2-highmem-16xlssd-8
+              vcpus: 8
+              memory_gib: 64
+              storage_size_options:
+              - 6000
+            - name: n2-highmem-16xlssd-16
+              vcpus: 16
+              memory_gib: 128
+              storage_size_options:
+              - 9000
           n2-highmem-2xlssd:
             sizes:
             - name: n2-highmem-2xlssd-4
@@ -14616,28 +15460,6 @@ providers:
             - name: n2-highmem-8xlssd-32
               vcpus: 32
               memory_gib: 256
-              storage_size_options:
-              - 9000
-          n2-highmem-16xlssd:
-            sizes:
-            - name: n2-highmem-16xlssd-2
-              vcpus: 2
-              memory_gib: 16
-              storage_size_options:
-              - 1500
-            - name: n2-highmem-16xlssd-4
-              vcpus: 4
-              memory_gib: 32
-              storage_size_options:
-              - 3000
-            - name: n2-highmem-16xlssd-8
-              vcpus: 8
-              memory_gib: 64
-              storage_size_options:
-              - 6000
-            - name: n2-highmem-16xlssd-16
-              vcpus: 16
-              memory_gib: 128
               storage_size_options:
               - 9000
           n2-standard-2xlssd:
@@ -15249,6 +16071,28 @@ providers:
               memory_gib: 1488
               storage_size_options:
               - 12000
+          n2-highmem-16xlssd:
+            sizes:
+            - name: n2-highmem-16xlssd-2
+              vcpus: 2
+              memory_gib: 16
+              storage_size_options:
+              - 1500
+            - name: n2-highmem-16xlssd-4
+              vcpus: 4
+              memory_gib: 32
+              storage_size_options:
+              - 3000
+            - name: n2-highmem-16xlssd-8
+              vcpus: 8
+              memory_gib: 64
+              storage_size_options:
+              - 6000
+            - name: n2-highmem-16xlssd-16
+              vcpus: 16
+              memory_gib: 128
+              storage_size_options:
+              - 9000
           n2-highmem-2xlssd:
             sizes:
             - name: n2-highmem-2xlssd-4
@@ -15343,28 +16187,6 @@ providers:
             - name: n2-highmem-8xlssd-32
               vcpus: 32
               memory_gib: 256
-              storage_size_options:
-              - 9000
-          n2-highmem-16xlssd:
-            sizes:
-            - name: n2-highmem-16xlssd-2
-              vcpus: 2
-              memory_gib: 16
-              storage_size_options:
-              - 1500
-            - name: n2-highmem-16xlssd-4
-              vcpus: 4
-              memory_gib: 32
-              storage_size_options:
-              - 3000
-            - name: n2-highmem-16xlssd-8
-              vcpus: 8
-              memory_gib: 64
-              storage_size_options:
-              - 6000
-            - name: n2-highmem-16xlssd-16
-              vcpus: 16
-              memory_gib: 128
               storage_size_options:
               - 9000
           n2-standard-2xlssd:
@@ -15769,6 +16591,28 @@ providers:
               memory_gib: 1488
               storage_size_options:
               - 12000
+          n2-highmem-16xlssd:
+            sizes:
+            - name: n2-highmem-16xlssd-2
+              vcpus: 2
+              memory_gib: 16
+              storage_size_options:
+              - 1500
+            - name: n2-highmem-16xlssd-4
+              vcpus: 4
+              memory_gib: 32
+              storage_size_options:
+              - 3000
+            - name: n2-highmem-16xlssd-8
+              vcpus: 8
+              memory_gib: 64
+              storage_size_options:
+              - 6000
+            - name: n2-highmem-16xlssd-16
+              vcpus: 16
+              memory_gib: 128
+              storage_size_options:
+              - 9000
           n2-highmem-2xlssd:
             sizes:
             - name: n2-highmem-2xlssd-4
@@ -15863,28 +16707,6 @@ providers:
             - name: n2-highmem-8xlssd-32
               vcpus: 32
               memory_gib: 256
-              storage_size_options:
-              - 9000
-          n2-highmem-16xlssd:
-            sizes:
-            - name: n2-highmem-16xlssd-2
-              vcpus: 2
-              memory_gib: 16
-              storage_size_options:
-              - 1500
-            - name: n2-highmem-16xlssd-4
-              vcpus: 4
-              memory_gib: 32
-              storage_size_options:
-              - 3000
-            - name: n2-highmem-16xlssd-8
-              vcpus: 8
-              memory_gib: 64
-              storage_size_options:
-              - 6000
-            - name: n2-highmem-16xlssd-16
-              vcpus: 16
-              memory_gib: 128
               storage_size_options:
               - 9000
           n2-standard-2xlssd:
@@ -16101,6 +16923,28 @@ providers:
               memory_gib: 1488
               storage_size_options:
               - 12000
+          n2-highmem-16xlssd:
+            sizes:
+            - name: n2-highmem-16xlssd-2
+              vcpus: 2
+              memory_gib: 16
+              storage_size_options:
+              - 1500
+            - name: n2-highmem-16xlssd-4
+              vcpus: 4
+              memory_gib: 32
+              storage_size_options:
+              - 3000
+            - name: n2-highmem-16xlssd-8
+              vcpus: 8
+              memory_gib: 64
+              storage_size_options:
+              - 6000
+            - name: n2-highmem-16xlssd-16
+              vcpus: 16
+              memory_gib: 128
+              storage_size_options:
+              - 9000
           n2-highmem-2xlssd:
             sizes:
             - name: n2-highmem-2xlssd-4
@@ -16195,28 +17039,6 @@ providers:
             - name: n2-highmem-8xlssd-32
               vcpus: 32
               memory_gib: 256
-              storage_size_options:
-              - 9000
-          n2-highmem-16xlssd:
-            sizes:
-            - name: n2-highmem-16xlssd-2
-              vcpus: 2
-              memory_gib: 16
-              storage_size_options:
-              - 1500
-            - name: n2-highmem-16xlssd-4
-              vcpus: 4
-              memory_gib: 32
-              storage_size_options:
-              - 3000
-            - name: n2-highmem-16xlssd-8
-              vcpus: 8
-              memory_gib: 64
-              storage_size_options:
-              - 6000
-            - name: n2-highmem-16xlssd-16
-              vcpus: 16
-              memory_gib: 128
               storage_size_options:
               - 9000
           n2-standard-2xlssd:
@@ -16349,6 +17171,28 @@ providers:
               - 36000
       gcp-europe-west12:
         families:
+          n2-highmem-16xlssd:
+            sizes:
+            - name: n2-highmem-16xlssd-2
+              vcpus: 2
+              memory_gib: 16
+              storage_size_options:
+              - 1500
+            - name: n2-highmem-16xlssd-4
+              vcpus: 4
+              memory_gib: 32
+              storage_size_options:
+              - 3000
+            - name: n2-highmem-16xlssd-8
+              vcpus: 8
+              memory_gib: 64
+              storage_size_options:
+              - 6000
+            - name: n2-highmem-16xlssd-16
+              vcpus: 16
+              memory_gib: 128
+              storage_size_options:
+              - 9000
           n2-highmem-2xlssd:
             sizes:
             - name: n2-highmem-2xlssd-4
@@ -16443,28 +17287,6 @@ providers:
             - name: n2-highmem-8xlssd-32
               vcpus: 32
               memory_gib: 256
-              storage_size_options:
-              - 9000
-          n2-highmem-16xlssd:
-            sizes:
-            - name: n2-highmem-16xlssd-2
-              vcpus: 2
-              memory_gib: 16
-              storage_size_options:
-              - 1500
-            - name: n2-highmem-16xlssd-4
-              vcpus: 4
-              memory_gib: 32
-              storage_size_options:
-              - 3000
-            - name: n2-highmem-16xlssd-8
-              vcpus: 8
-              memory_gib: 64
-              storage_size_options:
-              - 6000
-            - name: n2-highmem-16xlssd-16
-              vcpus: 16
-              memory_gib: 128
               storage_size_options:
               - 9000
           n2-standard-2xlssd:
@@ -16832,6 +17654,28 @@ providers:
               memory_gib: 1488
               storage_size_options:
               - 12000
+          n2-highmem-16xlssd:
+            sizes:
+            - name: n2-highmem-16xlssd-2
+              vcpus: 2
+              memory_gib: 16
+              storage_size_options:
+              - 1500
+            - name: n2-highmem-16xlssd-4
+              vcpus: 4
+              memory_gib: 32
+              storage_size_options:
+              - 3000
+            - name: n2-highmem-16xlssd-8
+              vcpus: 8
+              memory_gib: 64
+              storage_size_options:
+              - 6000
+            - name: n2-highmem-16xlssd-16
+              vcpus: 16
+              memory_gib: 128
+              storage_size_options:
+              - 9000
           n2-highmem-2xlssd:
             sizes:
             - name: n2-highmem-2xlssd-4
@@ -16926,28 +17770,6 @@ providers:
             - name: n2-highmem-8xlssd-32
               vcpus: 32
               memory_gib: 256
-              storage_size_options:
-              - 9000
-          n2-highmem-16xlssd:
-            sizes:
-            - name: n2-highmem-16xlssd-2
-              vcpus: 2
-              memory_gib: 16
-              storage_size_options:
-              - 1500
-            - name: n2-highmem-16xlssd-4
-              vcpus: 4
-              memory_gib: 32
-              storage_size_options:
-              - 3000
-            - name: n2-highmem-16xlssd-8
-              vcpus: 8
-              memory_gib: 64
-              storage_size_options:
-              - 6000
-            - name: n2-highmem-16xlssd-16
-              vcpus: 16
-              memory_gib: 128
               storage_size_options:
               - 9000
           n2-standard-2xlssd:
@@ -17327,6 +18149,28 @@ providers:
               memory_gib: 288
               storage_size_options:
               - 6000
+          n2-highmem-16xlssd:
+            sizes:
+            - name: n2-highmem-16xlssd-2
+              vcpus: 2
+              memory_gib: 16
+              storage_size_options:
+              - 1500
+            - name: n2-highmem-16xlssd-4
+              vcpus: 4
+              memory_gib: 32
+              storage_size_options:
+              - 3000
+            - name: n2-highmem-16xlssd-8
+              vcpus: 8
+              memory_gib: 64
+              storage_size_options:
+              - 6000
+            - name: n2-highmem-16xlssd-16
+              vcpus: 16
+              memory_gib: 128
+              storage_size_options:
+              - 9000
           n2-highmem-2xlssd:
             sizes:
             - name: n2-highmem-2xlssd-4
@@ -17421,28 +18265,6 @@ providers:
             - name: n2-highmem-8xlssd-32
               vcpus: 32
               memory_gib: 256
-              storage_size_options:
-              - 9000
-          n2-highmem-16xlssd:
-            sizes:
-            - name: n2-highmem-16xlssd-2
-              vcpus: 2
-              memory_gib: 16
-              storage_size_options:
-              - 1500
-            - name: n2-highmem-16xlssd-4
-              vcpus: 4
-              memory_gib: 32
-              storage_size_options:
-              - 3000
-            - name: n2-highmem-16xlssd-8
-              vcpus: 8
-              memory_gib: 64
-              storage_size_options:
-              - 6000
-            - name: n2-highmem-16xlssd-16
-              vcpus: 16
-              memory_gib: 128
               storage_size_options:
               - 9000
           n2-standard-2xlssd:
@@ -17906,6 +18728,28 @@ providers:
               memory_gib: 1488
               storage_size_options:
               - 12000
+          n2-highmem-16xlssd:
+            sizes:
+            - name: n2-highmem-16xlssd-2
+              vcpus: 2
+              memory_gib: 16
+              storage_size_options:
+              - 1500
+            - name: n2-highmem-16xlssd-4
+              vcpus: 4
+              memory_gib: 32
+              storage_size_options:
+              - 3000
+            - name: n2-highmem-16xlssd-8
+              vcpus: 8
+              memory_gib: 64
+              storage_size_options:
+              - 6000
+            - name: n2-highmem-16xlssd-16
+              vcpus: 16
+              memory_gib: 128
+              storage_size_options:
+              - 9000
           n2-highmem-2xlssd:
             sizes:
             - name: n2-highmem-2xlssd-4
@@ -18000,28 +18844,6 @@ providers:
             - name: n2-highmem-8xlssd-32
               vcpus: 32
               memory_gib: 256
-              storage_size_options:
-              - 9000
-          n2-highmem-16xlssd:
-            sizes:
-            - name: n2-highmem-16xlssd-2
-              vcpus: 2
-              memory_gib: 16
-              storage_size_options:
-              - 1500
-            - name: n2-highmem-16xlssd-4
-              vcpus: 4
-              memory_gib: 32
-              storage_size_options:
-              - 3000
-            - name: n2-highmem-16xlssd-8
-              vcpus: 8
-              memory_gib: 64
-              storage_size_options:
-              - 6000
-            - name: n2-highmem-16xlssd-16
-              vcpus: 16
-              memory_gib: 128
               storage_size_options:
               - 9000
           n2-standard-2xlssd:
@@ -18332,6 +19154,28 @@ providers:
               memory_gib: 288
               storage_size_options:
               - 6000
+          n2-highmem-16xlssd:
+            sizes:
+            - name: n2-highmem-16xlssd-2
+              vcpus: 2
+              memory_gib: 16
+              storage_size_options:
+              - 1500
+            - name: n2-highmem-16xlssd-4
+              vcpus: 4
+              memory_gib: 32
+              storage_size_options:
+              - 3000
+            - name: n2-highmem-16xlssd-8
+              vcpus: 8
+              memory_gib: 64
+              storage_size_options:
+              - 6000
+            - name: n2-highmem-16xlssd-16
+              vcpus: 16
+              memory_gib: 128
+              storage_size_options:
+              - 9000
           n2-highmem-2xlssd:
             sizes:
             - name: n2-highmem-2xlssd-4
@@ -18426,28 +19270,6 @@ providers:
             - name: n2-highmem-8xlssd-32
               vcpus: 32
               memory_gib: 256
-              storage_size_options:
-              - 9000
-          n2-highmem-16xlssd:
-            sizes:
-            - name: n2-highmem-16xlssd-2
-              vcpus: 2
-              memory_gib: 16
-              storage_size_options:
-              - 1500
-            - name: n2-highmem-16xlssd-4
-              vcpus: 4
-              memory_gib: 32
-              storage_size_options:
-              - 3000
-            - name: n2-highmem-16xlssd-8
-              vcpus: 8
-              memory_gib: 64
-              storage_size_options:
-              - 6000
-            - name: n2-highmem-16xlssd-16
-              vcpus: 16
-              memory_gib: 128
               storage_size_options:
               - 9000
           n2-standard-2xlssd:
@@ -18684,6 +19506,28 @@ providers:
               memory_gib: 1080
               storage_size_options:
               - 18000
+          n2-highmem-16xlssd:
+            sizes:
+            - name: n2-highmem-16xlssd-2
+              vcpus: 2
+              memory_gib: 16
+              storage_size_options:
+              - 1500
+            - name: n2-highmem-16xlssd-4
+              vcpus: 4
+              memory_gib: 32
+              storage_size_options:
+              - 3000
+            - name: n2-highmem-16xlssd-8
+              vcpus: 8
+              memory_gib: 64
+              storage_size_options:
+              - 6000
+            - name: n2-highmem-16xlssd-16
+              vcpus: 16
+              memory_gib: 128
+              storage_size_options:
+              - 9000
           n2-highmem-2xlssd:
             sizes:
             - name: n2-highmem-2xlssd-4
@@ -18778,28 +19622,6 @@ providers:
             - name: n2-highmem-8xlssd-32
               vcpus: 32
               memory_gib: 256
-              storage_size_options:
-              - 9000
-          n2-highmem-16xlssd:
-            sizes:
-            - name: n2-highmem-16xlssd-2
-              vcpus: 2
-              memory_gib: 16
-              storage_size_options:
-              - 1500
-            - name: n2-highmem-16xlssd-4
-              vcpus: 4
-              memory_gib: 32
-              storage_size_options:
-              - 3000
-            - name: n2-highmem-16xlssd-8
-              vcpus: 8
-              memory_gib: 64
-              storage_size_options:
-              - 6000
-            - name: n2-highmem-16xlssd-16
-              vcpus: 16
-              memory_gib: 128
               storage_size_options:
               - 9000
           n2-standard-2xlssd:
@@ -18977,6 +19799,28 @@ providers:
               memory_gib: 1080
               storage_size_options:
               - 18000
+          n2-highmem-16xlssd:
+            sizes:
+            - name: n2-highmem-16xlssd-2
+              vcpus: 2
+              memory_gib: 16
+              storage_size_options:
+              - 1500
+            - name: n2-highmem-16xlssd-4
+              vcpus: 4
+              memory_gib: 32
+              storage_size_options:
+              - 3000
+            - name: n2-highmem-16xlssd-8
+              vcpus: 8
+              memory_gib: 64
+              storage_size_options:
+              - 6000
+            - name: n2-highmem-16xlssd-16
+              vcpus: 16
+              memory_gib: 128
+              storage_size_options:
+              - 9000
           n2-highmem-2xlssd:
             sizes:
             - name: n2-highmem-2xlssd-4
@@ -19071,28 +19915,6 @@ providers:
             - name: n2-highmem-8xlssd-32
               vcpus: 32
               memory_gib: 256
-              storage_size_options:
-              - 9000
-          n2-highmem-16xlssd:
-            sizes:
-            - name: n2-highmem-16xlssd-2
-              vcpus: 2
-              memory_gib: 16
-              storage_size_options:
-              - 1500
-            - name: n2-highmem-16xlssd-4
-              vcpus: 4
-              memory_gib: 32
-              storage_size_options:
-              - 3000
-            - name: n2-highmem-16xlssd-8
-              vcpus: 8
-              memory_gib: 64
-              storage_size_options:
-              - 6000
-            - name: n2-highmem-16xlssd-16
-              vcpus: 16
-              memory_gib: 128
               storage_size_options:
               - 9000
           n2-standard-2xlssd:
@@ -19240,6 +20062,28 @@ providers:
               memory_gib: 288
               storage_size_options:
               - 6000
+          n2-highmem-16xlssd:
+            sizes:
+            - name: n2-highmem-16xlssd-2
+              vcpus: 2
+              memory_gib: 16
+              storage_size_options:
+              - 1500
+            - name: n2-highmem-16xlssd-4
+              vcpus: 4
+              memory_gib: 32
+              storage_size_options:
+              - 3000
+            - name: n2-highmem-16xlssd-8
+              vcpus: 8
+              memory_gib: 64
+              storage_size_options:
+              - 6000
+            - name: n2-highmem-16xlssd-16
+              vcpus: 16
+              memory_gib: 128
+              storage_size_options:
+              - 9000
           n2-highmem-2xlssd:
             sizes:
             - name: n2-highmem-2xlssd-4
@@ -19334,28 +20178,6 @@ providers:
             - name: n2-highmem-8xlssd-32
               vcpus: 32
               memory_gib: 256
-              storage_size_options:
-              - 9000
-          n2-highmem-16xlssd:
-            sizes:
-            - name: n2-highmem-16xlssd-2
-              vcpus: 2
-              memory_gib: 16
-              storage_size_options:
-              - 1500
-            - name: n2-highmem-16xlssd-4
-              vcpus: 4
-              memory_gib: 32
-              storage_size_options:
-              - 3000
-            - name: n2-highmem-16xlssd-8
-              vcpus: 8
-              memory_gib: 64
-              storage_size_options:
-              - 6000
-            - name: n2-highmem-16xlssd-16
-              vcpus: 16
-              memory_gib: 128
               storage_size_options:
               - 9000
           n2-standard-2xlssd:
@@ -19498,6 +20320,112 @@ providers:
               memory_gib: 288
               storage_size_options:
               - 6000
+          c4d-highmem-lssd:
+            sizes:
+            - name: c4d-highmem-lssd-8
+              vcpus: 8
+              memory_gib: 63
+              storage_size_options:
+              - 375
+            - name: c4d-highmem-lssd-16
+              vcpus: 16
+              memory_gib: 126
+              storage_size_options:
+              - 375
+            - name: c4d-highmem-lssd-32
+              vcpus: 32
+              memory_gib: 252
+              storage_size_options:
+              - 750
+            - name: c4d-highmem-lssd-48
+              vcpus: 48
+              memory_gib: 378
+              storage_size_options:
+              - 1500
+            - name: c4d-highmem-lssd-64
+              vcpus: 64
+              memory_gib: 504
+              storage_size_options:
+              - 2250
+            - name: c4d-highmem-lssd-96
+              vcpus: 96
+              memory_gib: 756
+              storage_size_options:
+              - 3000
+            - name: c4d-highmem-lssd-192
+              vcpus: 192
+              memory_gib: 1512
+              storage_size_options:
+              - 6000
+            - name: c4d-highmem-lssd-384
+              vcpus: 384
+              memory_gib: 3024
+              storage_size_options:
+              - 12000
+          c4d-standard-lssd:
+            sizes:
+            - name: c4d-standard-lssd-8
+              vcpus: 8
+              memory_gib: 31
+              storage_size_options:
+              - 375
+            - name: c4d-standard-lssd-16
+              vcpus: 16
+              memory_gib: 62
+              storage_size_options:
+              - 375
+            - name: c4d-standard-lssd-32
+              vcpus: 32
+              memory_gib: 124
+              storage_size_options:
+              - 750
+            - name: c4d-standard-lssd-48
+              vcpus: 48
+              memory_gib: 186
+              storage_size_options:
+              - 1500
+            - name: c4d-standard-lssd-64
+              vcpus: 64
+              memory_gib: 248
+              storage_size_options:
+              - 2250
+            - name: c4d-standard-lssd-96
+              vcpus: 96
+              memory_gib: 372
+              storage_size_options:
+              - 3000
+            - name: c4d-standard-lssd-192
+              vcpus: 192
+              memory_gib: 744
+              storage_size_options:
+              - 6000
+            - name: c4d-standard-lssd-384
+              vcpus: 384
+              memory_gib: 1488
+              storage_size_options:
+              - 12000
+          n2-highmem-16xlssd:
+            sizes:
+            - name: n2-highmem-16xlssd-2
+              vcpus: 2
+              memory_gib: 16
+              storage_size_options:
+              - 1500
+            - name: n2-highmem-16xlssd-4
+              vcpus: 4
+              memory_gib: 32
+              storage_size_options:
+              - 3000
+            - name: n2-highmem-16xlssd-8
+              vcpus: 8
+              memory_gib: 64
+              storage_size_options:
+              - 6000
+            - name: n2-highmem-16xlssd-16
+              vcpus: 16
+              memory_gib: 128
+              storage_size_options:
+              - 9000
           n2-highmem-2xlssd:
             sizes:
             - name: n2-highmem-2xlssd-4
@@ -19592,28 +20520,6 @@ providers:
             - name: n2-highmem-8xlssd-32
               vcpus: 32
               memory_gib: 256
-              storage_size_options:
-              - 9000
-          n2-highmem-16xlssd:
-            sizes:
-            - name: n2-highmem-16xlssd-2
-              vcpus: 2
-              memory_gib: 16
-              storage_size_options:
-              - 1500
-            - name: n2-highmem-16xlssd-4
-              vcpus: 4
-              memory_gib: 32
-              storage_size_options:
-              - 3000
-            - name: n2-highmem-16xlssd-8
-              vcpus: 8
-              memory_gib: 64
-              storage_size_options:
-              - 6000
-            - name: n2-highmem-16xlssd-16
-              vcpus: 16
-              memory_gib: 128
               storage_size_options:
               - 9000
           n2-standard-2xlssd:
@@ -19877,6 +20783,28 @@ providers:
               memory_gib: 1488
               storage_size_options:
               - 12000
+          n2-highmem-16xlssd:
+            sizes:
+            - name: n2-highmem-16xlssd-2
+              vcpus: 2
+              memory_gib: 16
+              storage_size_options:
+              - 1500
+            - name: n2-highmem-16xlssd-4
+              vcpus: 4
+              memory_gib: 32
+              storage_size_options:
+              - 3000
+            - name: n2-highmem-16xlssd-8
+              vcpus: 8
+              memory_gib: 64
+              storage_size_options:
+              - 6000
+            - name: n2-highmem-16xlssd-16
+              vcpus: 16
+              memory_gib: 128
+              storage_size_options:
+              - 9000
           n2-highmem-2xlssd:
             sizes:
             - name: n2-highmem-2xlssd-4
@@ -19971,28 +20899,6 @@ providers:
             - name: n2-highmem-8xlssd-32
               vcpus: 32
               memory_gib: 256
-              storage_size_options:
-              - 9000
-          n2-highmem-16xlssd:
-            sizes:
-            - name: n2-highmem-16xlssd-2
-              vcpus: 2
-              memory_gib: 16
-              storage_size_options:
-              - 1500
-            - name: n2-highmem-16xlssd-4
-              vcpus: 4
-              memory_gib: 32
-              storage_size_options:
-              - 3000
-            - name: n2-highmem-16xlssd-8
-              vcpus: 8
-              memory_gib: 64
-              storage_size_options:
-              - 6000
-            - name: n2-highmem-16xlssd-16
-              vcpus: 16
-              memory_gib: 128
               storage_size_options:
               - 9000
           n2-standard-2xlssd:
@@ -20276,6 +21182,28 @@ providers:
               memory_gib: 288
               storage_size_options:
               - 6000
+          n2-highmem-16xlssd:
+            sizes:
+            - name: n2-highmem-16xlssd-2
+              vcpus: 2
+              memory_gib: 16
+              storage_size_options:
+              - 1500
+            - name: n2-highmem-16xlssd-4
+              vcpus: 4
+              memory_gib: 32
+              storage_size_options:
+              - 3000
+            - name: n2-highmem-16xlssd-8
+              vcpus: 8
+              memory_gib: 64
+              storage_size_options:
+              - 6000
+            - name: n2-highmem-16xlssd-16
+              vcpus: 16
+              memory_gib: 128
+              storage_size_options:
+              - 9000
           n2-highmem-2xlssd:
             sizes:
             - name: n2-highmem-2xlssd-4
@@ -20370,28 +21298,6 @@ providers:
             - name: n2-highmem-8xlssd-32
               vcpus: 32
               memory_gib: 256
-              storage_size_options:
-              - 9000
-          n2-highmem-16xlssd:
-            sizes:
-            - name: n2-highmem-16xlssd-2
-              vcpus: 2
-              memory_gib: 16
-              storage_size_options:
-              - 1500
-            - name: n2-highmem-16xlssd-4
-              vcpus: 4
-              memory_gib: 32
-              storage_size_options:
-              - 3000
-            - name: n2-highmem-16xlssd-8
-              vcpus: 8
-              memory_gib: 64
-              storage_size_options:
-              - 6000
-            - name: n2-highmem-16xlssd-16
-              vcpus: 16
-              memory_gib: 128
               storage_size_options:
               - 9000
           n2-standard-2xlssd:
@@ -20643,6 +21549,28 @@ providers:
               memory_gib: 288
               storage_size_options:
               - 6000
+          n2-highmem-16xlssd:
+            sizes:
+            - name: n2-highmem-16xlssd-2
+              vcpus: 2
+              memory_gib: 16
+              storage_size_options:
+              - 1500
+            - name: n2-highmem-16xlssd-4
+              vcpus: 4
+              memory_gib: 32
+              storage_size_options:
+              - 3000
+            - name: n2-highmem-16xlssd-8
+              vcpus: 8
+              memory_gib: 64
+              storage_size_options:
+              - 6000
+            - name: n2-highmem-16xlssd-16
+              vcpus: 16
+              memory_gib: 128
+              storage_size_options:
+              - 9000
           n2-highmem-2xlssd:
             sizes:
             - name: n2-highmem-2xlssd-4
@@ -20737,28 +21665,6 @@ providers:
             - name: n2-highmem-8xlssd-32
               vcpus: 32
               memory_gib: 256
-              storage_size_options:
-              - 9000
-          n2-highmem-16xlssd:
-            sizes:
-            - name: n2-highmem-16xlssd-2
-              vcpus: 2
-              memory_gib: 16
-              storage_size_options:
-              - 1500
-            - name: n2-highmem-16xlssd-4
-              vcpus: 4
-              memory_gib: 32
-              storage_size_options:
-              - 3000
-            - name: n2-highmem-16xlssd-8
-              vcpus: 8
-              memory_gib: 64
-              storage_size_options:
-              - 6000
-            - name: n2-highmem-16xlssd-16
-              vcpus: 16
-              memory_gib: 128
               storage_size_options:
               - 9000
           n2-standard-2xlssd:
@@ -21355,6 +22261,28 @@ providers:
               memory_gib: 288
               storage_size_options:
               - 6000
+          n2-highmem-16xlssd:
+            sizes:
+            - name: n2-highmem-16xlssd-2
+              vcpus: 2
+              memory_gib: 16
+              storage_size_options:
+              - 1500
+            - name: n2-highmem-16xlssd-4
+              vcpus: 4
+              memory_gib: 32
+              storage_size_options:
+              - 3000
+            - name: n2-highmem-16xlssd-8
+              vcpus: 8
+              memory_gib: 64
+              storage_size_options:
+              - 6000
+            - name: n2-highmem-16xlssd-16
+              vcpus: 16
+              memory_gib: 128
+              storage_size_options:
+              - 9000
           n2-highmem-2xlssd:
             sizes:
             - name: n2-highmem-2xlssd-4
@@ -21449,28 +22377,6 @@ providers:
             - name: n2-highmem-8xlssd-32
               vcpus: 32
               memory_gib: 256
-              storage_size_options:
-              - 9000
-          n2-highmem-16xlssd:
-            sizes:
-            - name: n2-highmem-16xlssd-2
-              vcpus: 2
-              memory_gib: 16
-              storage_size_options:
-              - 1500
-            - name: n2-highmem-16xlssd-4
-              vcpus: 4
-              memory_gib: 32
-              storage_size_options:
-              - 3000
-            - name: n2-highmem-16xlssd-8
-              vcpus: 8
-              memory_gib: 64
-              storage_size_options:
-              - 6000
-            - name: n2-highmem-16xlssd-16
-              vcpus: 16
-              memory_gib: 128
               storage_size_options:
               - 9000
           n2-standard-2xlssd:
@@ -21722,6 +22628,28 @@ providers:
               memory_gib: 288
               storage_size_options:
               - 6000
+          n2-highmem-16xlssd:
+            sizes:
+            - name: n2-highmem-16xlssd-2
+              vcpus: 2
+              memory_gib: 16
+              storage_size_options:
+              - 1500
+            - name: n2-highmem-16xlssd-4
+              vcpus: 4
+              memory_gib: 32
+              storage_size_options:
+              - 3000
+            - name: n2-highmem-16xlssd-8
+              vcpus: 8
+              memory_gib: 64
+              storage_size_options:
+              - 6000
+            - name: n2-highmem-16xlssd-16
+              vcpus: 16
+              memory_gib: 128
+              storage_size_options:
+              - 9000
           n2-highmem-2xlssd:
             sizes:
             - name: n2-highmem-2xlssd-4
@@ -21816,28 +22744,6 @@ providers:
             - name: n2-highmem-8xlssd-32
               vcpus: 32
               memory_gib: 256
-              storage_size_options:
-              - 9000
-          n2-highmem-16xlssd:
-            sizes:
-            - name: n2-highmem-16xlssd-2
-              vcpus: 2
-              memory_gib: 16
-              storage_size_options:
-              - 1500
-            - name: n2-highmem-16xlssd-4
-              vcpus: 4
-              memory_gib: 32
-              storage_size_options:
-              - 3000
-            - name: n2-highmem-16xlssd-8
-              vcpus: 8
-              memory_gib: 64
-              storage_size_options:
-              - 6000
-            - name: n2-highmem-16xlssd-16
-              vcpus: 16
-              memory_gib: 128
               storage_size_options:
               - 9000
           n2-standard-2xlssd:
@@ -22279,6 +23185,28 @@ providers:
               memory_gib: 1488
               storage_size_options:
               - 12000
+          n2-highmem-16xlssd:
+            sizes:
+            - name: n2-highmem-16xlssd-2
+              vcpus: 2
+              memory_gib: 16
+              storage_size_options:
+              - 1500
+            - name: n2-highmem-16xlssd-4
+              vcpus: 4
+              memory_gib: 32
+              storage_size_options:
+              - 3000
+            - name: n2-highmem-16xlssd-8
+              vcpus: 8
+              memory_gib: 64
+              storage_size_options:
+              - 6000
+            - name: n2-highmem-16xlssd-16
+              vcpus: 16
+              memory_gib: 128
+              storage_size_options:
+              - 9000
           n2-highmem-2xlssd:
             sizes:
             - name: n2-highmem-2xlssd-4
@@ -22373,28 +23301,6 @@ providers:
             - name: n2-highmem-8xlssd-32
               vcpus: 32
               memory_gib: 256
-              storage_size_options:
-              - 9000
-          n2-highmem-16xlssd:
-            sizes:
-            - name: n2-highmem-16xlssd-2
-              vcpus: 2
-              memory_gib: 16
-              storage_size_options:
-              - 1500
-            - name: n2-highmem-16xlssd-4
-              vcpus: 4
-              memory_gib: 32
-              storage_size_options:
-              - 3000
-            - name: n2-highmem-16xlssd-8
-              vcpus: 8
-              memory_gib: 64
-              storage_size_options:
-              - 6000
-            - name: n2-highmem-16xlssd-16
-              vcpus: 16
-              memory_gib: 128
               storage_size_options:
               - 9000
           n2-standard-2xlssd:
@@ -22895,6 +23801,28 @@ providers:
               memory_gib: 1488
               storage_size_options:
               - 12000
+          n2-highmem-16xlssd:
+            sizes:
+            - name: n2-highmem-16xlssd-2
+              vcpus: 2
+              memory_gib: 16
+              storage_size_options:
+              - 1500
+            - name: n2-highmem-16xlssd-4
+              vcpus: 4
+              memory_gib: 32
+              storage_size_options:
+              - 3000
+            - name: n2-highmem-16xlssd-8
+              vcpus: 8
+              memory_gib: 64
+              storage_size_options:
+              - 6000
+            - name: n2-highmem-16xlssd-16
+              vcpus: 16
+              memory_gib: 128
+              storage_size_options:
+              - 9000
           n2-highmem-2xlssd:
             sizes:
             - name: n2-highmem-2xlssd-4
@@ -22989,28 +23917,6 @@ providers:
             - name: n2-highmem-8xlssd-32
               vcpus: 32
               memory_gib: 256
-              storage_size_options:
-              - 9000
-          n2-highmem-16xlssd:
-            sizes:
-            - name: n2-highmem-16xlssd-2
-              vcpus: 2
-              memory_gib: 16
-              storage_size_options:
-              - 1500
-            - name: n2-highmem-16xlssd-4
-              vcpus: 4
-              memory_gib: 32
-              storage_size_options:
-              - 3000
-            - name: n2-highmem-16xlssd-8
-              vcpus: 8
-              memory_gib: 64
-              storage_size_options:
-              - 6000
-            - name: n2-highmem-16xlssd-16
-              vcpus: 16
-              memory_gib: 128
               storage_size_options:
               - 9000
           n2-standard-2xlssd:
@@ -23474,6 +24380,28 @@ providers:
               memory_gib: 1488
               storage_size_options:
               - 12000
+          n2-highmem-16xlssd:
+            sizes:
+            - name: n2-highmem-16xlssd-2
+              vcpus: 2
+              memory_gib: 16
+              storage_size_options:
+              - 1500
+            - name: n2-highmem-16xlssd-4
+              vcpus: 4
+              memory_gib: 32
+              storage_size_options:
+              - 3000
+            - name: n2-highmem-16xlssd-8
+              vcpus: 8
+              memory_gib: 64
+              storage_size_options:
+              - 6000
+            - name: n2-highmem-16xlssd-16
+              vcpus: 16
+              memory_gib: 128
+              storage_size_options:
+              - 9000
           n2-highmem-2xlssd:
             sizes:
             - name: n2-highmem-2xlssd-4
@@ -23568,28 +24496,6 @@ providers:
             - name: n2-highmem-8xlssd-32
               vcpus: 32
               memory_gib: 256
-              storage_size_options:
-              - 9000
-          n2-highmem-16xlssd:
-            sizes:
-            - name: n2-highmem-16xlssd-2
-              vcpus: 2
-              memory_gib: 16
-              storage_size_options:
-              - 1500
-            - name: n2-highmem-16xlssd-4
-              vcpus: 4
-              memory_gib: 32
-              storage_size_options:
-              - 3000
-            - name: n2-highmem-16xlssd-8
-              vcpus: 8
-              memory_gib: 64
-              storage_size_options:
-              - 6000
-            - name: n2-highmem-16xlssd-16
-              vcpus: 16
-              memory_gib: 128
               storage_size_options:
               - 9000
           n2-standard-2xlssd:
@@ -24016,6 +24922,28 @@ providers:
               memory_gib: 1488
               storage_size_options:
               - 12000
+          n2-highmem-16xlssd:
+            sizes:
+            - name: n2-highmem-16xlssd-2
+              vcpus: 2
+              memory_gib: 16
+              storage_size_options:
+              - 1500
+            - name: n2-highmem-16xlssd-4
+              vcpus: 4
+              memory_gib: 32
+              storage_size_options:
+              - 3000
+            - name: n2-highmem-16xlssd-8
+              vcpus: 8
+              memory_gib: 64
+              storage_size_options:
+              - 6000
+            - name: n2-highmem-16xlssd-16
+              vcpus: 16
+              memory_gib: 128
+              storage_size_options:
+              - 9000
           n2-highmem-2xlssd:
             sizes:
             - name: n2-highmem-2xlssd-4
@@ -24110,28 +25038,6 @@ providers:
             - name: n2-highmem-8xlssd-32
               vcpus: 32
               memory_gib: 256
-              storage_size_options:
-              - 9000
-          n2-highmem-16xlssd:
-            sizes:
-            - name: n2-highmem-16xlssd-2
-              vcpus: 2
-              memory_gib: 16
-              storage_size_options:
-              - 1500
-            - name: n2-highmem-16xlssd-4
-              vcpus: 4
-              memory_gib: 32
-              storage_size_options:
-              - 3000
-            - name: n2-highmem-16xlssd-8
-              vcpus: 8
-              memory_gib: 64
-              storage_size_options:
-              - 6000
-            - name: n2-highmem-16xlssd-16
-              vcpus: 16
-              memory_gib: 128
               storage_size_options:
               - 9000
           n2-standard-2xlssd:
@@ -24474,6 +25380,28 @@ providers:
               memory_gib: 288
               storage_size_options:
               - 6000
+          n2-highmem-16xlssd:
+            sizes:
+            - name: n2-highmem-16xlssd-2
+              vcpus: 2
+              memory_gib: 16
+              storage_size_options:
+              - 1500
+            - name: n2-highmem-16xlssd-4
+              vcpus: 4
+              memory_gib: 32
+              storage_size_options:
+              - 3000
+            - name: n2-highmem-16xlssd-8
+              vcpus: 8
+              memory_gib: 64
+              storage_size_options:
+              - 6000
+            - name: n2-highmem-16xlssd-16
+              vcpus: 16
+              memory_gib: 128
+              storage_size_options:
+              - 9000
           n2-highmem-2xlssd:
             sizes:
             - name: n2-highmem-2xlssd-4
@@ -24568,28 +25496,6 @@ providers:
             - name: n2-highmem-8xlssd-32
               vcpus: 32
               memory_gib: 256
-              storage_size_options:
-              - 9000
-          n2-highmem-16xlssd:
-            sizes:
-            - name: n2-highmem-16xlssd-2
-              vcpus: 2
-              memory_gib: 16
-              storage_size_options:
-              - 1500
-            - name: n2-highmem-16xlssd-4
-              vcpus: 4
-              memory_gib: 32
-              storage_size_options:
-              - 3000
-            - name: n2-highmem-16xlssd-8
-              vcpus: 8
-              memory_gib: 64
-              storage_size_options:
-              - 6000
-            - name: n2-highmem-16xlssd-16
-              vcpus: 16
-              memory_gib: 128
               storage_size_options:
               - 9000
           n2-standard-2xlssd:
@@ -24932,6 +25838,112 @@ providers:
               memory_gib: 288
               storage_size_options:
               - 6000
+          c4d-highmem-lssd:
+            sizes:
+            - name: c4d-highmem-lssd-8
+              vcpus: 8
+              memory_gib: 63
+              storage_size_options:
+              - 375
+            - name: c4d-highmem-lssd-16
+              vcpus: 16
+              memory_gib: 126
+              storage_size_options:
+              - 375
+            - name: c4d-highmem-lssd-32
+              vcpus: 32
+              memory_gib: 252
+              storage_size_options:
+              - 750
+            - name: c4d-highmem-lssd-48
+              vcpus: 48
+              memory_gib: 378
+              storage_size_options:
+              - 1500
+            - name: c4d-highmem-lssd-64
+              vcpus: 64
+              memory_gib: 504
+              storage_size_options:
+              - 2250
+            - name: c4d-highmem-lssd-96
+              vcpus: 96
+              memory_gib: 756
+              storage_size_options:
+              - 3000
+            - name: c4d-highmem-lssd-192
+              vcpus: 192
+              memory_gib: 1512
+              storage_size_options:
+              - 6000
+            - name: c4d-highmem-lssd-384
+              vcpus: 384
+              memory_gib: 3024
+              storage_size_options:
+              - 12000
+          c4d-standard-lssd:
+            sizes:
+            - name: c4d-standard-lssd-8
+              vcpus: 8
+              memory_gib: 31
+              storage_size_options:
+              - 375
+            - name: c4d-standard-lssd-16
+              vcpus: 16
+              memory_gib: 62
+              storage_size_options:
+              - 375
+            - name: c4d-standard-lssd-32
+              vcpus: 32
+              memory_gib: 124
+              storage_size_options:
+              - 750
+            - name: c4d-standard-lssd-48
+              vcpus: 48
+              memory_gib: 186
+              storage_size_options:
+              - 1500
+            - name: c4d-standard-lssd-64
+              vcpus: 64
+              memory_gib: 248
+              storage_size_options:
+              - 2250
+            - name: c4d-standard-lssd-96
+              vcpus: 96
+              memory_gib: 372
+              storage_size_options:
+              - 3000
+            - name: c4d-standard-lssd-192
+              vcpus: 192
+              memory_gib: 744
+              storage_size_options:
+              - 6000
+            - name: c4d-standard-lssd-384
+              vcpus: 384
+              memory_gib: 1488
+              storage_size_options:
+              - 12000
+          n2-highmem-16xlssd:
+            sizes:
+            - name: n2-highmem-16xlssd-2
+              vcpus: 2
+              memory_gib: 16
+              storage_size_options:
+              - 1500
+            - name: n2-highmem-16xlssd-4
+              vcpus: 4
+              memory_gib: 32
+              storage_size_options:
+              - 3000
+            - name: n2-highmem-16xlssd-8
+              vcpus: 8
+              memory_gib: 64
+              storage_size_options:
+              - 6000
+            - name: n2-highmem-16xlssd-16
+              vcpus: 16
+              memory_gib: 128
+              storage_size_options:
+              - 9000
           n2-highmem-2xlssd:
             sizes:
             - name: n2-highmem-2xlssd-4
@@ -25026,28 +26038,6 @@ providers:
             - name: n2-highmem-8xlssd-32
               vcpus: 32
               memory_gib: 256
-              storage_size_options:
-              - 9000
-          n2-highmem-16xlssd:
-            sizes:
-            - name: n2-highmem-16xlssd-2
-              vcpus: 2
-              memory_gib: 16
-              storage_size_options:
-              - 1500
-            - name: n2-highmem-16xlssd-4
-              vcpus: 4
-              memory_gib: 32
-              storage_size_options:
-              - 3000
-            - name: n2-highmem-16xlssd-8
-              vcpus: 8
-              memory_gib: 64
-              storage_size_options:
-              - 6000
-            - name: n2-highmem-16xlssd-16
-              vcpus: 16
-              memory_gib: 128
               storage_size_options:
               - 9000
           n2-standard-2xlssd:
@@ -25358,6 +26348,28 @@ providers:
               memory_gib: 288
               storage_size_options:
               - 6000
+          n2-highmem-16xlssd:
+            sizes:
+            - name: n2-highmem-16xlssd-2
+              vcpus: 2
+              memory_gib: 16
+              storage_size_options:
+              - 1500
+            - name: n2-highmem-16xlssd-4
+              vcpus: 4
+              memory_gib: 32
+              storage_size_options:
+              - 3000
+            - name: n2-highmem-16xlssd-8
+              vcpus: 8
+              memory_gib: 64
+              storage_size_options:
+              - 6000
+            - name: n2-highmem-16xlssd-16
+              vcpus: 16
+              memory_gib: 128
+              storage_size_options:
+              - 9000
           n2-highmem-2xlssd:
             sizes:
             - name: n2-highmem-2xlssd-4
@@ -25452,28 +26464,6 @@ providers:
             - name: n2-highmem-8xlssd-32
               vcpus: 32
               memory_gib: 256
-              storage_size_options:
-              - 9000
-          n2-highmem-16xlssd:
-            sizes:
-            - name: n2-highmem-16xlssd-2
-              vcpus: 2
-              memory_gib: 16
-              storage_size_options:
-              - 1500
-            - name: n2-highmem-16xlssd-4
-              vcpus: 4
-              memory_gib: 32
-              storage_size_options:
-              - 3000
-            - name: n2-highmem-16xlssd-8
-              vcpus: 8
-              memory_gib: 64
-              storage_size_options:
-              - 6000
-            - name: n2-highmem-16xlssd-16
-              vcpus: 16
-              memory_gib: 128
               storage_size_options:
               - 9000
           n2-standard-2xlssd:
@@ -25735,6 +26725,28 @@ providers:
               memory_gib: 1488
               storage_size_options:
               - 12000
+          n2-highmem-16xlssd:
+            sizes:
+            - name: n2-highmem-16xlssd-2
+              vcpus: 2
+              memory_gib: 16
+              storage_size_options:
+              - 1500
+            - name: n2-highmem-16xlssd-4
+              vcpus: 4
+              memory_gib: 32
+              storage_size_options:
+              - 3000
+            - name: n2-highmem-16xlssd-8
+              vcpus: 8
+              memory_gib: 64
+              storage_size_options:
+              - 6000
+            - name: n2-highmem-16xlssd-16
+              vcpus: 16
+              memory_gib: 128
+              storage_size_options:
+              - 9000
           n2-highmem-2xlssd:
             sizes:
             - name: n2-highmem-2xlssd-4
@@ -25829,28 +26841,6 @@ providers:
             - name: n2-highmem-8xlssd-32
               vcpus: 32
               memory_gib: 256
-              storage_size_options:
-              - 9000
-          n2-highmem-16xlssd:
-            sizes:
-            - name: n2-highmem-16xlssd-2
-              vcpus: 2
-              memory_gib: 16
-              storage_size_options:
-              - 1500
-            - name: n2-highmem-16xlssd-4
-              vcpus: 4
-              memory_gib: 32
-              storage_size_options:
-              - 3000
-            - name: n2-highmem-16xlssd-8
-              vcpus: 8
-              memory_gib: 64
-              storage_size_options:
-              - 6000
-            - name: n2-highmem-16xlssd-16
-              vcpus: 16
-              memory_gib: 128
               storage_size_options:
               - 9000
           n2-standard-2xlssd:
@@ -26255,6 +27245,28 @@ providers:
               memory_gib: 1488
               storage_size_options:
               - 12000
+          n2-highmem-16xlssd:
+            sizes:
+            - name: n2-highmem-16xlssd-2
+              vcpus: 2
+              memory_gib: 16
+              storage_size_options:
+              - 1500
+            - name: n2-highmem-16xlssd-4
+              vcpus: 4
+              memory_gib: 32
+              storage_size_options:
+              - 3000
+            - name: n2-highmem-16xlssd-8
+              vcpus: 8
+              memory_gib: 64
+              storage_size_options:
+              - 6000
+            - name: n2-highmem-16xlssd-16
+              vcpus: 16
+              memory_gib: 128
+              storage_size_options:
+              - 9000
           n2-highmem-2xlssd:
             sizes:
             - name: n2-highmem-2xlssd-4
@@ -26349,28 +27361,6 @@ providers:
             - name: n2-highmem-8xlssd-32
               vcpus: 32
               memory_gib: 256
-              storage_size_options:
-              - 9000
-          n2-highmem-16xlssd:
-            sizes:
-            - name: n2-highmem-16xlssd-2
-              vcpus: 2
-              memory_gib: 16
-              storage_size_options:
-              - 1500
-            - name: n2-highmem-16xlssd-4
-              vcpus: 4
-              memory_gib: 32
-              storage_size_options:
-              - 3000
-            - name: n2-highmem-16xlssd-8
-              vcpus: 8
-              memory_gib: 64
-              storage_size_options:
-              - 6000
-            - name: n2-highmem-16xlssd-16
-              vcpus: 16
-              memory_gib: 128
               storage_size_options:
               - 9000
           n2-standard-2xlssd:

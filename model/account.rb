@@ -40,17 +40,13 @@ class Account < Sequel::Model(:accounts)
     Project.where(id: projects_dataset.select(:id), reputation: "limited").update(reputation: "new")
   end
 
-<<<<<<< HEAD
-  def create_project_with_default_policy(name, reputation: "new", default_policy: true, project_id: nil)
-=======
   def default_spending_cutoff_limit
     if (project = default_project)
       UsageAlert.where(project_id: project.id, user_id: id, name: "-", cutoff: true).get(:limit)
     end
   end
 
-  def create_project_with_default_policy(name, reputation: "new", default_policy: true)
->>>>>>> 4aa5069ee26742f74e4de7866208cde345a178df
+  def create_project_with_default_policy(name, reputation: "new", default_policy: true, project_id: nil)
     reputation = "limited" if free_email? && projects.none? { it.reputation == "verified" }
     project = Project.new(name:, reputation:)
     project.id = project_id if project_id

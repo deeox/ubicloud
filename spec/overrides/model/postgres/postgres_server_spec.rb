@@ -540,15 +540,10 @@ RSpec.describe PostgresServer::PrependMethods do # rubocop:disable RSpec/SpecFil
     let(:session) { {ssh_session: Net::SSH::Connection::Session.allocate, db_connection: DB} }
 
     def pulse_row
-      POSTGRES_MONITOR_DB[:postgres_int_metric_monitor].where(postgres_server_id: postgres_server.id).first
+      DB[:postgres_int_metric_monitor].where(postgres_server_id: postgres_server.id).first
     end
 
     before { allow(Config).to receive(:postgres_cp_metrics_export_enabled).and_return(true) }
-
-    # POSTGRES_MONITOR_DB is a separate Sequel connection not covered by the
-    # suite's rollback transaction, so rows must be cleaned explicitly;
-    # reruns otherwise hit unique-constraint violations.
-    after { POSTGRES_MONITOR_DB[:postgres_int_metric_monitor].delete }
 
     it "records an up reading on the first pulse" do
       expect(postgres_server.check_pulse(session:, previous_pulse: {})[:reading]).to eq("up")
@@ -581,20 +576,16 @@ RSpec.describe PostgresServer::PrependMethods do # rubocop:disable RSpec/SpecFil
     end
 
     it "returns the pulse and logs when the metric write fails" do
-      POSTGRES_MONITOR_DB.rename_table(:postgres_int_metric_monitor, :postgres_int_metric_monitor_gone)
+      DB.rename_table(:postgres_int_metric_monitor, :postgres_int_metric_monitor_gone)
       expect(Clog).to receive(:emit).with("postgres cp metric write failed", hash_including(ubids: [postgres_server.ubid])).and_call_original
       expect(postgres_server.check_pulse(session:, previous_pulse: {})[:reading]).to eq("up")
-    ensure
-      POSTGRES_MONITOR_DB.rename_table(:postgres_int_metric_monitor_gone, :postgres_int_metric_monitor)
     end
   end
 
   describe "#init_health_monitor_session" do
     def pulse_row
-      POSTGRES_MONITOR_DB[:postgres_int_metric_monitor].where(postgres_server_id: postgres_server.id).first
+      DB[:postgres_int_metric_monitor].where(postgres_server_id: postgres_server.id).first
     end
-
-    after { POSTGRES_MONITOR_DB[:postgres_int_metric_monitor].delete }
 
     it "records a down reading and re-raises when the SSH session cannot be opened" do
       allow(Config).to receive(:postgres_cp_metrics_export_enabled).and_return(true)
@@ -606,11 +597,9 @@ RSpec.describe PostgresServer::PrependMethods do # rubocop:disable RSpec/SpecFil
     it "re-raises the SSH error, not the write error, when the metric write also fails" do
       allow(Config).to receive(:postgres_cp_metrics_export_enabled).and_return(true)
       expect(postgres_server.vm.sshable).to receive(:start_fresh_session).and_raise(Errno::ECONNREFUSED)
-      POSTGRES_MONITOR_DB.rename_table(:postgres_int_metric_monitor, :postgres_int_metric_monitor_gone)
+      DB.rename_table(:postgres_int_metric_monitor, :postgres_int_metric_monitor_gone)
       expect(Clog).to receive(:emit).with("postgres cp metric write failed", anything).and_call_original
       expect { postgres_server.init_health_monitor_session }.to raise_error(Errno::ECONNREFUSED)
-    ensure
-      POSTGRES_MONITOR_DB.rename_table(:postgres_int_metric_monitor_gone, :postgres_int_metric_monitor)
     end
 
     it "does not write when the session opens" do
@@ -642,10 +631,8 @@ RSpec.describe PostgresServer::PrependMethods do # rubocop:disable RSpec/SpecFil
   end
 
   describe "#record_cp_metrics" do
-    after { POSTGRES_MONITOR_DB[:postgres_int_metric_monitor].delete }
-
     def recorded
-      POSTGRES_MONITOR_DB[:postgres_int_metric_monitor]
+      DB[:postgres_int_metric_monitor]
         .where(postgres_server_id: postgres_server.id)
         .to_h { [it[:metric_name], it[:value]] }
     end
@@ -674,15 +661,13 @@ RSpec.describe PostgresServer::PrependMethods do # rubocop:disable RSpec/SpecFil
   end
 
   describe ".bulk_record_cp_metrics" do
-    after { POSTGRES_MONITOR_DB[:postgres_int_metric_monitor].delete }
-
     let(:other) {
       PostgresServer.create(timeline:, resource:, vm_id: vm.id, version: "16",
         synchronization_status: "ready", timeline_access: "fetch")
     }
 
     def recorded_for(*servers)
-      POSTGRES_MONITOR_DB[:postgres_int_metric_monitor]
+      DB[:postgres_int_metric_monitor]
         .where(postgres_server_id: servers.map(&:id))
         .to_h { [[it[:postgres_server_id], it[:metric_name]], it[:value]] }
     end
@@ -711,13 +696,11 @@ RSpec.describe PostgresServer::PrependMethods do # rubocop:disable RSpec/SpecFil
 
       # A failed write only costs the metric; the next wake measures again.
       it "reports a write failure rather than raising" do
-        POSTGRES_MONITOR_DB.rename_table(:postgres_int_metric_monitor, :postgres_int_metric_monitor_gone)
+        DB.rename_table(:postgres_int_metric_monitor, :postgres_int_metric_monitor_gone)
         expect(Clog).to receive(:emit).with("postgres cp metric write failed",
           hash_including(servers: 1, ubids: [postgres_server.ubid])).and_call_original
 
         expect { PostgresServer.bulk_record_cp_metrics({postgres_server.id => {"pg_cp_up" => 1}}) }.not_to raise_error
-      ensure
-        POSTGRES_MONITOR_DB.rename_table(:postgres_int_metric_monitor_gone, :postgres_int_metric_monitor)
       end
     end
 
@@ -728,12 +711,10 @@ RSpec.describe PostgresServer::PrependMethods do # rubocop:disable RSpec/SpecFil
   end
 
   describe "#switch_to_new_timeline" do
-    after { POSTGRES_MONITOR_DB[:postgres_int_metric_monitor].delete }
-
     # Dropped before the switch, so this holds even when the switch fails.
     it "drops the backup metrics but leaves the pulse alone" do
       [PostgresServer::BACKUP_BUCKET_SIZE_METRIC, PostgresServer::BACKUP_BILLABLE_METRIC, PostgresServer::BACKUP_LSN_METRIC, "pg_cp_up"].each do |name|
-        POSTGRES_MONITOR_DB[:postgres_int_metric_monitor].insert(
+        DB[:postgres_int_metric_monitor].insert(
           postgres_server_id: postgres_server.id, metric_name: name, value: 1, observed_at: Time.now,
         )
       end
@@ -743,7 +724,7 @@ RSpec.describe PostgresServer::PrependMethods do # rubocop:disable RSpec/SpecFil
       expect { postgres_server.switch_to_new_timeline(parent_id: PostgresTimeline.generate_uuid) }
         .to raise_error(/No existing parent/)
 
-      expect(POSTGRES_MONITOR_DB[:postgres_int_metric_monitor]
+      expect(DB[:postgres_int_metric_monitor]
         .where(postgres_server_id: postgres_server.id).select_map(:metric_name)).to eq(["pg_cp_up"])
     end
 
@@ -752,7 +733,7 @@ RSpec.describe PostgresServer::PrependMethods do # rubocop:disable RSpec/SpecFil
       postgres_server.resource.update(location_id: Location::HETZNER_HEL1_ID)
       postgres_server.timeline.update(location_id: Location::HETZNER_HEL1_ID)
       expect(postgres_server).to receive(:detach_s3_policy) do
-        POSTGRES_MONITOR_DB[:postgres_int_metric_monitor].insert(
+        DB[:postgres_int_metric_monitor].insert(
           postgres_server_id: postgres_server.id, value: 5, observed_at: Time.now,
           metric_name: PostgresServer::BACKUP_BUCKET_SIZE_METRIC,
         )
@@ -760,32 +741,28 @@ RSpec.describe PostgresServer::PrependMethods do # rubocop:disable RSpec/SpecFil
 
       postgres_server.switch_to_new_timeline
 
-      expect(POSTGRES_MONITOR_DB[:postgres_int_metric_monitor]
+      expect(DB[:postgres_int_metric_monitor]
         .where(postgres_server_id: postgres_server.id).select_map(:metric_name)).to be_empty
     end
 
     # The switch fails on its own error, not on the metric delete.
     it "does not turn a monitor database failure into the switch's failure" do
       postgres_server.timeline.update(location_id: Location::HETZNER_HEL1_ID)
-      POSTGRES_MONITOR_DB.rename_table(:postgres_int_metric_monitor, :postgres_int_metric_monitor_gone)
+      DB.rename_table(:postgres_int_metric_monitor, :postgres_int_metric_monitor_gone)
       expect(Clog).to receive(:emit)
         .with("postgres cp metric delete failed", hash_including(ubid: postgres_server.ubid))
         .and_call_original
 
       expect { postgres_server.switch_to_new_timeline(parent_id: PostgresTimeline.generate_uuid) }
         .to raise_error(/No existing parent/)
-    ensure
-      POSTGRES_MONITOR_DB.rename_table(:postgres_int_metric_monitor_gone, :postgres_int_metric_monitor)
     end
   end
 
   describe "#before_destroy" do
-    after { POSTGRES_MONITOR_DB[:postgres_int_metric_monitor].delete }
-
     it "removes the server's pulse monitor row" do
-      POSTGRES_MONITOR_DB[:postgres_int_metric_monitor].insert(postgres_server_id: postgres_server.id, metric_name: "pg_cp_up", value: 1, observed_at: Time.now)
+      DB[:postgres_int_metric_monitor].insert(postgres_server_id: postgres_server.id, metric_name: "pg_cp_up", value: 1, observed_at: Time.now)
       postgres_server.destroy
-      expect(POSTGRES_MONITOR_DB[:postgres_int_metric_monitor].where(postgres_server_id: postgres_server.id).first).to be_nil
+      expect(DB[:postgres_int_metric_monitor].where(postgres_server_id: postgres_server.id).first).to be_nil
     end
   end
 

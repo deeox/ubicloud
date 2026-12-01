@@ -42,7 +42,7 @@ RSpec.describe PostgresCpMetricsExporter do
   end
 
   def insert_pulse(server, value, observed_at, metric_name: "pg_cp_up")
-    POSTGRES_MONITOR_DB[:postgres_int_metric_monitor]
+    DB[:postgres_int_metric_monitor]
       .insert_conflict(target: [:postgres_server_id, :metric_name], update: {value: Sequel[:excluded][:value], observed_at: Sequel[:excluded][:observed_at]})
       .insert(postgres_server_id: server.id, metric_name:, value:, observed_at:)
   end
@@ -52,11 +52,6 @@ RSpec.describe PostgresCpMetricsExporter do
     # SINGLETON's token cache outlives any one example, so ".export" specs
     # (which exercise it) must not leak a cached token into the next example.
     described_class::SINGLETON.instance_variable_set(:@tokens, {})
-  end
-
-  # POSTGRES_MONITOR_DB doesn't use transactional testing, so it must be manually cleaned up
-  after do
-    POSTGRES_MONITOR_DB[:postgres_int_metric_monitor].delete
   end
 
   describe ".export" do
@@ -146,7 +141,7 @@ RSpec.describe PostgresCpMetricsExporter do
       orphan.reload
       insert_pulse(destinationless, 1, Time.now)
       insert_pulse(orphan, 1, Time.now)
-      POSTGRES_MONITOR_DB[:postgres_int_metric_monitor].insert(postgres_server_id: "2d720de9-8e52-8501-a705-2e5d41f5a2ba", metric_name: "pg_cp_up", value: 1, observed_at: Time.now)
+      DB[:postgres_int_metric_monitor].insert(postgres_server_id: "2d720de9-8e52-8501-a705-2e5d41f5a2ba", metric_name: "pg_cp_up", value: 1, observed_at: Time.now)
       expect { described_class.export }.not_to raise_error
       expect(WebMock).not_to have_requested(:post, "https://otel.example.com/v1/metrics")
     end
@@ -192,7 +187,7 @@ RSpec.describe PostgresCpMetricsExporter do
           )
         end
         expect(otlp).to have_been_requested.twice
-        expect(POSTGRES_MONITOR_DB[:postgres_int_metric_monitor]
+        expect(DB[:postgres_int_metric_monitor]
           .where(postgres_server_id: primary.id).select_hash(:metric_name, :observed_at))
           .to eq(bucket_metric => measured_at, billable_metric => billed_at, "pg_cp_up" => health_at)
       end
@@ -211,7 +206,7 @@ RSpec.describe PostgresCpMetricsExporter do
         expect(otlp).to have_been_requested.once
         metrics = JSON.parse(@otlp_requests.last.body)["resourceMetrics"][0]["scopeMetrics"][0]["metrics"]
         expect(metrics.map { it["name"] }).to eq(["pg_cp_other"])
-        expect(POSTGRES_MONITOR_DB[:postgres_int_metric_monitor]
+        expect(DB[:postgres_int_metric_monitor]
           .where(postgres_server_id: primary.id, metric_name: stale_metrics).select_hash(:metric_name, :observed_at))
           .to eq(stale_metrics.to_h { [it, measured_at] })
       end

@@ -514,45 +514,32 @@ class PostgresServer < Sequel::Model
       end
     end
 
-<<<<<<< HEAD
-    DB.transaction do
-      if pulse[:reading] == "up"
-        session[:lsn_catch_up_in_progress] = lsn_catch_up_in_progress? if minute_tick
-        if minute_tick || session[:lsn_catch_up_in_progress]
-          begin
-            update_last_known_lsn(last_known_lsn)
-          rescue Sequel::Error => ex
-            Clog.emit("Failed to update last known lsn", {lsn_update_error: Util.exception_to_hash(ex, into: {ubid:, last_known_lsn:})})
-          end
-=======
     # Kept outside the transaction below so that a failed update does not
     # abort it.
     if pulse[:reading] == "up"
-      minute_tick = pulse[:reading_rpt] % 12 == 1
       session[:lsn_catch_up_in_progress] = lsn_catch_up_in_progress? if minute_tick
       if minute_tick || session[:lsn_catch_up_in_progress]
         begin
           update_last_known_lsn(last_known_lsn)
         rescue Sequel::Error => ex
           Clog.emit("Failed to update last known lsn", {lsn_update_error: Util.exception_to_hash(ex, into: {ubid:, last_known_lsn:})})
->>>>>>> 4aa5069ee26742f74e4de7866208cde345a178df
-        end
-
-        if denied&.positive?
-          if session[:replication_access_denied_since].nil?
-            session[:replication_access_denied_since] = Time.now
-            incr_configure
-          elsif Time.now - session[:replication_access_denied_since] > 5 * 60
-            Prog::PageNexus.assemble("Postgres replication role lost its data access privileges", ["PGReplicationAccessDenied", resource.id], resource.ubid, resource_id: resource.id, severity: "error")
-          end
-        elsif denied
-          session[:replication_access_denied_since] = nil
-          Page.from_tag_parts("PGReplicationAccessDenied", resource.id)&.incr_resolve
         end
       end
     end
 
     DB.transaction do
+      if denied&.positive?
+        if session[:replication_access_denied_since].nil?
+          session[:replication_access_denied_since] = Time.now
+          incr_configure
+        elsif Time.now - session[:replication_access_denied_since] > 5 * 60
+          Prog::PageNexus.assemble("Postgres replication role lost its data access privileges", ["PGReplicationAccessDenied", resource.id], resource.ubid, resource_id: resource.id, severity: "error")
+        end
+      elsif denied
+        session[:replication_access_denied_since] = nil
+        Page.from_tag_parts("PGReplicationAccessDenied", resource.id)&.incr_resolve
+      end
+
       # A lost privilege freezes last_known_lsn, which blocks the async-HA
       # failover guard. configure re-applies the grant on the writable
       # primary, so ask for one heal at the detection threshold and page

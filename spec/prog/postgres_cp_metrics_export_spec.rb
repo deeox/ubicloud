@@ -9,11 +9,7 @@ RSpec.describe Prog::PostgresCpMetricsExport do
 
   let(:project) { Project.create(name: "postgres-service") }
   let(:resource) { create_postgres_resource(project:, location_id: Location::HETZNER_FSN1_ID) }
-  let(:rows) { POSTGRES_MONITOR_DB[:postgres_int_metric_monitor] }
-
-  # POSTGRES_MONITOR_DB is a separate connection, so the suite rollback does
-  # not cover it.
-  after { rows.delete }
+  let(:rows) { DB[:postgres_int_metric_monitor] }
 
   describe "#wait" do
     # The expectation goes on SINGLETON rather than on PostgresCpMetricsExporter

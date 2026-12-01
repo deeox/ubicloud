@@ -28,7 +28,7 @@ class PostgresCpMetricsExporter
   # accessed concurrently. A failed batch is logged and dropped; the next run
   # resends eligible points as the retry mechanism.
   def export
-    rows = POSTGRES_MONITOR_DB[:postgres_int_metric_monitor]
+    rows = DB[:postgres_int_metric_monitor]
       .where(observed_at: (Time.now - MAX_SAMPLE_AGE_SECONDS)..)
       .all
     return if rows.empty?

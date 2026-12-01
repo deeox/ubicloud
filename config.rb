@@ -242,8 +242,6 @@ module Config
   override :postgres_default_image_family, "ubuntu-2604", string
   # Private zones a PostgreSQL VPC endpoint may attach to its VPC must sit under one of these
   override :postgres_vpc_endpoint_dns_domains, "clickhouse.cloud,clickhouse-staging.com,clickhouse-dev.com", array(string)
-  override :postgres_monitor_database_url, Config.clover_database_url, string, clear: true
-  optional :postgres_monitor_database_root_certs, string
   optional :postgres_notification_email, string
   # ClickHouse fork: customer notification events to the CP NotificationEventQueue
   optional :chc_notification_queue_url, string

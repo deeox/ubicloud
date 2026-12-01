@@ -59,8 +59,6 @@ class Prog::Vm::Gcp::Nexus < Prog::Base
     # way the guest sees /dev/disk/by-id/google-local-nvme-ssd-N (see
     # PostgresServer::Gcp#gcp_storage_device_paths).
     boot_volume = vm.vm_storage_volumes_dataset.order(:disk_index).first(boot: true)
-<<<<<<< HEAD
-=======
     boot_params = {source_image: gce_source_image, disk_size_gb: boot_volume.size_gib}
     if runner
       # GCE provisions Hyperdisk Balanced above its free baseline by default.
@@ -68,15 +66,11 @@ class Prog::Vm::Gcp::Nexus < Prog::Base
     elsif (boot_disk_type = Option::GCP_FAMILY_VM_CONFIG.fetch(vm.family)[:boot_disk_type])
       boot_params[:disk_type] = "zones/#{gcp_zone}/diskTypes/#{boot_disk_type}"
     end
->>>>>>> 4aa5069ee26742f74e4de7866208cde345a178df
     disks = [
       Google::Cloud::Compute::V1::AttachedDisk.new(
         auto_delete: true,
         boot: true,
-        initialize_params: Google::Cloud::Compute::V1::AttachedDiskInitializeParams.new(
-          source_image: gce_source_image,
-          disk_size_gb: boot_volume.size_gib,
-        ),
+        initialize_params: Google::Cloud::Compute::V1::AttachedDiskInitializeParams.new(**boot_params),
       ),
     ]
     Option.gcp_local_ssd_count(vm.family, vm.vcpus, data_volume_gib).times do |i|

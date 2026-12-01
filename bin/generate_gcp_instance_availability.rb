@@ -22,21 +22,16 @@ class GcpInstanceAvailabilityGenerator
     @credentials_path = credentials_path
   end
 
-<<<<<<< HEAD
   # GCE machine type name => list of [our family, vcpu count], e.g.
   # "z3-highmem-44-standardlssd" => [["z3-highmem-standardlssd", 44]]. Suffix-less
   # families share machine type names: "n2-highmem-8" backs several of them.
+  # Runner-only families stay out, since the file feeds the Postgres options.
   #
   # For suffixed families the machine type bundles its local SSDs, so a zone
   # listing the type also has the storage. For suffix-less families the
   # listing only proves the machine type; that the local-ssd disk type exists
   # there and that shapes[vcpu] disks can be attached is taken from the N2
   # docs, not checked per zone.
-=======
-  # GCE machine type name => [our family, vcpu count], e.g.
-  # "z3-highmem-44-standardlssd" => ["z3-highmem-standardlssd", 44]
-  # Runner-only families stay out, since the file feeds the Postgres options.
->>>>>>> 4aa5069ee26742f74e4de7866208cde345a178df
   def machine_type_index
     @machine_type_index ||= Option::GCP_FAMILY_VM_CONFIG.slice(*Option::GCP_FAMILY_OPTIONS).each_with_object({}) do |(family, config), index|
       config[:shapes].each_key do |vcpu|

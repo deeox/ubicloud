@@ -691,10 +691,8 @@ RSpec.describe Clover, "postgres" do
         end
 
         def observe_disk_usage(percent)
-          POSTGRES_MONITOR_DB[:postgres_disk_usage_monitor].insert(postgres_server_id: aws_pg.representative_server.id, data_disk_usage_percent: percent, observed_at: Time.now)
+          DB[:postgres_disk_usage_monitor].insert(postgres_server_id: aws_pg.representative_server.id, data_disk_usage_percent: percent, observed_at: Time.now)
         end
-
-        after { POSTGRES_MONITOR_DB[:postgres_disk_usage_monitor].where(postgres_server_id: aws_pg.representative_server.id).delete }
 
         def put_server_on_network_volume(size_gib)
           nv = NetworkVolume.create(location_id: aws_pg.location_id, size_gib:)
@@ -1366,9 +1364,9 @@ RSpec.describe Clover, "postgres" do
         post "/project/#{project.ubid}/location/aws-us-west-2/postgres/#{parent.name}/read-replica", {name: "eu-replica", read_replica_location: "aws-eu-west-1"}.to_json
         expect(last_response.status).to eq(200)
 
-        # eu-west-1 has no m8id.
-        project.set_ff_enable_m8id(true)
-        patch "/project/#{project.ubid}/location/aws-us-west-2/postgres/#{parent.name}", {size: "m8id.large", storage_size: 118}.to_json
+        # eu-west-1 has no c8id.
+        project.set_ff_enable_c8id(true)
+        patch "/project/#{project.ubid}/location/aws-us-west-2/postgres/#{parent.name}", {size: "c8id.large", storage_size: 118}.to_json
         expect(last_response).to have_api_error(400, "Validation failed for following fields: size", {"size" => "Invalid size. Not offered in aws-eu-west-1, where a read replica runs."})
         expect(parent.reload.target_vm_size).to eq("m8gd.large")
 
@@ -1394,12 +1392,12 @@ RSpec.describe Clover, "postgres" do
 
       it "read-replica in another location must offer the parent's size" do
         project.set_ff_postgres_cross_region_read_replica(true)
-        project.set_ff_enable_m8id(true)
+        project.set_ff_enable_c8id(true)
         create_private_location(project:, name: "eu-west-1", zone_id: "euw1-az1")
-        parent = Prog::Postgres::PostgresResourceNexus.assemble(project_id: project.id, location_id: create_private_location(project:).id, name: "aws-parent", target_vm_size: "m8id.large", target_storage_size_gib: 118, target_version: "16").subject
+        parent = Prog::Postgres::PostgresResourceNexus.assemble(project_id: project.id, location_id: create_private_location(project:).id, name: "aws-parent", target_vm_size: "c8id.large", target_storage_size_gib: 118, target_version: "16").subject
         parent.timeline.update(cached_earliest_backup_at: Time.now)
 
-        # eu-west-1 has no m8id.
+        # eu-west-1 has no c8id.
         post "/project/#{project.ubid}/location/aws-us-west-2/postgres/#{parent.name}/read-replica", {name: "eu-replica", read_replica_location: "aws-eu-west-1"}.to_json
 
         expect(last_response).to have_api_error(400, "Validation failed for following fields: read_replica_location", {"read_replica_location" => "aws-eu-west-1 does not offer the parent's size"})

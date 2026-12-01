@@ -46,7 +46,7 @@ class Prog::Postgres::MeterBackupStorage < Prog::Base
 
   # Republishes the billable figure for eligible servers every INTERVAL_SECONDS
   def restamp_billable
-    rows = POSTGRES_MONITOR_DB[:postgres_int_metric_monitor]
+    rows = DB[:postgres_int_metric_monitor]
 
     # fetch path uses BUCKET_SIZE_METRIC which only refreshes every SWEEP_INTERVAL_SECONDS
     measured_recently = rows
@@ -155,7 +155,7 @@ class Prog::Postgres::MeterBackupStorage < Prog::Base
   end
 
   def last_measurements
-    @last_measurements ||= POSTGRES_MONITOR_DB[:postgres_int_metric_monitor]
+    @last_measurements ||= DB[:postgres_int_metric_monitor]
       .where(metric_name: BUCKET_SIZE_METRIC)
       .select_hash(:postgres_server_id, [:value, :observed_at])
   end

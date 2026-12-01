@@ -85,7 +85,8 @@ RSpec.describe Clover, "storage plan" do
   end
 
   it "names a location that offers no PostgreSQL rather than the size" do
-    post "/project/#{project.ubid}/location/eu-north-h1/storage-plan/postgres-jolt", {size: "m8gd.16xlarge", storage_type: "gp3", network_volume_size_gib: 8000}.to_json
+    project.set_ff_visible_locations(["latitude-fra"])
+    post "/project/#{project.ubid}/location/eu-central-a1/storage-plan/postgres-jolt", {size: "m8gd.16xlarge", storage_type: "gp3", network_volume_size_gib: 8000}.to_json
     expect(last_response).to have_api_error(400, "Validation failed for following fields: location")
   end
 

@@ -17,9 +17,12 @@ class PostgresServer
       end
       return if rows.empty?
 
-      POSTGRES_MONITOR_DB[:postgres_int_metric_monitor]
-        .insert_conflict(target: [:postgres_server_id, :metric_name], update: {value: Sequel[:excluded][:value], observed_at: Sequel[:excluded][:observed_at]})
-        .multi_insert(rows)
+      # Callers run inside a transaction, which a failed write would abort.
+      DB.transaction(savepoint: true) do
+        DB[:postgres_int_metric_monitor]
+          .insert_conflict(target: [:postgres_server_id, :metric_name], update: {value: Sequel[:excluded][:value], observed_at: Sequel[:excluded][:observed_at]})
+          .multi_insert(rows)
+      end
     rescue Sequel::Error => ex
       Clog.emit("postgres cp metric write failed", Util.exception_to_hash(ex, into:
         {servers: values_by_server_id.length, ubids: values_by_server_id.keys.first(3).map { UBID.to_ubid(it) }}))
@@ -182,7 +185,7 @@ class PostgresServer
     end
 
     def cp_metric_monitor_ds
-      POSTGRES_MONITOR_DB[:postgres_int_metric_monitor].where(postgres_server_id: id)
+      DB[:postgres_int_metric_monitor].where(postgres_server_id: id)
     end
 
     def before_destroy
@@ -352,7 +355,10 @@ class PostgresServer
 
     # Best-effort: a monitor database outage must not fail a failover or restore.
     def drop_backup_metrics
-      cp_metric_monitor_ds.where(metric_name: [BACKUP_BUCKET_SIZE_METRIC, BACKUP_BILLABLE_METRIC, BACKUP_LSN_METRIC]).delete
+      # As in bulk_record_cp_metrics, a failed delete must not abort the caller's transaction.
+      DB.transaction(savepoint: true) do
+        cp_metric_monitor_ds.where(metric_name: [BACKUP_BUCKET_SIZE_METRIC, BACKUP_BILLABLE_METRIC, BACKUP_LSN_METRIC]).delete
+      end
     rescue Sequel::Error => ex
       Clog.emit("postgres cp metric delete failed", Util.exception_to_hash(ex, into: {ubid:}))
     end

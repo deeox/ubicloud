@@ -74,33 +74,16 @@ RSpec.describe Option do
       end
     end
 
-<<<<<<< HEAD
-=======
-    it "offers one and two local SSDs per vcpu for an n2d size, capped at 24 disks" do
-      expect(Option::GCP_STORAGE_SIZE_OPTIONS["n2d-highmem"][2]).to eq([750, 1500])
-      expect(Option::GCP_STORAGE_SIZE_OPTIONS["n2d-highmem"][8]).to eq([3000, 6000])
-      expect(Option::GCP_STORAGE_SIZE_OPTIONS["n2d-highmem"][16]).to eq([6000, 9000])
-      expect(Option::GCP_STORAGE_SIZE_OPTIONS["n2d-highmem"][32]).to eq([9000])
-      expect(Option::GCP_STORAGE_SIZE_OPTIONS["n2d-standard"][224]).to eq([9000])
-    end
-
     it "keeps the runner only n4d family out of the Postgres options" do
       expect(Option::GCP_FAMILY_VM_CONFIG).to have_key("n4d-standard")
       expect(Option::POSTGRES_FAMILY_OPTIONS).not_to have_key("n4d-standard")
       expect(Option::POSTGRES_SIZE_OPTIONS.keys.grep(/\An4d/)).to be_empty
       expect(Option::VmSizes.select { it.family == "n4d-standard" }.map(&:name)).to eq(%w[n4d-standard-8 n4d-standard-16 n4d-standard-32])
       expect(described_class.gcp_instance_type_name("n4d-standard", 16, lssd: false)).to eq("n4d-standard-16")
-      expect(described_class.gcp_local_ssd_count("n4d-standard", 0)).to eq(0)
+      expect(described_class.gcp_local_ssd_count("n4d-standard", 16, 0)).to eq(0)
       expect(described_class.gcp_on_host_maintenance("n4d-standard", 32)).to eq("MIGRATE")
     end
 
-    it "counts the local SSDs the VM nexus attaches from the data volume size" do
-      expect(described_class.gcp_local_ssd_count("n2d-highmem", 6000)).to eq(16)
-      expect(described_class.gcp_local_ssd_count("n2d-highmem", 0)).to eq(0)
-      expect(described_class.gcp_local_ssd_count("c4a-standard-lssd", 750)).to eq(0)
-    end
-
->>>>>>> 4aa5069ee26742f74e4de7866208cde345a178df
     it "has matching size options for each GCP family and vcpu" do
       Option::GCP_STORAGE_SIZE_OPTIONS.slice(*Option::GCP_FAMILY_OPTIONS).each do |family, vcpu_map|
         vcpu_map.each_key do |vcpu|
@@ -188,18 +171,13 @@ RSpec.describe Option do
         "c3d-highmem-lssd" => {8 => [375], 16 => [375], 30 => [750], 60 => [1500], 90 => [3000], 180 => [6000], 360 => [12000]},
         "z3-highmem-standardlssd" => {14 => [3000], 22 => [6000], 44 => [9000], 88 => [18000], 176 => [36000]},
         "z3-highmem-highlssd" => {8 => [3000], 16 => [6000], 22 => [9000], 32 => [12000], 44 => [18000], 88 => [36000]},
-<<<<<<< HEAD
         "n2-standard-2xlssd" => {4 => [375], 8 => [750], 16 => [1500], 32 => [3000], 48 => [6000], 64 => [6000], 96 => [9000]},
         "n2-standard-4xlssd" => {2 => [375], 4 => [750], 8 => [1500], 16 => [3000], 32 => [6000], 48 => [9000]},
         "n2-highmem-2xlssd" => {4 => [375], 8 => [750], 16 => [1500], 32 => [3000], 48 => [6000], 64 => [6000], 96 => [9000]},
         "n2-highmem-4xlssd" => {2 => [375], 4 => [750], 8 => [1500], 16 => [3000], 32 => [6000], 48 => [9000]},
         "n2-highmem-8xlssd" => {2 => [750], 4 => [1500], 8 => [3000], 16 => [6000], 32 => [9000]},
         "n2-highmem-16xlssd" => {2 => [1500], 4 => [3000], 8 => [6000], 16 => [9000]},
-=======
-        "n2d-standard" => {2 => [750, 1500], 4 => [1500, 3000], 8 => [3000, 6000], 16 => [6000, 9000], 32 => [9000], 48 => [9000], 64 => [9000], 80 => [9000], 96 => [9000], 128 => [9000], 224 => [9000]},
-        "n2d-highmem" => {2 => [750, 1500], 4 => [1500, 3000], 8 => [3000, 6000], 16 => [6000, 9000], 32 => [9000], 48 => [9000], 64 => [9000], 80 => [9000], 96 => [9000]},
         "n4d-standard" => {8 => [0], 16 => [0], 32 => [0]},
->>>>>>> 4aa5069ee26742f74e4de7866208cde345a178df
       })
     end
 
@@ -251,7 +229,7 @@ RSpec.describe Option do
     # Kept by hand from Google's docs, since no API serves the limits: a
     # family or size added to the config without them fails here.
     it "records Hyperdisk limits for every machine type a jolt server boots" do
-      booted = described_class::GCP_FAMILY_VM_CONFIG.flat_map { |family, config| config[:shapes].keys.map { described_class.gcp_instance_type_name(family, it) } }
+      booted = described_class::GCP_FAMILY_VM_CONFIG.slice(*described_class::GCP_FAMILY_OPTIONS).flat_map { |family, config| config[:shapes].keys.map { described_class.gcp_instance_type_name(family, it) } }
       expect(booted - described_class::GCP_MACHINE_TYPES.keys).to eq([])
     end
   end

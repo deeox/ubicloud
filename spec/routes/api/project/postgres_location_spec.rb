@@ -24,7 +24,7 @@ RSpec.describe Clover, "postgres-location" do
       get "/project/#{project.ubid}/postgres-location"
       expect(last_response.status).to eq(200)
       expect(JSON.parse(last_response.body)).to include("items")
-      expect(JSON.parse(last_response.body)["items"].length).to eq(3)
+      expect(JSON.parse(last_response.body)["items"].length).to eq(2)
     end
 
     it "with aws vm sizes" do
@@ -32,10 +32,9 @@ RSpec.describe Clover, "postgres-location" do
       get "/project/#{project.ubid}/postgres-location"
       expect(last_response.status).to eq(200)
       response = JSON.parse(last_response.body)["items"]
-      expect(response.length).to eq(4)
+      expect(response.length).to eq(3)
 
       expect(response).to include(hash_including("name" => "hetzner-fsn1"))
-      expect(response).to include(hash_including("name" => "hetzner-hel1"))
       expect(response).to include(hash_including("name" => "leaseweb-wdc02"))
       expect(response).to include(hash_including(
         "name" => "us-east-2",
@@ -73,7 +72,7 @@ RSpec.describe Clover, "postgres-location" do
       get "/project/#{project.ubid}/postgres-location"
       expect(last_response.status).to eq(200)
       supported = JSON.parse(last_response.body)["items"].to_h { [it["name"], it["wal_listener_supported"]] }
-      expect(supported).to eq("hetzner-fsn1" => false, "hetzner-hel1" => false, "leaseweb-wdc02" => false, "us-east-2" => true, "us-west-2" => false)
+      expect(supported).to eq("hetzner-fsn1" => false, "leaseweb-wdc02" => false, "us-east-2" => true, "us-west-2" => false)
     end
 
     it "skips AWS locations with no availability data" do
