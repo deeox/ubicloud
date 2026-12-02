@@ -373,7 +373,7 @@ class PostgresServer < Sequel::Model
   end
 
   def lsn_monitor_ds
-    POSTGRES_MONITOR_DB[:postgres_lsn_monitor].where(postgres_server_id: id)
+    DB[:postgres_lsn_monitor].where(postgres_server_id: id)
   end
 
   def last_known_lsn
@@ -383,7 +383,7 @@ class PostgresServer < Sequel::Model
   DISK_USAGE_MAX_AGE_SECONDS = 15 * 60
 
   def disk_usage_monitor_ds
-    POSTGRES_MONITOR_DB[:postgres_disk_usage_monitor].where(postgres_server_id: id)
+    DB[:postgres_disk_usage_monitor].where(postgres_server_id: id)
   end
 
   def observed_disk_usage_percent(max_age: DISK_USAGE_MAX_AGE_SECONDS)
@@ -514,28 +514,30 @@ class PostgresServer < Sequel::Model
       end
     end
 
-    DB.transaction do
-      if pulse[:reading] == "up"
-        session[:lsn_catch_up_in_progress] = lsn_catch_up_in_progress? if minute_tick
-        if minute_tick || session[:lsn_catch_up_in_progress]
-          begin
-            update_last_known_lsn(last_known_lsn)
-          rescue Sequel::Error => ex
-            Clog.emit("Failed to update last known lsn", {lsn_update_error: Util.exception_to_hash(ex, into: {ubid:, last_known_lsn:})})
-          end
+    # Kept outside the transaction below so that a failed update does not
+    # abort it.
+    if pulse[:reading] == "up"
+      session[:lsn_catch_up_in_progress] = lsn_catch_up_in_progress? if minute_tick
+      if minute_tick || session[:lsn_catch_up_in_progress]
+        begin
+          update_last_known_lsn(last_known_lsn)
+        rescue Sequel::Error => ex
+          Clog.emit("Failed to update last known lsn", {lsn_update_error: Util.exception_to_hash(ex, into: {ubid:, last_known_lsn:})})
         end
+      end
+    end
 
-        if denied&.positive?
-          if session[:replication_access_denied_since].nil?
-            session[:replication_access_denied_since] = Time.now
-            incr_configure
-          elsif Time.now - session[:replication_access_denied_since] > 5 * 60
-            Prog::PageNexus.assemble("Postgres replication role lost its data access privileges", ["PGReplicationAccessDenied", resource.id], resource.ubid, resource_id: resource.id, severity: "error")
-          end
-        elsif denied
-          session[:replication_access_denied_since] = nil
-          Page.from_tag_parts("PGReplicationAccessDenied", resource.id)&.incr_resolve
+    DB.transaction do
+      if denied&.positive?
+        if session[:replication_access_denied_since].nil?
+          session[:replication_access_denied_since] = Time.now
+          incr_configure
+        elsif Time.now - session[:replication_access_denied_since] > 5 * 60
+          Prog::PageNexus.assemble("Postgres replication role lost its data access privileges", ["PGReplicationAccessDenied", resource.id], resource.ubid, resource_id: resource.id, severity: "error")
         end
+      elsif denied
+        session[:replication_access_denied_since] = nil
+        Page.from_tag_parts("PGReplicationAccessDenied", resource.id)&.incr_resolve
       end
 
       # A lost privilege freezes last_known_lsn, which blocks the async-HA
@@ -568,7 +570,7 @@ class PostgresServer < Sequel::Model
   end
 
   def update_last_known_lsn(last_known_lsn)
-    POSTGRES_MONITOR_DB[:postgres_lsn_monitor]
+    DB[:postgres_lsn_monitor]
       .insert_conflict(target: :postgres_server_id, update: {last_known_lsn:})
       .insert(postgres_server_id: id, last_known_lsn:)
   end
@@ -787,7 +789,7 @@ class PostgresServer < Sequel::Model
 
   def observe_archival_backlog(session)
     oldest_pending = session[:ssh_session].exec!(
-      "sudo -u postgres find /dat/:version/data/pg_wal/archive_status -name '*.ready' -printf '%f\\n' | sort | head -1",
+      "sudo -iu postgres find /dat/:version/data/pg_wal/archive_status -name '*.ready' -printf '%f\\n' | sort | head -1",
       version:,
     ).strip
     oldest_pending = nil if oldest_pending.empty?
@@ -882,7 +884,7 @@ class PostgresServer < Sequel::Model
   def observe_data_disk_usage(session)
     disk_usage_percent = session[:ssh_session].exec!("df --output=pcent /dat | tail -n 1").strip.delete("%").to_i
     session[:disk_usage_percent] = disk_usage_percent
-    POSTGRES_MONITOR_DB[:postgres_disk_usage_monitor]
+    DB[:postgres_disk_usage_monitor]
       .insert_conflict(target: :postgres_server_id, update: {data_disk_usage_percent: disk_usage_percent, observed_at: Sequel::CURRENT_TIMESTAMP})
       .insert(postgres_server_id: id, data_disk_usage_percent: disk_usage_percent, observed_at: Sequel::CURRENT_TIMESTAMP)
     if reload.primary?

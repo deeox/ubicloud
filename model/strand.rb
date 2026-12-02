@@ -67,6 +67,10 @@ class Strand < Sequel::Model
     def total_delay
       lease_checked - scheduled
     end
+
+    def complete?
+      !!(scan_picked_up && worker_started && lease_checked)
+    end
   end
 
   # If the lease time is after this, we must be dealing with an
@@ -96,14 +100,6 @@ class Strand < Sequel::Model
     respirate_metrics.old_strand = true
   end
 
-  # simplecov:disable
-  ps_sch = if Config.development?
-    Sequel.function(:least, 5, :try)
-  # simplecov:enable
-  else
-    Sequel.function(:least, Sequel[2]**Sequel.function(:least, :try, 20), 600) * Sequel.function(:random)
-  end
-
   # schedule also is an optimistic concurrency control key for the nap
   # handler's compare-and-set in #unsynchronized_run, which detects a
   # mid-run wake-up only by the stored value having changed.
@@ -117,24 +113,25 @@ class Strand < Sequel::Model
   # priority, e.g. when strand handling is running behind.
   SCHEDULE_NO_LATER_THAN_NOW = Sequel.function(:least, Sequel[:schedule], Sequel::CURRENT_TIMESTAMP) - Sequel.cast("1 microsecond", :interval)
 
-  TAKE_LEASE_PS = DB[:strand]
-    .returning
-    .where(
-      Sequel[id: DB[:strand].select(:id).where(id: :$id).for_no_key_update.skip_locked, exitval: nil] &
-        (Sequel[:lease] < Sequel::CURRENT_TIMESTAMP),
-    )
-    .prepare_sql_type(:update)
-    .prepare(:first, :strand_take_lease_and_reload,
-      lease: Sequel::CURRENT_TIMESTAMP + Sequel.cast("120 seconds", :interval),
-      try: Sequel[:try] + 1,
-      schedule: Sequel::CURRENT_TIMESTAMP + (ps_sch * Sequel.cast("1 second", :interval)))
+  TAKE_LEASE = Sequel::Postgres::AutoParameterize::PlaceholderLiteralizer.loader(DB.dataset) do |pl, ds|
+    ds.with_sql("UPDATE strand
+SET
+  lease = (CURRENT_TIMESTAMP + CAST('120 seconds' AS interval)),
+  try = (try + 1),
+  schedule = (CURRENT_TIMESTAMP + ((least(power(2, least(try, 20)), 600) * random()) * CAST('1 second' AS interval)))
+WHERE ((id IN (SELECT id FROM strand WHERE (id = ?) FOR NO KEY UPDATE SKIP LOCKED))
+  AND (exitval IS NULL)
+  AND (lease < CURRENT_TIMESTAMP))
+RETURNING *",
+      pl.arg)
+  end
 
-  RELEASE_LEASE_PS = DB[<<SQL, :$id, :$lease_time].prepare(:update, :strand_release_lease)
-UPDATE strand SET lease = now() - '1000 years'::interval WHERE id = ? AND lease = ?
-SQL
+  RELEASE_LEASE = Sequel::Postgres::AutoParameterize::PlaceholderLiteralizer.loader(DB.dataset) do |pl, ds|
+    ds.with_sql("UPDATE strand SET lease = now() - '1000 years'::interval WHERE id = ? AND lease = ? RETURNING id", pl.arg, pl.arg)
+  end
 
   def take_lease_and_reload
-    affected = TAKE_LEASE_PS.call(id:)
+    affected = TAKE_LEASE.first(id)
     lease_checked!(affected)
     return false unless affected
 
@@ -154,7 +151,7 @@ SQL
         end
       else
         begin
-          unless RELEASE_LEASE_PS.call(id:, lease_time:) == 1
+          unless RELEASE_LEASE.get(id, lease_time) == id
             Clog.emit("lease violated data", {lease_clear_debug_snapshot: this.all})
             raise InternalError, "BUG: lease violated"
           end
@@ -230,7 +227,11 @@ SQL
 
   def unsynchronized_run
     start_time = Time.now
-    prog_label = "#{prog}.#{label}"
+    run_prog = prog
+    run_label = label
+    prog_label = "#{run_prog}.#{run_label}"
+    outer_strand_run = Thread.current[:strand_run]
+    Thread.current[:strand_run] = [run_prog, run_label]
     top_frame = stack.first
 
     if label == top_frame["deadline_target"]
@@ -322,8 +323,10 @@ SQL
           save_changes(validate: false)
         when Prog::Base::Hop
           hp = prog_action
-          last_changed_at = Time.new(top_frame["last_label_changed_at"])
-          Clog.emit("hopped", {strand_hopped: {strand: ubid, duration: Time.now - last_changed_at, from: prog_label, to: "#{hp.new_prog}.#{hp.new_label}"}})
+          label_duration = Time.now - Time.new(top_frame["last_label_changed_at"])
+          Clog.emit("hopped", {strand_hopped: {strand: ubid, duration: label_duration, from: prog_label, to: "#{hp.new_prog}.#{hp.new_label}"}})
+          to = (hp.new_prog == run_prog) ? hp.new_label.to_s : "#{hp.new_prog}.#{hp.new_label}"
+          ControlPlaneMetrics.observe_strand_label(prog: run_prog, label: run_label, outcome: "hop", to:, duration: label_duration)
           top_frame["last_label_changed_at"] = time_string(Time.now)
           modified!(:stack)
           set(**hp.strand_update_args, try: 0)
@@ -334,8 +337,9 @@ SQL
           save_changes(validate: false)
         when Prog::Base::Exit
           ext = prog_action
-          last_changed_at = Time.new(top_frame["last_label_changed_at"])
-          Clog.emit("exited", {strand_exited: {strand: ubid, duration: Time.now - last_changed_at, from: prog_label}})
+          label_duration = Time.now - Time.new(top_frame["last_label_changed_at"])
+          Clog.emit("exited", {strand_exited: {strand: ubid, duration: label_duration, from: prog_label}})
+          ControlPlaneMetrics.observe_strand_label(prog: run_prog, label: run_label, outcome: "exit", to: "", duration: label_duration)
 
           self.exitval = ext.exitval
           self.retval = nil
@@ -371,7 +375,9 @@ SQL
       raise RunError.new(self)
     end
   ensure
+    Thread.current[:strand_run] = outer_strand_run
     duration = Time.now - start_time
+    ControlPlaneMetrics.observe_strand_run(prog: run_prog, label: run_label, duration:)
     Clog.emit("finished strand", {strand_finished: {strand: ubid, try:, duration:, prog_label:}}) if duration > 1
   end
 

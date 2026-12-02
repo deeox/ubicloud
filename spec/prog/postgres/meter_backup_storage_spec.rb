@@ -54,24 +54,19 @@ RSpec.describe Prog::Postgres::MeterBackupStorage do
   end
 
   def metric_rows(server)
-    POSTGRES_MONITOR_DB[:postgres_int_metric_monitor]
+    DB[:postgres_int_metric_monitor]
       .where(postgres_server_id: server.id)
       .to_h { [it[:metric_name], it[:value]] }
   end
 
   def mark_measured(server, observed_at, metric_name: described_class::BUCKET_SIZE_METRIC, value: 1)
-    POSTGRES_MONITOR_DB[:postgres_int_metric_monitor].insert(
+    DB[:postgres_int_metric_monitor].insert(
       postgres_server_id: server.id, metric_name:, value:, observed_at:,
     )
   end
 
   before do
     allow(Config).to receive_messages(postgres_backup_metering_enabled: true, postgres_cp_metrics_export_enabled: true)
-  end
-
-  # POSTGRES_MONITOR_DB doesn't use transactional testing, so it must be manually cleaned up
-  after do
-    POSTGRES_MONITOR_DB[:postgres_int_metric_monitor].delete
   end
 
   it "retries an empty measurement well inside the sweep interval" do
@@ -174,7 +169,7 @@ RSpec.describe Prog::Postgres::MeterBackupStorage do
     end
 
     it "counts buckets that went quiet rather than naming each one" do
-      POSTGRES_MONITOR_DB[:postgres_int_metric_monitor].insert(
+      DB[:postgres_int_metric_monitor].insert(
         postgres_server_id: aws_server.id, metric_name: described_class::BUCKET_SIZE_METRIC,
         value: 5_000_000_000_000, observed_at: Time.now - described_class::SWEEP_INTERVAL_SECONDS - 60,
       )
@@ -210,6 +205,20 @@ RSpec.describe Prog::Postgres::MeterBackupStorage do
         aws_server.this.update(timeline_id: create_postgres_timeline(location_id: aws_location.id).id)
         metric_data(5_000_000_000.0)
       end
+
+      nx.meter_batch(Time.now + 60)
+
+      expect(metric_rows(aws_server)).to be_empty
+    end
+
+    it "counts and names a server whose row is gone" do
+      aws_server
+      expect_cloudwatch
+      expect(cloudwatch).to receive(:get_metric_data) do
+        DB[:postgres_server].where(id: aws_server.id).delete
+        metric_data(5_000_000_000.0)
+      end
+      expect(Clog).to receive(:emit).with("postgres backup metering skipped locked or deleted servers", {skipped: 1, servers: [aws_server.ubid]}).and_call_original
 
       nx.meter_batch(Time.now + 60)
 
@@ -378,7 +387,7 @@ RSpec.describe Prog::Postgres::MeterBackupStorage do
         described_class::BILLABLE_METRIC => 0,
       )
       # The exporter publishes observed_at verbatim.
-      observed = POSTGRES_MONITOR_DB[:postgres_int_metric_monitor]
+      observed = DB[:postgres_int_metric_monitor]
         .where(postgres_server_id: aws_server.id).select_map(:observed_at)
       expect(observed).to all(be_within(60).of(Time.now))
     end
@@ -391,7 +400,7 @@ RSpec.describe Prog::Postgres::MeterBackupStorage do
 
   describe "#restamp_billable" do
     def observed(server, metric)
-      POSTGRES_MONITOR_DB[:postgres_int_metric_monitor]
+      DB[:postgres_int_metric_monitor]
         .where(postgres_server_id: server.id, metric_name: metric).get(:observed_at)
     end
 
@@ -475,7 +484,7 @@ RSpec.describe Prog::Postgres::MeterBackupStorage do
 
       nx.meter_batch(Time.now + 60)
 
-      expect(POSTGRES_MONITOR_DB[:postgres_int_metric_monitor].where(metric_name: described_class::BUCKET_SIZE_METRIC).count).to eq(3)
+      expect(DB[:postgres_int_metric_monitor].where(metric_name: described_class::BUCKET_SIZE_METRIC).count).to eq(3)
     end
 
     it "keeps the per-run cap inside what one provider call accepts" do

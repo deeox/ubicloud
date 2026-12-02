@@ -53,6 +53,7 @@ module Config
   override :clover_database_url_web, clover_database_url, string, clear: true
   override :clover_database_url_respirate, clover_database_url, string, clear: true
   override :clover_database_url_monitor, clover_database_url, string, clear: true
+  override :repartitioner_database_port, 5432, int
   mandatory :clover_column_encryption_key, base64, clear: true
   mandatory :clover_session_secret, base64, clear: true
   mandatory :rack_env, string
@@ -162,6 +163,8 @@ module Config
   optional :github_runner_service_project_id, uuid
   override :enable_github_workflow_poller, true, bool
   optional :github_runner_aws_location_id, uuid
+  optional :github_runner_gcp_location_id, uuid
+  optional :github_runner_gcp_private_subnet_id, uuid
   override :github_runner_aws_spot_instance_enabled, false, bool
   optional :github_runner_aws_spot_instance_max_price_per_vcpu, float
   override :github_runner_aws_spill_threshold_seconds, 30, int
@@ -193,10 +196,17 @@ module Config
   # VictoriaMetrics
   optional :victoria_metrics_service_project_id, uuid
   override :victoria_metrics_host_name, "metrics.ubicloud.com", string
-  override :victoria_metrics_version, "v1.149.0", string
+  override :victoria_metrics_version, "v1.157.0", string
   optional :victoria_metrics_endpoint_override, string
+  optional :api_metrics_service_project_id, uuid
+  optional :control_plane_metrics_service_project_id, uuid
   override :api_metrics_report_enabled, false, bool
+  override :control_plane_metrics_report_enabled, false, bool
   override :api_metrics_store_dir, File.join(Dir.pwd, "var", "api_metrics"), string
+
+  # Object growth reports (memory leak checking) (0 disables)
+  override :object_growth_report_interval, 0, int
+  override :object_growth_report_top, 20, int
 
   # Spdk
   override :spdk_version, "v23.09-ubi-0.3", string
@@ -232,8 +242,6 @@ module Config
   override :postgres_default_image_family, "ubuntu-2604", string
   # Private zones a PostgreSQL VPC endpoint may attach to its VPC must sit under one of these
   override :postgres_vpc_endpoint_dns_domains, "clickhouse.cloud,clickhouse-staging.com,clickhouse-dev.com", array(string)
-  override :postgres_monitor_database_url, Config.clover_database_url, string, clear: true
-  optional :postgres_monitor_database_root_certs, string
   optional :postgres_notification_email, string
   # ClickHouse fork: customer notification events to the CP NotificationEventQueue
   optional :chc_notification_queue_url, string
@@ -307,12 +315,15 @@ module Config
   optional :ubicloud_images_r2_access_key, string, clear: true
   optional :ubicloud_images_r2_secret_key, string, clear: true
 
-  override :github_ubuntu_2204_x64_aws_ami_version, "ami-029bfa2717bc076d5", string
-  override :github_ubuntu_2404_x64_aws_ami_version, "ami-0b366030b380c6f37", string
-  override :github_ubuntu_2604_x64_aws_ami_version, "ami-0cecbc34a4a386480", string
-  override :github_ubuntu_2204_arm64_aws_ami_version, "ami-09881ffe6d8b3f5f0", string
-  override :github_ubuntu_2404_arm64_aws_ami_version, "ami-07430566ab362965d", string
-  override :github_ubuntu_2604_arm64_aws_ami_version, "ami-0cda12701e090ac05", string
+  override :github_ubuntu_2204_x64_aws_ami_version, "ami-07c382512acb28097", string
+  override :github_ubuntu_2404_x64_aws_ami_version, "ami-04a39b939966cddfe", string
+  override :github_ubuntu_2604_x64_aws_ami_version, "ami-018f829e11b9e9952", string
+  override :github_ubuntu_2204_arm64_aws_ami_version, "ami-0d5dafd38d506fa00", string
+  override :github_ubuntu_2404_arm64_aws_ami_version, "ami-022049c9683cb3351", string
+  override :github_ubuntu_2604_arm64_aws_ami_version, "ami-07050887582e851f6", string
+  override :github_ubuntu_2204_x64_gce_image, "projects/ubicloud-images/global/images/github-ubuntu-2204-20261124-0-1", string
+  override :github_ubuntu_2404_x64_gce_image, "projects/ubicloud-images/global/images/github-ubuntu-2404-20261124-0-1", string
+  override :github_ubuntu_2604_x64_gce_image, "projects/ubicloud-images/global/images/github-ubuntu-2604-20261124-0-1", string
   override :postgres_gce_image_gcp_project_id, "ubicloud-images", string
 
   # Allocator

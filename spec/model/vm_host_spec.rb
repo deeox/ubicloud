@@ -25,6 +25,10 @@ RSpec.describe VmHost do
     expect(vm_host).not_to respond_to(:add_vhost_block_backend)
   end
 
+  it "lists only Vm::HostNexus labels as down strand labels" do
+    expect(VmHost::DOWN_STRAND_LABELS.map(&:to_sym) - Prog::Vm::HostNexus.labels).to eq []
+  end
+
   describe "#ip6_random_vm_network" do
     it "can generate random ipv6 subnets" do
       expect(vm_host.ip6_random_vm_network.contains(vm_host.ip6)).to be false
@@ -444,7 +448,7 @@ RSpec.describe VmHost do
       expect(DB[:ipv4_address].select_order_map(:ip).map(&:to_s)).to eq(["23.105.176.1", "23.105.176.2", "23.105.176.3"] + (65..126).map { "216.22.15.#{it}" })
 
       sn = Prog::SetupNftables.new(Strand.new(stack: [{"subject_id" => vm_host.id}], prog: "SetupNftables"))
-      expect(sn.sshable).to receive(:_cmd).with("sudo host/bin/setup-nftables.rb \\[\\\"23.105.176.1/32\\\",\\\"23.105.176.2/32\\\",\\\"23.105.176.3/32\\\",\\\"216.22.15.64/26\\\"\\]")
+      expect(sn.sshable).to receive(:_cmd).with("sudo host/bin/setup-nftables.rb \\[\\\"23.105.176.1/32\\\",\\\"23.105.176.2/32\\\",\\\"23.105.176.3/32\\\",\\\"216.22.15.64/26\\\"\\] \\[\\\"23.105.171.112\\\"\\]")
       expect { sn.start }.to exit({"msg" => "nftables was setup"})
     end
   end
@@ -513,6 +517,7 @@ RSpec.describe VmHost do
       allow(ssh_session).to receive(:_exec!).with("readlink -f /dev/disk/by-id/wwn-random-id1").and_return("sda")
       allow(ssh_session).to receive(:_exec!).with(dns_probe_cmd("8.8.8.8")).and_return(Net::SSH::Connection::Session::StringWithExitstatus.new("", 0))
       allow(ssh_session).to receive(:_exec!).with(dns_probe_cmd("2606:4700:4700::1111")).and_return(Net::SSH::Connection::Session::StringWithExitstatus.new("", 0))
+      allow(ssh_session).to receive(:_exec!).with("cat /proc/sys/kernel/tainted").and_return(Net::SSH::Connection::Session::StringWithExitstatus.new("0\n", 0))
     end
 
     it "checks pulse" do
@@ -525,6 +530,7 @@ RSpec.describe VmHost do
       expect(ssh_session).to receive(:_exec!).with("sudo rm #{file_path}").and_return(Net::SSH::Connection::Session::StringWithExitstatus.new("", 0))
       expect(ssh_session).to receive(:_exec!).with("journalctl -kS -1min --no-pager").and_return(Net::SSH::Connection::Session::StringWithExitstatus.new("random ok logs", 0))
       expect(ssh_session).to receive(:_exec!).with("cat /sys/devices/system/clocksource/clocksource0/available_clocksource").and_return(Net::SSH::Connection::Session::StringWithExitstatus.new("tsc hpet acpi_pm \n", 0))
+      expect(ssh_session).to receive(:_exec!).with("timeout 10 sudo systemctl show --property=SystemState --value").and_return(Net::SSH::Connection::Session::StringWithExitstatus.new("running\n", 0))
       expect(vm_host.check_pulse(session:, previous_pulse: pulse)[:reading]).to eq("up")
 
       expect(ssh_session).to receive(:_exec!).with("readlink -f /dev/disk/by-id/wwn-random-id1").and_raise Sshable::SshError
@@ -590,6 +596,7 @@ RSpec.describe VmHost do
       stub_empty_lsblk
       expect(ssh_session).to receive(:_exec!).with("journalctl -kS -1min --no-pager").and_return(Net::SSH::Connection::Session::StringWithExitstatus.new("", 0))
       expect(ssh_session).to receive(:_exec!).with("cat /sys/devices/system/clocksource/clocksource0/available_clocksource").and_return(Net::SSH::Connection::Session::StringWithExitstatus.new("tsc\n", 0))
+      expect(ssh_session).to receive(:_exec!).with("timeout 10 sudo systemctl show --property=SystemState --value").and_return(Net::SSH::Connection::Session::StringWithExitstatus.new("running\n", 0))
     end
 
     it "checks pulse with nvme errors" do
@@ -741,6 +748,73 @@ RSpec.describe VmHost do
       expect(ssh_session).to receive(:_exec!).with(dns_probe_cmd("8.8.8.8")).and_raise(IOError.new("closed stream"))
       expect { vm_host.check_pulse(session:, previous_pulse: {}) }.to raise_error(IOError)
     end
+
+    def stub_smartctl_sda_fails(times: 1)
+      expect(ssh_session).to receive(:_exec!).with("sudo smartctl -j -H /dev/sda -d scsi | jq .smart_status.passed").and_return(Net::SSH::Connection::Session::StringWithExitstatus.new("false\n", 0)).exactly(times).times
+    end
+
+    def stub_kernel_taint(value, times: 1)
+      expect(ssh_session).to receive(:_exec!).with("cat /proc/sys/kernel/tainted").and_return(Net::SSH::Connection::Session::StringWithExitstatus.new("#{value}\n", 0)).exactly(times).times
+    end
+
+    def assemble_kernel_taint_page
+      Prog::PageNexus.assemble("#{vm_host.ubid} kernel tainted (oops): investigate", ["VmHostKernelTainted", vm_host.id], vm_host.ubid, resource_id: vm_host.id, severity: "warning")
+      Page.from_tag_parts("VmHostKernelTainted", vm_host.id)
+    end
+
+    it "resolves an active kernel taint page when no paged flag is set" do
+      page = assemble_kernel_taint_page
+      stub_smartctl_sda_fails
+      stub_kernel_taint(4096)
+      pulse = vm_host.check_pulse(session:, previous_pulse: {})
+      expect(pulse[:kernel_taint_flags]).to eq([])
+      expect(page.resolve_set?(cached: false)).to be true
+    end
+
+    it "pages with the names of the paged kernel taint flags" do
+      stub_smartctl_sda_fails
+      stub_kernel_taint(16 | 32 | 128 | 4096 | 16384)
+      pulse = vm_host.check_pulse(session:, previous_pulse: {})
+      expect(pulse[:kernel_taint_flags]).to eq(["machine check", "bad page", "oops", "soft lockup"])
+      page = Page.from_tag_parts("VmHostKernelTainted", vm_host.id)
+      expect(page.severity).to eq("warning")
+      expect(page.summary).to eq("#{vm_host.ubid} kernel tainted (machine check, bad page, oops, soft lockup): investigate")
+      expect(page.details["taint"]).to eq(20656)
+      expect(page.resource_id).to eq(vm_host.id)
+    end
+
+    it "keeps an operator's resolve of the kernel taint page while the paged flags stay the same" do
+      page = assemble_kernel_taint_page
+      page.incr_resolve
+      stub_smartctl_sda_fails
+      stub_kernel_taint(128 | 512)
+      pulse = vm_host.check_pulse(session:, previous_pulse: {kernel_taint_flags: ["oops"]})
+      expect(pulse[:kernel_taint_flags]).to eq(["oops"])
+      expect(page.resolve_set?(cached: false)).to be true
+    end
+
+    it "updates the kernel taint page when a paged flag is added" do
+      page = assemble_kernel_taint_page
+      stub_smartctl_sda_fails
+      stub_kernel_taint(128 | 16384)
+      vm_host.check_pulse(session:, previous_pulse: {kernel_taint_flags: ["oops"]})
+      expect(page.reload.summary).to eq("#{vm_host.ubid} kernel tainted (oops, soft lockup): investigate")
+    end
+
+    it "keeps the previous kernel taint flags when the taint cannot be read" do
+      stub_health_checks_pass
+      expect(ssh_session).to receive(:_exec!).with("cat /proc/sys/kernel/tainted").and_raise(Sshable::SshError.new("cmd", "", "", nil, nil))
+      expect(Clog).to receive(:emit).with("Kernel taint read exception on VmHost #{vm_host.ubid}", instance_of(Hash)).and_call_original
+      pulse = vm_host.check_pulse(session:, previous_pulse: {kernel_taint_flags: ["oops"]})
+      expect(pulse[:kernel_taint_flags]).to eq(["oops"])
+      expect(Page.count).to eq(0)
+    end
+
+    it "reraises connection errors from the kernel taint read" do
+      stub_smartctl_sda_fails
+      expect(ssh_session).to receive(:_exec!).with("cat /proc/sys/kernel/tainted").and_raise(IOError.new("closed stream"))
+      expect { vm_host.check_pulse(session:, previous_pulse: {}) }.to raise_error(IOError)
+    end
   end
 
   describe "#check_clock_source" do
@@ -759,6 +833,19 @@ RSpec.describe VmHost do
       expect(ssh_session).to receive(:_exec!).with("cat /sys/devices/system/clocksource/clocksource0/available_clocksource").and_return(Net::SSH::Connection::Session::StringWithExitstatus.new("hpet acpi_pm \n", 0))
       expect(Clog).to receive(:emit).with("unexpected clock source", Hash).and_call_original
       expect(vm_host.check_clock_source(ssh_session)).to be false
+    end
+  end
+
+  describe "#check_systemd_responds" do
+    it "succeeds if systemctl answers" do
+      expect(ssh_session).to receive(:_exec!).with("timeout 10 sudo systemctl show --property=SystemState --value").and_return(Net::SSH::Connection::Session::StringWithExitstatus.new("running\n", 0))
+      expect(vm_host.check_systemd_responds(ssh_session)).to be true
+    end
+
+    it "fails if systemctl times out" do
+      expect(ssh_session).to receive(:_exec!).with("timeout 10 sudo systemctl show --property=SystemState --value").and_return(Net::SSH::Connection::Session::StringWithExitstatus.new("", 124))
+      expect(Clog).to receive(:emit).with("systemd does not respond", {systemd_not_responding: {vm_host_ubid: vm_host.ubid}}).and_call_original
+      expect(vm_host.check_systemd_responds(ssh_session)).to be false
     end
   end
 

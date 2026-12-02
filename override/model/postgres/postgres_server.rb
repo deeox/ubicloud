@@ -17,9 +17,12 @@ class PostgresServer
       end
       return if rows.empty?
 
-      POSTGRES_MONITOR_DB[:postgres_int_metric_monitor]
-        .insert_conflict(target: [:postgres_server_id, :metric_name], update: {value: Sequel[:excluded][:value], observed_at: Sequel[:excluded][:observed_at]})
-        .multi_insert(rows)
+      # Callers run inside a transaction, which a failed write would abort.
+      DB.transaction(savepoint: true) do
+        DB[:postgres_int_metric_monitor]
+          .insert_conflict(target: [:postgres_server_id, :metric_name], update: {value: Sequel[:excluded][:value], observed_at: Sequel[:excluded][:observed_at]})
+          .multi_insert(rows)
+      end
     rescue Sequel::Error => ex
       Clog.emit("postgres cp metric write failed", Util.exception_to_hash(ex, into:
         {servers: values_by_server_id.length, ubids: values_by_server_id.keys.first(3).map { UBID.to_ubid(it) }}))
@@ -182,19 +185,21 @@ class PostgresServer
     end
 
     def cp_metric_monitor_ds
-      POSTGRES_MONITOR_DB[:postgres_int_metric_monitor].where(postgres_server_id: id)
+      DB[:postgres_int_metric_monitor].where(postgres_server_id: id)
     end
 
-    def before_destroy
+    # After the row delete, which waits out a metering write holding the row's share lock.
+    def after_destroy
       super
       cp_metric_monitor_ds.delete
     end
 
-    # Drops the old bucket's measurement. Twice, because super stops wal-g over
-    # ssh and a metering wake can land in that window, causing wrong billing.
+    # Lock first: meter_batch share-locks the servers it writes and skips locked ones.
     def switch_to_new_timeline(...)
-      drop_backup_metrics
-      super.tap { drop_backup_metrics }
+      this.for_no_key_update.get(:id)
+      super.tap do
+        cp_metric_monitor_ds.where(metric_name: [BACKUP_BUCKET_SIZE_METRIC, BACKUP_BILLABLE_METRIC, BACKUP_LSN_METRIC]).delete
+      end
     end
 
     def configure_hash
@@ -348,13 +353,6 @@ class PostgresServer
 
     def aws_cross_region_s3_policy_arn(tl)
       "arn:aws:iam::#{vm.location.location_credential_aws.aws_iam_account_id}:policy/#{aws_cross_region_s3_policy_name(tl)}"
-    end
-
-    # Best-effort: a monitor database outage must not fail a failover or restore.
-    def drop_backup_metrics
-      cp_metric_monitor_ds.where(metric_name: [BACKUP_BUCKET_SIZE_METRIC, BACKUP_BILLABLE_METRIC, BACKUP_LSN_METRIC]).delete
-    rescue Sequel::Error => ex
-      Clog.emit("postgres cp metric delete failed", Util.exception_to_hash(ex, into: {ubid:}))
     end
 
     def record_cp_pulse(value)

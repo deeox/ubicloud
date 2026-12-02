@@ -21,7 +21,7 @@ RSpec.describe Option do
 
   describe ".locations" do
     it "orders visible locations by display name so the default location is stable" do
-      expect(described_class.locations.map(&:display_name)).to eq(%w[eu-central-h1 eu-north-h1 us-east-a2])
+      expect(described_class.locations.map(&:display_name)).to eq(%w[eu-central-h1 us-east-a2])
     end
   end
 
@@ -74,8 +74,18 @@ RSpec.describe Option do
       end
     end
 
+    it "keeps the runner only n4d family out of the Postgres options" do
+      expect(Option::GCP_FAMILY_VM_CONFIG).to have_key("n4d-standard")
+      expect(Option::POSTGRES_FAMILY_OPTIONS).not_to have_key("n4d-standard")
+      expect(Option::POSTGRES_SIZE_OPTIONS.keys.grep(/\An4d/)).to be_empty
+      expect(Option::VmSizes.select { it.family == "n4d-standard" }.map(&:name)).to eq(%w[n4d-standard-8 n4d-standard-16 n4d-standard-32])
+      expect(described_class.gcp_instance_type_name("n4d-standard", 16, lssd: false)).to eq("n4d-standard-16")
+      expect(described_class.gcp_local_ssd_count("n4d-standard", 16, 0)).to eq(0)
+      expect(described_class.gcp_on_host_maintenance("n4d-standard", 32)).to eq("MIGRATE")
+    end
+
     it "has matching size options for each GCP family and vcpu" do
-      Option::GCP_STORAGE_SIZE_OPTIONS.each do |family, vcpu_map|
+      Option::GCP_STORAGE_SIZE_OPTIONS.slice(*Option::GCP_FAMILY_OPTIONS).each do |family, vcpu_map|
         vcpu_map.each_key do |vcpu|
           size_name = "#{family}-#{vcpu}"
           expect(Option::POSTGRES_SIZE_OPTIONS).to have_key(size_name), "Missing POSTGRES_SIZE_OPTIONS entry for #{size_name}"
@@ -167,6 +177,7 @@ RSpec.describe Option do
         "n2-highmem-4xlssd" => {2 => [375], 4 => [750], 8 => [1500], 16 => [3000], 32 => [6000], 48 => [9000]},
         "n2-highmem-8xlssd" => {2 => [750], 4 => [1500], 8 => [3000], 16 => [6000], 32 => [9000]},
         "n2-highmem-16xlssd" => {2 => [1500], 4 => [3000], 8 => [6000], 16 => [9000]},
+        "n4d-standard" => {8 => [0], 16 => [0], 32 => [0]},
       })
     end
 
@@ -218,7 +229,7 @@ RSpec.describe Option do
     # Kept by hand from Google's docs, since no API serves the limits: a
     # family or size added to the config without them fails here.
     it "records Hyperdisk limits for every machine type a jolt server boots" do
-      booted = described_class::GCP_FAMILY_VM_CONFIG.flat_map { |family, config| config[:shapes].keys.map { described_class.gcp_instance_type_name(family, it) } }
+      booted = described_class::GCP_FAMILY_VM_CONFIG.slice(*described_class::GCP_FAMILY_OPTIONS).flat_map { |family, config| config[:shapes].keys.map { described_class.gcp_instance_type_name(family, it) } }
       expect(booted - described_class::GCP_MACHINE_TYPES.keys).to eq([])
     end
   end

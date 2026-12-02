@@ -712,11 +712,27 @@ class CloverAdmin < Roda
         end
       end
 
+      action "add_locked_domain", "Add Locked Domain" do
+        flash "Added locked domain"
+        param :domain, typecast: :nonempty_str!
+        run do |obj, domain|
+          obj.add_locked_domain(domain:)
+        end
+      end
+
       action "remove_allowed_domain", "Remove Allowed Domain" do
         flash "Removed allowed domain"
         param :domain, typecast: :nonempty_str!, type: "select", add_blank: true, required: true, options: ->(obj) { obj.allowed_domains }
         run do |obj, domain|
           obj.remove_allowed_domain(domain)
+        end
+      end
+
+      action "remove_locked_domain", "Remove Locked Domain" do
+        flash "Removed locked domain"
+        param :domain, typecast: :nonempty_str!, type: "select", add_blank: true, required: true, options: ->(obj) { obj.locked_domains_dataset.select_order_map(:domain) }
+        run do |obj, domain|
+          obj.remove_locked_domain(domain)
         end
       end
     end
@@ -1932,7 +1948,8 @@ class CloverAdmin < Roda
           Prog.const_get(prog).assemble(image_name:, version:, arch:, concurrency:,
             exclude_minio_hosts:, exclude_vm_host_ids:, pause_stages:, started_by:)
         else
-          Prog.const_get(prog).assemble(started_by:, auto_exit: typecast_params.bool("auto_exit", false))
+          gap = typecast_params.pos_int!("gap")
+          Prog.const_get(prog).assemble(gap:, started_by:, auto_exit: typecast_params.bool("auto_exit", false))
         end
 
         flash["notice"] = "Started rollout strand: #{st.ubid}"
@@ -2196,6 +2213,16 @@ class CloverAdmin < Roda
       aws_vcpus_expr = aws_location_id ? Sequel.function(:coalesce, Sequel.function(:sum, r_vcpus).filter(Sequel[:r][:location_id] => aws_location_id), 0) : Sequel.cast(0, Integer)
       no_alien_expr = Sequel.cast(Sequel.pg_jsonb_op(Sequel[:p][:feature_flags]).get_text("no_alien_runners"), :boolean)
 
+      gcp_size_exprs = []
+      if @arch == "x64"
+        gcp_location_id = Config.github_runner_gcp_location_id
+        gcp_size_exprs.concat([8, 16, 32].map { count_f.call(Sequel[:v][:location_id] => gcp_location_id, v_vcpus => it).as(:"g#{it}") })
+        @gcp_vcpus, @gcp_runners = Vm.where(location_id: gcp_location_id).get([
+          Sequel.function(:coalesce, Sequel.function(:sum, :vcpus), 0).as(:vcpus),
+          Sequel.function(:count).*.as(:runners),
+        ])
+      end
+
       @data = DB.from(runners.as(:r))
         .left_join(Sequel[:github_installation].as(:i), id: Sequel[:r][:installation_id])
         .left_join(Sequel[:project].as(:p), id: Sequel[:i][:project_id])
@@ -2222,6 +2249,7 @@ class CloverAdmin < Roda
           *standard_sizes.map { count_f.call(v_family => "standard", v_vcpus => it).as(:"s#{it}") },
           *premium_sizes.map { count_f.call(v_family => "premium", v_vcpus => it).as(:"p#{it}") },
           *alien_sizes.map { count_f.call(v_family.like("m%") & Sequel.expr(v_vcpus => it)).as(:"a#{it}") },
+          *gcp_size_exprs,
         )
         .group(Sequel[:i][:id], Sequel[:i][:name], family_expr, :quota, :aws_quota, :no_alien)
         .reverse(:runner_vcpus, :vm_vcpus)
@@ -2240,52 +2268,62 @@ class CloverAdmin < Roda
     end
 
     r.get "github-runner-revenue" do
-      @weeks = (typecast_params.pos_int("weeks") || 8).clamp(1, 52)
+      if typecast_params.str("period") == "day"
+        @period = "day"
+        period_days = 1
+      else
+        @period = "week"
+        period_days = 7
+      end
+      runner_rates = BillingRate.from_resource_type("GitHubRunnerMinutes").to_h { [it["id"], it] }
       @first_day = Date.new(2026, 11, 24)
       end_date = Date.today
-      recorded_weeks = ((end_date - @first_day).to_i / 7).clamp(0, nil)
-      week_count = [@weeks, recorded_weeks].min
-      begin_date = end_date - 7 * week_count
+      billed_since = runner_rates.each_value.map { it["active_from"] }.min.to_date
+      max_count = (end_date - billed_since).to_i / period_days
+      @count = [typecast_params.pos_int("count") || 8, max_count].min
+      begin_date = end_date - period_days * @count
       day = Sequel.function(:lower, :span)
       tags = Sequel.pg_jsonb_op(:resource_tags)
-      sum_aws_minutes = ->(family) { Sequel.function(:sum, Sequel.function(:coalesce, tags.get_text("aws_#{family}_minutes").cast(:integer), 0)) }
-      runner_rates = BillingRate.from_resource_type("GitHubRunnerMinutes").to_h { [it["id"], it] }
+      tag_minutes = ->(key) { Sequel.function(:coalesce, tags.get_text(key).cast(:integer), 0) }
+      sum_spilled_minutes = ->(family) { Sequel.function(:sum, tag_minutes.call("aws_#{family}_minutes") + tag_minutes.call("gcp_#{family}_minutes")) }
 
       records = DB[:billing_record]
         .where(billing_rate_id: runner_rates.keys)
         .where { Sequel.pg_range(it.span).overlaps(Sequel.pg_range(begin_date.to_time...end_date.to_time)) }
         .select_group(day.as(:day), :billing_rate_id)
         .select_append { sum(:amount).as(:minutes) }
-        .select_append(sum_aws_minutes.call("standard").as(:aws_standard_minutes), sum_aws_minutes.call("premium").as(:aws_premium_minutes))
+        .select_append(sum_spilled_minutes.call("standard").as(:spilled_standard_minutes), sum_spilled_minutes.call("premium").as(:spilled_premium_minutes))
         .all
 
-      weeks = Array.new(week_count) do |i|
-        {begin_date: end_date - 7 * (i + 1), metal_standard: 0, spilled_standard: 0, metal_premium: 0, spilled_premium: 0}
+      buckets = Array.new(@count) do |i|
+        bucket_begin = end_date - period_days * (i + 1)
+        {begin_date: bucket_begin, split_recorded: bucket_begin >= @first_day, metal_standard: 0, spilled_standard: 0, metal_premium: 0, spilled_premium: 0}
       end
       records.each do |row|
-        week = weeks[(end_date - row[:day].to_date - 1).to_i / 7]
+        bucket = buckets[(end_date - row[:day].to_date - 1).to_i / period_days]
         rate = runner_rates[row[:billing_rate_id]]
         price = rate["unit_price"]
-        week[:spilled_standard] += row[:aws_standard_minutes] * price
-        week[:spilled_premium] += row[:aws_premium_minutes] * price
-        metal_revenue = (row[:minutes] - row[:aws_standard_minutes] - row[:aws_premium_minutes]) * price
+        bucket[:spilled_standard] += row[:spilled_standard_minutes] * price
+        bucket[:spilled_premium] += row[:spilled_premium_minutes] * price
+        metal_revenue = (row[:minutes] - row[:spilled_standard_minutes] - row[:spilled_premium_minutes]) * price
         if rate["resource_family"].start_with?("premium")
-          week[:metal_premium] += metal_revenue
+          bucket[:metal_premium] += metal_revenue
         else
-          week[:metal_standard] += metal_revenue
+          bucket[:metal_standard] += metal_revenue
         end
       end
 
-      @data = weeks.map do |week|
-        spilled = week[:spilled_standard] + week[:spilled_premium]
-        total = week[:metal_standard] + week[:metal_premium] + spilled
-        spilled_share = total.zero? ? "-" : format("%.1f%%", spilled * 100 / total)
+      split_cost = ->(bucket, key) { bucket[:split_recorded] ? table_cost(bucket[key]) : "-" }
+      @data = buckets.map do |bucket|
+        spilled = bucket[:spilled_standard] + bucket[:spilled_premium]
+        total = bucket[:metal_standard] + bucket[:metal_premium] + spilled
+        spilled_share = (bucket[:split_recorded] && !total.zero?) ? format("%.1f%%", spilled * 100 / total) : "-"
         {
-          "Week" => week[:begin_date].to_s,
-          "Metal Standard" => table_cost(week[:metal_standard]),
-          "Spilled Standard" => table_cost(week[:spilled_standard]),
-          "Metal Premium" => table_cost(week[:metal_premium]),
-          "Spilled Premium" => table_cost(week[:spilled_premium]),
+          @period.capitalize => bucket[:begin_date].to_s,
+          "Metal Standard" => split_cost.call(bucket, :metal_standard),
+          "Spilled Standard" => split_cost.call(bucket, :spilled_standard),
+          "Metal Premium" => split_cost.call(bucket, :metal_premium),
+          "Spilled Premium" => split_cost.call(bucket, :spilled_premium),
           "Total" => table_cost(total),
           "Spilled Share" => spilled_share,
         }
@@ -2664,10 +2702,29 @@ class CloverAdmin < Roda
         @month = @months.first
       end
 
+      month_invoices = Invoice.where(status: "unpaid").where(month => @month)
+
+      now = Time.now.utc
+      month_begin = Time.utc(now.year, now.month)
+      usage_begin = Sequel.function(:greatest, Sequel.function(:lower, :span), month_begin)
+      usage_end = Sequel.function(:coalesce, Sequel.function(:upper, :span), now)
+      usage_minutes = Sequel.extract(:epoch, usage_end - usage_begin) / 60
+      current_usage = Hash.new(0)
+      BillingRecord
+        .where(project_id: month_invoices.select(:project_id))
+        .overlapping(month_begin, now)
+        .select_group(:project_id, :billing_rate_id)
+        .select_append(Sequel.function(:sum, :amount).as(:amount), Sequel.function(:sum, Sequel[:amount] * usage_minutes).as(:amount_minutes))
+        .naked
+        .each do |row|
+          rate = BillingRate.from_id(row[:billing_rate_id])
+          quantity = (rate["billed_by"] == "amount") ? row[:amount] : row[:amount_minutes]
+          current_usage[row[:project_id]] += quantity * rate["unit_price"]
+        end
+
       unpaid_counts = unpaid.group_and_count(:project_id)
       cost = Sequel.cast(Sequel.pg_jsonb_op(:content).get_text("cost"), :numeric)
-      @data = Invoice
-        .where(status: "unpaid").where(month => @month)
+      @data = month_invoices
         .join(unpaid_counts.as(:uc), project_id: :project_id)
         .select_all(:invoice)
         .select_append(Sequel[:uc][:count].as(:unpaid_count))
@@ -2678,6 +2735,7 @@ class CloverAdmin < Roda
             "Name" => invoice.content.dig("billing_info", "name"),
             "Email" => invoice.content.dig("billing_info", "email"),
             "Amount" => table_cost(invoice.cost),
+            "Current Usage" => table_cost(current_usage[invoice.project_id]),
             "Unpaid Invoices" => invoice[:unpaid_count],
             "Failed Charges" => invoice.content["failed_charge_attempts"]&.length || 0,
             "Charge" => table_form_button("Charge", action: "/model/Invoice/#{invoice.ubid}/charge", method: "post"),
@@ -2818,6 +2876,19 @@ class CloverAdmin < Roda
     r.get "table-row-counts" do
       @table_row_counts = DB.loose_counts("public")
       view("table_row_counts")
+    end
+
+    r.is "register-oidc-provider" do
+      r.get do
+        view("register_oidc_provider")
+      end
+
+      r.post do
+        nickname, config_url, client_id, client_secret = typecast_params.nonempty_str!(%w[nickname config_url client_id client_secret])
+        op = OidcProvider.register(nickname, config_url, client_id:, client_secret:)
+        flash["notice"] = "OidcProvider created"
+        r.redirect "/model/OidcProvider/#{op.ubid}"
+      end
     end
 
     r.root do

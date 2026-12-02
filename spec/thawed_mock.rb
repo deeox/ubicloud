@@ -40,9 +40,10 @@ module ThawedMock
 
   # Ruby Core Classes
   allow_mocking(ENV, :[])
-  allow_mocking(File, :exist?, :open, :rename, :write)
+  allow_mocking(File, :exist?, :open, :read, :rename, :write)
   allow_mocking(IO, :popen)
   allow_mocking(Kernel, :exit, :exit!, :URI)
+  allow_mocking(RubyVM::YJIT, :enabled?, :runtime_stats)
   allow_mocking(Thread, :new, :list)
   allow_mocking(Time, :now)
 

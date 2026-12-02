@@ -39,11 +39,19 @@ jobs:
           echo "Billing-rate overrides are up to date."
 
   availability-coverage:
-    name: AWS billing rates cover instance availability
+    name: ${{ matrix.label }} billing rates cover instance availability
     runs-on: ubuntu-latest
     permissions:
       contents: read
       pull-requests: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - provider: aws
+            label: AWS
+          - provider: gcp
+            label: GCP
     steps:
       - name: Check out code
         uses: actions/checkout@v7
@@ -59,7 +67,8 @@ jobs:
         id: coverage
         env:
           COVERAGE_REPORT_PATH: ${{ runner.temp }}/billing_coverage_report.md
-        run: ruby bin/check_billing_rate_availability_coverage.rb
+          PROVIDER: ${{ matrix.provider }}
+        run: ruby bin/check_billing_rate_availability_coverage.rb "$PROVIDER"
 
       - name: Sync coverage comment on PR
         if: ${{ always() && github.event_name == 'pull_request' }}
@@ -69,13 +78,16 @@ jobs:
           OUTCOME: ${{ steps.coverage.outcome }}
           PR: ${{ github.event.pull_request.number }}
           REPO: ${{ github.repository }}
+          PROVIDER: ${{ matrix.provider }}
         run: |
           if [ ! -f "$REPORT" ]; then
             echo "No coverage report produced; nothing to comment."
             exit 0
           fi
-          marker="<!-- billing-rate-availability-coverage -->"
-          existing="$(gh api "repos/$REPO/issues/$PR/comments" --jq "map(select(.body | contains(\"$marker\"))) | .[0].id // empty")"
+          marker="<!-- billing-rate-availability-coverage-$PROVIDER -->"
+          # --paginate applies --jq per page, so take the first id across pages here.
+          existing="$(gh api --paginate "repos/$REPO/issues/$PR/comments" --jq ".[] | select(.body | contains(\"$marker\")) | .id")"
+          existing="${existing%%$'\n'*}"
           if [ "$OUTCOME" = "failure" ]; then
             # Gap found: create the comment, or update it in place if it already exists.
             if [ -n "$existing" ]; then
@@ -95,12 +107,20 @@ jobs:
           fi
 
   new-instance-availability:
-    name: New instance types available in regions
+    name: New ${{ matrix.label }} instance types available in regions
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     permissions:
       contents: read
       pull-requests: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - provider: aws
+            label: AWS
+          - provider: gcp
+            label: GCP
     steps:
       - name: Check out code
         uses: actions/checkout@v7
@@ -119,11 +139,12 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           BASE_AVAILABILITY_PATH: ${{ runner.temp }}/base_instance_availability.yml
           NEW_AVAILABILITY_REPORT_PATH: ${{ runner.temp }}/new_availability_report.md
+          PROVIDER: ${{ matrix.provider }}
         run: |
           if git cat-file -e "$BASE_SHA:config/instance_availability.yml" 2>/dev/null; then
             git show "$BASE_SHA:config/instance_availability.yml" > "$BASE_AVAILABILITY_PATH"
           fi
-          ruby bin/check_new_instance_availability.rb
+          ruby bin/check_new_instance_availability.rb "$PROVIDER"
 
       - name: Sync new-availability comment on PR
         if: ${{ always() }}
@@ -133,10 +154,13 @@ jobs:
           STATE: ${{ steps.newavail.outputs.state }}
           PR: ${{ github.event.pull_request.number }}
           REPO: ${{ github.repository }}
+          PROVIDER: ${{ matrix.provider }}
         run: |
           [ -f "$REPORT" ] || { echo "No new-availability report; nothing to comment."; exit 0; }
-          marker="<!-- new-instance-availability -->"
-          existing="$(gh api "repos/$REPO/issues/$PR/comments" --jq "map(select(.body | contains(\"$marker\"))) | .[0].id // empty")"
+          marker="<!-- new-instance-availability-$PROVIDER -->"
+          # --paginate applies --jq per page, so take the first id across pages here.
+          existing="$(gh api --paginate "repos/$REPO/issues/$PR/comments" --jq ".[] | select(.body | contains(\"$marker\")) | .id")"
+          existing="${existing%%$'\n'*}"
           if [ "$STATE" = "alert" ]; then
             # New (region, family) pairs added: create, or update in place if present.
             if [ -n "$existing" ]; then

@@ -153,6 +153,9 @@ module Option
   n2_4xlssd_shapes = {2 => 1, 4 => 2, 8 => 4, 16 => 8, 32 => 16, 48 => 24}
   n2_8xlssd_shapes = {2 => 2, 4 => 4, 8 => 8, 16 => 16, 32 => 24}
   n2_16xlssd_shapes = {2 => 4, 4 => 8, 8 => 16, 16 => 24}
+  # n4d takes no local SSD and boots only from Hyperdisk. GitHub runners use
+  # it, so it stays out of the Postgres options.
+  n4d_shapes = {8 => 0, 16 => 0, 32 => 0}
 
   # shapes maps a vcpu count to the number of bundled local SSDs, not to a
   # storage size: the size is that count times ssd_gib. Families without an
@@ -183,6 +186,8 @@ module Option
     "n2-highmem-4xlssd" => {gce_prefix: "n2-highmem", gce_suffix: nil, arch: "x64", mem_ratio: 8, ssd_gib: 375, shapes: n2_4xlssd_shapes},
     "n2-highmem-8xlssd" => {gce_prefix: "n2-highmem", gce_suffix: nil, arch: "x64", mem_ratio: 8, ssd_gib: 375, shapes: n2_8xlssd_shapes},
     "n2-highmem-16xlssd" => {gce_prefix: "n2-highmem", gce_suffix: nil, arch: "x64", mem_ratio: 8, ssd_gib: 375, shapes: n2_16xlssd_shapes},
+    "n4d-standard" => {gce_prefix: "n4d-standard", gce_suffix: nil, arch: "x64", mem_ratio: 4, ssd_gib: 375, shapes: n4d_shapes, boot_disk_type: "hyperdisk-balanced", runner_only: true,
+                       missing_zones: ["europe-west3-c"]},
   }.freeze
 
   # GCE can live migrate a VM with at most this much attached local SSD.
@@ -196,7 +201,7 @@ module Option
     (total_gib > GCP_LIVE_MIGRATION_MAX_LOCAL_SSD_GIB) ? "TERMINATE" : "MIGRATE"
   end
 
-  GCP_FAMILY_OPTIONS = GCP_FAMILY_VM_CONFIG.keys.freeze
+  GCP_FAMILY_OPTIONS = GCP_FAMILY_VM_CONFIG.reject { |_, config| config[:runner_only] }.keys.freeze
 
   # What AWS publishes per instance type: local disks as [count, size_gb]
   # and EBS limits. bin/generate_instance_availability.rb writes it.
@@ -347,7 +352,7 @@ module Option
     ["hobby", 2, 4],
   ].concat(AWS_FAMILY_VM_CONFIG.select { |family, _| POSTGRES_FAMILY_OPTIONS.key?(family) }.flat_map { |family, config|
     config[:vcpus].map { |vcpu| [family, vcpu, vcpu * config[:mem_ratio]] }
-  }).concat(GCP_FAMILY_VM_CONFIG.flat_map { |family, config|
+  }).concat(GCP_FAMILY_VM_CONFIG.slice(*GCP_FAMILY_OPTIONS).flat_map { |family, config|
     config[:shapes].keys.map { |vcpu| [family, vcpu, gcp_memory_gib(family, vcpu)] }
   }).to_h do |args|
     name = if AWS_FAMILY_OPTIONS.include?(args[0])

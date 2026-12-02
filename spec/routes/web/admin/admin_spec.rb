@@ -2409,7 +2409,7 @@ RSpec.describe CloverAdmin do
     end
   end
 
-  it "allows adding and removing allowed domains for OidcProviders" do
+  it "allows adding and removing allowed and locked domains for OidcProviders" do
     op = OidcProvider.create(
       display_name: "TestOIDC",
       client_id: "client_id_test",
@@ -2443,9 +2443,22 @@ RSpec.describe CloverAdmin do
     expect(page.all("#allowed-domains li").map(&:text)).to eq []
 
     expect(page.all("#locked-domains li").map(&:text)).to eq []
-    LockedDomain.create(domain: "foo.com", oidc_provider_id: op.id)
-    page.refresh
+
+    click_link "Add Locked Domain"
+
+    fill_in "domain", with: "foo.com"
+    click_button "Add Locked Domain"
+    expect(page).to have_flash_notice("Added locked domain")
+    expect(LockedDomain.where(oidc_provider_id: op.id).select_order_map(:domain)).to eq ["foo.com"]
     expect(page.all("#locked-domains li").map(&:text)).to eq ["foo.com"]
+
+    click_link "Remove Locked Domain"
+
+    select "foo.com"
+    click_button "Remove Locked Domain"
+    expect(page).to have_flash_notice("Removed locked domain")
+    expect(LockedDomain.where(oidc_provider_id: op.id).count).to eq 0
+    expect(page.all("#locked-domains li").map(&:text)).to eq []
   end
 
   it "supports setting quota of Project" do
@@ -2750,7 +2763,17 @@ RSpec.describe CloverAdmin do
       st = Strand.first(prog: "RolloutRhizome")
       expect(page).to have_flash_notice("Started rollout strand: #{st.ubid}")
       expect(page.all(".rollouts-table td").map(&:text)).to eq ["RolloutRhizome", "start", "0", st.ubid, "admin", "{}", "", "", ""]
+      expect(st.stack[0]["gap"]).to eq 30
       expect(st.stack[0]["auto_exit"]).to be true
+    end
+
+    it "allows creation of rhizome rollout strands with a custom gap" do
+      fill_in "rhizome_gap", with: "5"
+      click_button "Start Rhizome Rollout"
+
+      st = Strand.first(prog: "RolloutRhizome")
+      expect(page).to have_flash_notice("Started rollout strand: #{st.ubid}")
+      expect(st.stack[0]["gap"]).to eq 5
     end
 
     it "allows creation of rhizome rollout strands with auto exit disabled" do
@@ -3521,7 +3544,7 @@ RSpec.describe CloverAdmin do
     click_link "GitHub Runner VM Usage"
     expect(page.title).to eq "Ubicloud Admin - GitHub Runner x64 VM Usage"
     expect(page).to have_link "Show arm64"
-    expect(page).to have_css("p", exact_text: "standard: vcpu 25.0%, hugepage 4.27%, spilled vcpus 12, spilled runners 2, total AWS VPCs 1 - premium: vcpu 50.0%, hugepage 4.27%")
+    expect(page).to have_css("p", exact_text: "standard: vcpu 25.0%, hugepage 4.27% - premium: vcpu 50.0%, hugepage 4.27% - aws: vcpus 12, runners 2, VPCs 1 - gcp: vcpus 0, runners 0")
     expect(page).to have_css(".github-runner-usage details#github-runner-usage-family-sizes:not([open]) summary", text: "Show sizes")
     expect(page.all("#content td").map(&:text)).to eq [
       "TOTAL", "", "400",
@@ -3530,16 +3553,46 @@ RSpec.describe CloverAdmin do
       "1", "0", "0", "0", "0", "0",
       "0", "1", "0", "0", "0",
       "0", "0", "1", "0", "1",
+      "0", "0", "0",
       "test-installation", "premium", "400",
       "2", "1", "1", "0", "1", "0",
       "46 / 46", "34 / 46", "30 / 128",
       "1", "0", "0", "0", "0", "0",
       "0", "1", "0", "0", "0",
       "0", "0", "1", "0", "1",
+      "0", "0", "0",
     ]
 
     click_link "test-installation"
     expect(page.title).to eq "Ubicloud Admin - GithubInstallation #{installation.ubid}"
+  end
+
+  it "shows GitHub runners on GCP in the x64 VM usage" do
+    gcp_location = Location.create(name: "gcp-europe-west3", provider: "gcp", display_name: "gcp-europe-west3", ui_name: "GCP Frankfurt", visible: false)
+    expect(Config).to receive(:github_runner_gcp_location_id).and_return(gcp_location.id)
+    project = Project.create(name: "test-project")
+    installation = GithubInstallation.create(installation_id: 123, name: "test-installation", type: "User", project_id: project.id)
+    vm = create_vm(vcpus: 32, family: "n4d-standard", location_id: gcp_location.id, allocated_at: Time.now)
+    GithubRunner.create(installation_id: installation.id, repository_name: "test-repo", label: "ubicloud-premium-30", allocated_at: Time.now, vm_id: vm.id, location_id: gcp_location.id)
+
+    click_link "GitHub Runner VM Usage"
+    expect(page).to have_css("p", exact_text: "standard: vcpu 0%, hugepage 0% - premium: vcpu 0%, hugepage 0% - aws: vcpus 0, runners 0, VPCs 0 - gcp: vcpus 32, runners 1")
+    expect(page.all("#content td").map(&:text)).to eq [
+      "TOTAL", "", "300",
+      "0", "0", "0", "0", "1", "0",
+      "30 / 30", "32 / 32", "0 / 0",
+      "0", "0", "0", "0", "0", "0",
+      "0", "0", "0", "0", "0",
+      "0", "0", "0", "0", "0",
+      "0", "0", "1",
+      "test-installation", "premium", "300",
+      "0", "0", "0", "0", "1", "0",
+      "30 / 30", "32 / 32", "0 / 0",
+      "0", "0", "0", "0", "0", "0",
+      "0", "0", "0", "0", "0",
+      "0", "0", "0", "0", "0",
+      "0", "0", "1",
+    ]
   end
 
   it "shows GitHub runner arm64 VM usage" do
@@ -3563,7 +3616,7 @@ RSpec.describe CloverAdmin do
 
     expect(page.title).to eq "Ubicloud Admin - GitHub Runner arm64 VM Usage"
     expect(page).to have_link "Show x64"
-    expect(page).to have_css("p", exact_text: "standard: vcpu 25.0%, hugepage 4.27%, spilled vcpus 8, spilled runners 1, total AWS VPCs 0")
+    expect(page).to have_css("p", exact_text: "standard: vcpu 25.0%, hugepage 4.27% - aws: vcpus 8, runners 1, VPCs 0")
     expect(page.all("#content td").map(&:text)).to eq [
       "TOTAL", "", "200",
       "3", "0", "0", "0", "0", "0",
@@ -3640,27 +3693,35 @@ RSpec.describe CloverAdmin do
     expect(page.title).to eq "Ubicloud Admin - GithubInstallation #{us_only.ubid}"
   end
 
-  it "shows weekly GitHub runner revenue on metal and spilled to AWS since the first recorded day" do
+  it "shows weekly and daily GitHub runner revenue on metal and spilled to AWS and GCP, and only the total before the first recorded day" do
     rows = -> { page.all(".github-runner-revenue-table tbody tr").map { it.all("td").map(&:text) } }
 
     today = Date.new(2026, 11, 26)
+    week_label = ->(week) { (today - 7 * week - 7).to_s }
+    day_label = ->(day) { (today - day - 1).to_s }
+    empty_day = ->(day) { [day_label.call(day), "$0.00", "$0.00", "$0.00", "$0.00", "$0.00", "-"] }
+    total_only = ->(label, total = "$0.00") { [label, "-", "-", "-", "-", total, "-"] }
+
     expect(Date).to receive(:today).at_least(:once) { today }
     click_link "GitHub Runner Revenue"
     expect(page.title).to eq "Ubicloud Admin - GitHub Runner Revenue"
-    expect(page).to have_content("No data available for By Week table")
+    expect(rows.call).to eq(Array.new(8) { total_only.call(week_label.call(it)) })
+
+    select "Day", from: "Period"
+    click_button "Show Revenue"
+    expect(rows.call).to eq [empty_day.call(0), empty_day.call(1), *(2..7).map { total_only.call(day_label.call(it)) }]
 
     today = Date.new(2026, 12, 26)
-    week_label = ->(week) { (today - 7 * week - 7).to_s }
     project = Project.create(name: "customer")
     resource_id = GithubInstallation.generate_uuid
     runner_rate_id = ->(family) { BillingRate.from_resource_properties("GitHubRunnerMinutes", family, "global")["id"] }
     create_record = lambda do |billing_rate_id, days_ago, amount, resource_tags = {}|
       BillingRecord.create(project_id: project.id, resource_id:, resource_name: "Daily Usage", billing_rate_id:, span: Sequel.pg_range((today - days_ago).to_time...(today - days_ago + 1).to_time), amount:, resource_tags:)
     end
-    create_record.call(runner_rate_id.call("standard-2"), 0, 1000, {"aws_standard_minutes" => 400})
+    create_record.call(runner_rate_id.call("standard-2"), 0, 1000, {"aws_standard_minutes" => 300, "gcp_standard_minutes" => 100})
     create_record.call(runner_rate_id.call("standard-2"), 1, 2000, {"aws_standard_minutes" => 400, "aws_premium_minutes" => 200})
     create_record.call(BillingRate.from_resource_properties("VmVCpu", "standard", "hetzner-fsn1")["id"], 1, 2)
-    create_record.call(runner_rate_id.call("premium-2"), 3, 500, {"aws_premium_minutes" => 100})
+    create_record.call(runner_rate_id.call("premium-2"), 3, 500, {"aws_premium_minutes" => 60, "gcp_premium_minutes" => 40})
     create_record.call(runner_rate_id.call("standard-4"), 8, 600)
     create_record.call(runner_rate_id.call("standard-2"), 22, 800)
     create_record.call(runner_rate_id.call("standard-2"), 33, 400)
@@ -3669,17 +3730,41 @@ RSpec.describe CloverAdmin do
       [week_label.call(0), "$1.75", "$0.50", "$0.80", "$0.45", "$3.50", "27.1%"],
       [week_label.call(1), "$1.50", "$0.00", "$0.00", "$0.00", "$1.50", "0.0%"],
     ]
-    page.refresh
+    visit "/github-runner-revenue"
     expect(page.all(".github-runner-revenue-table thead th").map(&:text)).to eq ["Week", "Metal Standard", "Spilled Standard", "Metal Premium", "Spilled Premium", "Total", "Spilled Share"]
     expect(rows.call).to eq [
       *recent_weeks,
       [week_label.call(2), "$0.00", "$0.00", "$0.00", "$0.00", "$0.00", "-"],
       [week_label.call(3), "$1.00", "$0.00", "$0.00", "$0.00", "$1.00", "0.0%"],
+      total_only.call(week_label.call(4), "$0.50"),
+      *(5..7).map { total_only.call(week_label.call(it)) },
     ]
 
-    fill_in "Weeks", with: "2"
+    fill_in "Count", with: "2"
     click_button "Show Revenue"
     expect(rows.call).to eq recent_weeks
+
+    fill_in "Count", with: "1000000000"
+    click_button "Show Revenue"
+    expect(page).to have_field("Count", with: "207")
+    expect(rows.call.last).to eq total_only.call(week_label.call(206))
+
+    select "Day", from: "Period"
+    fill_in "Count", with: "60"
+    click_button "Show Revenue"
+    expect(page.all(".github-runner-revenue-table thead th").map(&:text)).to eq ["Day", "Metal Standard", "Spilled Standard", "Metal Premium", "Spilled Premium", "Total", "Spilled Share"]
+    expect(rows.call).to eq [
+      [day_label.call(0), "$1.75", "$0.50", "$0.00", "$0.25", "$2.50", "30.0%"],
+      empty_day.call(1),
+      [day_label.call(2), "$0.00", "$0.00", "$0.80", "$0.20", "$1.00", "20.0%"],
+      *(3..6).map { empty_day.call(it) },
+      [day_label.call(7), "$1.50", "$0.00", "$0.00", "$0.00", "$1.50", "0.0%"],
+      *(8..20).map { empty_day.call(it) },
+      [day_label.call(21), "$1.00", "$0.00", "$0.00", "$0.00", "$1.00", "0.0%"],
+      *(22..31).map { empty_day.call(it) },
+      total_only.call(day_label.call(32), "$0.50"),
+      *(33..59).map { total_only.call(day_label.call(it)) },
+    ]
   end
 
   it "shows unavailable VMs" do
@@ -4622,7 +4707,7 @@ RSpec.describe CloverAdmin do
     expect(page).to have_no_content("internal-service")
   end
 
-  it "lists unpaid invoices by month and supports charging them" do
+  it "lists unpaid invoices by month with the current usage of their projects and supports charging them" do
     rows = -> { page.all(".unpaid-invoice-table tbody tr").map { it.all("td").map(&:text) } }
 
     click_link "Unpaid Invoices"
@@ -4641,17 +4726,30 @@ RSpec.describe CloverAdmin do
     other_sep = create_invoice.call(other, "2609-other", 9, 1250, name: "Other", email: "billing@other.com", failed_charge_attempts: [Time.utc(2026, 10, 1), Time.utc(2026, 10, 3)])
     create_invoice.call(other, "2608-other", 8, 20, status: "paid")
 
+    now = Time.now.utc.round
+    month_begin = Time.utc(now.year, now.month)
+    expect(Time).to receive(:now).and_return([now, month_begin + 3600].max).at_least(:once)
+    vcpu_rate_id = BillingRate.from_resource_properties("VmVCpu", "standard", "hetzner-fsn1", false, BILLING_RATE_ACTIVE_AT)["id"]
+    runner_rate_id = BillingRate.from_resource_properties("GitHubRunnerMinutes", "standard-2", "global")["id"]
+    create_billing_record = lambda do |project, billing_rate_id, amount, span|
+      BillingRecord.create(project_id: project.id, resource_id: Vm.generate_uuid, resource_name: "usage", billing_rate_id:, amount:, span: Sequel.pg_range(span))
+    end
+    create_billing_record.call(acme, vcpu_rate_id, 4, Time.now - 3600..)
+    create_billing_record.call(acme, vcpu_rate_id, 8, (month_begin - 86400)...(month_begin + 3600))
+    create_billing_record.call(acme, runner_rate_id, 1000, month_begin...(month_begin + 86400))
+    create_billing_record.call(other, vcpu_rate_id, 4, (month_begin - 2 * 86400)...month_begin)
+
     visit "/unpaid-invoices"
     expect(page.all("#unpaid-invoices-search option").map(&:text)).to eq ["2026-09", "2026-08"]
-    expect(page.all(".unpaid-invoice-table thead th").map(&:text)).to eq ["Invoice", "Name", "Email", "Amount", "Unpaid Invoices", "Failed Charges", "Charge"]
+    expect(page.all(".unpaid-invoice-table thead th").map(&:text)).to eq ["Invoice", "Name", "Email", "Amount", "Current Usage", "Unpaid Invoices", "Failed Charges", "Charge"]
     expect(rows.call).to eq [
-      ["2609-other", "Other", "billing@other.com", "$1,250.00", "1", "2", ""],
-      ["2609-acme", "ACME", "billing@acme.com", "$10.50", "2", "0", ""],
+      ["2609-other", "Other", "billing@other.com", "$1,250.00", "$0.00", "1", "2", ""],
+      ["2609-acme", "ACME", "billing@acme.com", "$10.50", "$1.53", "2", "0", ""],
     ]
 
     select "2026-08", from: "Month"
     click_button "Search"
-    expect(rows.call).to eq [["2608-acme", "ACME", "billing@acme.com", "$7.00", "2", "0", ""]]
+    expect(rows.call).to eq [["2608-acme", "ACME", "billing@acme.com", "$7.00", "$1.53", "2", "0", ""]]
 
     # A valid month without unpaid invoices shows no data
     visit "/unpaid-invoices?month=2026-07"
@@ -4838,6 +4936,45 @@ RSpec.describe CloverAdmin do
     rows = page.all(".object-table tbody tr").map { it.all("td").map(&:text) }
     expect(rows.map(&:first)).to eq DB.loose_counts("public").keys.map(&:to_s)
     expect(rows.map(&:last)).to all(match(/\A(-1|\d+)\z/))
+  end
+
+  describe "register oidc provider" do
+    before do
+      click_link "Register OIDC Provider"
+    end
+
+    it "registers an OIDC provider using the discovery configuration" do
+      stub_request(:get, "https://example.com/.well-known/openid-configuration").to_return(status: 200, body: {
+        issuer: "https://example.com/issuer",
+        authorization_endpoint: "https://example.com/auth",
+        token_endpoint: "https://example.com/tok",
+        userinfo_endpoint: "https://example.com/ui",
+        jwks_uri: "https://example.com/jw",
+        code_challenge_methods_supported: ["S256"],
+      }.to_json)
+
+      expect(page.title).to eq "Ubicloud Admin - Register OIDC Provider"
+      fill_in "Nickname", with: "TestOIDC"
+      fill_in "Config URL", with: "https://example.com"
+      fill_in "Client ID", with: "123"
+      fill_in "Client Secret", with: "456"
+      click_button "Register OIDC Provider"
+
+      op = OidcProvider.first
+      expect(page).to have_flash_notice("OidcProvider created")
+      expect(page.title).to eq "Ubicloud Admin - OidcProvider #{op.ubid}"
+      expect(%i[display_name url client_id client_secret authorization_endpoint token_endpoint userinfo_endpoint jwks_uri pkce_supported].map { op.public_send(it) }).to eq [
+        "TestOIDC", "https://example.com/issuer", "123", "456", "/auth", "/tok", "/ui", "https://example.com/jw", true,
+      ]
+    end
+
+    it "requires all fields" do
+      fill_in "Nickname", with: "TestOIDC"
+      fill_in "Config URL", with: "https://example.com"
+      fill_in "Client ID", with: "123"
+      expect { click_button "Register OIDC Provider" }.to raise_error(Roda::RodaPlugins::TypecastParams::Error, "empty string provided for parameter client_secret")
+      expect(OidcProvider.count).to eq 0
+    end
   end
 
   it "shows customer resources hosted on a VM host, resolving managed services to the customer" do
