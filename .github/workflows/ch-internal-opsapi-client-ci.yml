@@ -1,0 +1,38 @@
+name: '[INTERNAL] opsapi Go client CI'
+permissions:
+  contents: read
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - clickhouse
+    paths:
+      - 'opsapi/openapi.yml'
+      - 'opsapi/client/**'
+      - '.github/workflows/ch-internal-opsapi-client-ci.yml'
+  pull_request:
+    paths:
+      - 'opsapi/openapi.yml'
+      - 'opsapi/client/**'
+      - '.github/workflows/ch-internal-opsapi-client-ci.yml'
+jobs:
+  opsapi-client-ci:
+    name: opsapi Go client CI
+    runs-on: k8s-small
+    defaults:
+      run:
+        working-directory: opsapi/client
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v7
+      - name: Set up Go
+        uses: actions/setup-go@v7.1.0
+        with:
+          go-version-file: 'opsapi/client/go.mod'
+          cache-dependency-path: |
+            opsapi/client/go.sum
+            opsapi/client/tools/go.sum
+      - name: Regenerate the client and check it makes no changes
+        run: go generate ./... && go mod tidy && (cd tools && go mod tidy) && go fmt ./... && git diff --stat --exit-code
+      - name: Vet and test
+        run: go vet ./... && go test ./...

@@ -22,6 +22,7 @@ class Opsapi::Serializers::Postgres < Serializers::Base
         target_vm_size: pg.target_vm_size,
         target_storage_size_gib: pg.target_storage_size_gib,
         strand_label: pg.strand.label,
+        semaphores: pg.semaphores.map(&:name),
         created_at: pg.created_at.getutc.iso8601,
         servers: Opsapi::Serializers::PostgresServer.serialize(pg.servers, {location:, representative_is_primary:}),
         wal_shadow: Opsapi::Serializers::PostgresWalShadow.serialize(pg.postgres_wal_shadow, {location:}),

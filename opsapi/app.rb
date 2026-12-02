@@ -8,6 +8,7 @@ require "roda"
 class Opsapi::App < Roda
   Opsapi::OidcConfig.preload
 
+  OPENAPI_YAML = File.read("opsapi/openapi.yml").freeze
   OPENAPI = OpenAPIParser.load("opsapi/openapi.yml", strict_reference_validation: true)
   SCHEMA = Committee::Drivers::OpenAPI3::Driver.new.parse(OPENAPI)
   SCHEMA_ROUTER = SCHEMA.build_router(schema: SCHEMA, strict: true)
@@ -22,7 +23,10 @@ class Opsapi::App < Roda
   plugin :typecast_params
 
   plugin :symbol_matchers
-  symbol_matcher(:ubid, /([a-tv-z0-9]{26})/, segment: true)
+  # An id in a path is a UBID or a UUID; a route always receives the UBID.
+  symbol_matcher(:ubid, /([a-tv-z0-9]{26}|\h{8}-\h{4}-\h{4}-\h{4}-\h{12})/, segment: true) do |id|
+    (id.bytesize == 26) ? id : UBID.to_ubid(id)
+  end
 
   plugin :not_found do
     @respond_unauthorized = true

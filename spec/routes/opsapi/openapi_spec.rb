@@ -24,6 +24,26 @@ RSpec.describe Opsapi::App, "openapi" do
     end
   end
 
+  describe "GET /openapi" do
+    it "returns the OpenAPI document as YAML, to every group" do
+      opsapi_providers(opsapi_provider(group_mapping: {"support" => ["dataplanectl-support"], "admin" => ["opsapi-admin"], "readonly" => ["engineering"]}))
+
+      %w[dataplanectl-support opsapi-admin engineering].each do |group|
+        opsapi_login(groups: [group])
+        get "/openapi"
+        expect(last_response.status).to eq(200)
+        expect(last_response.headers["content-type"]).to eq("application/yaml")
+        expect(last_response.body).to eq(File.read("opsapi/openapi.yml"))
+      end
+    end
+
+    it "rejects a caller without a token" do
+      header "Authorization", nil
+      get "/openapi"
+      expect(last_response.status).to eq(401)
+    end
+  end
+
   it "does not run a route that is not in openapi.yml" do
     expect { get "/test/not-in-openapi" }.to raise_error(RuntimeError, "GET /test/not-in-openapi is not in opsapi/openapi.yml")
   end

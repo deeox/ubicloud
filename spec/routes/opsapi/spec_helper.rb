@@ -44,6 +44,11 @@ RSpec.configure do |config|
       header "Authorization", "Bearer #{opsapi_token(...)}"
     end
 
+    def opsapi_body
+      expect(last_response.status).to eq(200)
+      JSON.parse(last_response.body)
+    end
+
     def opsapi_error
       JSON.parse(last_response.body).fetch("error")
     end

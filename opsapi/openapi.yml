@@ -12,29 +12,88 @@ info:
 servers:
   - url: https://opsapi.ubicloud.com
 paths:
+  /object/{ubid}:
+    parameters:
+      - name: ubid
+        in: path
+        description: UBID or UUID of any object
+        required: true
+        schema:
+          type: string
+          pattern: ^([a-tv-z0-9]{26}|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$
+    get:
+      operationId: getObject
+      summary: Say what an id is, and return its row when its class is one this route exposes
+      description: The id is always decoded. The row is returned only for an allowlisted class, without its redacted columns. A Postgres resource is not one; use the Postgres lookup for it.
+      responses:
+        '200':
+          $ref: '#/components/responses/ObjectDetail'
+        default:
+          $ref: '#/components/responses/Error'
+      tags:
+        - Object
+  /openapi:
+    get:
+      operationId: getOpenapi
+      summary: Return this document, as the serving build has it
+      responses:
+        '200':
+          description: The OpenAPI document of this API, in YAML
+          content:
+            application/yaml:
+              schema:
+                description: The document. It has no type, since a YAML body is a string to this API's validator and a mapping to a client that parses it.
+        default:
+          $ref: '#/components/responses/Error'
+      tags:
+        - Version
   /postgres:
     get:
       operationId: listPostgres
-      summary: List Postgres resources that have a tag whose value starts with a prefix
+      summary: List Postgres resources, filtered by tag, location and id
+      description: Filters combine with AND. Without a filter every resource matches.
       parameters:
         - name: tag_key
           in: query
-          description: Key of the tag to match
-          required: true
+          description: Key of a tag the resource must have
+          required: false
           schema:
             type: string
             minLength: 1
           example: chc_org_id
         - name: tag_value_prefix
           in: query
-          description: Prefix of the tag value. LIKE wildcards are matched literally.
-          required: true
+          description: Prefix of the value of the tag named by tag_key, which it requires. LIKE wildcards are matched literally.
+          required: false
           schema:
             type: string
             minLength: 1
+        - name: location
+          in: query
+          description: Display name of the resource's location
+          required: false
+          schema:
+            type: string
+            minLength: 1
+          example: us-east-1
+        - name: region
+          in: query
+          description: Cloud region of the resource's location, which matches every location in that region, private ones included
+          required: false
+          schema:
+            type: string
+            minLength: 1
+          example: us-central1
+        - name: ubid
+          in: query
+          description: Up to 100 comma-separated ids of Postgres resources, each a UBID or a UUID
+          required: false
+          schema:
+            type: string
+            pattern: ^([a-tv-z0-9]{26}|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})(,([a-tv-z0-9]{26}|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})){0,99}$
         - name: limit
           in: query
-          description: Maximum number of resources to return
+          description: Maximum number of resources to return. total counts every match.
           required: false
           schema:
             type: integer
@@ -52,11 +111,11 @@ paths:
     parameters:
       - name: ubid
         in: path
-        description: UBID of a Postgres resource, of one of its servers or of its walshadow. All return the parent resource.
+        description: UBID or UUID of a Postgres resource, of one of its servers or of its walshadow. All return the parent resource.
         required: true
         schema:
           type: string
-          pattern: ^[a-tv-z0-9]{26}$
+          pattern: ^([a-tv-z0-9]{26}|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$
     get:
       operationId: getPostgres
       summary: Retrieve a Postgres resource with its servers and the details needed to open a session on their VMs
@@ -67,6 +126,17 @@ paths:
           $ref: '#/components/responses/Error'
       tags:
         - Postgres
+  /version:
+    get:
+      operationId: getVersion
+      summary: Say which control plane build is serving
+      responses:
+        '200':
+          $ref: '#/components/responses/Version'
+        default:
+          $ref: '#/components/responses/Error'
+      tags:
+        - Version
 components:
   schemas:
     Error:
@@ -92,6 +162,52 @@ components:
       additionalProperties: false
       required:
         - error
+    ObjectDetail:
+      type: object
+      properties:
+        model:
+          description: Class the id's type names. Null for a type no class has.
+          type: string
+          example: Project
+          nullable: true
+        object:
+          description: The row's exposed columns, which differ per class. Null unless status is found.
+          type: object
+          additionalProperties: true
+          nullable: true
+        provider:
+          description: The row's cloud-specific rows, which share its id, keyed by class. Empty when it has none, null unless status is found.
+          type: object
+          example:
+            AwsInstance:
+              instance_id: i-0123456789abcdef0
+          additionalProperties: true
+          nullable: true
+        prefix:
+          description: The two-character type at the start of the UBID
+          type: string
+          example: pj
+        status:
+          description: found when the row is returned, not_found when the class is exposed but has no such row, not_exposed when the class is not one this route returns rows of.
+          type: string
+          enum:
+            - found
+            - not_found
+            - not_exposed
+        ubid:
+          type: string
+        uuid:
+          type: string
+          format: uuid
+      additionalProperties: false
+      required:
+        - model
+        - object
+        - prefix
+        - provider
+        - status
+        - ubid
+        - uuid
     Postgres:
       type: object
       properties:
@@ -130,7 +246,7 @@ components:
           type: string
           example: aws
         requested:
-          description: What the UBID in the request path named
+          description: What the id in the request path named, with its UBID
           type: object
           additionalProperties: false
           properties:
@@ -145,6 +261,11 @@ components:
           required:
             - kind
             - ubid
+        semaphores:
+          description: Names of the semaphores set on the resource
+          type: array
+          items:
+            type: string
         servers:
           type: array
           items:
@@ -173,6 +294,7 @@ components:
         - name
         - provider
         - requested
+        - semaphores
         - servers
         - strand_label
         - tags
@@ -334,6 +456,12 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/Error'
+    ObjectDetail:
+      description: A decoded id, with its row when the class is exposed
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ObjectDetail'
     PostgresDetail:
       description: A Postgres resource with its servers
       content:
@@ -351,16 +479,39 @@ components:
                 type: array
                 items:
                   $ref: '#/components/schemas/Postgres'
+              total:
+                description: Number of resources that match, which may exceed the limit
+                type: integer
             additionalProperties: false
             required:
               - items
+              - total
+    Version:
+      description: The serving build
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              commit:
+                description: The control plane release tag and the Postgres AMI build it was deployed with. Null where the deployment does not set it.
+                type: string
+                example: v1.2.3-pgAwsAmi+456
+                nullable: true
+            additionalProperties: false
+            required:
+              - commit
   securitySchemes:
     BearerAuth:
       bearerFormat: JWT
       scheme: bearer
       type: http
 tags:
+  - description: Lookups of any object by id
+    name: Object
   - description: Postgres Operations
     name: Postgres
+  - description: The serving build and its API document
+    name: Version
 security:
   - BearerAuth: []

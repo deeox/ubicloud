@@ -431,7 +431,7 @@ RSpec.describe Opsapi::App do
 
         get "/postgres", tag_key: "chc_org_id", tag_value_prefix: "org"
         expect(last_response.status).to eq(200)
-        expect(JSON.parse(last_response.body)).to eq("items" => [])
+        expect(JSON.parse(last_response.body)).to eq("items" => [], "total" => 0)
       end
 
       it "does not admit the readonly group on routes that do not list it" do
