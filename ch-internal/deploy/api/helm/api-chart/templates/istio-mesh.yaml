@@ -1,0 +1,107 @@
+{{- /*
+Istio mesh for clickgres-api / clickgres-opsapi (the sidecar label is set in
+deployment.yaml).
+- PeerAuthentication "default": mTLS mode for the whole namespace.
+- PeerAuthentication "<chart name>": same mode for the API pods, with
+  istioMesh.mtls.permissivePorts kept PERMISSIVE (non-mesh Prometheus scrapes).
+  Port-level settings only work on a workload-selector policy.
+- VirtualService "<service>-tailscale": maps the tailscale nginx hostnames to the
+  API Services for the nginx sidecars, so their requests use mTLS instead of
+  PassthroughCluster. Exported only to the tailscale namespace.
+- PodMonitor "<chart name>-envoy-stats": scrapes the sidecars (istio_requests_total).
+*/ -}}
+{{- if and .Values.clickgresApi.enabled .Values.istioMesh.enabled }}
+{{- $mesh := .Values.istioMesh }}
+{{- if not (has $mesh.mtls.mode (list "PERMISSIVE" "STRICT")) }}
+{{- fail (printf "istioMesh.mtls.mode must be PERMISSIVE or STRICT, got %q" $mesh.mtls.mode) }}
+{{- end }}
+apiVersion: security.istio.io/v1
+kind: PeerAuthentication
+metadata:
+  name: default
+  labels:
+    {{- include "clickgres-api.common.labels" . | nindent 4 }}
+spec:
+  mtls:
+    mode: {{ $mesh.mtls.mode }}
+---
+apiVersion: security.istio.io/v1
+kind: PeerAuthentication
+metadata:
+  name: {{ include "clickgres-api.name" . }}
+  labels:
+    {{- include "clickgres-api.common.labels" . | nindent 4 }}
+spec:
+  selector:
+    matchLabels:
+      {{- include "clickgres-api.common.selectorLabels" . | nindent 6 }}
+  mtls:
+    mode: {{ $mesh.mtls.mode }}
+  {{- with $mesh.mtls.permissivePorts }}
+  portLevelMtls:
+    {{- range . }}
+    {{ tpl (toString .) $ | atoi }}:
+      mode: PERMISSIVE
+    {{- end }}
+  {{- end }}
+{{- /* Behind clickgresApi.serviceMonitor.enabled too, so the prometheus-operator
+CRDs stay behind one switch. */}}
+{{- if and $mesh.podMonitor.enabled .Values.clickgresApi.serviceMonitor.enabled }}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: {{ include "clickgres-api.name" . }}-envoy-stats
+  labels:
+    {{- include "clickgres-api.common.labels" . | nindent 4 }}
+spec:
+  jobLabel: envoy-stats
+  selector:
+    matchLabels:
+      {{- include "clickgres-api.common.selectorLabels" . | nindent 6 }}
+  podMetricsEndpoints:
+    - port: http-envoy-prom
+      path: /stats/prometheus
+      interval: {{ $mesh.podMonitor.interval }}
+      relabelings:
+        - action: keep
+          sourceLabels:
+            - __meta_kubernetes_pod_container_name
+          regex: istio-proxy
+{{- end }}
+{{- /* Without a base domain there are no hostnames to route, so the
+VirtualServices are skipped. Under STRICT that would break the tailscale proxies
+(their plaintext requests are refused), so it fails the render instead. */}}
+{{- $baseDomain := $mesh.tailscale.baseDomain | default .Values.istioGateway.baseDomain }}
+{{- if and $mesh.tailscale.enabled (not $baseDomain) (eq $mesh.mtls.mode "STRICT") }}
+{{- fail "istioMesh.tailscale.baseDomain (or istioGateway.baseDomain) is required with istioMesh.mtls.mode STRICT: without the VirtualServices the tailscale nginx requests are plaintext and get refused. Set a base domain or istioMesh.tailscale.enabled: false" }}
+{{- end }}
+{{- if and $mesh.tailscale.enabled $baseDomain }}
+{{- range $service, $prefixes := $mesh.tailscale.hosts }}
+{{- if and $prefixes (or (ne $service "clickgres-opsapi") $.Values.clickgresApi.opsapi.enabled) }}
+---
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: {{ $service }}-tailscale
+  labels:
+    {{- include "clickgres-api.common.labels" $ | nindent 4 }}
+spec:
+  exportTo:
+    - {{ $mesh.tailscale.namespace }}
+  gateways:
+    - mesh
+  hosts:
+    {{- range $prefixes }}
+    - {{ . }}.{{ $baseDomain }}
+    {{- end }}
+  http:
+    - route:
+        - destination:
+            host: {{ $service }}.{{ $.Release.Namespace }}.svc.cluster.local
+            port:
+              number: {{ $.Values.clickgresApi.service.http.port }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- end }}
