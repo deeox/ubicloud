@@ -179,6 +179,20 @@ jobs:
       release: ${{ github.event_name == 'push' && matrix.service == 'ubicloud' }}
       make-latest: ${{ github.ref == 'refs/heads/clickhouse' }}
 
+  # The tag Go resolves opsapi/client at: the module's directory, then the release's version
+  # as v<major>.<minor>.<patch>. go.mod names the module .../opsapi/client/v2 to match the
+  # major. A PR build's -pr-<number> suffix makes it a pre-release, which Go selects only
+  # when a client names that exact version.
+  tagClientVersion:
+    permissions:
+      contents: write
+    needs: [ generateVersion, tagVersion ]
+    uses: ./.github/workflows/ch-internal-reusable-tag-version.yml
+    with:
+      tag: opsapi/client/v${{ needs.generateVersion.outputs.VERSION_TAG }}${{ github.event_name == 'pull_request' && format('-pr-{0}', github.event.pull_request.number) || '' }}
+      release: false
+      make-latest: false
+
   # Where the line runs, from the hotfix-<env> labels /hotfix put on the merged PR. Runs after
   # tagVersion, minutes after the merge, so GitHub has indexed the merge commit for the PR
   # lookup. A push that updates the branch is a merge, so finding no PR then is a lookup

@@ -1,4 +1,4 @@
-module github.com/ClickHouse/ubicloud/opsapi/client
+module github.com/ClickHouse/ubicloud/opsapi/client/v2
 
 go 1.24.0
 
