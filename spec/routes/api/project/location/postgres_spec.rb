@@ -568,11 +568,26 @@ RSpec.describe Clover, "postgres" do
           expect([pg.reload.storage_cache, pg.storage_configuration_id]).to eq(["jolt", configuration_id])
         end
 
-        it "defaults to bcache" do
-          create_on_gp3("test-postgres-bcache")
+        it "defaults to jolt" do
+          create_on_gp3("test-postgres-default")
+
+          expect(last_response.status).to eq(200)
+          expect(PostgresResource.first(name: "test-postgres-default").storage_cache).to eq("jolt")
+        end
+
+        it "builds bcache when the tag asks" do
+          create_on_gp3("test-postgres-bcache", tags: [{key: "chc_postgres_storage_cache", value: "bcache"}])
 
           expect(last_response.status).to eq(200)
           expect(PostgresResource.first(name: "test-postgres-bcache").storage_cache).to eq("bcache")
+        end
+
+        it "stripes jolt from the single-volume profile the console sends, raising each share to gp3's included rates" do
+          create_on_gp3("test-postgres-console", network_volume_size_gib: 500, network_volume_iops: 3600, network_volume_throughput_mibps: 125)
+
+          expect(last_response.status).to eq(200)
+          volumes = PostgresStorageConfiguration.network_volume_specs(PostgresResource.first(name: "test-postgres-console").storage_configuration)
+          expect(volumes.map { it.slice("size_gib", "iops", "throughput_mibps") }).to eq(Array.new(4) { {"size_gib" => 125, "iops" => 3000, "throughput_mibps" => 125} })
         end
 
         it "refuses a storage cache tag naming a cache it does not build" do
@@ -597,6 +612,7 @@ RSpec.describe Clover, "postgres" do
           storage_type: "gp3",
           network_volume_size_gib: 4096,
           network_volume_iops: 90_000,
+          tags: [{key: "chc_postgres_storage_cache", value: "bcache"}],
         }.to_json
         expect(last_response).to have_api_error(400, "Validation failed for following fields: network_volume_iops")
       end
@@ -611,6 +627,7 @@ RSpec.describe Clover, "postgres" do
           storage_type: "gp3",
           network_volume_size_gib: 4096,
           network_volume_throughput_mibps: 2001,
+          tags: [{key: "chc_postgres_storage_cache", value: "bcache"}],
         }.to_json
         expect(last_response).to have_api_error(400, "Validation failed for following fields: network_volume_throughput_mibps")
       end
@@ -637,6 +654,7 @@ RSpec.describe Clover, "postgres" do
           storage_size: 118,
           storage_type: "gp3",
           network_volume_size_gib: 65_537,
+          tags: [{key: "chc_postgres_storage_cache", value: "bcache"}],
         }.to_json
         expect(last_response).to have_api_error(400, "Validation failed for following fields: network_volume_size_gib")
       end
@@ -752,7 +770,7 @@ RSpec.describe Clover, "postgres" do
         end
 
         it "replaces servers to switch a network resource from bcache to jolt when the tag changes" do
-          patch_layout(storage_type: "gp3", network_volume_size_gib: 4096)
+          patch_layout(storage_type: "gp3", network_volume_size_gib: 4096, tags: [{key: "chc_postgres_storage_cache", value: "bcache"}])
           configuration_id = aws_pg.reload.storage_configuration_id
           expect(aws_pg.storage_cache).to eq("bcache")
 

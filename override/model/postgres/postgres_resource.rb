@@ -71,7 +71,7 @@ class PostgresResource
     # The configured chunk size, or the default where none is recorded.
     def jolt_chunk_n = PostgresStorageConfiguration.data_device_spec(storage_configuration)&.[](PostgresStorageConfiguration::JsonField::CHUNK_N) || Jolt::DEFAULT_CHUNK_N
 
-    def storage_cache = PostgresStorageConfiguration.cache_choice(storage_configuration) || PostgresStorageConfiguration::DEFAULT_CACHE_CHOICE
+    def storage_cache = PostgresStorageConfiguration.cache_choice(storage_configuration)
 
     # Convergence replaces servers on another layout; read replicas follow.
     def update_storage_configuration(configuration)

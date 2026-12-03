@@ -226,9 +226,9 @@ RSpec.describe NetworkStorage do
         location:, project:, size: "m8gd.large")
     end
 
-    it "builds bcache by default, and jolt when asked" do
-      expect(PostgresStorageConfiguration.cache_kind(request(nil))).to eq("bcache")
-      expect(PostgresStorageConfiguration.cache_kind(request("jolt"))).to eq("jolt")
+    it "builds jolt by default, and bcache when asked" do
+      expect(PostgresStorageConfiguration.cache_kind(request(nil))).to eq("jolt")
+      expect(PostgresStorageConfiguration.cache_kind(request("bcache"))).to eq("bcache")
     end
 
     describe "jolt's default layout" do
@@ -270,7 +270,7 @@ RSpec.describe NetworkStorage do
       end
 
       it "fronts bcache with one volume" do
-        expect(volumes(cache: nil)).to eq([{"size_gib" => 8000, "iops" => nil, "throughput_mibps" => nil}])
+        expect(volumes(cache: "bcache")).to eq([{"size_gib" => 8000, "iops" => nil, "throughput_mibps" => nil}])
       end
     end
   end
