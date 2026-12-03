@@ -6,7 +6,7 @@ class Clover
     # view authorizes even the feature-gated 404 path so every branch records
     # an authorization check; the parent Postgres permissions are reused
     authorize("Postgres:view", pg)
-    fail CloverError.new(404, "NotFound", "VPC endpoints are not enabled for this project") unless @project.get_ff_postgres_vpc_endpoint
+    fail CloverError.new(404, "NotFound", "VPC endpoints are not enabled for this database") unless pg.vpc_endpoints_enabled?
 
     r.is do
       r.get api? do
