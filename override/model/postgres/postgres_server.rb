@@ -355,6 +355,43 @@ class PostgresServer
       "arn:aws:iam::#{vm.location.location_credential_aws.aws_iam_account_id}:policy/#{aws_cross_region_s3_policy_name(tl)}"
     end
 
+    # A replica in another region only reads its parent's backups.
+    GCP_CROSS_REGION_BUCKET_ROLE = "roles/storage.objectViewer"
+
+    def gcp_attach_s3_policy_if_needed
+      return super if vm.location_id == timeline.location_id || !Config.gcp_postgres_iam_access || !(vm_sa_email = vm.vm_gcp_resource.service_account_email)
+
+      member = "serviceAccount:#{vm_sa_email}"
+      # The bucket belongs to the parent's location, not the replica's.
+      bucket = timeline.location.location_credential_gcp.storage_client.bucket(timeline.ubid)
+      policy = bucket.policy requested_policy_version: 3
+      # A condition-scoped binding grants less than the whole bucket.
+      if (role_binding = policy.bindings.find { it.role == GCP_CROSS_REGION_BUCKET_ROLE && it.condition.nil? })
+        return if role_binding.members.include?(member)
+        role_binding.members << member
+      else
+        policy.bindings.insert(role: GCP_CROSS_REGION_BUCKET_ROLE, members: [member])
+      end
+      bucket.policy = policy
+    end
+
+    # Upstream detach only removes objectAdmin grants.
+    def gcp_detach_s3_policy(detached_timeline)
+      return super if vm.location_id == detached_timeline.location_id
+      return unless (vm_sa_email = vm.vm_gcp_resource&.service_account_email)
+      return unless (bucket = detached_timeline.location.location_credential_gcp.storage_client.bucket(detached_timeline.ubid))
+
+      member = "serviceAccount:#{vm_sa_email}"
+      policy = bucket.policy requested_policy_version: 3
+      granted = policy.bindings.select { it.role == GCP_CROSS_REGION_BUCKET_ROLE && it.members.include?(member) }
+      return if granted.empty?
+
+      granted.each { it.members.delete(member) }
+      # A binding cannot be left with no members.
+      policy.bindings.remove(*granted.select { it.members.empty? })
+      bucket.policy = policy
+    end
+
     def record_cp_pulse(value)
       record_cp_metrics({"pg_cp_up" => value})
     end
