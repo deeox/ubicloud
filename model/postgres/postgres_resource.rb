@@ -1015,6 +1015,7 @@ end
 #  required_availability_zone_id   | text                     |
 #  target_image_family             | text                     | NOT NULL DEFAULT 'ubuntu-2204'::text
 #  target_storage_configuration    | jsonb                    |
+#  branching_enabled               | boolean                  | NOT NULL DEFAULT false
 # Indexes:
 #  postgres_server_pkey                               | PRIMARY KEY btree (id)
 #  postgres_resource_id_private_subnet_id_uidx        | UNIQUE btree (id, private_subnet_id)
