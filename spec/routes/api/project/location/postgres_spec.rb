@@ -1330,6 +1330,33 @@ RSpec.describe Clover, "postgres" do
         expect(replica.private_subnet.net4.to_s).to eq("10.50.0.0/24")
       end
 
+      it "read-replica in another GCP location" do
+        project.set_ff_postgres_cross_region_read_replica(true)
+        parent_location, replica_location = %w[gcp-us-east4 gcp-us-central1].map do |name|
+          loc = Location.create(name:, display_name: name, ui_name: name, provider: "gcp", visible: true, project_id: project.id)
+          LocationCredentialGcp.create_with_id(loc, project_id: "test-project", service_account_email: "sa@test-project.iam.gserviceaccount.com", credentials_json: "{}")
+          loc
+        end
+        parent = Prog::Postgres::PostgresResourceNexus.assemble(project_id: project.id, location_id: parent_location.id, name: "gcp-parent", target_vm_size: "c4a-standard-lssd-4", target_storage_size_gib: 375, target_version: "16").subject
+        parent.timeline.update(cached_earliest_backup_at: Time.now)
+
+        post "/project/#{project.ubid}/location/gcp-us-east4/postgres/#{parent.name}/read-replica", {name: "central1-replica", read_replica_location: "gcp-us-central1"}.to_json
+
+        expect(last_response.status).to eq(200)
+        replica = PostgresResource.first(name: "central1-replica")
+        expect(replica.location_id).to eq(replica_location.id)
+        expect(replica.timeline.id).to eq(parent.timeline.id)
+      end
+
+      it "read-replica in another location of a provider that cannot read backups across regions is refused" do
+        project.set_ff_postgres_cross_region_read_replica(true)
+        Location.create(name: "hetzner-private", display_name: "hetzner-private", ui_name: "hetzner-private", provider: "hetzner", visible: true, project_id: project.id)
+
+        post "/project/#{project.ubid}/location/eu-central-h1/postgres/#{pg.name}/read-replica", {name: "r", read_replica_location: "hetzner-private"}.to_json
+
+        expect(last_response).to have_api_error(400, "Validation failed for following fields: read_replica_location", {"read_replica_location" => "Read replicas in another location are not supported for this provider"})
+      end
+
       it "read-replica in another location needs the project flag" do
         create_private_location(project:)
 
@@ -1381,7 +1408,7 @@ RSpec.describe Clover, "postgres" do
         expect(last_response).to have_api_error(400, "Validation failed for following fields: read_replica_location", {"read_replica_location" => "Invalid location"})
       end
 
-      it "read-replica in another location is refused where the provider does not support it" do
+      it "read-replica in another cloud is refused" do
         project.set_ff_postgres_cross_region_read_replica(true)
         create_private_location(project:)
 
