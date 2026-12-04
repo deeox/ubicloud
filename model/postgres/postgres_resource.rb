@@ -25,6 +25,12 @@ class PostgresResource < Sequel::Model
   # START: FORK ONLY: VPC endpoints #
   one_to_many :vpc_endpoints, class: :PostgresVpcEndpoint, read_only: true
   one_to_many :private_dns_zones, class: :PostgresIntegrationPrivateDnsZone, read_only: true
+
+  # On by default in AWS and GCP locations; setting the project's
+  # postgres_vpc_endpoint feature flag to false opts the project out.
+  def vpc_endpoints_enabled?
+    (location.aws? || location.gcp?) && project.get_ff_postgres_vpc_endpoint != false
+  end
   # END: FORK ONLY: VPC endpoints #
 
   plugin :association_dependencies, metric_destinations: :destroy, log_destinations: :destroy, init_script: :destroy

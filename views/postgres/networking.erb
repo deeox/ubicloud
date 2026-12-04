@@ -19,7 +19,7 @@
   </div>
 </div>
 
-<% if @project.get_ff_postgres_vpc_endpoint && (@pg.location.aws? || @pg.location.gcp?) %>
+<% if @pg.vpc_endpoints_enabled? %>
   <div class="p-6 border-t border-gray-200">
     <div class="md:flex md:items-center md:justify-between pb-2 lg:pb-4">
       <div class="min-w-0 flex-1">
