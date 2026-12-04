@@ -177,7 +177,7 @@ RSpec.describe Prog::Github::GithubRunnerNexus do
       expect(picked_vm.strand.stack.first["allocated_waiting_strand_id"]).to eq(runner.id)
     end
 
-    it "skips pool if the installation has location preferences even when the pool has a vm" do
+    it "skips pool if the location preferences of the installation exclude github-runners even when the pool has a vm" do
       installation.update(allocator_preferences: {"family_filter" => ["premium", "standard"], "location_filter" => [Location::LEASEWEB_WDC02_ID], "location_preference" => [Location::LEASEWEB_WDC02_ID]})
       pool = VmPool.create(size: 2, vm_size: "premium-4", boot_image: "github-ubuntu-2404", location_id: Location::GITHUB_RUNNERS_ID, storage_size_gib: 150, arch: "x64")
       vm = create_vm(pool_id: pool.id, display_state: "running", family: "premium")
@@ -185,6 +185,13 @@ RSpec.describe Prog::Github::GithubRunnerNexus do
       picked_vm = nx.pick_vm
       expect(vm.id).not_to eq(picked_vm.id)
       expect(picked_vm.pool_id).to be_nil
+    end
+
+    it "uses the pool if the location preferences of the installation include github-runners" do
+      installation.update(allocator_preferences: {"location_filter" => [Location::GITHUB_RUNNERS_ID, Location::HETZNER_FSN1_ID]})
+      pool = VmPool.create(size: 2, vm_size: "standard-4", boot_image: "github-ubuntu-2404", location_id: Location::GITHUB_RUNNERS_ID, storage_size_gib: 150, arch: "x64")
+      vm = create_vm(pool_id: pool.id, display_state: "running")
+      expect(nx.pick_vm.id).to eq(vm.id)
     end
 
     it "uses alien vms by given ratio" do
@@ -836,6 +843,14 @@ RSpec.describe Prog::Github::GithubRunnerNexus do
     end
   end
 
+  describe "#transaction_around_run?" do
+    it "is false only for the wait label" do
+      expect(nx.transaction_around_run?).to be true
+      runner.strand.update(label: "wait")
+      expect(nx.transaction_around_run?).to be false
+    end
+  end
+
   describe "#start" do
     it "hops to wait_concurrency_limit if there is no capacity" do
       expect(project).to receive(:quota_available?).with("GithubRunnerVCpu", 0).and_return(false)
@@ -876,7 +891,6 @@ RSpec.describe Prog::Github::GithubRunnerNexus do
 
     before do
       [
-        [Location::HETZNER_FSN1_ID, "x64", "standard"],
         [Location::GITHUB_RUNNERS_ID, "x64", "standard"],
         [Location::GITHUB_RUNNERS_ID, "x64", "premium"],
         [Location::GITHUB_RUNNERS_ID, "arm64", "standard"],
@@ -924,6 +938,15 @@ RSpec.describe Prog::Github::GithubRunnerNexus do
       it "waits if standard utilization is high" do
         expect(project).to receive(:quota_available?).with("GithubRunnerVCpu", 0).and_return(false)
         expect { nx.wait_concurrency_limit }.to nap.and change { admissions("high_utilization") }.by(1)
+      end
+
+      it "allocates without spilling over if standard utilization is below 90" do
+        expect(project).to receive(:quota_available?).with("GithubRunnerVCpu", 0).and_return(false)
+        runner.update(created_at: now - 40)
+        project.set_ff_spill_to_alien_runners(true)
+        VmHost[arch: "x64", family: "standard"].update(used_cores: 14)
+        expect { nx.wait_concurrency_limit }.to hop("wait_allocation_slot")
+        expect(runner.spill_over_set?).to be(false)
       end
 
       it "waits if reputation is limited" do
@@ -1039,6 +1062,12 @@ RSpec.describe Prog::Github::GithubRunnerNexus do
         expect { nx.wait_concurrency_limit }.to hop("wait_allocation_slot").and change { admissions("low_utilization") }.by(1)
       end
 
+      it "waits if standard utilization is high in github-runners although other locations have capacity" do
+        create_vm_host(location_id: Location::HETZNER_FSN1_ID, arch: "x64", family: "standard", total_cores: 16, used_cores: 0)
+        expect(project).to receive(:quota_available?).with("GithubRunnerVCpu", 0).and_return(false)
+        expect { nx.wait_concurrency_limit }.to nap
+      end
+
       it "allocates if standard utilization is low in the installation's locations" do
         installation.update(allocator_preferences: {"location_filter" => [Location::LEASEWEB_WDC02_ID]})
         create_vm_host(location_id: Location::LEASEWEB_WDC02_ID, arch: "x64", family: "standard", total_cores: 16, used_cores: 8)
@@ -1088,6 +1117,13 @@ RSpec.describe Prog::Github::GithubRunnerNexus do
         VmHost[arch: "x64", family: "premium"].update(used_cores: 14)
         expect { nx.wait_concurrency_limit }.to hop("wait_allocation_slot")
         expect(runner.not_upgrade_premium_set?).to be(false)
+      end
+
+      it "allocates without upgrade if premium utilization is high but standard utilization is below 90" do
+        expect(project).to receive(:quota_available?).with("GithubRunnerVCpu", 0).and_return(false)
+        VmHost[arch: "x64", family: "standard"].update(used_cores: 14)
+        expect { nx.wait_concurrency_limit }.to hop("wait_allocation_slot")
+        expect(runner.not_upgrade_premium_set?).to be(true)
       end
 
       it "allocates without upgrade if premium utilization is high but standard utilization is low" do
@@ -1593,7 +1629,7 @@ RSpec.describe Prog::Github::GithubRunnerNexus do
         UBICLOUD_CACHE_URL="http://localhost:9292"/runtime/github/" | sudo tee -a /etc/environment > /dev/null
         echo "ACTIONS_CACHE_SERVICE_V2=true" | sudo tee -a /etc/environment > /dev/null
         sudo systemctl stop cache-proxy.service
-        curl -fsSL -o /tmp/cache-proxy.tar.gz https://example.com/cache-proxy-x64.tar.gz
+        curl --globoff --disallow-username-in-url -fsSL -o /tmp/cache-proxy.tar.gz https://example.com/cache-proxy-x64.tar.gz
         sudo tar xzf /tmp/cache-proxy.tar.gz -C /usr/local/share/cache-proxy
         sudo systemctl start cache-proxy.service
       COMMAND
@@ -2039,7 +2075,14 @@ RSpec.describe Prog::Github::GithubRunnerNexus do
       expect(runner.destroy_set?).to be(true)
     end
 
-    it "naps if the runner-script is running" do
+    it "naps for five minutes if the runner-script is running a job" do
+      expect(vm.sshable).to receive(:_cmd).with(described_class::RUNNER_SCRIPT_SUBSTATE_COMMAND).and_return("running")
+
+      expect { nx.wait }.to nap(300)
+    end
+
+    it "naps for a minute if the runner-script is running but has not picked a job" do
+      runner.update(workflow_job: nil)
       expect(vm.sshable).to receive(:_cmd).with(described_class::RUNNER_SCRIPT_SUBSTATE_COMMAND).and_return("running")
 
       expect { nx.wait }.to nap(60)
@@ -2049,6 +2092,34 @@ RSpec.describe Prog::Github::GithubRunnerNexus do
       expect(vm.sshable).to receive(:_cmd).and_raise(Errno::ECONNRESET.new("connection failed"))
 
       expect { nx.wait }.to raise_error(Errno::ECONNRESET)
+    end
+
+    it "destroys runner on ssh exception if it does not pick a job in five minutes and not busy" do
+      runner.update(ready_at: now - 6 * 60, workflow_job: nil)
+      expect(client).to receive(:get).and_return({busy: false})
+      expect(vm.sshable).to receive(:_cmd).and_raise(Errno::ECONNRESET.new("connection failed"))
+      expect(nx).to receive(:register_deadline).twice
+      expect(Clog).to receive(:emit).with("The runner did not pick a job", instance_of(GithubRunner)).and_call_original
+
+      expect { nx.wait }.to nap(0)
+      expect(runner.destroy_set?).to be(true)
+    end
+
+    it "raises ssh exception again if it does not pick a job in five minutes but busy" do
+      runner.update(ready_at: now - 6 * 60, workflow_job: nil)
+      expect(client).to receive(:get).and_return({busy: true})
+      expect(vm.sshable).to receive(:_cmd).and_raise(Errno::ECONNRESET.new("connection failed"))
+
+      expect { nx.wait }.to raise_error(Errno::ECONNRESET)
+      expect(runner.destroy_set?).to be(false)
+    end
+
+    it "raises ssh exception again if it does not pick a job but five minutes not pass yet" do
+      runner.update(ready_at: now - 60, workflow_job: nil)
+      expect(vm.sshable).to receive(:_cmd).and_raise(Errno::ECONNRESET.new("connection failed"))
+
+      expect { nx.wait }.to raise_error(Errno::ECONNRESET)
+      expect(runner.destroy_set?).to be(false)
     end
 
     it "raises ssh exception again if aws instance not terminated due to interruption" do

@@ -11,7 +11,7 @@ class Prog::Vm::HostNexus < Prog::Base
     ["ubuntu-24.04", "x64", "6.8.0-151.151+ubi1"] => "829c338f147934268716946a81e256d2910aff6e017f589c063fed54170ce534",
   }.freeze
 
-  def self.assemble(sshable_hostname, location_id: Location::HETZNER_FSN1_ID, family: "standard", net6: nil, ndp_needed: false, ipv6_disabled: false, provider_name: nil, server_identifier: nil, vhost_block_backend_version: Config.vhost_block_backend_version, default_boot_images: [], install_os: false, id: VmHost.generate_uuid, set_server_name: true, ipv4_subnets: [])
+  def self.assemble(sshable_hostname, location_id: Location::HETZNER_FSN1_ID, family: "standard", net6: nil, ndp_needed: false, ipv6_disabled: false, provider_name: nil, server_identifier: nil, vhost_block_backend_version: Config.vhost_block_backend_version, default_boot_images: [], install_os: false, id: VmHost.generate_uuid, set_server_name: true, ipv4_subnets: [], custom_kernel_version: nil)
     DB.transaction do
       unless Location[location_id]
         raise "No existing Location"
@@ -42,10 +42,9 @@ class Prog::Vm::HostNexus < Prog::Base
         Address.create(cidr:, routed_to_host_id: id).populate_ipv4_addresses
       end
 
-      Strand.create_with_id(vmh,
-        prog: "Vm::HostNexus",
-        label: "start",
-        stack: [{"vhost_block_backend_version" => vhost_block_backend_version, "default_boot_images" => default_boot_images, "install_os" => install_os}])
+      frame = {"vhost_block_backend_version" => vhost_block_backend_version, "default_boot_images" => default_boot_images, "install_os" => install_os}
+      frame["custom_kernel_version"] = custom_kernel_version if custom_kernel_version
+      Strand.create_with_id(vmh, prog: "Vm::HostNexus", label: "start", stack: [frame])
     end
   end
 
@@ -119,6 +118,7 @@ class Prog::Vm::HostNexus < Prog::Base
     bud Prog::InstallDnsmasq
     bud Prog::SetupSysstat
     bud Prog::SetupStorageTrim
+    bud Prog::SetupLogLimits
     bud Prog::SetupNftables
     bud Prog::SetupNdpProxy if vm_host.ndp_needed
     bud Prog::SetupNodeExporter
@@ -436,6 +436,11 @@ TIMER
       hop_configure_storage_trim
     end
 
+    when_configure_log_limits_set? do
+      decr_configure_log_limits
+      push Prog::SetupLogLimits
+    end
+
     when_enable_csum_guard_set? do
       hop_enable_csum_guard
     end
@@ -444,6 +449,14 @@ TIMER
     # guard.
     when_disable_csum_guard_set? do
       hop_disable_csum_guard
+    end
+
+    when_enable_veth_gro_set? do
+      hop_enable_veth_gro
+    end
+
+    when_disable_veth_gro_set? do
+      hop_disable_veth_gro
     end
 
     when_upgrade_ubiblk_set? do
@@ -495,6 +508,24 @@ TIMER
     end
 
     push Prog::SetupCsumGuard, {"enable" => false}
+  end
+
+  label def enable_veth_gro
+    if retval
+      decr_enable_veth_gro
+      hop_wait
+    end
+
+    push Prog::SetupVethGro, {"enable" => true}
+  end
+
+  label def disable_veth_gro
+    if retval
+      decr_disable_veth_gro
+      hop_wait
+    end
+
+    push Prog::SetupVethGro, {"enable" => false}
   end
 
   label def upgrade_ubiblk

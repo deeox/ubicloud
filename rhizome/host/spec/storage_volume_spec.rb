@@ -332,6 +332,15 @@ RSpec.describe StorageVolume do
 
       encrypted_sv.create_empty_disk_file
     end
+
+    it "preallocates the disk file when asked" do
+      expect(FileUtils).to receive(:touch).with(disk_file)
+      expect(File).to receive(:truncate).with(disk_file, 1024 * 1024 * 1024)
+      expect(encrypted_sv).to receive(:_run_command).with("fallocate", "-l", (1024 * 1024 * 1024).to_s, disk_file)
+      expect(encrypted_sv).to receive(:set_disk_file_permissions)
+
+      encrypted_sv.create_empty_disk_file(disk_size_mib: 1024, preallocate: true)
+    end
   end
 
   describe "#vhost_backend_disk_size_mib" do
@@ -624,6 +633,26 @@ RSpec.describe StorageVolume do
         lines.include?("seg_count_max = 64") && lines.include?("seg_size_max = 4096")
       })
       sv.vhost_backend_create_config(encryption_key, key_wrapping_secrets)
+    end
+
+    [[nil, 1000], [50, 50]].each do |param, expected|
+      it "writes a poll timeout of #{expected} us to the v2 config when given #{param.inspect}" do
+        params = {
+          "disk_index" => 2,
+          "device_id" => "xyz01",
+          "encrypted" => true,
+          "size_gib" => 12,
+          "vhost_block_backend_version" => "v0.4.0",
+        }
+        params["poll_timeout_us"] = param if param
+        sv = described_class.new("test", params)
+        expect(sv).to receive(:write_through_device?).and_return(false)
+        expect(sv).to receive(:write_config_file).with("/var/storage/test/2/vhost-backend-secrets.conf", anything)
+        expect(sv).to receive(:write_config_file).with("/var/storage/test/2/vhost-backend.conf", satisfy { |content|
+          content.split("\n").include?("poll_timeout_us = #{expected}")
+        })
+        sv.vhost_backend_create_config(encryption_key, key_wrapping_secrets)
+      end
     end
 
     it "enables disposable volume optimizations in the v2 config when asked" do

@@ -78,10 +78,10 @@ class Prog::Vm::Metal::Nexus < Prog::Base
         if force_host_id
           [[], [], [], [force_host_id], []]
         elsif vm.location_id == Location::GITHUB_RUNNERS_ID
-          runner_location_filter = [Location::GITHUB_RUNNERS_ID, Location::HETZNER_FSN1_ID, Location::HETZNER_HEL1_ID]
-          runner_location_preference = [Location::GITHUB_RUNNERS_ID]
           installation = runner&.installation
           prefs = installation&.allocator_preferences || {}
+          # The e2e host is in hetzner-fsn1, and it runs the runners together with the other services.
+          runner_location_filter = Config.is_e2e ? [Location::GITHUB_RUNNERS_ID, Location::HETZNER_FSN1_ID] : [Location::GITHUB_RUNNERS_ID]
           host_exclusion_filter |= prefs["host_exclusion_filter"] || []
 
           runner_family_filter = if runner&.not_upgrade_premium_set? || vm.family == "premium"
@@ -94,7 +94,7 @@ class Prog::Vm::Metal::Nexus < Prog::Base
           [
             ["accepting"],
             prefs["location_filter"] || runner_location_filter,
-            prefs["location_preference"] || runner_location_preference,
+            prefs["location_preference"] || [Location::GITHUB_RUNNERS_ID],
             [],
             runner_family_filter,
           ]
@@ -230,7 +230,7 @@ class Prog::Vm::Metal::Nexus < Prog::Base
     # don't wait for ssh to come up.
     if (addr = vm.ip4_string) && !moving?
       begin
-        Socket.tcp(addr.to_s, 22, connect_timeout: 1) {}
+        Socket.tcp(addr.to_s, 22, connect_timeout: 0.5) {}
       rescue SystemCallError
         nap 1
       end

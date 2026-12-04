@@ -1250,6 +1250,15 @@ RSpec.describe CloverAdmin do
     end
   end
 
+  it "returns 400 for multipart request bodies" do
+    dont_raise_admin_errors do
+      expect(Clog).not_to receive(:emit).with("admin route exception", anything)
+      page.driver.post "/login", "--x\r\nContent-Disposition: form-data; name=\"a\"\r\n\r\nb\r\n--x--\r\n", "CONTENT_TYPE" => "multipart/form-data; boundary=x"
+      expect(page.status_code).to eq 400
+      expect(page.driver.response.body).to include "<title>Ubicloud Admin - Invalid Request: multipart request body submitted</title>"
+    end
+  end
+
   it "handles incorrect/missing CSRF tokens" do
     schedule = Time.now + 10
     st = Strand.create(prog: "Test", label: "hop_entry", schedule:)
@@ -2917,6 +2926,18 @@ RSpec.describe CloverAdmin do
       expect(page).to have_flash_error("Strand not found, it was probably already deleted")
     end
 
+    it "shows patch rollout strands and allows pausing them" do
+      vm_host = create_vm_host(os_version: "ubuntu-24.04")
+      version = Prog::Vm::HostNexus::CUSTOM_KERNELS.keys.first.last
+      st = Prog::RolloutPatch.assemble(vm_host_ids: [vm_host.id], concurrency: 2, custom_kernel_version: version, started_by: "admin")
+      page.refresh
+      expect(page.all(".rollouts-table td").map(&:text)).to eq ["RolloutPatch", "wait", "0", st.ubid, "admin", "{\"remaining\" => 1, \"in_progress\" => 0, \"completed\" => 0, \"failed\" => 0, \"custom_kernel_version\" => \"#{version}\"}", "", "", ""]
+
+      click_button "Pause"
+      expect(page).to have_flash_notice("Strand #{st.ubid} paused")
+      expect(st.semaphores.map(&:name)).to eq ["pause"]
+    end
+
     it "allows destroying strands" do
       click_button "Start Rhizome Rollout"
 
@@ -2974,6 +2995,7 @@ RSpec.describe CloverAdmin do
 
       select "ubuntu-noble", from: "Image Name"
       fill_in "Version", with: version
+      check "hetzner-fsn1"
       click_button "Start Boot Image Rollout"
 
       st = Strand.first(prog: "RolloutBootImage")
@@ -2993,6 +3015,7 @@ RSpec.describe CloverAdmin do
       vm_host1 = create_vm_host(arch: "arm64", created_at: Time.utc(2024, 1, 1))
       vm_host2 = create_vm_host(arch: "arm64", created_at: Time.utc(2024, 1, 2))
       minio_host = create_minio_vm_host(arch: "arm64", created_at: Time.utc(2024, 1, 3))
+      create_vm_host(arch: "arm64", location_id: Location::GITHUB_RUNNERS_ID)
       version = Prog::DownloadBootImage::BOOT_IMAGE_SHA256.dig("ubuntu-noble", "arm64").keys.max
 
       select "ubuntu-noble", from: "Image Name"
@@ -3002,6 +3025,7 @@ RSpec.describe CloverAdmin do
       uncheck "Exclude Minio Hosts"
       check "Pause Between Stages"
       fill_in "Exclude VM Host IDs (comma separated)", with: " #{vm_host1.ubid}, #{vm_host2.id},, "
+      check "hetzner-fsn1"
       click_button "Start Boot Image Rollout"
 
       st = Strand.first(prog: "RolloutBootImage")
@@ -3017,6 +3041,7 @@ RSpec.describe CloverAdmin do
     it "shows error when starting boot image rollout with invalid version" do
       select "ubuntu-noble", from: "Image Name"
       fill_in "Version", with: "20990101"
+      check "hetzner-fsn1"
       click_button "Start Boot Image Rollout"
 
       expect(page).to have_flash_error("invalid version for boot image")
@@ -3029,6 +3054,7 @@ RSpec.describe CloverAdmin do
       select "ubuntu-noble", from: "Image Name"
       fill_in "Version", with: version
       fill_in "Exclude VM Host IDs (comma separated)", with: "not-an-id"
+      check "hetzner-fsn1"
       click_button "Start Boot Image Rollout"
 
       expect(page).to have_flash_error("invalid vm host id: not-an-id")
@@ -3400,6 +3426,9 @@ RSpec.describe CloverAdmin do
       expect(location_options).to include("hetzner-fsn1", "leaseweb-wdc02")
       expect(location_options).not_to include("us-east-1")
       expect(find_by_id("provider_name").all("option").map(&:text)).to eq ["", "hetzner", "leaseweb", "leaseweb-eu"]
+      expect(find_by_id("custom_kernel_version").all("option").map(&:text)).to eq ["", "6.8.0-151.151+ubi1"]
+      expect(page).to have_select("Location", selected: "github-runners")
+      expect(page).to have_select("Provider", selected: "hetzner")
 
       create_vm_host
       st = Prog::Vm::HostNexus.assemble("127.0.0.1")
@@ -3423,6 +3452,7 @@ RSpec.describe CloverAdmin do
       select "hetzner", from: "Provider"
       check "ubuntu-jammy"
       check "github-ubuntu-2404"
+      select "6.8.0-151.151+ubi1", from: "Custom Kernel"
       check "Install OS"
       click_button "Setup VM Hosts"
 
@@ -3439,6 +3469,7 @@ RSpec.describe CloverAdmin do
       expect(frame["vhost_block_backend_version"]).to eq Config.vhost_block_backend_version
       expect(frame["default_boot_images"]).to contain_exactly("ubuntu-jammy", "github-ubuntu-2404")
       expect(frame["install_os"]).to be true
+      expect(frame["custom_kernel_version"]).to eq "6.8.0-151.151+ubi1"
 
       expect(page.all(".unprepared-vm-hosts-table td").map(&:text)).to eq [
         vmh.ubid, "1.2.3.4", "hetzner", "12345", "start", "", "", "0", "",
@@ -3459,18 +3490,13 @@ RSpec.describe CloverAdmin do
       expect(page).to have_flash_notice("VM host setup started: #{st.ubid} (hetzner 54321)")
       expect(VmHost[st.id].family).to eq "premium"
 
-      frame = st.stack.first
-      expect(frame["vhost_block_backend_version"]).to eq "v0.2.2"
-      expect(frame["default_boot_images"]).to eq []
-      expect(frame["install_os"]).to be false
+      expect(st.stack.first).to eq("vhost_block_backend_version" => "v0.2.2", "default_boot_images" => [], "install_os" => false)
     end
 
     it "allows setting up multiple vm hosts" do
       stub_hetzner_rename("12345", "54321")
 
       fill_in "Hosts", with: "12345,1.2.3.4\n\n 54321 , 1.2.3.5 \n"
-      select "hetzner-fsn1", from: "Location"
-      select "hetzner", from: "Provider"
       click_button "Setup VM Hosts"
 
       vmh1 = VmHost.first(sshable: Sshable.where(host: "1.2.3.4"))
@@ -3478,6 +3504,7 @@ RSpec.describe CloverAdmin do
       expect(page).to have_flash_notice("VM host setup started: #{vmh1.ubid} (hetzner 12345), #{vmh2.ubid} (hetzner 54321)")
       expect(vmh1.provider.server_identifier).to eq "12345"
       expect(vmh2.provider.server_identifier).to eq "54321"
+      expect([vmh1.location_id, vmh2.location_id]).to eq [Location::GITHUB_RUNNERS_ID] * 2
     end
 
     it "raises error for an address that is not IPv4" do
@@ -3531,7 +3558,8 @@ RSpec.describe CloverAdmin do
     GithubRunner.create(installation_id:, repository_name:, label: "ubicloud-standard-30", allocated_at: Time.now, vm_id: vm30.id, location_id: Location::HETZNER_HEL1_ID)
     expect(Config).to receive(:github_runner_aws_location_id).and_return(Location::HETZNER_HEL1_ID)
     create_vm_host(location_id: Location::GITHUB_RUNNERS_ID, family: "standard", used_cores: 12, total_cores: 48)
-    create_vm_host(location_id: Location::HETZNER_FSN1_ID, family: "premium", used_cores: 12, total_cores: 24)
+    create_vm_host(location_id: Location::GITHUB_RUNNERS_ID, family: "premium", used_cores: 12, total_cores: 24)
+    create_vm_host(location_id: Location::HETZNER_FSN1_ID, family: "standard", used_cores: 48, total_cores: 48)
     service_project = Project.create(name: "runner-service")
     aws_location = Location.create(name: "eu-central-1", provider: "aws", project_id: service_project.id, display_name: "aws-eu-central-1", ui_name: "AWS Frankfurt", visible: true)
     allow(Config).to receive_messages(github_runner_service_project_id: service_project.id, github_runner_aws_location_id: aws_location.id)
@@ -3693,51 +3721,55 @@ RSpec.describe CloverAdmin do
     expect(page.title).to eq "Ubicloud Admin - GithubInstallation #{us_only.ubid}"
   end
 
-  it "shows weekly and daily GitHub runner revenue on metal and spilled to AWS and GCP, and only the total before the first recorded day" do
+  it "shows daily and weekly GitHub runner revenue through today on metal and spilled to AWS and GCP, with weeks starting on the first recorded day and only the total before it" do
     rows = -> { page.all(".github-runner-revenue-table tbody tr").map { it.all("td").map(&:text) } }
 
     today = Date.new(2026, 11, 26)
-    week_label = ->(week) { (today - 7 * week - 7).to_s }
-    day_label = ->(day) { (today - day - 1).to_s }
-    empty_day = ->(day) { [day_label.call(day), "$0.00", "$0.00", "$0.00", "$0.00", "$0.00", "-"] }
-    total_only = ->(label, total = "$0.00") { [label, "-", "-", "-", "-", total, "-"] }
+    this_week = Date.new(2026, 11, 24)
+    week_label = ->(week) { (this_week - 7 * week).to_s }
+    day_label = ->(day) { (today - day).to_s }
+    empty_day = ->(day) { [day_label.call(day), "$0", "$0", "$0", "$0", "$0", "-"] }
+    total_only = ->(label, total = "$0") { [label, "-", "-", "-", "-", total, "-"] }
 
     expect(Date).to receive(:today).at_least(:once) { today }
     click_link "GitHub Runner Revenue"
     expect(page.title).to eq "Ubicloud Admin - GitHub Runner Revenue"
-    expect(rows.call).to eq(Array.new(8) { total_only.call(week_label.call(it)) })
+    expect(page).to have_content "Weeks start on Tuesday."
+    expect(rows.call).to eq [empty_day.call(0), empty_day.call(1), empty_day.call(2), *(3..7).map { total_only.call(day_label.call(it)) }]
 
-    select "Day", from: "Period"
+    select "Week", from: "Period"
     click_button "Show Revenue"
-    expect(rows.call).to eq [empty_day.call(0), empty_day.call(1), *(2..7).map { total_only.call(day_label.call(it)) }]
+    expect(rows.call).to eq [[week_label.call(0), "$0", "$0", "$0", "$0", "$0", "-"], *(1..7).map { total_only.call(week_label.call(it)) }]
 
     today = Date.new(2026, 12, 26)
+    this_week = Date.new(2026, 12, 22)
     project = Project.create(name: "customer")
     resource_id = GithubInstallation.generate_uuid
     runner_rate_id = ->(family) { BillingRate.from_resource_properties("GitHubRunnerMinutes", family, "global")["id"] }
     create_record = lambda do |billing_rate_id, days_ago, amount, resource_tags = {}|
       BillingRecord.create(project_id: project.id, resource_id:, resource_name: "Daily Usage", billing_rate_id:, span: Sequel.pg_range((today - days_ago).to_time...(today - days_ago + 1).to_time), amount:, resource_tags:)
     end
-    create_record.call(runner_rate_id.call("standard-2"), 0, 1000, {"aws_standard_minutes" => 300, "gcp_standard_minutes" => 100})
-    create_record.call(runner_rate_id.call("standard-2"), 1, 2000, {"aws_standard_minutes" => 400, "aws_premium_minutes" => 200})
+    create_record.call(runner_rate_id.call("standard-2"), 0, 1000000, {"aws_standard_minutes" => 300000, "gcp_standard_minutes" => 100000})
+    create_record.call(runner_rate_id.call("standard-2"), 1, 2000000, {"aws_standard_minutes" => 400000, "aws_premium_minutes" => 200000})
     create_record.call(BillingRate.from_resource_properties("VmVCpu", "standard", "hetzner-fsn1")["id"], 1, 2)
-    create_record.call(runner_rate_id.call("premium-2"), 3, 500, {"aws_premium_minutes" => 60, "gcp_premium_minutes" => 40})
-    create_record.call(runner_rate_id.call("standard-4"), 8, 600)
-    create_record.call(runner_rate_id.call("standard-2"), 22, 800)
-    create_record.call(runner_rate_id.call("standard-2"), 33, 400)
+    create_record.call(runner_rate_id.call("premium-2"), 3, 500000, {"aws_premium_minutes" => 60000, "gcp_premium_minutes" => 40000})
+    create_record.call(runner_rate_id.call("standard-4"), 8, 600240)
+    create_record.call(runner_rate_id.call("standard-2"), 22, 800000)
+    create_record.call(runner_rate_id.call("standard-2"), 33, 400000)
 
     recent_weeks = [
-      [week_label.call(0), "$1.75", "$0.50", "$0.80", "$0.45", "$3.50", "27.1%"],
-      [week_label.call(1), "$1.50", "$0.00", "$0.00", "$0.00", "$1.50", "0.0%"],
+      [week_label.call(0), "$2,500", "$1,000", "$800", "$450", "$4,750", "30.5%"],
+      [week_label.call(1), "$1,501", "$0", "$0", "$0", "$1,501", "0.0%"],
     ]
-    visit "/github-runner-revenue"
+    visit "/github-runner-revenue?period=week"
     expect(page.all(".github-runner-revenue-table thead th").map(&:text)).to eq ["Week", "Metal Standard", "Spilled Standard", "Metal Premium", "Spilled Premium", "Total", "Spilled Share"]
     expect(rows.call).to eq [
       *recent_weeks,
-      [week_label.call(2), "$0.00", "$0.00", "$0.00", "$0.00", "$0.00", "-"],
-      [week_label.call(3), "$1.00", "$0.00", "$0.00", "$0.00", "$1.00", "0.0%"],
-      total_only.call(week_label.call(4), "$0.50"),
-      *(5..7).map { total_only.call(week_label.call(it)) },
+      [week_label.call(2), "$0", "$0", "$0", "$0", "$0", "-"],
+      [week_label.call(3), "$1,000", "$0", "$0", "$0", "$1,000", "0.0%"],
+      [week_label.call(4), "$0", "$0", "$0", "$0", "$0", "-"],
+      total_only.call(week_label.call(5), "$500"),
+      *(6..7).map { total_only.call(week_label.call(it)) },
     ]
 
     fill_in "Count", with: "2"
@@ -3746,25 +3778,91 @@ RSpec.describe CloverAdmin do
 
     fill_in "Count", with: "1000000000"
     click_button "Show Revenue"
-    expect(page).to have_field("Count", with: "207")
-    expect(rows.call.last).to eq total_only.call(week_label.call(206))
+    expect(page).to have_field("Count", with: "208")
+    expect(rows.call.last).to eq total_only.call(week_label.call(207))
 
     select "Day", from: "Period"
     fill_in "Count", with: "60"
     click_button "Show Revenue"
     expect(page.all(".github-runner-revenue-table thead th").map(&:text)).to eq ["Day", "Metal Standard", "Spilled Standard", "Metal Premium", "Spilled Premium", "Total", "Spilled Share"]
     expect(rows.call).to eq [
-      [day_label.call(0), "$1.75", "$0.50", "$0.00", "$0.25", "$2.50", "30.0%"],
-      empty_day.call(1),
-      [day_label.call(2), "$0.00", "$0.00", "$0.80", "$0.20", "$1.00", "20.0%"],
-      *(3..6).map { empty_day.call(it) },
-      [day_label.call(7), "$1.50", "$0.00", "$0.00", "$0.00", "$1.50", "0.0%"],
-      *(8..20).map { empty_day.call(it) },
-      [day_label.call(21), "$1.00", "$0.00", "$0.00", "$0.00", "$1.00", "0.0%"],
-      *(22..31).map { empty_day.call(it) },
-      total_only.call(day_label.call(32), "$0.50"),
-      *(33..59).map { total_only.call(day_label.call(it)) },
+      [day_label.call(0), "$750", "$500", "$0", "$0", "$1,250", "40.0%"],
+      [day_label.call(1), "$1,750", "$500", "$0", "$250", "$2,500", "30.0%"],
+      empty_day.call(2),
+      [day_label.call(3), "$0", "$0", "$800", "$200", "$1,000", "20.0%"],
+      *(4..7).map { empty_day.call(it) },
+      [day_label.call(8), "$1,501", "$0", "$0", "$0", "$1,501", "0.0%"],
+      *(9..21).map { empty_day.call(it) },
+      [day_label.call(22), "$1,000", "$0", "$0", "$0", "$1,000", "0.0%"],
+      *(23..32).map { empty_day.call(it) },
+      total_only.call(day_label.call(33), "$500"),
+      *(34..59).map { total_only.call(day_label.call(it)) },
     ]
+  end
+
+  it "shows metal VMs that waited for capacity longer than one minute, oldest first" do
+    rows = ->(table) { page.all(".#{table} tbody tr").map { it.all("td").map(&:text) } }
+    seconds = ->(text) { text.split(":").map(&:to_i).inject { |total, part| total * 60 + part } }
+
+    click_link "Unallocated VMs"
+    expect(page.title).to eq "Ubicloud Admin - Unallocated VMs"
+    expect(page).to have_content "No data available for Runner VMs (0) table"
+    expect(page).to have_content "No data available for Other VMs (0) table"
+
+    now = Time.now.floor
+    project = Project.create(name: "customer")
+    installation = GithubInstallation.create(installation_id: 1, name: "test-installation", type: "Organization", project_id: project.id)
+    waiting_vm = lambda do |**args|
+      vm = create_vm(project_id: project.id, **args)
+      Strand.create_with_id(vm, prog: "Vm::Metal::Nexus", label: "start")
+      Vm.incr_waiting_for_capacity(vm.id)
+      vm
+    end
+    runner_vm = lambda do |**args|
+      vm = waiting_vm.call(location_id: Location::GITHUB_RUNNERS_ID, **args)
+      runner = GithubRunner.create(installation_id: installation.id, repository_name: "ubicloud/test", label: "ubicloud-standard-#{vm.vcpus}", vm_id: vm.id, location_id: vm.location_id)
+      vm.update(name: runner.ubid)
+      runner
+    end
+    new_runner = runner_vm.call(created_at: now - 2 * 60)
+    old_runner = runner_vm.call(created_at: now - 3 * 60 * 60, vcpus: 8)
+    waiting_vm.call(name: "new-vm", location_id: Location::HETZNER_HEL1_ID, created_at: now - 5 * 60)
+    old_vm = waiting_vm.call(name: "old-vm", created_at: now - 2 * 60 * 60)
+    waiting_vm.call(name: "recent-vm", created_at: now - 30)
+    waiting_vm.call(name: "allocated-vm", created_at: now - 60 * 60, vm_host_id: create_vm_host.id)
+    create_vm(project_id: project.id, name: "not-waiting-vm", created_at: now - 60 * 60)
+    GithubRunner.create(installation_id: installation.id, repository_name: "ubicloud/test", label: "ubicloud-standard-2")
+    %w[aws gcp].each do |provider|
+      location = Location.create(name: "#{provider}-location", display_name: provider, ui_name: provider, visible: true, provider:)
+      waiting_vm.call(name: "#{provider}-vm", location_id: location.id, created_at: now - 60 * 60)
+    end
+
+    page.refresh
+    expect(page.all(".unallocated-runner-vm-table thead th").map(&:text)).to eq ["Runner", "VM", "Installation", "Label", "Waited", "Created At"]
+    runner_rows = rows.call("unallocated-runner-vm-table")
+    expect(runner_rows.map { seconds.call(it.delete_at(4)) }).to match [be_within(5).of(3 * 60 * 60), be_within(5).of(2 * 60)]
+    expect(runner_rows).to eq [
+      [old_runner.ubid, old_runner.vm.ubid, "test-installation", "ubicloud-standard-8", (now - 3 * 60 * 60).strftime("%F %T")],
+      [new_runner.ubid, new_runner.vm.ubid, "test-installation", "ubicloud-standard-2", (now - 2 * 60).strftime("%F %T")],
+    ]
+    expect(page.all(".unallocated-other-vm-table thead th").map(&:text)).to eq ["VM", "Location", "Arch", "Family", "vCPUs", "Created At", "Waited", "Project"]
+    other_rows = rows.call("unallocated-other-vm-table")
+    expect(other_rows.map { seconds.call(it.delete_at(6)) }).to match [be_within(5).of(2 * 60 * 60), be_within(5).of(5 * 60)]
+    expect(other_rows).to eq [
+      ["old-vm", "hetzner-fsn1", "x64", "standard", "2", (now - 2 * 60 * 60).strftime("%F %T"), "customer"],
+      ["new-vm", "hetzner-hel1", "x64", "standard", "2", (now - 5 * 60).strftime("%F %T"), "customer"],
+    ]
+
+    click_link "old-vm"
+    expect(page.title).to eq "Ubicloud Admin - Vm #{old_vm.ubid}"
+
+    visit "/unallocated-vms"
+    click_link old_runner.vm.ubid
+    expect(page.title).to eq "Ubicloud Admin - Vm #{old_runner.vm.ubid}"
+
+    visit "/unallocated-vms"
+    click_link "test-installation", match: :first
+    expect(page.title).to eq "Ubicloud Admin - GithubInstallation #{installation.ubid}"
   end
 
   it "shows unavailable VMs" do
@@ -4465,12 +4563,13 @@ RSpec.describe CloverAdmin do
     end
 
     it "shows inventory and runner tables with the default conversion rate" do
-      create_cogs_host(total_cpus: 16, total_hugepages_1g: 52, server_model: "AX102", monthly_price: 100, currency: "EUR")
-      hel1_host = create_cogs_host(location_id: Location::HETZNER_HEL1_ID, total_cpus: 96, total_hugepages_1g: 368, server_model: "AX162-R", monthly_price: 400, currency: "EUR")
+      create_cogs_host(total_cpus: 16, total_cores: 8, total_hugepages_1g: 52, server_model: "AX102", monthly_price: 100, currency: "EUR")
+      hel1_host = create_cogs_host(location_id: Location::HETZNER_HEL1_ID, total_cpus: 96, used_cores: 10, total_hugepages_1g: 368, used_hugepages_1g: 50, server_model: "AX162-R", monthly_price: 400, currency: "EUR")
       # Draining hosts still cost money, so they stay included.
-      create_cogs_host(location_id: Location::LEASEWEB_WDC02_ID, allocation_state: "draining", total_cpus: 128, total_hugepages_1g: 500, server_model: "HPE RL300", monthly_price: 5000, currency: "USD")
-      create_cogs_host(location_id: Location::GITHUB_RUNNERS_ID, family: "premium", total_cpus: 16, total_hugepages_1g: 52, server_model: "AX102-U", monthly_price: 50, currency: "EUR")
-      create_cogs_host(location_id: Location::GITHUB_RUNNERS_ID, arch: "arm64", total_cpus: 80, total_hugepages_1g: 320, server_model: "RX220", monthly_price: 220, currency: "EUR")
+      create_cogs_host(location_id: Location::LEASEWEB_WDC02_ID, allocation_state: "draining", total_cpus: 128, total_cores: 64, total_hugepages_1g: 500, server_model: "HPE RL300", monthly_price: 5000, currency: "USD")
+      create_cogs_host(location_id: Location::GITHUB_RUNNERS_ID, family: "premium", total_cpus: 16, total_cores: 8, used_cores: 6, total_hugepages_1g: 52, used_hugepages_1g: 48, server_model: "AX102-U", monthly_price: 50, currency: "EUR")
+      create_cogs_host(location_id: Location::GITHUB_RUNNERS_ID, total_cpus: 96, used_cores: 30, total_hugepages_1g: 368, used_hugepages_1g: 240, server_model: "AX162-R", monthly_price: 400, currency: "EUR")
+      create_cogs_host(location_id: Location::GITHUB_RUNNERS_ID, arch: "arm64", total_cpus: 80, total_cores: 80, used_cores: 40, total_hugepages_1g: 320, used_hugepages_1g: 128, server_model: "RX220", monthly_price: 220, currency: "EUR")
       # A host with an empty inventory row and no learned cpus contributes
       # zero cost and zero sellable vCPUs.
       empty_inventory_host = create_cogs_host
@@ -4482,56 +4581,56 @@ RSpec.describe CloverAdmin do
       create_cogs_host(location_id: Location[name: "hetzner-ai"].id, total_cpus: 16, total_hugepages_1g: 52, server_model: "AX102", monthly_price: 999, currency: "EUR")
       create_cogs_host(allocation_state: "unprepared", total_cpus: 16, total_hugepages_1g: 52, server_model: "AX102", monthly_price: 999, currency: "EUR")
 
-      create_vm(vm_host_id: hel1_host.id, vcpus: 4)
-      create_vm(vm_host_id: hel1_host.id, family: "burstable", vcpus: 1)
-      runner_vm = create_vm(vm_host_id: hel1_host.id, vcpus: 8)
-      GithubRunner.create(label: "ubicloud", repository_name: "my-repo", vm_id: runner_vm.id, location_id: runner_vm.location_id)
+      create_vm(vm_host_id: hel1_host.id, vcpus: 4, cpu_percent_limit: 400)
+      create_vm(vm_host_id: hel1_host.id, family: "burstable", vcpus: 1, cpu_percent_limit: 50)
+      PostgresServer.create(resource_id: PostgresResource.generate_uuid, timeline: create_postgres_timeline(location_id: Location::HETZNER_HEL1_ID), version: PostgresResource.default_version, vm_id: create_vm(vm_host_id: hel1_host.id, vcpus: 8, cpu_percent_limit: nil).id)
+      project = Project.create(name: "k8s-project")
+      k8s_ps = PrivateSubnet.create(name: "k8s-ps", project_id: project.id, location_id: Location::HETZNER_HEL1_ID, net4: "10.1.0.0/26", net6: "fdfb::/64")
+      cluster = KubernetesCluster.create(project_id: project.id, name: "k8s-cluster", private_subnet_id: k8s_ps.id, location_id: Location::HETZNER_HEL1_ID, cp_node_count: 1, version: Option.selectable_kubernetes_versions.first, target_node_size: "standard-2")
+      KubernetesNode.create(kubernetes_cluster_id: cluster.id, vm_id: create_vm(vm_host_id: hel1_host.id, vcpus: 2).id)
 
       click_link "VM Host COGS"
       expect(page.title).to eq "Ubicloud Admin - VM Host COGS"
-      expect(find_by_id("rate").value).to eq "1.14"
+      expect(find_by_id("rate").value).to eq "1.09"
 
       expect(page.all(".cogs-by-location-table td").map(&:text)).to eq [
-        "hetzner-fsn1", "standard", "2", "$114.00", "13", "$17.54",
-        "hetzner-hel1", "standard", "1", "$456.00", "92", "$9.91",
-        "leaseweb-wdc02", "standard", "1", "$5,000.00", "125", "$80.00",
-        "github-runners", "premium", "1", "$57.00", "13", "$8.77",
+        "hetzner-fsn1", "2", "13", "4 / 16 (25%)", "32 / 427 (7%)", "0", "0", "0", "$16.77", "$109.00",
+        "hetzner-hel1", "1", "92", "20 / 96 (21%)", "50 / 368 (14%)", "4.5", "8", "2", "$9.48", "$436.00",
+        "leaseweb-wdc02", "1", "125", "4 / 128 (3%)", "16 / 500 (3%)", "0", "0", "0", "$80.00", "$5,000.00",
       ]
       expect(page.all(".cogs-by-location-table td .cost").map(&:text)).to eq [
-        "$114.00", "$17.54", "$456.00", "$9.91", "$5,000.00", "$80.00", "$57.00", "$8.77",
+        "$16.77", "$109.00", "$9.48", "$436.00", "$80.00", "$5,000.00",
       ]
 
       expect(page.all(".cogs-by-type-table td").map(&:text)).to eq [
-        "AX102", "2", "$171.00", "26", "$13.15",
-        "AX162", "1", "$456.00", "92", "$9.91",
-        "HPE RL300", "1", "$5,000.00", "125", "$80.00",
-        "unknown", "1", "$0.00", "0", "-",
+        "AX102", "1", "13", "4 / 16 (25%)", "16 / 52 (31%)", "0", "0", "0", "$16.77", "$109.00",
+        "AX162", "1", "92", "20 / 96 (21%)", "50 / 368 (14%)", "4.5", "8", "2", "$9.48", "$436.00",
+        "HPE RL300", "1", "125", "4 / 128 (3%)", "16 / 500 (3%)", "0", "0", "0", "$80.00", "$5,000.00",
+        "unknown", "1", "0", "0 / 0", "16 / 375 (4%)", "0", "0", "0", "-", "$0.00",
       ]
 
       expect(page.all(".cogs-runners-by-type-table td").map(&:text)).to eq [
-        "AX102", "x64", "premium", "1", "13", "$8.77", "$13.30",
-        "AX102", "x64", "standard", "1", "13", "$17.54", "$26.60",
-        "AX162", "x64", "standard", "1", "87", "$9.91", "$101.20",
-        "RX220", "arm64", "standard", "1", "79", "$6.35", "$58.52",
-        "unknown", "x64", "standard", "1", "0", "-", "-",
+        "AX102", "x64", "premium", "1", "13", "$8.38", "$12.72", "12 / 16 (75%)", "48 / 52 (92%)",
+        "AX162", "x64", "standard", "1", "92", "$9.48", "$101.73", "60 / 96 (63%)", "240 / 368 (65%)",
+        "RX220", "arm64", "standard", "1", "79", "$6.07", "$55.95", "40 / 80 (50%)", "128 / 320 (40%)",
       ]
 
       expect(page.all(".cogs-runners-by-family-table td").map(&:text)).to eq [
-        "premium", "x64", "1", "13", "$8.77", "$13.30",
-        "standard", "arm64", "1", "79", "$6.35", "$58.52",
-        "standard", "x64", "3", "100", "$10.86", "$127.30",
+        "premium", "x64", "1", "13", "$8.38", "$12.72", "12 / 16 (75%)", "48 / 52 (92%)",
+        "standard", "arm64", "1", "79", "$6.07", "$55.95", "40 / 80 (50%)", "128 / 320 (40%)",
+        "standard", "x64", "1", "92", "$9.48", "$101.73", "60 / 96 (63%)", "240 / 368 (65%)",
       ]
     end
 
     it "recalculates with a submitted conversion rate" do
-      create_cogs_host(total_cpus: 16, total_hugepages_1g: 52, server_model: "AX102", monthly_price: 100, currency: "EUR")
+      create_cogs_host(total_cpus: 16, total_cores: 8, total_hugepages_1g: 52, server_model: "AX102", monthly_price: 100, currency: "EUR")
 
       click_link "VM Host COGS"
       fill_in "EUR/USD Rate", with: "2"
       click_button "Recalculate"
       expect(find_by_id("rate").value).to eq "2.0"
       expect(page.all(".cogs-by-location-table td").map(&:text)).to eq [
-        "hetzner-fsn1", "standard", "1", "$200.00", "13", "$30.77",
+        "hetzner-fsn1", "1", "13", "4 / 16 (25%)", "16 / 52 (31%)", "0", "0", "0", "$30.77", "$200.00",
       ]
     end
 

@@ -15,6 +15,7 @@ require_relative "vm_path"
 require_relative "cloud_hypervisor"
 require_relative "storage_volume"
 require_relative "csum_guard_setup"
+require_relative "veth_gro_setup"
 
 class VmSetup
   Nic = Struct.new(:net6, :net4, :tap, :mac, :private_ipv4_gateway)
@@ -290,6 +291,8 @@ add element inet drop_unused_ip_packets allowed_ipv4_addresses { #{ip_net} }
     # /sys/class/net/vethi#{@vm_name}/address at two points in time.  The
     # result is a race condition that *sometimes* worked.
     r "ip", "link", "add", "vetho#{@vm_name}", "addr", gen_mac, "type", "veth", "peer", "name", "vethi#{@vm_name}", "addr", gen_mac, "netns", @vm_name
+    # A no-op unless setup-veth-gro install has run on this host.
+    VethGroSetup.maybe_enable_vm(@vm_name)
     nics.each do |nic|
       cmd = ["ip", "-n", @vm_name, "tuntap", "add", "dev", nic.tap, "mode", "tap", "user", @vm_name]
       cmd.push("multi_queue", "vnet_hdr") if multiqueue
@@ -936,6 +939,10 @@ DNSMASQ_SERVICE
       "-vga none",
     ]
 
+    monitor_parts = [
+      "-qmp unix:#{vp.qmp_sock},server=on,wait=off",
+    ]
+
     kernel_parts = [
       "-bios /opt/fw/QEMU.fd",
     ]
@@ -947,7 +954,7 @@ DNSMASQ_SERVICE
   NetworkNamespacePath=/var/run/netns/#{@vm_name}
 
   ExecStart=qemu-system-#{Arch.render(x64: "x86_64", arm64: "aarch64")} \\
-  #{(kernel_parts + mem_parts + cpu_parts + disk_parts + net_parts + pci_parts + serial_parts).join(" \\\n")}
+  #{(kernel_parts + mem_parts + cpu_parts + disk_parts + net_parts + pci_parts + serial_parts + monitor_parts).join(" \\\n")}
 
   KillSignal=SIGTERM
   TimeoutStopSec=30s

@@ -149,6 +149,7 @@ class Clover < Roda
     restore
     restrict
     retire
+    set_backup_schedule
     set_maintenance_window
     start
     stop
@@ -215,6 +216,11 @@ class Clover < Roda
   end
 
   def before_rodauth_create_account(account, name)
+    unless Config.clover_allow_account_creation
+      flash["error"] = "Account creation is not enabled for this Ubicloud installation"
+      request.redirect "/login"
+    end
+
     account[:id] = Account.generate_uuid
     account[:name] = name
     Validation.validate_account_name(account[:name])

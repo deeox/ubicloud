@@ -668,6 +668,8 @@ class Clover
         end
       end
 
+      backup_overlap_warning = -> { "Backups may run during the maintenance window. If maintenance occurs during this period, backup schedules may be delayed." if pg.backup_window_overlaps_maintenance_window? }
+
       r.post "set-maintenance-window" do
         authorize("Postgres:edit", pg)
         update_params = {maintenance_window_start_at: typecast_params.int("maintenance_window_start_at")}
@@ -688,7 +690,45 @@ class Clover
         if api?
           Serializers::Postgres.serialize(pg, {detailed: true})
         else
-          flash["notice"] = "Maintenance window is #{"un" unless pg.maintenance_window_start_at}set"
+          flash["notice"] = ["Maintenance window is #{"un" unless pg.maintenance_window_start_at}set", backup_overlap_warning.call].compact.join(". ")
+          r.redirect pg, "/settings"
+        end
+      end
+
+      r.post @project.get_ff_postgres_backup_schedule, "set-backup-schedule" do
+        authorize("Postgres:edit", pg)
+        handle_validation_failure("postgres/show") { @page = "settings" }
+
+        unless pg.representative_server.primary?
+          raise CloverError.new(400, "InvalidRequest", "Backup schedule can only be set on the primary database.")
+        end
+
+        update_params = typecast_params.convert!(skip_missing: true) do |tp|
+          tp.int("backup_period_hours", 24)
+          tp.int("backup_retention_days", 7)
+          tp.int("backup_window_start_at")
+        end.transform_keys(&:to_sym)
+
+        if update_params.empty?
+          raise CloverError.new(400, "InvalidRequest", "Must provide at least one of backup_period_hours, backup_window_start_at, or backup_retention_days.")
+        end
+
+        timeline = pg.representative_server.timeline
+        if (period = update_params[:backup_period_hours])
+          options = timeline.backup_period_hours_options(long_periods: @project.get_ff_postgres_backup_long_period)
+          fail Validation::ValidationFailed.new({backup_period_hours: "must be one of #{options.join(", ")}"}) unless options.include?(period)
+        end
+
+        DB.transaction do
+          timeline.update(update_params)
+          timeline.incr_refresh_lifecycle_policy
+          audit_log(pg, "set_backup_schedule")
+        end
+
+        if api?
+          Serializers::Postgres.serialize(pg, {detailed: true})
+        else
+          flash["notice"] = ["Backup schedule is updated", backup_overlap_warning.call].compact.join(". ")
           r.redirect pg, "/settings"
         end
       end
@@ -1071,7 +1111,7 @@ class Clover
       r.is "upgrade" do
         r.get api? do
           # api-only route, web GET upgrade route handled by r.show_object call earlier in route
-          authorize("Postgres:view", pg.id)
+          authorize("Postgres:view", pg)
 
           if pg.target_version == pg.version
             raise CloverError.new(400, "InvalidRequest", "Database is not upgrading")
@@ -1081,7 +1121,7 @@ class Clover
         end
 
         r.post do
-          authorize("Postgres:edit", pg.id)
+          authorize("Postgres:edit", pg)
           handle_validation_failure("postgres/show") { @page = "upgrade" }
 
           Validation.validate_postgres_upgrade(pg)
