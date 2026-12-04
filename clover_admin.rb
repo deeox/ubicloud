@@ -23,14 +23,14 @@ class CloverAdmin < Roda
     TableFormButton.new(text, attributes)
   end
 
-  TableCost = Data.define(:cost) do
+  TableCost = Data.define(:cost, :digits) do
     def to_s
-      cost ? format("$%.2f", cost).gsub(/(\d)(?=(\d{3})+\.)/, '\1,') : "-"
+      cost ? format("$%.#{digits}f", cost).gsub(/(\d)(?=(\d{3})+(?!\d))/, '\1,') : "-"
     end
   end
 
-  def table_cost(...)
-    TableCost.new(...)
+  def table_cost(cost, digits: 2)
+    TableCost.new(cost:, digits:)
   end
 
   Unreloader.record_dependency("lib/audit_log.rb", __FILE__)
@@ -146,8 +146,12 @@ class CloverAdmin < Roda
 
     raise e if Config.test? && !ENV["DONT_RAISE_ADMIN_ERRORS"]
 
-    @page_title = if e.is_a?(CloverError)
+    @page_title = case e
+    when CloverError
       "#{e.type}: #{e.message}"
+    when Roda::RodaPlugins::DisallowMultipartParsing::Error
+      response.status = 400
+      "Invalid Request: #{e.message}"
     else
       Clog.emit("admin route exception", Util.exception_to_hash(e, into: {request: request.inspect}))
       "Internal Server Error"
@@ -202,7 +206,6 @@ class CloverAdmin < Roda
   end
 
   COGS_LOCATION_IDS = [Location::HETZNER_FSN1_ID, Location::HETZNER_HEL1_ID, Location::LEASEWEB_WDC02_ID, Location::GITHUB_RUNNERS_ID].freeze
-  COGS_RUNNER_LOCATION_IDS = (COGS_LOCATION_IDS - [Location::LEASEWEB_WDC02_ID]).freeze
   BIGDECIMAL_ZERO = BigDecimal(0)
 
   def cogs_summary(hosts)
@@ -212,18 +215,35 @@ class CloverAdmin < Roda
     [hosts.size, monthly_usd, sellable_vcpus, per_2vcpu_usd]
   end
 
+  def cogs_usage(group, used_key, total_key)
+    used = group.sum { it[used_key] }
+    total = group.sum { it[total_key] }
+    total.positive? ? "#{used} / #{total} (#{(used * 100.0 / total).round}%)" : "#{used} / #{total}"
+  end
+
+  def cogs_vcpus(group, key)
+    vcpus = group.sum(BIGDECIMAL_ZERO) { it[key] || 0 }
+    (vcpus % 1).zero? ? vcpus.to_i : vcpus.to_s("F")
+  end
+
   def cogs_row(group, labels)
     count, monthly_usd, sellable_vcpus, per_2vcpu_usd = cogs_summary(group)
-    labels.merge("Host Count" => count, "Monthly Cost" => table_cost(monthly_usd),
-      "Sellable vCPUs" => sellable_vcpus, "Per 2 vCPU Cost" => table_cost(per_2vcpu_usd))
+    labels.merge("Host Count" => count, "Sellable vCPUs" => sellable_vcpus,
+      "Total vCPUs" => cogs_usage(group, :used_vcpus, :total_vcpus),
+      "Total Hugepages" => cogs_usage(group, :used_hugepages_1g, :total_hugepages_1g),
+      "VM vCPUs" => cogs_vcpus(group, :vm_vcpus),
+      "PG vCPUs" => cogs_vcpus(group, :pg_vcpus),
+      "K8s vCPUs" => cogs_vcpus(group, :k8s_vcpus),
+      "Per 2 vCPU Cost" => table_cost(per_2vcpu_usd), "Monthly Cost" => table_cost(monthly_usd))
   end
 
   def cogs_runner_row(group, labels)
-    count, _, _, per_2vcpu_usd = cogs_summary(group)
-    usable_vcpus = group.sum(BIGDECIMAL_ZERO) { it[:sellable_vcpus] - (it[:nonrunner_vcpus] || 0) }
-    weekly_usd = usable_vcpus * per_2vcpu_usd / 2 / 30 * 7 if per_2vcpu_usd
-    labels.merge("Host Count" => count, "Runner Usable vCPUs" => usable_vcpus.to_i,
-      "Per 2 vCPU Cost" => table_cost(per_2vcpu_usd), "Weekly Cost" => table_cost(weekly_usd))
+    count, monthly_usd, sellable_vcpus, per_2vcpu_usd = cogs_summary(group)
+    weekly_usd = monthly_usd / 30 * 7
+    labels.merge("Host Count" => count, "Sellable vCPUs" => sellable_vcpus,
+      "Per 2 vCPU Cost" => table_cost(per_2vcpu_usd), "Weekly Cost" => table_cost(weekly_usd),
+      "Total vCPUs" => cogs_usage(group, :used_vcpus, :total_vcpus),
+      "Total Hugepages" => cogs_usage(group, :used_hugepages_1g, :total_hugepages_1g))
   end
 
   def _classes
@@ -1225,11 +1245,12 @@ class CloverAdmin < Roda
     ["VmHost", :vms] => "vm_host",
   }.freeze
 
-  ROLLOUT_PROGS = %w[
+  ROLLOUT_START_PROGS = %w[
     RolloutBootImage
     RolloutRhizome
     RolloutSemaphore
   ].freeze
+  ROLLOUT_PROGS = [*ROLLOUT_START_PROGS, "RolloutPatch"].freeze
 
   LOCAL_E2E_PROGS = Prog::Test::LocalE2eLoop::ALLOWED_PROGS
   LOCAL_E2E_PROVIDERS = %w[
@@ -1239,6 +1260,7 @@ class CloverAdmin < Roda
 
   CAPACITY_RESERVATION_PROGS = %w[CapacityReservation].freeze
   SETUP_VM_HOST_PROVIDERS = HostProvider::API_PROVIDER_NAMES
+  SETUP_VM_HOST_CUSTOM_KERNELS = Prog::Vm::HostNexus::CUSTOM_KERNELS.keys.map(&:last).uniq.freeze
 
   plugin :autoforme do
     # simplecov:disable
@@ -1892,7 +1914,7 @@ class CloverAdmin < Roda
         view("rollouts")
       end
 
-      r.post "start", ROLLOUT_PROGS do |prog|
+      r.post "start", ROLLOUT_START_PROGS do |prog|
         started_by = rodauth.account_from_session[:login]
         st = if prog == "RolloutSemaphore"
           class_semaphore, increment = typecast_params.nonempty_str!(%w[class_semaphore increment].freeze)
@@ -1925,6 +1947,7 @@ class CloverAdmin < Roda
           Prog.const_get(prog).assemble(semaphore:, ids:, gap:, increment:, wait:, started_by:, auto_exit: typecast_params.bool("auto_exit", false))
         elsif prog == "RolloutBootImage"
           image_name, version, arch = typecast_params.nonempty_str!(%w[image_name version arch].freeze)
+          location_ids = typecast_params.array!(:ubid_uuid, "location_ids")
           concurrency = typecast_params.pos_int!("concurrency")
           exclude_minio_hosts = typecast_params.bool("exclude_minio_hosts")
           pause_stages = typecast_params.bool("pause_stages")
@@ -1946,7 +1969,7 @@ class CloverAdmin < Roda
           end
 
           Prog.const_get(prog).assemble(image_name:, version:, arch:, concurrency:,
-            exclude_minio_hosts:, exclude_vm_host_ids:, pause_stages:, started_by:)
+            exclude_minio_hosts:, exclude_vm_host_ids:, location_ids:, pause_stages:, started_by:)
         else
           gap = typecast_params.pos_int!("gap")
           Prog.const_get(prog).assemble(gap:, started_by:, auto_exit: typecast_params.bool("auto_exit", false))
@@ -2121,6 +2144,7 @@ class CloverAdmin < Roda
         location_id = typecast_params.ubid_uuid!("location_id")
         default_boot_images = typecast_params.array(:nonempty_str, "default_boot_images") || []
         install_os = typecast_params.bool("install_os") || false
+        custom_kernel_version = typecast_params.nonempty_str("custom_kernel_version")
 
         hosts = hosts_input.lines.map(&:strip).reject(&:empty?).map do |line|
           unless /\A(?<server_identifier>[^,\s]+)\s*,\s*(?<host>[^,\s]+)\z/ =~ line
@@ -2149,7 +2173,7 @@ class CloverAdmin < Roda
             hosts.map do |server_identifier, host, id|
               st = Prog::Vm::HostNexus.assemble(host, location_id:, family:, provider_name:,
                 server_identifier:, vhost_block_backend_version:, default_boot_images:, install_os:,
-                id:, set_server_name: false)
+                id:, set_server_name: false, custom_kernel_version:)
               "#{st.ubid} (#{provider_name} #{server_identifier})"
             end
           end
@@ -2255,7 +2279,7 @@ class CloverAdmin < Roda
         .reverse(:runner_vcpus, :vm_vcpus)
         .all
 
-      @family_utilization = VmHost.where(allocation_state: "accepting", location_id: [Location::GITHUB_RUNNERS_ID, Location::HETZNER_FSN1_ID, Location::HETZNER_HEL1_ID], arch: @arch)
+      @family_utilization = VmHost.where(allocation_state: "accepting", location_id: Location::GITHUB_RUNNERS_ID, arch: @arch)
         .select_group(:family)
         .select_append { round(sum(:used_cores) * 100.0 / sum(:total_cores), 2).cast(:float).as(:vcpu_util) }
         .select_append { round(sum(:used_hugepages_1g) * 100.0 / sum(:total_hugepages_1g), 2).cast(:float).as(:hugepage_util) }
@@ -2268,16 +2292,17 @@ class CloverAdmin < Roda
     end
 
     r.get "github-runner-revenue" do
-      if typecast_params.str("period") == "day"
-        @period = "day"
-        period_days = 1
-      else
+      if typecast_params.str("period") == "week"
         @period = "week"
         period_days = 7
+      else
+        @period = "day"
+        period_days = 1
       end
       runner_rates = BillingRate.from_resource_type("GitHubRunnerMinutes").to_h { [it["id"], it] }
       @first_day = Date.new(2026, 11, 24)
-      end_date = Date.today
+      current_period = (Date.today - @first_day).to_i / period_days
+      end_date = @first_day + period_days * (current_period + 1)
       billed_since = runner_rates.each_value.map { it["active_from"] }.min.to_date
       max_count = (end_date - billed_since).to_i / period_days
       @count = [typecast_params.pos_int("count") || 8, max_count].min
@@ -2313,7 +2338,7 @@ class CloverAdmin < Roda
         end
       end
 
-      split_cost = ->(bucket, key) { bucket[:split_recorded] ? table_cost(bucket[key]) : "-" }
+      split_cost = ->(bucket, key) { bucket[:split_recorded] ? table_cost(bucket[key], digits: 0) : "-" }
       @data = buckets.map do |bucket|
         spilled = bucket[:spilled_standard] + bucket[:spilled_premium]
         total = bucket[:metal_standard] + bucket[:metal_premium] + spilled
@@ -2324,7 +2349,7 @@ class CloverAdmin < Roda
           "Spilled Standard" => split_cost.call(bucket, :spilled_standard),
           "Metal Premium" => split_cost.call(bucket, :metal_premium),
           "Spilled Premium" => split_cost.call(bucket, :spilled_premium),
-          "Total" => table_cost(total),
+          "Total" => table_cost(total, digits: 0),
           "Spilled Share" => spilled_share,
         }
       end
@@ -2432,17 +2457,21 @@ class CloverAdmin < Roda
     end
 
     r.get "cogs" do
-      @rate = BigDecimal(typecast_params.nonempty_str("rate") || "1.14", exception: false)
+      @rate = BigDecimal(typecast_params.nonempty_str("rate") || "1.09", exception: false)
       fail CloverError.new(400, "InvalidRequest", "invalid conversion rate") unless @rate&.positive?
 
       minio_host_ids = Vm.where(id: MinioServer.select(:vm_id)).exclude(vm_host_id: nil).select(:vm_host_id)
-      nonrunner_vcpus = DB[:vm]
-        .where(vm_host_id: DB[:vm_host].where(location_id: COGS_LOCATION_IDS).select(:id))
-        .left_join(:github_runner, vm_id: :id)
-        .where(Sequel[:github_runner][:id] => nil)
+      pg_vm = Sequel[id: DB[:postgres_server].select(:vm_id)]
+      k8s_vm = Sequel[id: DB[:kubernetes_node].select(:vm_id)]
+      # Burstable VMs get only a part of their vCPUs on the host.
+      allocated_vcpus = Sequel.function(:coalesce, :cpu_percent_limit, Sequel[:vcpus] * 100) / Sequel.cast(100, :numeric)
+      vm_vcpus = DB[:vm]
+        .where(vm_host_id: DB[:vm_host].where(location_id: COGS_LOCATION_IDS).exclude(location_id: Location::GITHUB_RUNNERS_ID).select(:id))
         .select_group(Sequel[:vm][:vm_host_id].as(:id))
         .select_append(
-          Sequel.function(:sum, Sequel.case({{family: "burstable"} => Sequel[:vcpus] * 0.5}, :vcpus)).as(:nonrunner_vcpus),
+          Sequel.function(:sum, Sequel.case([[pg_vm, 0], [k8s_vm, 0]], allocated_vcpus)).as(:vm_vcpus),
+          Sequel.function(:sum, Sequel.case([[pg_vm, allocated_vcpus]], 0)).as(:pg_vcpus),
+          Sequel.function(:sum, Sequel.case([[k8s_vm, allocated_vcpus]], 0)).as(:k8s_vcpus),
         )
 
       memory_per_vcpu = Sequel.case({"arm64" => 3.2}, 4, Sequel[:vm_host][:arch])
@@ -2457,7 +2486,7 @@ class CloverAdmin < Roda
       hosts = DB[:vm_host]
         .join(:location, id: :location_id)
         .join(:vm_host_inventory, id: Sequel[:vm_host][:id])
-        .left_join(nonrunner_vcpus.as(:nrv), id: Sequel[:vm_host][:id])
+        .left_join(vm_vcpus.as(:vv), id: Sequel[:vm_host][:id])
         .exclude(Sequel[:vm_host][:id] => minio_host_ids)
         .exclude(Sequel[:vm_host][:allocation_state] => "unprepared")
         .where(Sequel[:vm_host][:location_id] => COGS_LOCATION_IDS)
@@ -2469,19 +2498,24 @@ class CloverAdmin < Roda
           sellable_vcpus.as(:sellable_vcpus),
           monthly_usd.as(:monthly_usd),
           server_type.as(:server_type),
-          Sequel[:nrv][:nonrunner_vcpus],
+          Sequel.function(:coalesce, Sequel[:vm_host][:total_cpus], 0).as(:total_vcpus),
+          Sequel.function(:coalesce, Sequel[:vm_host][:used_cores] * Sequel[:vm_host][:total_cpus] / Sequel.function(:nullif, Sequel[:vm_host][:total_cores], 0), 0).as(:used_vcpus),
+          Sequel[:vm_host][:total_hugepages_1g],
+          Sequel[:vm_host][:used_hugepages_1g],
+          Sequel[:vv][:vm_vcpus],
+          Sequel[:vv][:pg_vcpus],
+          Sequel[:vv][:k8s_vcpus],
         )
         .all
 
-      inventory_hosts = hosts.select { it[:arch] == "x64" }
-      @by_location = inventory_hosts.group_by { [it[:location_id], it[:location], it[:family]] }.sort_by { |(location_id, _, family), _| [COGS_LOCATION_IDS.index(location_id), family] }.map do |(_, location, family), group|
-        cogs_row(group, {"Location" => location, "Family" => family})
+      runner_hosts, inventory_hosts = hosts.partition { it[:location_id] == Location::GITHUB_RUNNERS_ID }
+      @by_location = inventory_hosts.group_by { [it[:location_id], it[:location]] }.sort_by { |(location_id, _), _| COGS_LOCATION_IDS.index(location_id) }.map do |(_, location), group|
+        cogs_row(group, {"Location" => location})
       end
       @by_type = inventory_hosts.group_by { it[:server_type] }.sort_by(&:first).map do |type, group|
         cogs_row(group, {"Type" => type})
       end
 
-      runner_hosts = hosts.select { COGS_RUNNER_LOCATION_IDS.include?(it[:location_id]) }
       @runners_by_type = runner_hosts.group_by { [it[:server_type], it[:arch], it[:family]] }.sort_by(&:first).map do |(type, arch, family), group|
         cogs_runner_row(group, {"Type" => type, "Arch" => arch, "Family" => family})
       end
@@ -2490,6 +2524,45 @@ class CloverAdmin < Roda
       end
 
       view("cogs")
+    end
+
+    r.get "unallocated-vms" do
+      now = Time.now
+      vms = Vm
+        .where(vm_host_id: nil, location_id: Location.exclude(provider: %w[aws gcp]).select(:id))
+        .where(id: Semaphore.where(name: "waiting_for_capacity").select(:strand_id))
+        .where { created_at < Sequel::CURRENT_TIMESTAMP - Sequel.cast("1 minute", :interval) }
+        .order(:created_at, :id)
+        .limit(100)
+      runner_vm_ids = GithubRunner.exclude(vm_id: nil).select(:vm_id)
+
+      @runner_vms = vms.where(id: runner_vm_ids).eager(github_runner: :installation).all.map do |vm|
+        runner = vm.github_runner
+        installation = runner.installation
+        {
+          "Runner" => table_link(runner.ubid, "/model/GithubRunner/#{runner.ubid}"),
+          "VM" => table_link(vm.ubid, "/model/Vm/#{vm.ubid}"),
+          "Installation" => table_link(installation.name, "/model/GithubInstallation/#{installation.ubid}"),
+          "Label" => runner.label,
+          "Waited" => format_seconds((now - vm.created_at).to_i),
+          "Created At" => vm.created_at,
+        }
+      end
+
+      @other_vms = vms.exclude(id: runner_vm_ids).eager(:location, :project).all.map do |vm|
+        {
+          "VM" => table_link(vm.name, "/model/Vm/#{vm.ubid}"),
+          "Location" => vm.location.name,
+          "Arch" => vm.arch,
+          "Family" => vm.family,
+          "vCPUs" => vm.vcpus,
+          "Created At" => vm.created_at,
+          "Waited" => format_seconds((now - vm.created_at).to_i),
+          "Project" => table_link(vm.project.name, "/model/Project/#{vm.project.ubid}"),
+        }
+      end
+
+      view("unallocated_vms")
     end
 
     r.get "vm-host-usage" do

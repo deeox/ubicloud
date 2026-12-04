@@ -768,7 +768,7 @@ RSpec.describe Prog::Vm::Metal::Nexus do
       expect(st.stack.first["deadline_page"]).to be true
     end
 
-    it "considers EU locations for github-runners" do
+    it "considers only the github-runners location for github-runners" do
       vm.location_id = Location::GITHUB_RUNNERS_ID
       expect(Scheduling::Allocator).to receive(:allocate).with(
         vm, storage_volumes,
@@ -777,7 +777,27 @@ RSpec.describe Prog::Vm::Metal::Nexus do
         host_filter: [],
         host_exclusion_filter: [],
         data_center_exclusion_filter: [],
-        location_filter: [Location::GITHUB_RUNNERS_ID, Location::HETZNER_FSN1_ID, Location::HETZNER_HEL1_ID],
+        location_filter: [Location::GITHUB_RUNNERS_ID],
+        location_preference: [Location::GITHUB_RUNNERS_ID],
+        gpu_count: 0,
+        gpu_device: nil,
+        os_filter: nil,
+        family_filter: ["standard"],
+      )
+      expect { nx.start }.to hop("create_unix_user")
+    end
+
+    it "considers also the hetzner-fsn1 location for github-runners in e2e" do
+      vm.location_id = Location::GITHUB_RUNNERS_ID
+      expect(Config).to receive(:is_e2e).and_return(true)
+      expect(Scheduling::Allocator).to receive(:allocate).with(
+        vm, storage_volumes,
+        allocation_state_filter: ["accepting"],
+        distinct_storage_devices: false,
+        host_filter: [],
+        host_exclusion_filter: [],
+        data_center_exclusion_filter: [],
+        location_filter: [Location::GITHUB_RUNNERS_ID, Location::HETZNER_FSN1_ID],
         location_preference: [Location::GITHUB_RUNNERS_ID],
         gpu_count: 0,
         gpu_device: nil,
@@ -866,7 +886,7 @@ RSpec.describe Prog::Vm::Metal::Nexus do
         host_filter: [],
         host_exclusion_filter: [excluded_host_id],
         data_center_exclusion_filter: [],
-        location_filter: [Location::GITHUB_RUNNERS_ID, Location::HETZNER_FSN1_ID, Location::HETZNER_HEL1_ID],
+        location_filter: [Location::GITHUB_RUNNERS_ID],
         location_preference: [Location::GITHUB_RUNNERS_ID],
         gpu_count: 0,
         gpu_device: nil,
@@ -891,7 +911,7 @@ RSpec.describe Prog::Vm::Metal::Nexus do
         host_filter: [],
         host_exclusion_filter: [called_host_id, excluded_host_id],
         data_center_exclusion_filter: [],
-        location_filter: [Location::GITHUB_RUNNERS_ID, Location::HETZNER_FSN1_ID, Location::HETZNER_HEL1_ID],
+        location_filter: [Location::GITHUB_RUNNERS_ID],
         location_preference: [Location::GITHUB_RUNNERS_ID],
         gpu_count: 0,
         gpu_device: nil,
@@ -913,7 +933,7 @@ RSpec.describe Prog::Vm::Metal::Nexus do
         host_filter: [],
         host_exclusion_filter: [],
         data_center_exclusion_filter: [],
-        location_filter: [Location::GITHUB_RUNNERS_ID, Location::HETZNER_FSN1_ID, Location::HETZNER_HEL1_ID],
+        location_filter: [Location::GITHUB_RUNNERS_ID],
         location_preference: [Location::GITHUB_RUNNERS_ID],
         gpu_count: 0,
         gpu_device: nil,
@@ -935,7 +955,7 @@ RSpec.describe Prog::Vm::Metal::Nexus do
         host_filter: [],
         host_exclusion_filter: [],
         data_center_exclusion_filter: [],
-        location_filter: [Location::GITHUB_RUNNERS_ID, Location::HETZNER_FSN1_ID, Location::HETZNER_HEL1_ID],
+        location_filter: [Location::GITHUB_RUNNERS_ID],
         location_preference: [Location::GITHUB_RUNNERS_ID],
         gpu_count: 0,
         gpu_device: nil,
@@ -958,7 +978,7 @@ RSpec.describe Prog::Vm::Metal::Nexus do
         host_filter: [],
         host_exclusion_filter: [],
         data_center_exclusion_filter: [],
-        location_filter: [Location::GITHUB_RUNNERS_ID, Location::HETZNER_FSN1_ID, Location::HETZNER_HEL1_ID],
+        location_filter: [Location::GITHUB_RUNNERS_ID],
         location_preference: [Location::GITHUB_RUNNERS_ID],
         gpu_count: 0,
         gpu_device: nil,
@@ -980,7 +1000,7 @@ RSpec.describe Prog::Vm::Metal::Nexus do
         host_filter: [],
         host_exclusion_filter: [],
         data_center_exclusion_filter: [],
-        location_filter: [Location::GITHUB_RUNNERS_ID, Location::HETZNER_FSN1_ID, Location::HETZNER_HEL1_ID],
+        location_filter: [Location::GITHUB_RUNNERS_ID],
         location_preference: [Location::GITHUB_RUNNERS_ID],
         gpu_count: 0,
         gpu_device: nil,
@@ -1115,7 +1135,7 @@ RSpec.describe Prog::Vm::Metal::Nexus do
   describe "#wait_sshable" do
     it "naps if not sshable" do
       expect(vm).to receive(:ip4).and_return(NetAddr::IPv4.parse("10.0.0.1"))
-      expect(Socket).to receive(:tcp).with("10.0.0.1", 22, connect_timeout: 1).and_raise Errno::ECONNREFUSED
+      expect(Socket).to receive(:tcp).with("10.0.0.1", 22, connect_timeout: 0.5).and_raise Errno::ECONNREFUSED
       expect { nx.wait_sshable }.to nap(1)
     end
 
@@ -1123,7 +1143,7 @@ RSpec.describe Prog::Vm::Metal::Nexus do
       vm.update(allocated_at: Time.now - 100)
       adr = Address.create(cidr: "10.0.0.0/24", routed_to_host_id: vm_host.id)
       AssignedVmAddress.create(ip: "10.0.0.1", address_id: adr.id, dst_vm_id: vm.id)
-      expect(Socket).to receive(:tcp).with("10.0.0.1", 22, connect_timeout: 1)
+      expect(Socket).to receive(:tcp).with("10.0.0.1", 22, connect_timeout: 0.5)
       expect(Clog).to receive(:emit).with("vm provisioned", instance_of(Array)).and_call_original
       expect { nx.wait_sshable }.to hop("wait")
       expect(vm.reload.display_state).to eq("running")

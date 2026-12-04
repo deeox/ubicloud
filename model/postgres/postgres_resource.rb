@@ -463,6 +463,20 @@ class PostgresResource < Sequel::Model
     days.empty? ? hours : "#{days.map(&:capitalize).join(", ")}, #{hours}"
   end
 
+  def backup_window_overlaps_maintenance_window?
+    return false unless representative_server.primary? && (backup_start = timeline.backup_window_start_at)
+
+    backup_start_hours_overlapping_maintenance_window(timeline.backup_period_hours).include?(backup_start)
+  end
+
+  def backup_start_hours_overlapping_maintenance_window(period)
+    return [] unless maintenance_window_start_at
+
+    step = period.gcd(24)
+    maintenance_remainders = Array.new(MAINTENANCE_DURATION_IN_HOURS) { (maintenance_window_start_at + it) % step }
+    (0...24).select { maintenance_remainders.include?(it % step) }
+  end
+
   def read_replica?
     parent_id && restore_target.nil?
   end
@@ -506,6 +520,11 @@ class PostgresResource < Sequel::Model
     else
       "not_running"
     end
+  end
+
+  def upgrade_failure
+    strand.children_dataset.where(prog: "Postgres::ConvergePostgresResource", label: "upgrade_failed")
+      .get(:stack)&.first || {}
   end
 
   def can_upgrade?
@@ -764,6 +783,8 @@ class PostgresResource < Sequel::Model
   end
 
   def send_failover_notification(mode:)
+    return if Config.staging
+
     planned = mode == "planned"
     return unless planned || Config.postgres_unplanned_failover_notification_enabled
 

@@ -44,10 +44,10 @@ class Prog::Github::GithubRunnerNexus < Prog::Base
   end
 
   def pick_vm
-    # Pool VMs are provisioned without installation context, so they cannot
-    # honor per-installation location preferences; allocate a fresh VM instead.
-    has_location_preferences = installation.allocator_preferences.values_at("location_filter", "location_preference").any?
-    skip_pool = project.get_ff_skip_runner_pool || (alien_allowed? && github_runner.spill_over_set?) || has_location_preferences
+    # Pool VMs are provisioned in github-runners without installation context,
+    # so allocate a fresh VM if the location preferences exclude github-runners.
+    excludes_pool_location = installation.allocator_preferences.values_at("location_filter", "location_preference").any? { it && !it.include?(Location::GITHUB_RUNNERS_ID) }
+    skip_pool = project.get_ff_skip_runner_pool || (alien_allowed? && github_runner.spill_over_set?) || excludes_pool_location
 
     vm_size = if installation.premium_runner_enabled? || installation.free_runner_upgrade?
       "premium-#{label_data["vcpus"]}"
@@ -423,6 +423,13 @@ class Prog::Github::GithubRunnerNexus < Prog::Base
     update_billing_record
   end
 
+  # The wait label polls the runner over SSH and the GitHub API. Running it
+  # outside a transaction keeps a database connection from staying open
+  # during that I/O.
+  def transaction_around_run?
+    strand.label != "wait"
+  end
+
   label def start
     unless project.active?
       github_runner.destroy
@@ -523,7 +530,7 @@ class Prog::Github::GithubRunnerNexus < Prog::Base
 
     # check utilization, if it's high, wait for it to go down. Some hosts run
     # out of hugepages before cores, so use the more utilized resource.
-    location_filter = installation.allocator_preferences["location_filter"] || [Location::GITHUB_RUNNERS_ID, Location::HETZNER_FSN1_ID, Location::HETZNER_HEL1_ID]
+    location_filter = installation.allocator_preferences["location_filter"] || [Location::GITHUB_RUNNERS_ID]
     family_utilization = VmHost.where(allocation_state: "accepting", location_id: location_filter, arch:)
       .where { (total_cores > 0) & (total_hugepages_1g > 0) }
       .select_group(:family)
@@ -539,10 +546,9 @@ class Prog::Github::GithubRunnerNexus < Prog::Base
     prem_util = family_utilization.fetch("premium", 100)
 
     is_high_util = if x64? && label_data["family"] == "standard" && installation.premium_runner_enabled?
-      prem_util > 90 && std_util > 80
+      prem_util > 90 && std_util > 90
     else
-      family = label_data["family"]
-      family_utilization.fetch(family, 0) > ((family == "premium") ? 90 : 80)
+      family_utilization.fetch(label_data["family"], 0) > 90
     end
 
     if is_high_util
@@ -709,7 +715,7 @@ class Prog::Github::GithubRunnerNexus < Prog::Base
     if (cache_proxy_url = project.get_ff_cache_proxy_download_url&.dig(label_data["arch"]))
       command << NetSsh.command(<<~COMMAND, cache_proxy_url:)
         sudo systemctl stop cache-proxy.service
-        curl -fsSL -o /tmp/cache-proxy.tar.gz :cache_proxy_url
+        curl --globoff --disallow-username-in-url -fsSL -o /tmp/cache-proxy.tar.gz :cache_proxy_url
         sudo tar xzf /tmp/cache-proxy.tar.gz -C /usr/local/share/cache-proxy
         sudo systemctl start cache-proxy.service
       COMMAND
@@ -867,6 +873,7 @@ class Prog::Github::GithubRunnerNexus < Prog::Base
           nap 0
         end
       end
+      check_workflow_job
       raise
     end
 
@@ -876,11 +883,18 @@ class Prog::Github::GithubRunnerNexus < Prog::Base
       nap 15
     when "failed"
       Clog.emit("The runner script failed", github_runner)
-      github_runner.provision_spare_runner
-      github_runner.incr_destroy
-      nap 0
+      start_transaction do
+        github_runner.provision_spare_runner
+        github_runner.incr_destroy
+        nap 0
+      end
     end
 
+    check_workflow_job
+    nap(github_runner.has_workflow_job_info? ? 5 * 60 : 60)
+  end
+
+  def check_workflow_job
     # JIT tokens are valid for 5 minutes. If the runner doesn't pick a job
     # within that time, the job may have been cancelled prior to assignment,
     # so we destroy the runner. We check if the runner is busy or not with
@@ -892,8 +906,6 @@ class Prog::Github::GithubRunnerNexus < Prog::Base
       github_runner.incr_destroy
       nap 0
     end
-
-    nap 60
   end
 
   def collect_final_telemetry

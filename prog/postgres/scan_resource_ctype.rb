@@ -18,10 +18,74 @@ class Prog::Postgres::ScanResourceCtype < Prog::Base
 
   DATABASES_SQL = "SELECT datname FROM pg_database WHERE datallowconn AND datname <> 'template0' ORDER BY datname"
 
-  # The audit's case-mapping objects whose rules come from glibc. Reusing its
-  # query keeps the two from drifting.
+  # The audit's case-mapping objects, as listed by its query in the ctype CTE
+  # of TARGETS_SQL. Reusing its query keeps the two from drifting.
+  CTYPE_SQL = AUDIT::CTYPE_SQL.chomp.delete_suffix(";")
+
+  # Those whose rules come from glibc.
   AUDIT_OBJECTS_SQL = <<~SQL
-    SELECT kind, object FROM (#{AUDIT::CTYPE_SQL.chomp.delete_suffix(";")}) c WHERE source = 'glibc'
+    SELECT kind, object FROM ctype WHERE source = 'glibc'
+  SQL
+
+  # The trees of objects that go to review, each as the object it belongs to.
+  OTHER_NODE_TREES = %w[pg_constraint.conbin pg_attrdef.adbin pg_rewrite.ev_qual pg_trigger.tgqual pg_policy.polqual pg_policy.polwithcheck
+    pg_proc.prosqlbody pg_proc.proargdefaults pg_type.typdefaultbin pg_publication_rel.prqual pg_statistic_ext.stxexprs].to_h do |column|
+    catalog, tree = column.split(".")
+    [column, "SELECT 'icu_object', pg_describe_object('#{catalog}'::regclass, oid, 0), #{tree} FROM #{catalog} WHERE oid >= 16384"]
+  end.freeze
+
+  # The catalog columns that hold expression trees, each as the kind and name
+  # of what it belongs to, and the tree. A collation used in a tree is there as
+  # an OID, the default one included, which pg_depend does not record. A rule
+  # of a materialized view is refreshed; another object is for review. A
+  # partition's bound follows its parent's key, which is found by itself.
+  # Objects from initdb (OID below 16384) are left out, as the system views
+  # would otherwise flag every database whose default collation is ICU.
+  NODE_TREES = {
+    "pg_index.indexprs" => "SELECT 'sort_order', indexrelid::regclass::text, indexprs FROM pg_index WHERE indexrelid >= 16384",
+    "pg_index.indpred" => "SELECT 'sort_order', indexrelid::regclass::text, indpred FROM pg_index WHERE indexrelid >= 16384",
+    "pg_partitioned_table.partexprs" => "SELECT 'partition_key', partrelid::regclass::text, partexprs FROM pg_partitioned_table WHERE partrelid >= 16384",
+    "pg_rewrite.ev_action" => "SELECT CASE WHEN c.relkind = 'm' THEN 'materialized_view' ELSE 'icu_object' END, " \
+      "CASE WHEN c.relkind = 'm' THEN c.oid::regclass::text ELSE pg_describe_object('pg_rewrite'::regclass, r.oid, 0) END, r.ev_action " \
+      "FROM pg_rewrite r JOIN pg_class c ON c.oid = r.ev_class WHERE r.oid >= 16384",
+    "pg_class.relpartbound" => nil,
+  }.merge(OTHER_NODE_TREES).freeze
+
+  # The objects on ICU rules, which a new ICU version can change whatever the
+  # data: the audit's case-mapping objects and its indexes (sort_order), the
+  # partition keys, of partitions that are partitioned too, as Postgres records
+  # no dependency on the default collation, and every other object that uses
+  # an ICU collation, from pg_depend and the expression trees (icu_object). A
+  # kind that a job cannot rebuild goes to the by-hand list, so an object that
+  # is not known here makes the verdict "review", not "clean".
+  ICU_OBJECTS_SQL = <<~SQL
+    WITH icu_colls(oid, collname) AS (
+      SELECT oid, collname::text FROM pg_collation WHERE collprovider = 'i'
+      UNION ALL
+      SELECT 100, 'default' FROM pg_database WHERE datname = current_database() AND datlocprovider = 'i'
+    ),
+    trees(kind, object, tree) AS (
+      #{NODE_TREES.values.compact.join("\n  UNION ALL\n  ")}
+    )
+    SELECT kind, object FROM ctype WHERE source = 'icu'
+    UNION
+    SELECT 'sort_order', d.name FROM (#{AUDIT::DETAILS_SQL.chomp.delete_suffix(";")}) d
+    WHERE d.kind = 'index' AND d.collname IN (SELECT collname FROM icu_colls)
+    UNION
+    SELECT 'partition_key', partrelid::regclass::text FROM pg_partitioned_table
+    WHERE partcollation::oid[] && ARRAY(SELECT oid FROM icu_colls)
+    UNION
+    SELECT kind, object FROM trees t
+    WHERE EXISTS (SELECT 1 FROM regexp_matches(t.tree::text, ':(?:inputcollid|collid|varcollid|constcollid) (\\d+)', 'g') m
+      WHERE m[1]::oid IN (SELECT oid FROM icu_colls))
+    UNION
+    SELECT CASE WHEN c.relkind = 'm' THEN 'materialized_view' ELSE 'icu_object' END,
+      CASE WHEN c.relkind = 'm' THEN c.oid::regclass::text ELSE pg_describe_object(d.classid, d.objid, d.objsubid) END
+    FROM pg_depend d
+    LEFT JOIN pg_rewrite r ON d.classid = 'pg_rewrite'::regclass AND r.oid = d.objid
+    LEFT JOIN pg_class c ON c.oid = r.ev_class
+    WHERE d.refclassid = 'pg_collation'::regclass AND d.refobjid IN (SELECT oid FROM icu_colls)
+      AND d.classid <> 'pg_class'::regclass AND d.objid >= 16384
   SQL
 
   # The parts below list the columns each object reads, as (kind, object,
@@ -97,26 +161,51 @@ class Prog::Postgres::ScanResourceCtype < Prog::Base
   # with its partitions (pg_partition_tree has no rows for a table that is not
   # partitioned). The regex compares code points only, so glibc cannot change
   # its answer. The query prints a marker, so its counts can be found in the
-  # journal. A materialized view gets "refresh", and an object with no columns
-  # found gets "unresolved", so it is not passed as safe.
+  # journal. A materialized view gets "refresh", as does every one that reads
+  # from it, directly or through views, as its rows came from the old ones.
+  # The views come in the order of their dependencies, so each refresh reads
+  # refreshed rows. An object with no columns found gets "unresolved", so it
+  # is not passed as safe.
   TARGETS_SQL = <<~SQL.freeze
-    WITH audit AS (#{AUDIT_OBJECTS_SQL.chomp}),
+    WITH RECURSIVE ctype AS (#{CTYPE_SQL}),
+    audit AS (#{AUDIT_OBJECTS_SQL.chomp}),
+    icu AS (#{ICU_OBJECTS_SQL.chomp}),
     cols(kind, object, relid, attnum) AS (
       #{[INDEX_COLUMNS, GENERATED_COLUMNS, TSVECTOR_COLUMNS, CHECK_COLUMNS, PARTITION_KEY_COLUMNS].join("UNION\n").chomp}
+    ),
+    mv_tree(oid, depth) AS (
+      SELECT to_regclass(object)::oid, 0 FROM (SELECT object FROM audit WHERE kind = 'materialized_view' UNION SELECT object FROM icu WHERE kind = 'materialized_view') m
+      UNION
+      SELECT r.ev_class, t.depth + 1 FROM mv_tree t
+      JOIN pg_depend d ON d.classid = 'pg_rewrite'::regclass AND d.refclassid = 'pg_class'::regclass AND d.refobjid = t.oid
+      JOIN pg_rewrite r ON r.oid = d.objid AND r.ev_class <> t.oid
+      JOIN pg_class v ON v.oid = r.ev_class AND v.relkind IN ('m', 'v')
+      WHERE t.depth < 100
+    ),
+    refresh AS (
+      SELECT t.oid::regclass::text AS object, max(t.depth) AS depth FROM mv_tree t JOIN pg_class c ON c.oid = t.oid AND c.relkind = 'm' GROUP BY t.oid
     )
-    SELECT 'scan' AS action, c.relid::regclass::text AS relation,
-      jsonb_agg(DISTINCT jsonb_build_object('kind', c.kind, 'object', c.object))::text AS objects,
-      coalesce((SELECT sum(pg_table_size(relid))::bigint FROM pg_partition_tree(c.relid)), pg_table_size(c.relid)) AS size_bytes,
-      format('SELECT %L AS marker, count(*) FILTER (WHERE %s) AS nonascii, count(*) AS total FROM %s', 'ctype_scan_counts',
-        string_agg(DISTINCT format('%I::text ~ ''[^\\x01-\\x7f]''', att.attname), ' OR '), c.relid::regclass) AS query
-    FROM cols c JOIN pg_attribute att ON att.attrelid = c.relid AND att.attnum = c.attnum
-    GROUP BY c.relid
-    UNION ALL
-    SELECT CASE WHEN kind = 'materialized_view' THEN 'refresh' ELSE 'unresolved' END, object,
-      jsonb_build_array(jsonb_build_object('kind', kind, 'object', object))::text, NULL, NULL
-    FROM audit a
-    WHERE kind = 'materialized_view' OR NOT EXISTS (SELECT 1 FROM cols c WHERE c.kind = a.kind AND c.object = a.object)
-    ORDER BY 1, 2;
+    SELECT action, relation, objects, size_bytes, query FROM (
+      SELECT 'scan' AS action, c.relid::regclass::text AS relation,
+        jsonb_agg(DISTINCT jsonb_build_object('kind', c.kind, 'object', c.object))::text AS objects,
+        coalesce((SELECT sum(pg_table_size(relid))::bigint FROM pg_partition_tree(c.relid)), pg_table_size(c.relid)) AS size_bytes,
+        format('SELECT %L AS marker, count(*) FILTER (WHERE %s) AS nonascii, count(*) AS total FROM %s', 'ctype_scan_counts',
+          string_agg(DISTINCT format('%I::text ~ ''[^\\x01-\\x7f]''', att.attname), ' OR '), c.relid::regclass) AS query,
+        NULL::int AS depth
+      FROM cols c JOIN pg_attribute att ON att.attrelid = c.relid AND att.attnum = c.attnum
+      GROUP BY c.relid
+      UNION ALL
+      SELECT 'unresolved', object, jsonb_build_array(jsonb_build_object('kind', kind, 'object', object))::text, NULL, NULL, NULL
+      FROM audit a
+      WHERE kind <> 'materialized_view' AND NOT EXISTS (SELECT 1 FROM cols c WHERE c.kind = a.kind AND c.object = a.object)
+      UNION ALL
+      SELECT 'reindex', object, jsonb_build_array(jsonb_build_object('kind', kind, 'object', object))::text, NULL, NULL, NULL
+      FROM icu WHERE kind <> 'materialized_view'
+      UNION ALL
+      SELECT 'refresh', object, jsonb_build_array(jsonb_build_object('kind', 'materialized_view', 'object', object))::text, NULL, NULL, depth
+      FROM refresh
+    ) t
+    ORDER BY action, depth, relation, objects;
   SQL
 
   # The journal line with a scan's counts, after the journal's own prefix.
@@ -128,18 +217,36 @@ class Prog::Postgres::ScanResourceCtype < Prog::Base
   LOG_READ_LIMIT = 12
 
   # The audit kinds that are indexes, which a REINDEX rebuilds.
-  INDEX_KINDS = %w[expression citext pg_trgm].freeze
+  INDEX_KINDS = %w[expression citext pg_trgm sort_order].freeze
 
-  EMPTY_RESULT = {"safe" => 0, "rebuild" => [], "large" => [], "failed" => [], "refresh" => [], "unresolved" => []}.freeze
+  REFRESH_VERSIONS_SQL = <<~SQL
+    DO $do$
+    DECLARE
+      c regcollation;
+    BEGIN
+      FOR c IN SELECT oid FROM pg_collation WHERE collversion <> pg_collation_actual_version(oid)
+        AND collencoding IN (-1, (SELECT encoding FROM pg_database WHERE datname = current_database())) LOOP
+        EXECUTE format('ALTER COLLATION %s REFRESH VERSION', c);
+      END LOOP;
+      IF (SELECT datcollversion <> pg_database_collation_actual_version(oid) FROM pg_database WHERE datname = current_database()) THEN
+        EXECUTE format('ALTER DATABASE %I REFRESH COLLATION VERSION', current_database());
+      END IF;
+    END
+    $do$
+  SQL
 
-  frame_reader :max_table_gib
+  EMPTY_RESULT = {"safe" => 0, "rebuild" => [], "reindex" => [], "large" => [], "failed" => [], "refresh" => [], "unresolved" => []}.freeze
+
+  frame_reader :max_table_gib, :min_table_mib
   frame_accessor :databases, :targets, :step, :results, :log_reads
 
   # A table larger than max_table_gib is not scanned, but listed as "large"
-  # for a scan on a fork. nil scans every table, as on a fork.
-  def self.assemble(postgres_resource_id, max_table_gib: 10)
+  # for a scan on a fork. A table smaller than min_table_mib whose objects are
+  # all indexes is not scanned either, but its indexes are rebuilt. nil scans
+  # every table, as on a fork.
+  def self.assemble(postgres_resource_id, max_table_gib: 10, min_table_mib: 100)
     Strand.create(prog: "Postgres::ScanResourceCtype", label: "start",
-      stack: [{"subject_id" => postgres_resource_id, "max_table_gib" => max_table_gib}])
+      stack: [{"subject_id" => postgres_resource_id, "max_table_gib" => max_table_gib, "min_table_mib" => min_table_mib}])
   end
 
   def before_run
@@ -171,7 +278,10 @@ class Prog::Postgres::ScanResourceCtype < Prog::Base
     end
     scans, others = rows.partition { it["query"] }
     large, scans = scans.partition { max_table_gib && it["size_bytes"] > max_table_gib * 2**30 }
-    outcome = others.group_by { it["action"] }.transform_values { it.flat_map { it["objects"] } }
+    small, scans = scans.partition do |scan|
+      min_table_mib && scan["size_bytes"] < min_table_mib * 2**20 && scan["objects"].all? { INDEX_KINDS.include?(it.split(": ", 2).first) }
+    end
+    outcome = (others + small.map { it.merge("action" => "reindex") }).group_by { it["action"] }.transform_values { it.flat_map { it["objects"] } }
     start_database(database, scans, outcome.merge("large" => large.map { it.slice("relation", "objects", "size_bytes") }))
   rescue Sshable::SshError => e
     start_database(database, [], {"failed" => [{"error" => e.stderr.lines.first.to_s.strip}]})
@@ -210,46 +320,49 @@ class Prog::Postgres::ScanResourceCtype < Prog::Base
   end
 
   label def report
-    rebuild, large, failed, refresh, unresolved = %w[rebuild large failed refresh unresolved].map do |key|
+    self.results = results.transform_values { EMPTY_RESULT.merge(it) }
+    rebuild, reindex, large, failed, refresh, unresolved = %w[rebuild reindex large failed refresh unresolved].map do |key|
       results.select { |_, result| result[key].any? }.keys
     end
-    msg = if failed.any? || unresolved.any?
+    jobs, by_hand = reindex_work
+    msg = if failed.any? || unresolved.any? || by_hand.any?
       "review"
     elsif large.any?
       "fork_scan"
-    elsif rebuild.any?
+    elsif rebuild.any? || reindex.any?
       "rebuild"
     else
       "clean"
     end
 
-    result = {"msg" => msg, "rebuild_databases" => rebuild, "large_databases" => large, "failed_databases" => failed,
-              "refresh_databases" => refresh, "unresolved_databases" => unresolved, "databases" => results}
-    if (script = reindex_script)
-      result["reindex_script"] = script
-    end
+    result = {"msg" => msg, "rebuild_databases" => rebuild, "reindex_databases" => reindex, "large_databases" => large, "failed_databases" => failed,
+              "refresh_databases" => refresh, "unresolved_databases" => unresolved, "databases" => results, "by_hand" => by_hand}
+    result.update("reindex_jobs" => jobs, "reindex_script" => reindex_script(jobs)) if %w[clean rebuild].include?(msg)
     Clog.emit("postgres ctype scan", {postgres_ctype_scan: result.merge("resource" => postgres_resource.ubid)})
     pop result
   end
 
-  # A console script that rebuilds the indexes of the tables to rebuild, to
-  # run on the new primary after the move: one daemonizer unit per database,
-  # one psql -c per index, as REINDEX CONCURRENTLY cannot run in a
-  # transaction block. Other objects are listed as comments, for work by
-  # hand. Names come from the customer, so each goes in through inspect, and
-  # the units are numbered, as a database name need not be a valid unit name.
-  def reindex_script
+  # The jobs for ConvergePostgresResource's reindex_jobs, as SQL statements by
+  # database, and the other objects, for work by hand.
+  def reindex_work
     jobs = {}
     by_hand = []
     results.each do |database, result|
-      kinds = result["rebuild"].flat_map { it["objects"] }.map { it.split(": ", 2) }
+      kinds = (result["rebuild"].flat_map { it["objects"] } + result["reindex"]).map { it.split(": ", 2) }
       indexes, others = kinds.partition { |kind, _| INDEX_KINDS.include?(kind) }
-      jobs[database] = indexes.map { |_, name| "REINDEX INDEX CONCURRENTLY #{name}" }.uniq unless indexes.empty?
+      jobs[database] = indexes.map { |_, name| "REINDEX INDEX #{name}" }.uniq +
+        result["refresh"].map { "REFRESH MATERIALIZED VIEW #{it.split(": ", 2).last}" } + [REFRESH_VERSIONS_SQL]
       by_hand.concat(others.map { |kind, name| "#{database}: #{kind}: #{name}" })
     end
-    return if jobs.empty? && by_hand.empty?
+    [jobs, by_hand]
+  end
 
-    script = <<~RUBY
+  # A console script that runs the jobs by hand, one daemonizer unit per
+  # database. Names come from the customer, so each goes in through inspect,
+  # and the units are numbered, as a database name need not be a valid unit
+  # name.
+  def reindex_script(jobs)
+    <<~RUBY
       pg = udec(#{postgres_resource.ubid.inspect})
       sshable = pg.representative_server.vm.sshable
       jobs = {
@@ -260,7 +373,6 @@ class Prog::Postgres::ScanResourceCtype < Prog::Base
           "-d", PostgresServer.conninfo(db), "-v", "ON_ERROR_STOP=1", *sqls.flat_map { ["-c", it] })
       end
     RUBY
-    by_hand.empty? ? script : script + "# By hand, not indexes:\n" + by_hand.map { "#   #{it.inspect}\n" }.join
   end
 
   # A caught-up standby is read when there is one, so the full-table scans

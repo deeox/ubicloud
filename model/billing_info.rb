@@ -98,13 +98,13 @@ class BillingInfo < Sequel::Model
 
   def validate_vat
     country_code = VAT_COUNTRY_CODES.fetch(stripe_data["country"], stripe_data["country"])
-    response = Excon.get("https://ec.europa.eu/taxation_customs/vies/rest-api/ms/#{country_code}/vat/#{stripe_data["tax_id"]}", expects: 200)
+    response = Excon.get("https://ec.europa.eu/taxation_customs/vies/rest-api/ms/#{country_code}/vat/#{URI.encode_uri_component(stripe_data["tax_id"])}", expects: 200)
     case (status = JSON.parse(response.body)["userError"])
     when "VALID"
       true
     when "INVALID", "INVALID_INPUT"
       false
-    when "MS_UNAVAILABLE"
+    when "MS_UNAVAILABLE", "MS_MAX_CONCURRENT_REQ"
       nil
     else
       fail "Unexpected response from VAT service: #{status}"

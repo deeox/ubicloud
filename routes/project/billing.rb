@@ -54,10 +54,17 @@ class Clover
 
       r.get "success" do
         handle_validation_failure("project/billing")
-        checkout_session = StripeClient.checkout.sessions.retrieve(typecast_params.str!("session_id"))
+        begin
+          checkout_session = StripeClient.checkout.sessions.retrieve(typecast_params.nonempty_str!("session_id"))
+        rescue Stripe::InvalidRequestError
+          raise_web_error("We couldn't add your payment method. Please try again or contact our support team at support@ubicloud.com.")
+        end
         setup_intent = StripeClient.setup_intents.retrieve(checkout_session["setup_intent"])
 
-        stripe_id = setup_intent["payment_method"]
+        unless (stripe_id = setup_intent["payment_method"])
+          raise_web_error("We couldn't add your payment method. Please try again or contact our support team at support@ubicloud.com.")
+        end
+
         stripe_payment_method = StripeClient.payment_methods.retrieve(stripe_id)
         card_fingerprint = stripe_payment_method["card"]["fingerprint"]
         if PaymentMethod.fraud?(card_fingerprint)
@@ -149,10 +156,17 @@ class Clover
       end
 
       r.on "invoice", ["current", :ubid_uuid] do |id|
-        next unless (invoice = (id == "current") ? @project.current_invoice : @project.invoices_dataset.with_pk(id))
+        if id == "current"
+          billing_info = @project.billing_info
+          invoice = @project.current_invoice(billing_info:)
+        else
+          next unless (invoice = @project.invoices_dataset.with_pk(id))
+        end
 
         r.get true do
           if invoice.status == "current"
+            projected = @project.projected_invoice(now: invoice.end_time, billing_info:)
+            @projected_invoice = projected if projected.begin_time == invoice.begin_time && projected.cost > invoice.cost
             @invoice_data = invoice.serialized
             view "project/invoice"
           else

@@ -13,7 +13,7 @@ class Prog::RolloutSemaphore < Prog::Base
     PostgresResource => [:refresh_dns_record, :refresh_certificates],
     PostgresServer => [:install_rhizome, :configure, :configure_logs, :configure_metrics, :refresh_walg_credentials],
     Vm => [:update_firewall_rules, :restart],
-    VmHost => [:patch, :enable_csum_guard, :disable_csum_guard, :upgrade_ubiblk, :configure_metrics, :configure_storage_trim],
+    VmHost => [:patch, :enable_csum_guard, :disable_csum_guard, :enable_veth_gro, :disable_veth_gro, :upgrade_ubiblk, :configure_metrics, :configure_storage_trim, :configure_log_limits],
   }.freeze.each_value(&:freeze)
 
   ALLOWED_SEMAPHORES_PER_RESOURCE_TYPE.each do |klass, semaphores|
@@ -26,7 +26,8 @@ class Prog::RolloutSemaphore < Prog::Base
   end
 
   # semaphore: Name of semaphore to increment.
-  # ids: Array of object ids to increment semaphore on.
+  # ids: Array of object ids to increment semaphore on. Objects whose strand is at
+  #      the unavailable label go last, so they do not hold up the others.
   # gap: The number of seconds between objects when rolling out the remaining records.
   # initial_gap: The number of seconds between objects when rolling out the
   #              initial records.
@@ -55,6 +56,8 @@ class Prog::RolloutSemaphore < Prog::Base
     gap = gap.clamp(5, 3600)
     initial_gap = initial_gap.clamp(5, 86400)
     initial_num = (ids.size / 10).clamp(initial_range)
+    unavailable = Strand.where(id: ids, label: "unavailable").select_map(:id)
+    ids = (ids - unavailable) + unavailable
 
     Strand.create(
       prog: "RolloutSemaphore",

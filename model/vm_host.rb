@@ -27,7 +27,8 @@ class VmHost < Sequel::Model
 
   plugin ResourceMethods
   plugin SemaphoreMethods, :checkup, :reboot, :hardware_reset, :destroy, :graceful_reboot, :configure_metrics, :patch,
-    :enable_csum_guard, :disable_csum_guard, :upgrade_ubiblk, :configure_storage_trim
+    :enable_csum_guard, :disable_csum_guard, :enable_veth_gro, :disable_veth_gro,
+    :upgrade_ubiblk, :configure_storage_trim, :configure_log_limits
   include HealthMonitorMethods
   include MetricsTargetMethods
 
@@ -396,7 +397,7 @@ class VmHost < Sequel::Model
   end
 
   def check_storage_kernel_logs(ssh_session, devices)
-    kernel_logs = ssh_session.exec!("journalctl -kS -1min --no-pager")
+    kernel_logs = ssh_session.exec!("sudo journalctl -kS -1min --no-pager")
     return false unless kernel_logs.exitstatus == 0
 
     error_count = kernel_logs.scan(/Buffer I\/O error on dev (\w+)/).tally
@@ -604,6 +605,7 @@ end
 #  project_id         | uuid                     |
 #  csum_guard_enabled | boolean                  | NOT NULL DEFAULT false
 #  ipv6_disabled      | boolean                  | NOT NULL DEFAULT false
+#  veth_gro_enabled   | boolean                  | NOT NULL DEFAULT false
 # Indexes:
 #  vm_host_pkey             | PRIMARY KEY btree (id)
 #  vm_host_ip6_key          | UNIQUE btree (ip6)

@@ -44,6 +44,7 @@ module ThawedMock
   allow_mocking(IO, :popen)
   allow_mocking(Kernel, :exit, :exit!, :URI)
   allow_mocking(RubyVM::YJIT, :enabled?, :runtime_stats)
+  allow_mocking(Process, :kill)
   allow_mocking(Thread, :new, :list)
   allow_mocking(Time, :now)
 

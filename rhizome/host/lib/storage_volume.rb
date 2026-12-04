@@ -43,10 +43,12 @@ class StorageVolume
     @queue_size = params.fetch("queue_size", 256)
     @seg_count_max = Integer(params.fetch("seg_count_max", 4))
     @seg_size_max = Integer(params.fetch("seg_size_max", 64 * 1024))
+    @poll_timeout_us = Integer(params.fetch("poll_timeout_us", 1000))
     @copy_on_read = params.fetch("copy_on_read", false)
     @track_written = params.fetch("track_written", false)
     @stripe_sector_count_shift = Integer(params.fetch("stripe_sector_count_shift", 11))
     @allow_disposable_volume_optimizations = params.fetch("allow_disposable_volume_optimizations", false)
+    @preallocate = params.fetch("preallocate", false)
     @allowed_cpus = params["allowed_cpus"]
     @archive_source = params["archive_source"]
     @remote_source = params["remote_source"]
@@ -83,7 +85,7 @@ class StorageVolume
     encryption_key = generate_data_encryption_key
 
     if @vhost_backend_version
-      create_empty_disk_file(disk_size_mib: vhost_backend_disk_size_mib)
+      create_empty_disk_file(disk_size_mib: vhost_backend_disk_size_mib, preallocate: @preallocate)
       prep_vhost_backend(encryption_key, key_wrapping_secrets)
       return
     end
@@ -295,7 +297,7 @@ class StorageVolume
       "seg_size_max" => @seg_size_max,
       "seg_count_max" => @seg_count_max,
       "copy_on_read" => @copy_on_read,
-      "poll_queue_timeout_us" => 1000,
+      "poll_queue_timeout_us" => @poll_timeout_us,
       "device_id" => @device_id,
       "write_through" => write_through_device?,
       "rpc_socket_path" => sp.rpc_socket_path,
@@ -354,7 +356,7 @@ class StorageVolume
       "queue_size" => @queue_size,
       "seg_size_max" => @seg_size_max,
       "seg_count_max" => @seg_count_max,
-      "poll_timeout_us" => 1000,
+      "poll_timeout_us" => @poll_timeout_us,
       "write_through" => write_through_device?,
     }
   end
@@ -664,9 +666,10 @@ class StorageVolume
     [nominal_mib, source_mib].max
   end
 
-  def create_empty_disk_file(disk_size_mib: @disk_size_gib * 1024)
+  def create_empty_disk_file(disk_size_mib: @disk_size_gib * 1024, preallocate: false)
     FileUtils.touch(disk_file)
     File.truncate(disk_file, disk_size_mib * 1024 * 1024)
+    r "fallocate", "-l", (disk_size_mib * 1024 * 1024).to_s, disk_file if preallocate
 
     set_disk_file_permissions
   end

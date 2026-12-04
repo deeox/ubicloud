@@ -58,6 +58,7 @@ module Config
   mandatory :clover_session_secret, base64, clear: true
   mandatory :rack_env, string
 
+  override :clover_allow_account_creation, true, bool
   override :clover_admin_development_no_webauthn, false, bool
   override :clover_admin_links_to_clover, false, bool
   optional :clover_runtime_token_secret, base64, clear: true
@@ -208,11 +209,14 @@ module Config
   override :object_growth_report_interval, 0, int
   override :object_growth_report_top, 20, int
 
+  # Puma
+  override :puma_worker_refresh_deadline, 80, float
+
   # Spdk
   override :spdk_version, "v23.09-ubi-0.3", string
 
   # Vhost Block Backend
-  override :vhost_block_backend_version, "v0.6.0", string
+  override :vhost_block_backend_version, "v0.7.0", string
 
   # Rotate a storage volume's key-encryption key once it reaches this age.
   override :storage_kek_rotation_interval_days, 700, int
@@ -345,6 +349,7 @@ module Config
   optional :e2e_aws_assume_role, string
   optional :e2e_gcp_credentials_base64_json, string, clear: true
   optional :e2e_cache_proxy_download_url, string
+  optional :e2e_cache_proxy_arm64_download_url, string
   optional :e2e_machine_images_endpoint, string
   optional :e2e_machine_images_bucket, string
   optional :e2e_machine_images_access_key, string, clear: true
