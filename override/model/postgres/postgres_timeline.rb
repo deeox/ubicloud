@@ -122,10 +122,9 @@ class PostgresTimeline
   end
 
   module PrependMethods
-    # Grant the wal-listener's EKS principal cross-account access so it can
-    # deliver the failover tail to S3.
     def aws_create_bucket
       super
+      blob_storage_client.put_bucket_abac(bucket: ubid, abac_status: {status: "Enabled"}) if Config.aws_postgres_blob_storage_abac
       grant_listener_s3_bucket_access
     end
 
