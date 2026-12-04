@@ -96,7 +96,6 @@ RSpec.describe Prog::LocationNexus do
       expect(page.resource_id).to eq(location.id)
     end
 
-<<<<<<< HEAD
     it "pages and naps for 31d if GCP returns PermissionDenied" do
       test_nx = gcp_nx(project_id: project.id)
 
@@ -114,7 +113,8 @@ RSpec.describe Prog::LocationNexus do
       expect { test_nx.wait }.to nap(3600 * 24 * 31)
       page = Page.from_tag_parts("GcpPermissionDenied", test_nx.location.ubid)
       expect(page.details).to eq({"project" => nil, "related_resources" => [test_nx.location.ubid]})
-=======
+    end
+
     it "pages and naps a day when AWS rejects the keys" do
       AwsInstance.create_with_id(create_vm(location_id: location.id), instance_id: "i-0123456789abcdefg")
       client = Aws::EC2::Client.new(stub_responses: true, region: "us-west-2")
@@ -161,7 +161,6 @@ RSpec.describe Prog::LocationNexus do
       expect(Aws::EC2::Client).to receive(:new).with(region: "eu-west-1", credentials: anything).and_return(client)
       expect { public_nx.wait }.to nap(24 * 60 * 60)
       expect(Page.from_tag_parts("AwsAuthFailure", loc.ubid).details).to eq({"related_resources" => [loc.ubid]})
->>>>>>> 8bf3a5147f0b43914fed36f9e289733a6a0702e0
     end
 
     it "skips provider ip range refresh when metering is disabled" do

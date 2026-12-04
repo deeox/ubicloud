@@ -42,12 +42,10 @@ class Prog::LocationNexus < Prog::Base
     # This is a known issue with AWS accounts that don't have the right permissions to describe maintenance events.
     page_scan_failure(e, "UnauthorizedOperation", "aws_unauthorized_operation")
     nap 3600 * 24 * 31
-<<<<<<< HEAD
   rescue Google::Cloud::PermissionDeniedError => e
     Clog.emit("GCP PermissionDenied error when checking for scheduled maintenance events", Util.exception_to_hash(e, into: {location_id: location.id}))
     Prog::PageNexus.assemble("gcp_permission_denied", ["GcpPermissionDenied", location.ubid], location.ubid, resource_id: location.id, severity: "warning", extra_data: {project: location.project&.ubid})
     nap 3600 * 24 * 31
-=======
   rescue Aws::EC2::Errors::AuthFailure => e
     page_scan_failure(e, "AuthFailure", "aws_auth_failure")
     nap 24 * 60 * 60
@@ -56,7 +54,6 @@ class Prog::LocationNexus < Prog::Base
   def page_scan_failure(e, code, summary)
     Clog.emit("AWS #{code} error when checking for scheduled maintenance events", Util.exception_to_hash(e, into: {location_id: location.id}))
     Prog::PageNexus.assemble(summary, ["Aws#{code}", location.ubid], location.ubid, resource_id: location.id, severity: "warning", extra_data: {project: location.project&.ubid}.compact)
->>>>>>> 8bf3a5147f0b43914fed36f9e289733a6a0702e0
   end
 
   def provider_ip_ranges_stale?

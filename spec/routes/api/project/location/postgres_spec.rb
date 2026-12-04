@@ -44,11 +44,8 @@ RSpec.describe Clover, "postgres" do
         [:get, "/project/#{project.ubid}/location/#{pg.display_location}/postgres/#{pg.name}/metrics"],
         [:post, "/project/#{project.ubid}/location/#{pg.display_location}/postgres/#{pg.name}/upgrade"],
         [:get, "/project/#{project.ubid}/location/#{pg.display_location}/postgres/#{pg.name}/backup"],
-<<<<<<< HEAD
         [:get, "/project/#{project.ubid}/location/#{pg.display_location}/postgres/#{pg.name}/extensions"],
-=======
         [:post, "/project/#{project.ubid}/location/#{pg.display_location}/postgres/#{pg.name}/set-backup-schedule"],
->>>>>>> 8bf3a5147f0b43914fed36f9e289733a6a0702e0
       ].each do |method, path|
         send method, path
 
