@@ -221,8 +221,6 @@ module NetworkStorage
 
     settings = PLAN_CACHES.fetch(route).call(params)
     ensure_family_allows!(size, network_storage: true)
-    # Without the project's jolt flag, the refusal is keyed tags, the field
-    # create selects jolt by; it goes with the flag.
     configuration = requested_configuration(**fields, **settings, location:, project:, size:)
     configuration.except(PostgresStorageConfiguration::JsonField::ID, PostgresStorageConfiguration::JsonField::CREATED_AT)
   end
@@ -231,7 +229,7 @@ module NetworkStorage
   # it is exactly what the builder makes for its own settings, which also
   # holds its local layout to the one the guest computes for the size.
   # Clover's copy, with a generation of its own, is the one stored.
-  def self.submitted_configuration(submitted, location:, project:, size:, tag_cache:, kept_cache: nil)
+  def self.submitted_configuration(submitted, location:, project:, size:, tag_cache:)
     unless (settings = PostgresStorageConfiguration.build_settings(submitted))
       fail Validation::ValidationFailed.new({storage_configuration: "storage_configuration is not a network storage configuration as Clover builds one; plan one with storage-plan"})
     end
@@ -245,7 +243,7 @@ module NetworkStorage
         Jolt.ensure_takes!(settings.stripes, settings.chunk_n)
       end
       built = requested_configuration(storage_type: settings.volume_type, size_gib: settings.size_gib, iops: settings.iops, throughput_mibps: settings.throughput_mibps,
-        cache: settings.cache, location:, project:, size:, kept_cache:, fixed_stripes: settings.stripes, chunk_n: settings.chunk_n)
+        cache: settings.cache, location:, project:, size:, fixed_stripes: settings.stripes, chunk_n: settings.chunk_n)
     rescue Validation::ValidationFailed => e
       fail Validation::ValidationFailed.new({storage_configuration: e.details.map { |key, message| "#{key}: #{message}" }.join("; ")})
     end
@@ -276,9 +274,7 @@ module NetworkStorage
     cache
   end
 
-  # kept_cache is the cache the resource already has, which the project
-  # flag does not take away.
-  def self.requested_configuration(storage_type:, size_gib:, iops:, throughput_mibps:, cache:, location:, project:, size:, kept_cache: nil, fixed_stripes: nil, stripes: nil, chunk_n: nil)
+  def self.requested_configuration(storage_type:, size_gib:, iops:, throughput_mibps:, cache:, location:, project:, size:, fixed_stripes: nil, stripes: nil, chunk_n: nil)
     storage_type ||= LOCAL_NVME
     if storage_type == LOCAL_NVME
       if size_gib || iops || throughput_mibps
@@ -325,14 +321,6 @@ module NetworkStorage
       fail Validation::ValidationFailed.new(e.details.to_h { |key, value| [API_KEYS.fetch(key, key), value] })
     end
     ensure_attachable!(size, stripes, location)
-
-    # Without the project flag, nothing newly selects jolt; resources that
-    # have it keep it, may change its mode, and pass it to their replicas and
-    # restores.
-    kept_kind, = PostgresStorageConfiguration::CACHE_CHOICES[kept_cache]
-    if kind == PostgresStorageConfiguration::Kind::JOLT && kept_kind != kind && !project.get_ff_postgres_jolt_cache
-      fail Validation::ValidationFailed.new({tags: "jolt is not available for this project"})
-    end
     PostgresResource.build_storage_configuration(storage_type, size_gib, iops, throughput_mibps, vm_size: size, cache:, stripes:, chunk_n: chunk_n || Jolt::DEFAULT_CHUNK_N)
   end
 
@@ -380,7 +368,7 @@ module NetworkStorage
     current = pg.target_storage_configuration
     fields = requested_fields(params)
     if (submitted = submitted_storage_configuration(params, fields))
-      requested = submitted_configuration(submitted, location: pg.location, project:, size:, tag_cache: fields[:cache], kept_cache: (pg.storage_cache if pg.network_backed?))
+      requested = submitted_configuration(submitted, location: pg.location, project:, size:, tag_cache: fields[:cache])
       return settle_requested_configuration(pg, requested, current, target_storage_size_gib)
     end
     if fields.values.none?
@@ -409,7 +397,7 @@ module NetworkStorage
         fields[:throughput_mibps] ||= pg.network_volume_throughput_mibps
       end
     end
-    requested = requested_configuration(**fields, location: pg.location, project:, size:, kept_cache: (pg.storage_cache if pg.network_backed?), fixed_stripes: (pg.network_volume_count if stays_jolt), chunk_n: (pg.jolt_chunk_n if stays_jolt))
+    requested = requested_configuration(**fields, location: pg.location, project:, size:, fixed_stripes: (pg.network_volume_count if stays_jolt), chunk_n: (pg.jolt_chunk_n if stays_jolt))
     settle_requested_configuration(pg, requested, current, target_storage_size_gib)
   end
 

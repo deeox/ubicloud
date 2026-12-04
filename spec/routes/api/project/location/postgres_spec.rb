@@ -338,15 +338,8 @@ RSpec.describe Clover, "postgres" do
 
         before do
           project.set_ff_postgres_network_backed_storage(true)
-          project.set_ff_postgres_jolt_cache(true)
           create_private_location(project:)
           stub_backups
-        end
-
-        it "refuses jolt where the project lacks the jolt flag" do
-          project.set_ff_postgres_jolt_cache(false)
-          create_on_gp3("test-postgres-no-jolt", tags: [{key: "chc_postgres_storage_cache", value: "jolt"}])
-          expect(last_response).to have_api_error(400, "Validation failed for following fields: tags")
         end
 
         describe "taking a storage plan" do
@@ -575,11 +568,26 @@ RSpec.describe Clover, "postgres" do
           expect([pg.reload.storage_cache, pg.storage_configuration_id]).to eq(["jolt", configuration_id])
         end
 
-        it "defaults to bcache" do
-          create_on_gp3("test-postgres-bcache")
+        it "defaults to jolt" do
+          create_on_gp3("test-postgres-default")
+
+          expect(last_response.status).to eq(200)
+          expect(PostgresResource.first(name: "test-postgres-default").storage_cache).to eq("jolt")
+        end
+
+        it "builds bcache when the tag asks" do
+          create_on_gp3("test-postgres-bcache", tags: [{key: "chc_postgres_storage_cache", value: "bcache"}])
 
           expect(last_response.status).to eq(200)
           expect(PostgresResource.first(name: "test-postgres-bcache").storage_cache).to eq("bcache")
+        end
+
+        it "stripes jolt from the single-volume profile the console sends, raising each share to gp3's included rates" do
+          create_on_gp3("test-postgres-console", network_volume_size_gib: 500, network_volume_iops: 3600, network_volume_throughput_mibps: 125)
+
+          expect(last_response.status).to eq(200)
+          volumes = PostgresStorageConfiguration.network_volume_specs(PostgresResource.first(name: "test-postgres-console").storage_configuration)
+          expect(volumes.map { it.slice("size_gib", "iops", "throughput_mibps") }).to eq(Array.new(4) { {"size_gib" => 125, "iops" => 3000, "throughput_mibps" => 125} })
         end
 
         it "refuses a storage cache tag naming a cache it does not build" do
@@ -604,6 +612,7 @@ RSpec.describe Clover, "postgres" do
           storage_type: "gp3",
           network_volume_size_gib: 4096,
           network_volume_iops: 90_000,
+          tags: [{key: "chc_postgres_storage_cache", value: "bcache"}],
         }.to_json
         expect(last_response).to have_api_error(400, "Validation failed for following fields: network_volume_iops")
       end
@@ -618,6 +627,7 @@ RSpec.describe Clover, "postgres" do
           storage_type: "gp3",
           network_volume_size_gib: 4096,
           network_volume_throughput_mibps: 2001,
+          tags: [{key: "chc_postgres_storage_cache", value: "bcache"}],
         }.to_json
         expect(last_response).to have_api_error(400, "Validation failed for following fields: network_volume_throughput_mibps")
       end
@@ -644,6 +654,7 @@ RSpec.describe Clover, "postgres" do
           storage_size: 118,
           storage_type: "gp3",
           network_volume_size_gib: 65_537,
+          tags: [{key: "chc_postgres_storage_cache", value: "bcache"}],
         }.to_json
         expect(last_response).to have_api_error(400, "Validation failed for following fields: network_volume_size_gib")
       end
@@ -751,7 +762,6 @@ RSpec.describe Clover, "postgres" do
         end
 
         it "moves a resource onto jolt when the tag asks" do
-          project.set_ff_postgres_jolt_cache(true)
           patch_layout(storage_type: "gp3", network_volume_size_gib: 4096, tags: [{key: "chc_postgres_storage_cache", value: "jolt"}])
 
           expect(last_response.status).to eq(200)
@@ -760,8 +770,7 @@ RSpec.describe Clover, "postgres" do
         end
 
         it "replaces servers to switch a network resource from bcache to jolt when the tag changes" do
-          project.set_ff_postgres_jolt_cache(true)
-          patch_layout(storage_type: "gp3", network_volume_size_gib: 4096)
+          patch_layout(storage_type: "gp3", network_volume_size_gib: 4096, tags: [{key: "chc_postgres_storage_cache", value: "bcache"}])
           configuration_id = aws_pg.reload.storage_configuration_id
           expect(aws_pg.storage_cache).to eq("bcache")
 
@@ -774,7 +783,6 @@ RSpec.describe Clover, "postgres" do
         end
 
         it "switches a network resource from jolt back to bcache when the tag changes" do
-          project.set_ff_postgres_jolt_cache(true)
           patch_layout(storage_type: "gp3", network_volume_size_gib: 4096, tags: [{key: "chc_postgres_storage_cache", value: "jolt"}])
           expect(aws_pg.reload.storage_cache).to eq("jolt")
 
@@ -783,20 +791,16 @@ RSpec.describe Clover, "postgres" do
           expect(aws_pg.reload.storage_cache).to eq("bcache")
         end
 
-        it "keeps an existing jolt resource working after the project loses the jolt flag" do
-          project.set_ff_postgres_jolt_cache(true)
+        it "keeps jolt through a resize that names no cache" do
           patch_layout(storage_type: "gp3", network_volume_size_gib: 4096, tags: [{key: "chc_postgres_storage_cache", value: "jolt"}])
-          project.set_ff_postgres_jolt_cache(false)
 
           patch_layout(network_volume_size_gib: 8192)
           expect(last_response.status).to eq(200)
           expect([aws_pg.reload.storage_cache, aws_pg.network_volume_size_gib]).to eq(["jolt", 8192])
         end
 
-        it "switches jolt's mode by tag after the project loses the jolt flag" do
-          project.set_ff_postgres_jolt_cache(true)
+        it "switches jolt's mode by tag" do
           patch_layout(storage_type: "gp3", network_volume_size_gib: 4096, tags: [{key: "chc_postgres_storage_cache", value: "jolt_ordered"}])
-          project.set_ff_postgres_jolt_cache(false)
 
           # Plain jolt is unordered, so re-sending it leaves ordered mode.
           patch_layout(tags: [{key: "chc_postgres_storage_cache", value: "jolt"}])
@@ -809,7 +813,6 @@ RSpec.describe Clover, "postgres" do
         end
 
         it "keeps a jolt stripe through a resize, checking each volume's share" do
-          project.set_ff_postgres_jolt_cache(true)
           patch_layout(storage_type: "gp3", network_volume_size_gib: 4096, tags: [{key: "chc_postgres_storage_cache", value: "jolt"}])
           aws_pg.reload.update_storage_configuration(aws_pg.copy_storage_configuration(stripes: 4))
 
@@ -825,7 +828,6 @@ RSpec.describe Clover, "postgres" do
         end
 
         it "keeps jolt when the volume type changes" do
-          project.set_ff_postgres_jolt_cache(true)
           patch_layout(storage_type: "gp3", network_volume_size_gib: 4096, tags: [{key: "chc_postgres_storage_cache", value: "jolt"}])
 
           patch_layout(storage_type: "io2")

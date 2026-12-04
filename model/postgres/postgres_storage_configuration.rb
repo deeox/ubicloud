@@ -79,7 +79,7 @@ class PostgresStorageConfiguration < Sequel::Model
     "jolt_unordered" => [Kind::JOLT, Profile::UNORDERED_WRITEBACK],
     "jolt_ordered" => [Kind::JOLT, Profile::ORDERED_WRITEBACK],
   }.freeze
-  DEFAULT_CACHE_CHOICE = "bcache"
+  DEFAULT_CACHE_CHOICE = "jolt"
 
   FORMAT_VERSION = 2
 

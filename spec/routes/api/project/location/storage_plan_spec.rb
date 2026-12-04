@@ -18,7 +18,6 @@ RSpec.describe Clover, "storage plan" do
   before do
     login_api
     project.set_ff_postgres_network_backed_storage(true)
-    project.set_ff_postgres_jolt_cache(true)
     create_private_location(project:)
   end
 
@@ -55,12 +54,6 @@ RSpec.describe Clover, "storage plan" do
 
       plan("postgres-jolt", chunk_n: 128)
       expect(last_response).to have_api_error(400, "Validation failed for following fields: chunk_n", {"chunk_n" => "jolt's chunk size is 2, 8, 16, 32 or 64, not 128"})
-    end
-
-    it "refuses jolt where the project lacks the jolt flag" do
-      project.set_ff_postgres_jolt_cache(false)
-      plan("postgres-jolt")
-      expect(last_response).to have_api_error(400, "Validation failed for following fields: tags")
     end
   end
 

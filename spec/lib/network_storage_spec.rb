@@ -226,20 +226,12 @@ RSpec.describe NetworkStorage do
         location:, project:, size: "m8gd.large")
     end
 
-    it "refuses jolt where the project lacks the jolt flag" do
-      expect { request("jolt") }
-        .to raise_error(Validation::ValidationFailed) { expect(it.details[:tags]).to eq("jolt is not available for this project") }
-    end
-
-    it "builds jolt with the jolt flag, and bcache without it" do
-      expect(PostgresStorageConfiguration.cache_kind(request(nil))).to eq("bcache")
-      project.set_ff_postgres_jolt_cache(true)
-      expect(PostgresStorageConfiguration.cache_kind(request("jolt"))).to eq("jolt")
+    it "builds jolt by default, and bcache when asked" do
+      expect(PostgresStorageConfiguration.cache_kind(request(nil))).to eq("jolt")
+      expect(PostgresStorageConfiguration.cache_kind(request("bcache"))).to eq("bcache")
     end
 
     describe "jolt's default layout" do
-      before { project.set_ff_postgres_jolt_cache(true) }
-
       def volumes(size: "m8gd.16xlarge", size_gib: 8000, iops: nil, throughput_mibps: nil, cache: "jolt", fixed_stripes: nil)
         configuration = described_class.requested_configuration(storage_type: "gp3", size_gib:, iops:, throughput_mibps:, cache:,
           location:, project:, size:, fixed_stripes:)
@@ -278,7 +270,7 @@ RSpec.describe NetworkStorage do
       end
 
       it "fronts bcache with one volume" do
-        expect(volumes(cache: nil)).to eq([{"size_gib" => 8000, "iops" => nil, "throughput_mibps" => nil}])
+        expect(volumes(cache: "bcache")).to eq([{"size_gib" => 8000, "iops" => nil, "throughput_mibps" => nil}])
       end
     end
   end
