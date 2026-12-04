@@ -45,13 +45,19 @@ RSpec.describe Clover, "postgres vpc-endpoint" do
   describe "authenticated" do
     before do
       login_api
-      project.set_ff_postgres_vpc_endpoint(true)
     end
 
-    it "returns 404 when the feature flag is off" do
+    it "returns 404 when the project opted out through the feature flag" do
       project.set_ff_postgres_vpc_endpoint(false)
       get base
-      expect(last_response).to have_api_error(404, "VPC endpoints are not enabled for this project")
+      expect(last_response).to have_api_error(404, "VPC endpoints are not enabled for this database")
+    end
+
+    it "returns 404 for a database outside AWS and GCP" do
+      metal_pg = create_postgres_resource(project:, location_id: Location::HETZNER_FSN1_ID)
+      create_postgres_server(resource: metal_pg)
+      get "/project/#{project.ubid}/location/#{metal_pg.display_location}/postgres/#{metal_pg.name}/vpc-endpoint"
+      expect(last_response).to have_api_error(404, "VPC endpoints are not enabled for this database")
     end
 
     it "lists the endpoints of the database" do

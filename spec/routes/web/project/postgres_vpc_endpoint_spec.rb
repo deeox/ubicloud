@@ -24,7 +24,6 @@ RSpec.describe Clover, "postgres vpc-endpoint" do
 
   before do
     login(user.email)
-    project.set_ff_postgres_vpc_endpoint(true)
   end
 
   it "lists Private Service Connect endpoints of a GCP database" do
@@ -44,7 +43,7 @@ RSpec.describe Clover, "postgres vpc-endpoint" do
     expect(page).to have_field("service_name", placeholder: "projects/my-project/regions/us-east1/serviceAttachments/my-service")
   end
 
-  it "hides the section when the feature flag is off" do
+  it "hides the section when the project opted out through the feature flag" do
     project.set_ff_postgres_vpc_endpoint(false)
     visit networking_path
     expect(page.title).to eq "Ubicloud - #{pg.name}"
