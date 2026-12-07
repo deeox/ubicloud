@@ -9,8 +9,8 @@ class Clover
 
     if location.id != pg.location_id
       fail Validation::ValidationFailed.new({read_replica_location: "Read replicas in another location are not enabled for this project"}) unless @project.get_ff_postgres_cross_region_read_replica
-      # Only AWS can read backups from another region.
-      fail Validation::ValidationFailed.new({read_replica_location: "Read replicas in another location are not supported for this provider"}) unless pg.location.aws? && location.aws?
+      # Only AWS and GCP read backups across regions, and not across clouds.
+      fail Validation::ValidationFailed.new({read_replica_location: "Read replicas in another location are not supported for this provider"}) unless pg.location.provider == location.provider && %w[aws gcp].include?(location.provider)
     end
 
     location
