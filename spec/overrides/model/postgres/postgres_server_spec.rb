@@ -817,6 +817,108 @@ RSpec.describe PostgresServer::PrependMethods do # rubocop:disable RSpec/SpecFil
     end
   end
 
+  describe "cross-region GCS access" do
+    let(:replica_location) {
+      loc = Location.create(name: "gcp-us-east1", project:, display_name: "gcp-us-east1", ui_name: "gcp-us-east1", provider: "gcp", visible: true)
+      LocationCredentialGcp.create_with_id(loc, project_id: "replica-project", service_account_email: "sa@replica-project.iam.gserviceaccount.com", credentials_json: "{}")
+      loc
+    }
+    let(:vm_sa_email) { "vm-sa@replica-project.iam.gserviceaccount.com" }
+    let(:member) { "serviceAccount:#{vm_sa_email}" }
+    let(:storage_client) { instance_double(Google::Cloud::Storage::Project) }
+    let(:bucket) { instance_double(Google::Cloud::Storage::Bucket) }
+    let(:policy) { Google::Cloud::Storage::PolicyV3.new("etag", 1, []) }
+    let(:bindings) { policy.bindings }
+
+    def object_viewer_members
+      bindings.find { it.role == "roles/storage.objectViewer" }.members
+    end
+
+    before do
+      location.update(provider: "gcp")
+      LocationCredentialGcp.create_with_id(location, project_id: "parent-project", service_account_email: "sa@parent-project.iam.gserviceaccount.com", credentials_json: "{}")
+      resource.update(location_id: replica_location.id)
+      vm.update(location_id: replica_location.id)
+      VmGcpResource.create_with_id(vm, location_az_id: LocationAz.create(location_id: replica_location.id, az: "b").id, service_account_email: vm_sa_email)
+      allow(Config).to receive(:gcp_postgres_iam_access).and_return(true)
+      allow(Google::Auth::ServiceAccountCredentials).to receive(:make_creds).and_return(instance_double(Google::Auth::ServiceAccountCredentials))
+      # Only the parent's credential gets a client.
+      allow(Google::Cloud::Storage).to receive(:new).with(hash_including(project_id: "parent-project")).and_return(storage_client)
+      allow(storage_client).to receive(:bucket).with(timeline.ubid).and_return(bucket)
+      allow(bucket).to receive(:policy).with(requested_policy_version: 3).and_return(policy)
+    end
+
+    it "grants on the parent's bucket with the parent location's credential" do
+      expect(bucket).to receive(:policy=).with(policy)
+      postgres_server.attach_s3_policy_if_needed
+      expect(object_viewer_members).to eq([member])
+    end
+
+    it "joins an existing objectViewer binding" do
+      bindings.insert(role: "roles/storage.objectViewer", members: ["serviceAccount:parent@parent-project.iam.gserviceaccount.com"])
+      expect(bucket).to receive(:policy=).with(policy)
+      postgres_server.attach_s3_policy_if_needed
+      expect(object_viewer_members).to contain_exactly("serviceAccount:parent@parent-project.iam.gserviceaccount.com", member)
+    end
+
+    it "does not rewrite the policy when the replica is already granted" do
+      bindings.insert(role: "roles/storage.objectViewer", members: [member])
+      expect(bucket).not_to receive(:policy=)
+      postgres_server.attach_s3_policy_if_needed
+    end
+
+    it "leaves the timeline's own key to work across regions without IAM access" do
+      allow(Config).to receive(:gcp_postgres_iam_access).and_return(false)
+      expect(Google::Cloud::Storage).not_to receive(:new)
+      postgres_server.attach_s3_policy_if_needed
+    end
+
+    it "leaves the timeline's own key to work across regions when the VM has no service account" do
+      vm.vm_gcp_resource.update(service_account_email: nil)
+      expect(Google::Cloud::Storage).not_to receive(:new)
+      postgres_server.attach_s3_policy_if_needed
+    end
+
+    it "removes the replica's grant from the parent's bucket" do
+      bindings.insert(role: "roles/storage.objectViewer", members: ["serviceAccount:other@parent-project.iam.gserviceaccount.com", member])
+      expect(bucket).to receive(:policy=).with(policy)
+      postgres_server.detach_s3_policy(timeline)
+      expect(object_viewer_members).to eq(["serviceAccount:other@parent-project.iam.gserviceaccount.com"])
+    end
+
+    it "drops the binding when the replica was its last member" do
+      bindings.insert(role: "roles/storage.objectViewer", members: [member])
+      expect(bucket).to receive(:policy=).with(policy)
+      postgres_server.detach_s3_policy(timeline)
+      expect(bindings.to_a).to be_empty
+    end
+
+    it "leaves grants in other roles alone" do
+      bindings.insert(role: "roles/storage.objectAdmin", members: [member])
+      expect(bucket).not_to receive(:policy=)
+      postgres_server.detach_s3_policy(timeline)
+    end
+
+    it "does not detach when the parent's bucket is gone" do
+      allow(storage_client).to receive(:bucket).with(timeline.ubid).and_return(nil)
+      expect(bucket).not_to receive(:policy)
+      postgres_server.detach_s3_policy(timeline)
+    end
+
+    it "does not detach when the VM has no service account" do
+      vm.vm_gcp_resource.update(service_account_email: nil)
+      expect(Google::Cloud::Storage).not_to receive(:new)
+      postgres_server.detach_s3_policy(timeline)
+    end
+
+    it "does not detach when the VM never got its GCP resource" do
+      vm.vm_gcp_resource.destroy
+      vm.reload
+      expect(Google::Cloud::Storage).not_to receive(:new)
+      postgres_server.detach_s3_policy(timeline)
+    end
+  end
+
   describe "#configure_hash vercel integration" do
     it "carries the pamjwt config when configured" do
       allow(Config).to receive_messages(vercel_jwt_issuer: "https://issuer.example", vercel_jwt_jwks_url: "https://issuer.example/jwks.json")
