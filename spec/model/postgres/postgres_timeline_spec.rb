@@ -573,6 +573,16 @@ PGDATA=/dat/17/data
       it "creates bucket and denies insecure requests" do
         expect(s3_client).to receive(:create_bucket).with({bucket: postgres_timeline.ubid, create_bucket_configuration: {tags: Util.aws_tags(postgres_timeline.ubid), location_constraint: "us-east-2"}}).ordered
         expect(s3_client).to receive(:put_bucket_policy).with(bucket: postgres_timeline.ubid, policy: bucket_policy).ordered
+        expect(s3_client).not_to receive(:put_bucket_abac)
+
+        postgres_timeline.create_bucket
+      end
+
+      it "enables ABAC on the bucket when configured" do
+        expect(Config).to receive(:aws_postgres_blob_storage_abac).and_return(true)
+        expect(s3_client).to receive(:create_bucket).with({bucket: postgres_timeline.ubid, create_bucket_configuration: {tags: Util.aws_tags(postgres_timeline.ubid), location_constraint: "us-east-2"}}).ordered
+        expect(s3_client).to receive(:put_bucket_policy).with(bucket: postgres_timeline.ubid, policy: bucket_policy).ordered
+        expect(s3_client).to receive(:put_bucket_abac).with(bucket: postgres_timeline.ubid, abac_status: {status: "Enabled"}).ordered.and_call_original
 
         postgres_timeline.create_bucket
       end
