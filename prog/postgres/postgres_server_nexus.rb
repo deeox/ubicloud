@@ -1114,9 +1114,21 @@ SQL
   # render + node_exporter textfile export as systemd units.
   NETWORK_METERING_CONFIG_PATH = "/etc/pg-metering/config.json"
 
+  # GCP bills RFC1918 cross-zone/cross-region VPC egress; AWS does not.
   INTERNAL_CIDRS = {
-    "v4" => %w[10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 169.254.0.0/16].freeze,
-    "v6" => %w[fc00::/7 fe80::/10].freeze,
+    "aws" => {
+      "v4" => %w[10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 169.254.0.0/16].freeze,
+      "v6" => %w[fc00::/7 fe80::/10].freeze,
+    }.freeze,
+    "gcp" => {
+      "v4" => %w[169.254.0.0/16].freeze,
+      "v6" => %w[fe80::/10].freeze,
+    }.freeze,
+  }.freeze
+
+  GCP_INTRA_REGION_EXTRA_CIDRS = {
+    "v4" => %w[10.0.0.0/8 172.16.0.0/12 192.168.0.0/16].freeze,
+    "v6" => %w[fc00::/7].freeze,
   }.freeze
 
   PRIVATE_LINK_CIDRS = {
@@ -1156,10 +1168,10 @@ SQL
   # even before tier data is populated.
   def network_metering_rules(provider, partitions)
     rules = [
-      {"id" => "internal", "priority" => 10, "label" => "internal", "cidrs" => INTERNAL_CIDRS},
+      {"id" => "internal", "priority" => 10, "label" => "internal", "cidrs" => INTERNAL_CIDRS.fetch(provider)},
       {"id" => "control_plane", "priority" => 20, "label" => "control_plane", "cidrs" => network_metering_control_plane_cidrs},
       {"id" => "excluded_svc", "priority" => 40, "label" => "excluded", "cidrs" => partitions.fetch("excluded_svc", EMPTY_CIDRS)},
-      {"id" => "intra_region", "priority" => 50, "label" => "intra_region", "cidrs" => partitions.fetch("intra_region", EMPTY_CIDRS)},
+      {"id" => "intra_region", "priority" => 50, "label" => "intra_region", "cidrs" => intra_region_cidrs(provider, partitions)},
       {"id" => "inter_region_t1", "priority" => 61, "label" => "inter_region_t1", "cidrs" => partitions.fetch("inter_region_t1", EMPTY_CIDRS)},
     ]
     rules << {"id" => "private_link", "priority" => 5, "label" => "private_link", "cidrs" => PRIVATE_LINK_CIDRS.fetch(provider)}
@@ -1179,5 +1191,14 @@ SQL
     cidrs = Config.control_plane_outbound_cidrs.reject { |c| c == "0.0.0.0/0" || c == "::/0" }
     v4, v6 = cidrs.partition { NetAddr.parse_net(it).is_a?(NetAddr::IPv4Net) }
     {"v4" => v4, "v6" => v6}
+  end
+
+  def intra_region_cidrs(provider, partitions)
+    base = partitions.fetch("intra_region", EMPTY_CIDRS)
+    return base unless provider == "gcp"
+    {
+      "v4" => (base["v4"] + GCP_INTRA_REGION_EXTRA_CIDRS["v4"]).uniq.sort,
+      "v6" => (base["v6"] + GCP_INTRA_REGION_EXTRA_CIDRS["v6"]).uniq.sort,
+    }
   end
 end

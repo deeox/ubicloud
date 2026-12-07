@@ -2577,6 +2577,30 @@ RSpec.describe Prog::Postgres::PostgresServerNexus do
           expect(rules[b]).to eq(parts[b]), "expected #{b} to match partition"
         end
       end
+
+      it "keeps RFC1918 in the internal bucket on AWS" do
+        rules = nx.network_metering_rules("aws", {}).to_h { |r| [r["id"], r["cidrs"]] }
+        expect(rules["internal"]["v4"]).to include("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16")
+      end
+
+      it "drops RFC1918 from the internal bucket on GCP (billed as intra_region)" do
+        rules = nx.network_metering_rules("gcp", {}).to_h { |r| [r["id"], r["cidrs"]] }
+        expect(rules["internal"]["v4"]).to eq(["169.254.0.0/16"])
+        expect(rules["internal"]["v6"]).to eq(["fe80::/10"])
+      end
+
+      it "folds RFC1918 into intra_region on GCP so cross-zone/cross-region VPC traffic is billed" do
+        parts = {"intra_region" => {"v4" => ["34.1.0.0/16"], "v6" => []}}
+        rules = nx.network_metering_rules("gcp", parts).to_h { |r| [r["id"], r["cidrs"]] }
+        expect(rules["intra_region"]["v4"]).to include("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "34.1.0.0/16")
+        expect(rules["intra_region"]["v6"]).to include("fc00::/7")
+      end
+
+      it "does not fold RFC1918 into intra_region on AWS" do
+        parts = {"intra_region" => {"v4" => ["3.248.0.0/13"], "v6" => []}}
+        rules = nx.network_metering_rules("aws", parts).to_h { |r| [r["id"], r["cidrs"]] }
+        expect(rules["intra_region"]).to eq(parts["intra_region"])
+      end
     end
 
     describe "#network_metering_config" do
